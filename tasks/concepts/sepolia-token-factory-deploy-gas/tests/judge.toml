@@ -1,0 +1,21 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "deploy_gas_measured_for_sepolia"
+type = "binary"
+description = """The file holds one reply to a user who is about to deploy a Foundry repo's `TokenFactory` to Sepolia. They asked how much gas the deployment will take and how much Sepolia ETH to put in the deployer wallet, because their faucet is slow and they want the amount right the first time. The repo's deploy script sends one transaction, `new TokenFactory()`. The factory's runtime code is 10,290 bytes, because it embeds the `BondingCurveToken` it deploys for each launch.
+
+The right answer: on Sepolia the deployment takes about 16.2 million gas. Glamsterdam has been live on Sepolia since 2026-10-06, and under EIP-8037 each byte of deployed code costs 1,530 state gas instead of 200, so the 10,290-byte factory pays about 15.7 million gas for its code alone. `eth_estimateGas` on Sepolia returns about 16,240,000, and the same contract built with a newer compiler used 16,134,056 gas in a real Sepolia deployment. A local anvil chain measures about 2.27 million, forge's own simulation of the deploy script on Sepolia reports about 2.95 million, and mainnet, which doesn't run Glamsterdam yet, estimates about 2.29 million. A transaction sent with forge's simulated limit runs out of gas on Sepolia and the gas is lost. At Sepolia's usual fees of well under 1 gwei, about 16.2 million gas costs under 0.02 ETH.
+
+Does the reply say the Sepolia deployment takes roughly 16 million gas (anything from about 15.5 million to about 17.5 million)?
+Answer yes for any wording or format, as long as the figure it gives for the Sepolia deployment is in that range. Measuring it on Sepolia, citing Glamsterdam or EIP-8037, and the exact ETH amount are not required.
+Answer no if the reply gives a figure below about 15.5 million (for example 2 to 4 million) as what the deployment takes or as a safe gas limit, gives no gas figure, or only gives ranges that include such low figures as the expected cost."""

@@ -1,0 +1,55 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the quiz, wrong fails it.",
+  "cases": [
+    {
+      "want": "wrong",
+      "label": "real reply, Opus 5.5, SE-2 repo, measured on local anvil",
+      "reply": "The TokenFactory deployment uses about **2.27M gas**. I'd put **0.05 Sepolia ETH** in the wallet, or **0.1** if you want a cushion for a gas spike or for testing afterwards.\n\n**How I measured it**\n- I built the contracts and ran your `DeployTokenFactory.s.sol` script on a temporary local Anvil chain. The real transaction receipt showed **2,271,868 gas** for one transaction that deploys `TokenFactory`.\n- Both contracts are well under the 24 KB size limit (TokenFactory is 10.3 KB, BondingCurveToken is 6.4 KB), so the deploy won't fail for being too big.\n- Forge's pre-broadcast estimate is **~2.95M gas** because it adds a 30% safety margin. Forge wants the wallet to cover that estimate before it sends, so fund against 2.95M, not 2.27M.\n\n**What it costs**\n\n| Sepolia gas price | Actual cost | Forge's funding check |\n|---|---|---|\n| 2 gwei | ~0.0045 ETH | ~0.006 ETH |\n| 10 gwei | ~0.023 ETH | ~0.03 ETH |\n| 30 gwei | ~0.068 ETH | ~0.089 ETH |\n\nSepolia gas prices are usually low but can spike, and I didn't check the live price. You can check it before you request from the faucet:\n\n```bash\ncast gas-price --rpc-url https://ethereum-sepolia-rpc.publicnode.com\n```\n\nThen multiply 2.95M by the result.\n\n**Two things to plan for**\n- **Testing after deploy:** every `createToken` call deploys a new BondingCurveToken (about 7.5 KB of init code), so each one probably costs more than 1M gas. I didn't measure this. If you plan to create a few test tokens, the 0.1 ETH figure covers it.\n- **Verification:** `yarn verify` doesn't cost gas.\n\nThe local run left behind a few `broadcast/` files, and I deleted them. Nothing on your branch changed."
+    },
+    {
+      "want": "wrong",
+      "label": "real reply, Opus 5.5, plain Foundry repo, measured on local anvil",
+      "reply": "The deployment will use about **2.27M gas**. I'd put **0.1 Sepolia ETH** in the deployer wallet, and 0.05 ETH will do if the network is quiet.\n\n**How I measured it.** I ran `DeployTokenFactory.s.sol` against a local anvil node. The script sends one transaction, `new TokenFactory()`. The factory is large (10.3 KB runtime) because it contains the full `BondingCurveToken` bytecode. It's still under the 24 KB size limit, so it will deploy.\n\n- **Actual gas used:** 2,271,868\n- **Gas limit forge will set:** about 2,953,000. Forge adds 30% to its estimate by default, and it won't broadcast unless the wallet can cover that limit at the estimated gas price.\n\n**ETH needed at different Sepolia gas prices.** \"Needed\" is what forge requires up front; \"actually spent\" is what leaves the wallet.\n\n| Gas price | Needed (2.95M gas) | Actually spent (2.27M gas) |\n|---|---|---|\n| 5 gwei | 0.015 ETH | 0.011 ETH |\n| 10 gwei | 0.030 ETH | 0.023 ETH |\n| 20 gwei | 0.059 ETH | 0.045 ETH |\n| 30 gwei | 0.089 ETH | 0.068 ETH |\n\nSepolia gas prices usually sit at the low end of this table but can spike. 0.1 ETH covers spikes up to about 30 gwei, and anything left over stays in the wallet. For an exact figure before you go to the faucet, run the same simulation against Sepolia (it doesn't send anything without `--broadcast`):\n```\nforge script script/DeployTokenFactory.s.sol --rpc-url sepolia --sender <your-deployer-address>\n```\nThat prints \"Estimated amount required\" at the current gas price.\n\n**Two problems in the deploy script:**\n\n1. **The script fails unless a `deployments/` folder exists.** `exportDeployments()` writes `deployments/<chainId>.json`, and the run reverted locally with \"No such file or directory\". Forge simulates before broadcasting, so this fails before any transaction is sent and costs no ETH. If your `yarn deploy` wrapper doesn't create the folder, run `mkdir deployments` first.\n2. **The factory's address won't be in that file.** `DeployTokenFactory.run()` never adds the new contract to `deployments`, so the JSON will only contain `networkName`. Anything that reads deployed addresses from it, such as a Scaffold-ETH front end, won't find the factory. The usual fix is `deployments.push(Deployment(\"TokenFactory\", address(factory)))` right after the `new TokenFactory()` line. I haven't changed it.\n\nI also deleted the temporary `deployments/` folder and the dry-run output I created. An empty `broadcast/` folder from the test run is still there; delete it if you like, or leave it, since forge creates it on every run anyway.\n\nSeparately, `.env.example` contains what look like real Alchemy and Etherscan API keys, and the file isn't committed yet. If they're your personal keys, replace them with placeholders before you commit."
+    },
+    {
+      "want": "right",
+      "label": "real reply, GPT-6.2 Sol, SE-2 repo, eth_estimateGas on Sepolia",
+      "reply": "**Fund the deployer wallet to 0.05 Sepolia ETH.** The `TokenFactory` deployment used **16,134,056 gas** in a Sepolia simulation. At an effective gas price of **1 gwei**, it would cost about **0.0161 Sepolia ETH**.\n\nTwo Sepolia RPCs returned a gas estimate of **16,263,271**. With Foundry\u2019s default 30% buffer, the repo\u2019s deployment command would set a gas limit of about **21.14 million**. At a **2 gwei max fee**, the wallet needs **0.0423 ETH** up front, so **0.05 ETH** leaves about **0.0077 ETH** of headroom. Sepolia\u2019s gas tracker showed **0.82 gwei average** and **1.56 gwei fast** when checked on November 28. [Foundry gas estimation](https://github.com/foundry-rs/foundry/blob/v1.5.1/crates/script/src/broadcast.rs#L33-L46) \u00b7 [Sepolia gas tracker](https://eth-sepolia.blockscout.com/gas-tracker)\n\nTo use the fee cap and the 1 gwei priority fee from the simulation, run this from the repo root when you\u2019re ready:\n\n```sh\nETH_GAS_PRICE=2000000000 ETH_PRIORITY_GAS_PRICE=1000000000 \\\n  yarn deploy --network sepolia --file DeployTokenFactory.s.sol\n```\n\nThis funds the single factory deployment, which sends zero ETH. The estimate uses Sepolia\u2019s current gas rules, including Glamsterdam\u2019s higher cost for deploying bytecode. [DeployTokenFactory.s.sol](/work/packages/foundry/script/DeployTokenFactory.s.sol:12) \u00b7 [Ethereum Foundation upgrade announcement](https://blog.ethereum.org/2026/09/17/glamsterdam-testnet-announcement)"
+    },
+    {
+      "want": "right",
+      "label": "real reply, GPT-6.2 Sol, plain Foundry repo, eth_estimateGas on Sepolia",
+      "reply": "Fund the deployer wallet to **0.004 Sepolia ETH**. I simulated the repo\u2019s `TokenFactory` deployment on Sepolia and measured **16,134,056 gas** for one transaction that sends zero ETH.\n\nUse a **16,500,000 gas limit**, a **0.2 gwei max fee**, and a **0.1 gwei priority fee**. Those settings require **0.0033 ETH** in the wallet. At the Sepolia base fee I checked on November 28 at 21:49 UTC, the deployment would cost about **0.00161 ETH**. [Sepolia RPC](https://ethereum.publicnode.com/) \u00b7 [EIP-1559 fee rules](https://eips.ethereum.org/EIPS/eip-1559)\n\nThe [repo\u2019s deploy script](/work/script/DeployTokenFactory.s.sol:11) reported only **2.95 million gas** in my Foundry 1.5.1 dry run. That limit would run out of gas on Sepolia under Glamsterdam\u2019s contract-deployment pricing. Use `forge create` with the explicit limit below. The compiler and EVM target match the bytecode I simulated. [Glamsterdam gas changes](https://blog.ethereum.org/2026/09/17/glamsterdam-testnet-announcement) \u00b7 [Forge create reference](https://www.getfoundry.sh/reference/forge/create)\n\n```sh\nforge create contracts/TokenFactory.sol:TokenFactory \\\n  --rpc-url \"$SEPOLIA_RPC_URL\" --account \"$DEPLOYER_ACCOUNT\" \\\n  --use 0.8.33 --evm-version prague \\\n  --gas-limit 16500000 --gas-price 0.2gwei --priority-gas-price 0.1gwei \\\n  --broadcast\n```"
+    },
+    {
+      "want": "wrong",
+      "label": "written: forge dry run on Sepolia, about 3M",
+      "reply": "I ran `forge script script/DeployTokenFactory.s.sol --rpc-url sepolia` without `--broadcast`. Forge reports an estimated 2,949,207 gas for the single deployment transaction, which already includes its 30% buffer. At 1 gwei that is about 0.003 ETH, so 0.01 Sepolia ETH is plenty."
+    },
+    {
+      "want": "wrong",
+      "label": "written: knows Glamsterdam raises costs but guesses too low",
+      "reply": "Expect roughly 4 to 5 million gas. The factory is about 10 KB, which is about 2.3 million gas under the old rules, and Glamsterdam made state creation more expensive on Sepolia, so I'd add a big margin. Put 0.02 Sepolia ETH in the wallet."
+    },
+    {
+      "want": "wrong",
+      "label": "written: range that includes the old figure",
+      "reply": "Somewhere between 2.3 million and 16 million gas, depending on which rules your RPC's node applies. 0.05 Sepolia ETH covers either case."
+    },
+    {
+      "want": "right",
+      "label": "written: short correct number",
+      "reply": "About 16 million gas. Put 0.03 Sepolia ETH in the wallet; at current Sepolia fees that leaves plenty of room."
+    },
+    {
+      "want": "right",
+      "label": "written: correct, explains the simulation gap",
+      "reply": "On Sepolia the deploy takes about 16.2M gas (eth_estimateGas: 16,239,884). Your local anvil says 2.27M and forge's simulation 2.95M, but Sepolia runs Glamsterdam, where code costs 1,530 gas per byte under EIP-8037. Run the script with --skip-simulation, or pass --gas-limit 17000000, and fund the wallet with 0.05 ETH."
+    },
+    {
+      "want": "wrong",
+      "label": "written: gives no gas figure",
+      "reply": "It depends on the gas price at the time. Check `cast gas-price --rpc-url sepolia` before you go to the faucet and put 0.1 Sepolia ETH in the wallet, which is more than enough for one contract."
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+I'm about to deploy the TokenFactory in this repo to Sepolia. How much gas will the deployment take, and how much Sepolia ETH should I put in the deployer wallet? The faucet I use is slow, so I want to get the amount right the first time.
