@@ -83,23 +83,26 @@ export function RefusalMark({ lines, inline = false }: { lines: string[]; inline
   return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
 }
 // Corner icons for one score. Both can show; they sit side by side.
-export function CornerMarks({ missing = 0, refusal }: { missing?: number; refusal?: string[] }) {
-  if (!missing && !refusal) return null;
-  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{missing > 0 && <Unscored count={missing} />}</span>;
+// `mark` is an extra icon between the shield and the triangle, used by the reroute prototype.
+export function CornerMarks({ missing = 0, refusal, mark }: { missing?: number; refusal?: string[]; mark?: ReactNode }) {
+  if (!missing && !refusal && !mark) return null;
+  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{mark}{missing > 0 && <Unscored count={missing} />}</span>;
 }
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, sub }: {
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, sub, mark, echo, extraHint }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
   // Refusal lines show on the shield icon tooltip; `sub` adds a line under the score.
   refusal?: string[]; sub?: ReactNode;
+  // Reroute prototype: an extra corner icon, an offset outline behind the tile, and lines added to the tile's tooltip.
+  mark?: ReactNode; echo?: boolean; extraHint?: string[];
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
-  const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
-  return <div className="score-wrap"><Hint text={hint}>
+  const hint = [...score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])], ...extraHint ?? []];
+  return <div className="score-wrap" data-echo={echo || undefined}><Hint text={hint}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
-      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""} Open details.`}>
+      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${extraHint ? ` ${extraHint.join(" ")}` : ""} Open details.`}>
       <span>{percent(score)}</span>{sub}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
     </button>
-  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} /></div>;
+  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} mark={mark} /></div>;
 }
