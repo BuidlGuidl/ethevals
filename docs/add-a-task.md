@@ -387,7 +387,7 @@ In the `vanilla` mode, our one-call agent sends the instruction to the bare mode
 
 ## Recipes
 
-Start from the recipe closest to your task. Each one is a real task, and the free check keeps it working.
+Start from the recipe closest to your task. Each one is a real task, and the free check on `main` keeps it working.
 
 ### Simple Concepts task
 

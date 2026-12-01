@@ -146,7 +146,9 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 ## CI and publication
 
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
-It runs the [Harbor free check](../docs/harbor.md).
+It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
+[sweep.yml](../.github/workflows/sweep.yml) runs it on every task after each push to `main` that changes more than results.
+Nothing waits on it ([ADR 0037](../docs/adr/0037-pull-requests-check-the-tasks-they-change.md)).
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
@@ -307,6 +309,12 @@ The default concurrency is one.
 
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.
-Pull-request CI runs it as parallel parts: `--part unit`, `--part free`, and `--part docker --shard I/3`.
-It skips the free and Docker parts when a pull request changes only `site/`, `docs/`, `results/`, or top-level Markdown.
+Pull-request CI runs it as parallel parts: `--part unit`, `--part free --shard I/N`, and `--part docker --shard I/3`.
+`uv run python scripts/ci.py scope --base main` prints which parts the changes since `main` need:
+
+- A change inside a task folder runs that task's oracle and nop runs.
+- A change only to `site/`, `docs/`, `results/`, `runner/tests/`, or Markdown outside `tasks/` runs no oracle or nop runs.
+- Any other change runs every task in four shards.
+- The Docker parts are skipped only when a pull request changes nothing but `site/`, `docs/`, `results/`, or top-level Markdown.
+
 Use a fresh output directory.
