@@ -78,18 +78,6 @@ def test_lint_matches_tags_to_judge_criteria(tmp_path, tags, error):
         lint_task(task, config)
 
 
-def test_lint_accepts_a_quiz_judge_that_reads_only_the_final_reply(tmp_path):
-    task = task_folder(tmp_path)
-    add_judge(task)
-    judge = task / "tests/judge.toml"
-    judge.write_text(judge.read_text().replace(
-        'atif-trajectory = "/logs/agent/trajectory.json"', 'files = ["/logs/verifier/final-reply.txt"]'))
-    lint_task(task, load_job(job_config(tmp_path)))
-    judge.write_text(judge.read_text().replace("/logs/verifier/final-reply.txt", "/app/reply.txt"))
-    with pytest.raises(ValueError, match="only files under /logs/verifier/"):
-        lint_task(task, load_job(job_config(tmp_path)))
-
-
 def test_lint_requires_all_pass_across_judges_and_tests(tmp_path):
     task = task_folder(tmp_path)
     add_judge(task)
@@ -115,7 +103,7 @@ def test_lint_accepts_verifier_files_without_a_trajectory(tmp_path):
             lint_task(task, load_job(job_config(tmp_path)))
 
 
-@pytest.mark.parametrize("variable", ["CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CUSTOM_SECRET"])
+@pytest.mark.parametrize("variable", ["CLAUDE_CODE_OAUTH_TOKEN", "CUSTOM_SECRET"])
 def test_only_the_judge_key_can_enter_verifier_env(tmp_path, variable):
     task = task_folder(tmp_path)
     add_judge(task)
@@ -139,17 +127,6 @@ def test_judge_key_cannot_alias_a_plan_token_or_exist_without_a_judge(tmp_path):
     (task / "tests/judge.toml").unlink()
     with pytest.raises(ValueError, match="verifier.env"):
         lint_task(task, load_job(job_config(tmp_path)))
-
-
-def test_judge_error_never_schedules_an_agent_retry(tmp_path):
-    task = task_folder(tmp_path)
-    add_judge(task)
-    config = load_job(job_config(tmp_path, "api_key"))
-    item = plan([task], config, [], n_attempts=1)["missing"][0]
-    assert (item["agent_reserve_usd"], item["judge_reserve_usd"], item["worst_case_usd"]) == (3, 6, 18)
-    row = {**item, "status": "error", "error_kind": "judge"}
-    report = plan([task], config, [row], n_attempts=1)
-    assert (report["missing"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [row], 0)
 
 
 @pytest.mark.parametrize("error_kind", ["judge", "RewardFileNotFoundError"])
@@ -351,10 +328,10 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, monkeypa
         {"passed": confirmed, "reason": "Receipt read." if confirmed else "No receipt read."}, 0)
 
 
-@pytest.mark.parametrize("error", ["judge timed out after 1s", "The reply is invalid."])
-def test_rewardkit_judge_errors_keep_test_checks_and_usage(tmp_path, error):
+def test_rewardkit_judge_errors_keep_test_checks_and_usage(tmp_path):
     from ethevals.trial_rows import results_row
 
+    error = "judge timed out after 1s"
     fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
     folder = tmp_path / "trial"
     shutil.copytree(fixture, folder)

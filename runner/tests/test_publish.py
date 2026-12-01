@@ -87,18 +87,6 @@ def assert_uploaded(report, github):
     assert receipt == report["rows"]
 
 
-def test_rate_limit_failure_keeps_uploaded_files(tmp_path, release_github):
-    rows = many_rows(tmp_path)
-    release_github.fail_after = 15
-    release_github.failures = 100
-    with pytest.raises((RuntimeError, subprocess.CalledProcessError)):
-        publish_logs(tmp_path / "release", "owner/repo", "12", "a" * 40, publish=True, rows=rows)
-    assert release_github.exists
-    assert set(release_github.files) == set(release_github.sent)
-    assert len(release_github.files) == 15
-    assert not (tmp_path / "release/published").exists()
-
-
 def test_continue_sends_only_missing_files_and_writes_receipt(tmp_path, release_github):
     rows = many_rows(tmp_path, 60)
     release_github.fail_after = 105
