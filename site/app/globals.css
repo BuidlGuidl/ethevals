@@ -150,7 +150,8 @@
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
   .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
-  .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; cursor: help; }
+  .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; }
+  .drawer-status-item[data-tip] { cursor: help; }
   .drawer-status-item svg { @apply shrink-0; }
   .drawer-status-item[data-kind="refusal"] { @apply text-refusal; }
   .drawer-status-item[data-kind="reroute"] { @apply text-reroute; }

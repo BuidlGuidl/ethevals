@@ -16,12 +16,12 @@ import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { ignoringRefusals, updateQuery, useQuery } from "../components/url-state";
-import { drawerRefusalBanner, ignoreRefusals, ignoresRefusals, isRefusedTrial, refusalLines, refusals, refusalStrip, refusedCount, retryRefusals, sentences, tableHasRefusals, taskRefusalLines } from "../src/refusals";
+import { ignoreRefusals, ignoresRefusals, isRefusedTrial, refusalLines, refusals, refusalStrip, refusedCount, retryRefusals, sentences, tableHasRefusals, taskRefusalLines } from "../src/refusals";
 import { RefusalStrip, RefusalSwitch } from "../components/refusal-controls";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
 import { checkKind } from "../src/scoring";
-import { boardRerouteLines, rerouteOf, reroutedIn, routeBoard, taskRerouteLines, totalTasksIn } from "../components/reroute-prototype/data";
+import { boardRerouteLines, rerouteOf, reroutedIn, routeBoard, taskRerouteLines, taskRerouteScope, totalTasksIn } from "../components/reroute-prototype/data";
 import { DrawerStatusBar, RerouteMark, TrialModelBreakdown, TrialRerouteIcon, TrialRerouteNote } from "../components/reroute-prototype/ui";
 
 type Sort = "overall" | Pillar;
@@ -41,7 +41,7 @@ function EvalList({ table, evaluations, agent, pillar, domain, onEval }: {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
         const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
         const rerouted = cell.trials.filter((trial) => rerouteOf(trial)).length;
-        const rerouteText = rerouted > 0 ? sentences(taskRerouteLines(rerouted, cell.trials.length)) : undefined;
+        const rerouteText = rerouted > 0 ? `${taskRerouteScope(rerouted, cell.trials.length)}.` : undefined;
         const chipTitle = cell.score === null ? emptyLabel(cell) : rerouteText;
         return <button key={entry.id} className="eval-list-row" onClick={() => onEval(evaluation)}>
           <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
@@ -168,7 +168,7 @@ export function Detail({ selection, data, domain, onSelect }: {
   const missing = rolledUp ? scope.missing : 0;
   const info = refusals(table, key, pillar ?? "overall");
   const ignoring = ignoresRefusals(table);
-  const refusalBanner = rolledUp && info.refused ? drawerRefusalBanner(info, ignoring) : undefined;
+  const refusalTip = rolledUp && info.refused && ignoring ? sentences(refusalLines(info, true).slice(1)) : undefined;
   const rerouted = rolledUp ? reroutedIn(table, key, pillar ?? "overall").length : 0;
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
@@ -178,7 +178,7 @@ export function Detail({ selection, data, domain, onSelect }: {
       <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
         tokens={trial ? trial.tokens : evaluation ? cell?.tokens ?? null : scope.tokens} seconds={trial?.total_seconds} plan={summary.plan} /><p className="muted">{modeNames[mode]}</p>
       {!evaluation && <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>}
-      {rolledUp && <DrawerStatusBar missing={missing} refused={info.refused} refusalBanner={refusalBanner} ignoring={ignoring} rerouted={rerouted} />}
+      {rolledUp && <DrawerStatusBar missing={missing} refused={info.refused} refusalTip={refusalTip} ignoring={ignoring} rerouted={rerouted} />}
       {!evaluation && summary.scores[pillar ?? "overall"] === null && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
       {!evaluation && <div className="domain-scores" role="group" aria-label="Filter by domain">
         {domains.map((option) => {

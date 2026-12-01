@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 import { AlertTriangle, ShieldBan, Split } from "lucide-react";
-import { Hint, TipBody, tokens, unscored } from "../scores";
+import { Hint, TipBody, tokens } from "../scores";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { sentences } from "../../src/refusals";
 import { trialRerouteSentence, trialRerouteShort, type Reroute } from "./data";
@@ -17,16 +17,17 @@ export function RerouteMark({ lines, inline = false }: { lines: string[]; inline
 }
 
 // Single unified neutral status bar for Overall and Pillar drawers (replaces stacked colored banners).
-export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rerouted }: {
-  missing: number; refused: number; refusalBanner?: string; ignoring: boolean; rerouted: number;
+// Only attaches a hover tooltip when there is extra detail not already in the label (skipped tasks when ignoring refusals).
+export function DrawerStatusBar({ missing, refused, refusalTip, ignoring, rerouted }: {
+  missing: number; refused: number; refusalTip?: string; ignoring: boolean; rerouted: number;
 }) {
-  const items: { key: string; kind: "refusal" | "reroute" | "unscored"; icon: React.ReactNode; label: string; tip: string }[] = [];
-  if (refused > 0 && refusalBanner) {
+  const items: { key: string; kind: "refusal" | "reroute" | "unscored"; icon: React.ReactNode; label: string; tip?: string }[] = [];
+  if (refused > 0) {
     items.push({
       key: "refusal", kind: "refusal",
       icon: <ShieldBan size={13} aria-hidden="true" />,
       label: `${refused} refused (${ignoring ? "not counted in score" : "counted as 0%"})`,
-      tip: refusalBanner,
+      tip: ignoring ? refusalTip : undefined,
     });
   }
   if (rerouted > 0) {
@@ -34,7 +35,6 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
       key: "reroute", kind: "reroute",
       icon: <Split size={13} aria-hidden="true" />,
       label: `${rerouted} rerouted (counted in score)`,
-      tip: `${rerouted} ${rerouted === 1 ? "trial was" : "trials were"} rerouted to another model. ${rerouted === 1 ? "It counts" : rerouted === 2 ? "Both count" : "All count"} in the score.`,
     });
   }
   if (missing > 0) {
@@ -42,19 +42,19 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
       key: "unscored", kind: "unscored",
       icon: <AlertTriangle size={13} aria-hidden="true" />,
       label: `${missing} unscored`,
-      tip: unscored(missing),
     });
   }
   if (!items.length) return null;
   return <div className="drawer-status-bar" role="status" aria-label="Trial notes">
-    {items.map((item, index) => <Fragment key={item.key}>
-      {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
-      <Hint text={item.tip}>
-        <span className="drawer-status-item" data-kind={item.kind} tabIndex={0} aria-label={item.tip}>
-          {item.icon}{item.label}
-        </span>
-      </Hint>
-    </Fragment>)}
+    {items.map((item, index) => {
+      const content = <span className="drawer-status-item" data-kind={item.kind} data-tip={item.tip ? "" : undefined} tabIndex={item.tip ? 0 : undefined} aria-label={item.tip ? `${item.label}. ${item.tip}` : undefined}>
+        {item.icon}{item.label}
+      </span>;
+      return <Fragment key={item.key}>
+        {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
+        {item.tip ? <Hint text={item.tip}>{content}</Hint> : content}
+      </Fragment>;
+    })}
   </div>;
 }
 

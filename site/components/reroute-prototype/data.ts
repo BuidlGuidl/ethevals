@@ -106,11 +106,14 @@ export function boardRerouteLines(hits: Hit[], scope: "overall" | Pillar, totalT
   ];
 }
 
-export function taskRerouteLines(count: number, totalTrials?: number): string[] {
-  const scope = totalTrials && totalTrials > 0
+export function taskRerouteScope(count: number, totalTrials?: number): string {
+  return totalTrials && totalTrials > 0
     ? `${count} of ${totalTrials} ${totalTrials === 1 ? "trial" : "trials"} rerouted to another model`
     : `${count} ${count === 1 ? "trial" : "trials"} rerouted to another model`;
-  return ["Rerouted trials are counted in the score", scope];
+}
+
+export function taskRerouteLines(count: number, totalTrials?: number): string[] {
+  return ["Rerouted trials are counted in the score", taskRerouteScope(count, totalTrials)];
 }
 
 export function trialRerouteSentence(route: Reroute): string {
