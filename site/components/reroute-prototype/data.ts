@@ -115,8 +115,8 @@ export function taskRerouteLines(count: number, totalTrials?: number): string[] 
 
 export function trialRerouteSentence(route: Reroute): string {
   return route.others.length
-    ? `Rerouted mid-trial to ${route.others.join(", ")}. Counts in the score.`
-    : "Rerouted to another model mid-trial. Counts in the score.";
+    ? `Rerouted mid-trial to ${route.others.join(", ")}.`
+    : "Rerouted to another model mid-trial.";
 }
 
 export function trialRerouteShort(route: Reroute): string {

@@ -62,7 +62,7 @@ const noAnswerTwice = (kind: "refused" | "empty"): Partial<Row> => ({ status: "f
   no_answer: [{ kind, stop_reason: "stop" }, { kind, stop_reason: "stop" }] });
 
 test("the drawer names a safety refusal or an empty reply after two no-answer tries", () => {
-  for (const [kind, label] of [["refused", /class="refusal-note">.*Safety refusal on both tries, so this trial scores 0%\./], ["empty", /<p class="negative">Empty reply<\/p>/]] as const) {
+  for (const [kind, label] of [["refused", /class="refusal-note">.*Safety refusal on both tries\./], ["empty", /<p class="negative">Empty reply<\/p>/]] as const) {
     const data = buildBoard([evaluation], [row(noAnswerTwice(kind))]);
     const panel = renderToStaticMarkup(createElement(Detail, {
       data, selection: { evaluation, pillar: "concepts", agent, mode: "internet", run: 1 }, onSelect: () => {},
@@ -88,8 +88,8 @@ test("only the Overall and pillar drawers carry the refusal status item; the tas
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const [data, label, tip] of [
-    [buildBoard([evaluation], rows), "1 refused (0%)", "1 refused trial (scored as 0%)."],
-    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (ignored)", "1 refused trial ignored."],
+    [buildBoard([evaluation], rows), "1 refused (counted as 0%)", "1 refused trial (scored as 0%)."],
+    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (not counted in score)", "1 refused trial ignored."],
   ] as const) {
     for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
       const html = drawer(data, selection);
@@ -152,9 +152,9 @@ test("planned trials without a score are counted and marked on the board", () =>
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = { ...tasks[1], domain: "dapp-development" as const };
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
-  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored/);
+  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored \(not counted in score\)/);
   assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
-  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored/);
+  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored \(not counted in score\)/);
   const task = drawer({ agent, mode: "internet", evaluation: token });
   assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);

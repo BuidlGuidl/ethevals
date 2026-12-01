@@ -25,7 +25,7 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
     items.push({
       key: "refusal", kind: "refusal",
       icon: <ShieldBan size={13} aria-hidden="true" />,
-      label: `${refused} refused (${ignoring ? "ignored" : "0%"})`,
+      label: `${refused} refused (${ignoring ? "not counted in score" : "counted as 0%"})`,
       tip: refusalBanner,
     });
   }
@@ -33,7 +33,7 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
     items.push({
       key: "reroute", kind: "reroute",
       icon: <Split size={13} aria-hidden="true" />,
-      label: `${rerouted} rerouted (counted)`,
+      label: `${rerouted} rerouted (counted in score)`,
       tip: `${rerouted} ${rerouted === 1 ? "trial was" : "trials were"} rerouted to another model. ${rerouted === 1 ? "It counts" : rerouted === 2 ? "Both count" : "All count"} in the score.`,
     });
   }
@@ -41,7 +41,7 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
     items.push({
       key: "unscored", kind: "unscored",
       icon: <AlertTriangle size={13} aria-hidden="true" />,
-      label: `${missing} unscored`,
+      label: `${missing} unscored (not counted in score)`,
       tip: unscored(missing),
     });
   }

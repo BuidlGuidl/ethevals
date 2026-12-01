@@ -132,9 +132,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
-    {isRefusedTrial(trial) ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />{trial.ignored
-      ? "Safety refusal on both tries. Left out of the score while refusals are ignored."
-      : "Safety refusal on both tries, so this trial scores 0%."}</p>
+    {isRefusedTrial(trial) ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
       : trial.status === "failed" && trial.no_answer?.length === 2 && <p className="negative">Empty reply</p>}
     {retryRefusals(trial) > 0 && <p className="muted">Answered on retry after {retryRefusals(trial)} safety {retryRefusals(trial) === 1 ? "refusal" : "refusals"}.</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
