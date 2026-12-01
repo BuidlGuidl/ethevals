@@ -14,13 +14,10 @@
   --color-amber: #f2bf4f;
   --color-red: #ff7b7b;
   --color-refusal: #c39bff;
+  --color-reroute: #ff9a52;
   --color-concepts: #8fa0ff;
   --color-build: #67c8f0;
   --color-act: #f09ad0;
-  /* Reroute prototype (components/reroute-prototype): one color per variant. Delete with that folder. */
-  --color-detour: #ff9a52;
-  --color-byline: #3fd9c4;
-  --color-echo: #c8ee5a;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
   --font-terminal: var(--font-vt323), monospace;
   --font-diagram: var(--font-archivo), sans-serif;
@@ -133,17 +130,47 @@
   .score-cell small { @apply absolute bottom-1 right-2 text-[10px] font-medium; }
   .score-wrap { @apply relative; }
   .corner-marks { @apply absolute right-1.5 top-1.5 flex items-center gap-1; }
-  .unscored-info { @apply flex text-amber; cursor: help; }
-  .refusal-info { @apply flex text-refusal; cursor: help; }
-  .unscored-info svg, .refusal-info svg { @apply h-5 w-5; }
+  .unscored-info, .refusal-info, .reroute-info { @apply grid h-5 w-5 place-items-center; cursor: help; }
+  .unscored-info { @apply text-amber; }
+  .refusal-info { @apply text-refusal; }
+  .reroute-info { @apply text-reroute; }
+  .refusal-info svg { width: 19px; height: 19px; }
+  .unscored-info svg, .reroute-info svg { width: 17px; height: 17px; }
   .matrix .corner-marks { @apply right-1 top-1 gap-0.5; }
-  .matrix .unscored-info svg, .matrix .refusal-info svg { @apply h-3.5 w-3.5; }
-  .refusal-inline-mark { @apply ml-1.5 inline-flex align-[-3px]; }
-  .refusal-inline-mark svg { @apply h-4 w-4; }
+  .matrix :is(.unscored-info, .refusal-info, .reroute-info) { @apply h-3.5 w-3.5; }
+  .matrix .refusal-info svg { width: 14px; height: 14px; }
+  .matrix .unscored-info svg, .matrix .reroute-info svg { width: 13px; height: 13px; }
+  .refusal-inline-mark, .reroute-inline-mark { @apply ml-1.5 inline-flex h-auto w-auto align-[-3px]; }
+  .refusal-inline-mark svg { width: 16px; height: 16px; }
+  .reroute-inline-mark svg { width: 15px; height: 15px; }
   .score-sub { @apply mt-0.5 inline-flex items-center gap-1 text-[11px] font-normal leading-none text-muted; }
   .refusal-text { @apply text-refusal; }
   .refusal-banner, .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
   .refusal-banner svg, .refusal-note svg { @apply shrink-0; }
+  .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
+  .reroute-note svg { @apply shrink-0; }
+  .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
+  .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; cursor: help; }
+  .drawer-status-item svg { @apply shrink-0; }
+  .drawer-status-item[data-kind="refusal"] { @apply text-refusal; }
+  .drawer-status-item[data-kind="reroute"] { @apply text-reroute; }
+  .drawer-status-item[data-kind="unscored"] { @apply text-amber; }
+  .drawer-status-sep { @apply text-border-strong; }
+  .trial-label-cell { @apply inline-flex items-center gap-1.5; }
+  .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
+  .trial-reroute-tip { @apply relative z-10; cursor: help; }
+  .reroute-disclosure { @apply border border-border bg-sheet; }
+  .reroute-disclosure summary { @apply flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-muted; list-style: none; }
+  .reroute-disclosure summary::-webkit-details-marker { display: none; }
+  .reroute-disclosure summary::before { content: "+"; @apply text-reroute; }
+  .reroute-disclosure[open] summary::before { content: "−"; }
+  .reroute-disclosure summary:hover { @apply bg-tint text-ink; }
+  .reroute-disclosure summary span { @apply ml-auto text-[11px] text-dim; }
+  .reroute-table-wrap { @apply overflow-x-auto border-t border-border; }
+  .reroute-models-table { @apply w-full text-left text-xs; }
+  .reroute-models-table th { @apply bg-tint px-3 py-1.5 text-[11px] font-normal text-muted; }
+  .reroute-models-table td { @apply border-t border-border px-3 py-2 tabular-nums; }
+  .reroute-models-table tr[data-fallback] td:first-child { @apply text-reroute; }
   .refusal-strip { @apply flex items-center gap-2 border border-refusal/25 bg-refusal/5 px-3 py-1.5 text-[11px] text-muted; }
   .refusal-strip svg { @apply h-3.5 w-3.5 shrink-0 text-refusal; }
   /* The switch and its info icon sit at the right end of the toolbar. */
@@ -154,129 +181,6 @@
   .refusal-switch-track span { @apply absolute left-0.5 top-0.5 h-2.5 w-2.5 bg-muted transition-transform; }
   .refusal-switch[aria-checked="true"] .refusal-switch-track { @apply border-refusal bg-refusal/20; }
   .refusal-switch[aria-checked="true"] .refusal-switch-track span { @apply translate-x-3 bg-refusal; }
-  /* Reroute prototype (components/reroute-prototype). Delete with that folder. */
-  .variant-picker { @apply fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 border border-ink bg-ink p-1 text-xs font-semibold text-sheet shadow-lg; }
-  .variant-picker span { @apply px-2 whitespace-nowrap; }
-  .variant-picker button { @apply grid size-7 place-items-center; }
-  .variant-picker button:hover { @apply bg-sheet text-ink; }
-  .tip[data-reroute="a"] .tip-bullets li::before { @apply text-detour; }
-  .tip[data-reroute="b"] .tip-bullets li::before { @apply text-byline; }
-  .tip[data-reroute="c"] .tip-bullets li::before { @apply text-echo; }
-  .reroute-totals { @apply flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-muted; }
-  .reroute-totals b { @apply font-semibold text-ink; }
-  /* A: Detour mark. An orange Shuffle in the refusal family: corner icon, banner, beside a dot, a diff hunk. */
-  .detour-info { @apply flex text-detour; cursor: help; }
-  .detour-info svg { @apply h-5 w-5; }
-  .matrix .detour-info svg { @apply h-3.5 w-3.5; }
-  .detour-inline { @apply ml-1.5 inline-flex align-[-3px]; }
-  .detour-inline svg { @apply h-4 w-4; }
-  .detour-banner { @apply flex items-center gap-2 border border-detour/30 bg-detour/5 px-3 py-2 text-xs text-detour; }
-  .detour-banner svg { @apply shrink-0; }
-  .run-dot-pair { @apply inline-flex shrink-0 items-center gap-px; }
-  .run-dot-pair > svg, .legend-detour svg { @apply shrink-0 text-detour; }
-  .reroute-suffix[data-variant="a"] { @apply text-detour; }
-  .reroute-suffix[data-variant="c"] { @apply text-echo; }
-  /* A long Checks suffix wraps in its own cell instead of squeezing Trial, Time and Cost. */
-  .runs-table:has(.reroute-suffix) :is(th, td) { white-space: nowrap; }
-  .runs-table td:has(.reroute-suffix) { white-space: normal; min-width: 18ch; }
-  .runs-table .reroute-suffix { display: inline-block; white-space: nowrap; }
-  .reroute-cut { @apply grid gap-2; container-type: inline-size; }
-  .reroute-head { @apply flex items-start gap-2 text-xs text-detour; }
-  .reroute-head svg { @apply mt-0.5 shrink-0; }
-  .diff-hunk { @apply border border-border bg-tint text-[12px] leading-[1.7]; }
-  .hunk-head { @apply border-b border-border px-3 py-1 text-dim; }
-  .hunk-lines { --c-sign: 4ch; --c-step: 4.5ch; --c-time: 6.5ch; display: grid; grid-template-columns: var(--c-sign) var(--c-step) var(--c-time) 11ch 6.5ch minmax(0, 1fr); padding-block: 4px; }
-  .hunk-line { display: contents; }
-  .hunk-line > span { @apply whitespace-nowrap py-px text-muted; }
-  .hunk-sign { padding-left: 12px; }
-  .hunk-step { @apply tabular-nums; }
-  .hunk-detail, .hunk-note, .hunk-message { @apply pr-3; white-space: normal !important; overflow-wrap: anywhere; min-width: 0; }
-  .hunk-note { grid-column: 2 / -1; padding-left: calc(var(--c-step) + var(--c-time)); }
-  .hunk-message { grid-column: 2 / -1; }
-  .hunk-line[data-sign="-"] > span { @apply text-dim; }
-  .hunk-line[data-sign="-"] .hunk-detail { text-decoration: line-through; text-decoration-color: rgb(108 114 138 / 60%); }
-  .hunk-line[data-sign="+"] > span { @apply bg-detour/[.07] text-detour; }
-  .hunk-line[data-sign=" "] .hunk-model, .hunk-line[data-sign=" "] .hunk-detail, .hunk-text .hunk-message { @apply text-ink; }
-  /* Narrow: drop the time column and give the action its own line, so file paths wrap whole. */
-  @container (max-width: 420px) {
-    .hunk-lines { grid-template-columns: var(--c-sign) var(--c-step) 11ch minmax(0, 1fr); }
-    .hunk-time { display: none; }
-    .hunk-detail { grid-column: 1 / -1; padding-left: var(--c-sign); }
-    .hunk-note { padding-left: 0; }
-  }
-  /* B: Byline. A teal "↳" line beside the model's name; tiles and dots stay untouched. */
-  .byline { @apply text-muted; }
-  .byline svg { @apply mr-1 inline align-[-1px] text-byline; }
-  .byline-name { @apply whitespace-nowrap; }
-  span.byline:not(.byline-static) { cursor: help; }
-  .byline-static { @apply text-[11px] text-ink; }
-  .task-byline { @apply whitespace-nowrap; }
-  .task-byline svg { @apply mr-0.5 inline align-[-1px] text-byline; }
-  .byline-corner { @apply absolute bottom-0.5 left-1 flex text-byline; cursor: help; }
-  .model-cell { @apply inline-flex flex-wrap items-center gap-x-1; }
-  .model-cell svg { @apply shrink-0 text-byline; }
-  .runs-table td .model-cell span { @apply text-ink; }
-  .who-did-what { @apply grid gap-2; container-type: inline-size; }
-  .who-did-what ol { @apply border border-border bg-tint; }
-  .who-did-what li { @apply grid gap-x-4 border-b border-border px-3 py-2.5 text-xs; grid-template-columns: 13ch minmax(0, 1fr) auto auto; }
-  .who-did-what li:last-child { border-bottom: 0; }
-  .who-model { @apply inline-flex items-center gap-1 font-semibold text-ink; }
-  .who-did-what li[data-rerouted] .who-model { @apply text-byline; }
-  .who-role { @apply text-muted; }
-  .who-time, .who-spend { @apply whitespace-nowrap tabular-nums text-muted; }
-  .who-did { @apply mt-1 text-ink; grid-column: 2 / -1; }
-  @container (max-width: 520px) {
-    .who-did-what li { grid-template-columns: minmax(0, 1fr) auto; }
-    .who-role { grid-column: 1 / -1; grid-row: 2; }
-    .who-spend { grid-column: 1 / -1; }
-    .who-did { grid-column: 1 / -1; }
-  }
-  .checks-author { @apply -mb-3; }
-  /* C: Echo. A lime outline offset down-right behind the square, like the logo's letters. */
-  .echo-glyph { @apply shrink-0 text-echo; }
-  .echo-inline { @apply ml-1.5 inline-flex align-[-1px]; cursor: help; }
-  .echo-banner { @apply flex items-center gap-2 border border-echo/30 bg-echo/5 px-3 py-2 text-xs text-echo; }
-  .score-wrap[data-echo] { isolation: isolate; }
-  .score-wrap[data-echo]::before { content: ""; position: absolute; inset: 0; transform: translate(4px, 4px); border: 2px solid var(--color-echo); z-index: -1; pointer-events: none; }
-  .matrix .score-wrap[data-echo] { padding: 0 2px 2px 0; }
-  .matrix .score-wrap[data-echo]::before { inset: 2px 0 0 2px; transform: none; border-width: 1px; }
-  /* The dot's echo is clipped where it sits behind the dot, so an outline dot stays clean inside. */
-  .run-dot[data-echo] { position: relative; margin-right: 3px; }
-  .run-dot[data-echo]::after { content: ""; position: absolute; left: 3px; top: 3px; width: 10px; height: 10px; border: 1px solid var(--color-echo); pointer-events: none;
-    clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%, 0 7px, 7px 7px); }
-  .run-dot[data-echo][data-state="part"]::after { left: 1px; top: 1px; }
-  .time-lanes { @apply grid gap-3; container-type: inline-size; }
-  .lanes { @apply grid gap-1.5 border border-border bg-tint p-3; }
-  .lane-row { @apply grid items-center gap-2; grid-template-columns: 10ch minmax(0, 1fr); }
-  .lane-name { @apply truncate text-[11px] text-muted; }
-  .lane-axis { @apply relative h-4 text-[10px] tabular-nums text-dim; }
-  .lane-axis span { @apply absolute top-0 -translate-x-1/2 whitespace-nowrap; }
-  .lane-axis span[data-edge="start"] { transform: none; }
-  .lane-axis span[data-edge="end"] { @apply -translate-x-full text-muted; }
-  .lane-track { @apply relative h-[22px] bg-sheet; }
-  .lane-grid { @apply absolute inset-y-0 w-px bg-border; }
-  .lane-segment { @apply absolute inset-y-0 flex min-w-[3px] items-center overflow-hidden px-1 text-[11px] leading-none; container-type: inline-size; cursor: help; }
-  .lane-segment[data-kind="listed"] { @apply bg-border-strong text-ink; }
-  .lane-segment[data-kind="main"] { @apply bg-echo font-semibold; color: #080a10; }
-  .lane-segment[data-kind="sub"] { @apply border border-echo text-ink; background: rgb(200 238 90 / 35%); }
-  .lane-segment:hover, .lane-segment:focus-visible { outline: 1px solid var(--color-ink); outline-offset: 0; }
-  .lane-label { @apply whitespace-nowrap; }
-  /* The label hides only when "Sonnet 5.5" or "Opus 4.8" would not fit; the key below carries it. */
-  @container (max-width: 50px) { .lane-label { display: none; } }
-  .lane-mark { @apply absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 bg-tint px-px text-[12px] font-bold leading-none text-ink; }
-  .lane-mark[data-kind="cutoff"] { @apply bg-transparent text-[14px]; }
-  .lane-mark[data-edge="end"] { @apply -translate-x-full; }
-  .lane-key { @apply grid gap-1 text-xs; }
-  .lane-key li { @apply grid items-baseline gap-x-2; grid-template-columns: 1.5ch 13ch minmax(0, 1fr); }
-  .lane-key-glyph { @apply inline-flex justify-center font-bold text-ink; }
-  .lane-key-glyph svg { @apply translate-y-0.5; }
-  .lane-key-time { @apply tabular-nums text-muted; }
-  @container (max-width: 420px) {
-    .lane-row { grid-template-columns: 8ch minmax(0, 1fr); }
-    .lane-name { font-size: 10px; }
-    .lane-key li { grid-template-columns: 1.5ch minmax(0, 1fr); }
-    .lane-key li > span:last-child { grid-column: 2; }
-  }
   .table-note { @apply border-t border-border px-4 py-3 text-[11px] text-muted; }
   .read-note { @apply max-w-[1100px] border-t border-border pt-4 text-muted; }
   .read-note b { @apply text-ink; }
@@ -375,7 +279,8 @@
   .trial-legend { @apply mb-3 flex-wrap gap-x-4 gap-y-1.5 text-[11px] leading-none text-muted; }
   .trial-legend > span { @apply gap-1.5; }
   .trial-legend .run-dot[data-state="error"], .trial-legend .run-dot[data-state="refused"] { transform: translateY(-0.5px); }
-  .heat-chip { @apply grid min-w-[84px] gap-0.5 px-3 py-1.5 text-center text-[15px] font-semibold; }
+  .heat-chip { @apply relative grid min-w-[84px] gap-0.5 px-3 py-1.5 text-center text-[15px] font-semibold; }
+  .heat-chip-mark { @apply absolute right-1 top-1 flex text-reroute; }
   .heat-best { font-size: 10px; font-weight: 400; line-height: 1.1; color: var(--color-muted); }
   .heat-chip[data-tone="leader"] .heat-best { color: var(--color-green); }
   .verifier-verdict { @apply border border-border bg-sheet; }
@@ -542,10 +447,6 @@
   .runs-table th:first-child, .runs-table td:first-child { padding-left: 11px; }
   .runs-table th:last-child, .runs-table td:last-child { padding-right: 11px; }
   .runs-table :is(th, td):nth-child(n+4):nth-child(-n+6) { display: none; }
-  .runs-table .reroute-suffix { white-space: normal; }
-  /* Reroute prototype: with a Model column, keep Model and Checks, hide Time, Tokens and Cost. */
-  .runs-table[data-model] :is(th, td):nth-child(4) { display: table-cell; }
-  .runs-table[data-model] :is(th, td):nth-child(7) { display: none; }
   .page { padding: 28px 18px; }
   .page.results-page { padding-bottom: 24px; }
   .results-page #evals { margin-bottom: 0; }

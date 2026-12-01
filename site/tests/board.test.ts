@@ -83,16 +83,20 @@ test("refused trials get their own label and dot, and say when they are ignored"
   assert.doesNotMatch(task(buildBoard([evaluation], [row({ trial: 2 })])), /refusal|data-state="refused"/);
 });
 
-test("only the Overall and pillar drawers carry the refusal banner; the task drawer's rows say it", () => {
+test("only the Overall and pillar drawers carry the refusal status item; the task drawer's rows say it", () => {
   const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  for (const [data, banner] of [[buildBoard([evaluation], rows), "1 refused trial (scored as 0%)."],
-    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused trial ignored."]] as const) {
-    for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[])
-      assert.match(drawer(data, selection), new RegExp(`class="refusal-banner">.*${banner.replace(/[().]/g, "\\$&")}`));
+  for (const [data, label, tip] of [
+    [buildBoard([evaluation], rows), "1 refused (0%)", "1 refused trial (scored as 0%)."],
+    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (ignored)", "1 refused trial ignored."],
+  ] as const) {
+    for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
+      const html = drawer(data, selection);
+      assert.match(html, new RegExp(`class="drawer-status-bar".*data-kind="refusal"[^>]*aria-label="${tip.replace(/[().]/g, "\\$&")}[^"]*"[^>]*>.*?${label.replace(/[().]/g, "\\$&")}`));
+    }
     const task = drawer(data, { evaluation, agent, mode: "internet" });
-    assert.doesNotMatch(task, /refusal-banner/);
+    assert.doesNotMatch(task, /drawer-status-bar/);
     assert.match(task, /class="refusal-text">(Safety refusal|Refused)<\/td>/);
   }
 });
@@ -144,17 +148,17 @@ test("planned trials without a score are counted and marked on the board", () =>
   assert.deepEqual([...page.matchAll(/class="unscored-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]),
     ["3 trials have no score yet.", "3 trials have no score yet.", "1 trial has no score yet."]);
   assert.ok(page.includes('title="No trials yet">–</span>'));
-  // The Overall drawer says the same in a banner. The task drawer and trial view list each trial instead.
+  // The Overall and pillar drawers collect unscored counts in the unified status bar. Task and trial views list each trial instead.
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = { ...tasks[1], domain: "dapp-development" as const };
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
-  assert.ok(drawer({ agent, mode: "internet" }).includes('<p class="unscored-banner">3 trials have no score yet.</p><p>83% · 3 scored trials</p>'));
-  assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("unscored-banner"));
-  assert.ok(drawer({ agent, mode: "internet", pillar: "build" }).includes('<p class="unscored-banner">3 trials have no score yet.</p>'));
+  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored/);
+  assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
+  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored/);
   const task = drawer({ agent, mode: "internet", evaluation: token });
-  assert.ok(!task.includes("unscored-banner"));
+  assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
-  assert.ok(!drawer({ agent, mode: "internet", evaluation: token, run: 1 }).includes("unscored-banner"));
+  assert.ok(!drawer({ agent, mode: "internet", evaluation: token, run: 1 }).includes("drawer-status-bar"));
   // The Page task never ran: both planned trials get a row that cannot be opened.
   const page2 = drawer({ agent, mode: "internet", evaluation: { ...tasks[2], domain: "dapp-development" } });
   assert.deepEqual([...page2.matchAll(/<tr class="not-run"><td>Trial (\d)<\/td><td>Not run yet<\/td>/g)].map((match) => match[1]), ["1", "2"]);
