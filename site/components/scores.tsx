@@ -1,6 +1,6 @@
 "use client";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { AlertTriangle, Info, ShieldBan } from "lucide-react";
+import { AlertTriangle, Info, ShieldBan, Split } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { sentences } from "../src/refusals";
 import { pillarTaskCap } from "../src/board";
@@ -82,24 +82,30 @@ export function Unscored({ count }: { count: number }) {
 export function RefusalMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
   return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
 }
-// Corner icons for one score. Both can show; they sit side by side.
-export function CornerMarks({ missing = 0, refusal }: { missing?: number; refusal?: string[] }) {
-  if (!missing && !refusal) return null;
-  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{missing > 0 && <Unscored count={missing} />}</span>;
+// Marks a score that has trials another model finished. The bullets take the reroute color.
+export function RerouteMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
+    <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><Split aria-hidden="true" /></span>
+  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-reroute><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, sub }: {
+// Corner icons for one score, side by side: refusal, reroute, then unscored.
+export function CornerMarks({ missing = 0, refusal, reroute }: { missing?: number; refusal?: string[]; reroute?: string[] }) {
+  if (!missing && !refusal && !reroute) return null;
+  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{reroute && <RerouteMark lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
+}
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, reroute, sub }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
-  // Refusal lines show on the shield icon tooltip; `sub` adds a line under the score.
-  refusal?: string[]; sub?: ReactNode;
+  // Refusal and reroute lines show on their icon tooltips; `sub` adds a line under the score.
+  refusal?: string[]; reroute?: string[]; sub?: ReactNode;
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
   const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
   return <div className="score-wrap"><Hint text={hint}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
-      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""} Open details.`}>
+      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
       <span>{percent(score)}</span>{sub}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
     </button>
-  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} /></div>;
+  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} reroute={reroute} /></div>;
 }

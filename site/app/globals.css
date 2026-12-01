@@ -14,6 +14,7 @@
   --color-amber: #f2bf4f;
   --color-red: #ff7b7b;
   --color-refusal: #c39bff;
+  --color-reroute: #ff9a52;
   --color-concepts: #8fa0ff;
   --color-build: #67c8f0;
   --color-act: #f09ad0;
@@ -129,17 +130,36 @@
   .score-cell small { @apply absolute bottom-1 right-2 text-[10px] font-medium; }
   .score-wrap { @apply relative; }
   .corner-marks { @apply absolute right-1.5 top-1.5 flex items-center gap-1; }
-  .unscored-info { @apply flex text-amber; cursor: help; }
-  .refusal-info { @apply flex text-refusal; cursor: help; }
-  .unscored-info svg, .refusal-info svg { @apply h-5 w-5; }
+  .unscored-info, .refusal-info, .reroute-info { @apply grid h-5 w-5 place-items-center; cursor: help; }
+  .unscored-info { @apply text-amber; }
+  .refusal-info { @apply text-refusal; }
+  .reroute-info { @apply text-reroute; }
+  .refusal-info svg { width: 19px; height: 19px; }
+  .unscored-info svg, .reroute-info svg { width: 17px; height: 17px; }
   .matrix .corner-marks { @apply right-1 top-1 gap-0.5; }
-  .matrix .unscored-info svg, .matrix .refusal-info svg { @apply h-3.5 w-3.5; }
-  .refusal-inline-mark { @apply ml-1.5 inline-flex align-[-3px]; }
-  .refusal-inline-mark svg { @apply h-4 w-4; }
+  .matrix :is(.unscored-info, .refusal-info, .reroute-info) { @apply h-3.5 w-3.5; }
+  .matrix .refusal-info svg { width: 14px; height: 14px; }
+  .matrix .unscored-info svg, .matrix .reroute-info svg { width: 13px; height: 13px; }
+  .refusal-inline-mark, .reroute-inline-mark { @apply ml-1.5 inline-flex h-auto w-auto align-[-3px]; }
+  .refusal-inline-mark svg { width: 16px; height: 16px; }
+  .reroute-inline-mark svg { width: 15px; height: 15px; }
   .score-sub { @apply mt-0.5 inline-flex items-center gap-1 text-[11px] font-normal leading-none text-muted; }
   .refusal-text { @apply text-refusal; }
-  .refusal-banner, .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
-  .refusal-banner svg, .refusal-note svg { @apply shrink-0; }
+  .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
+  .refusal-note svg { @apply shrink-0; }
+  .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
+  .reroute-note svg { @apply shrink-0; }
+  .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
+  .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; }
+  .drawer-status-item[data-tip] { cursor: help; }
+  .drawer-status-item svg { @apply shrink-0; }
+  .drawer-status-item[data-kind="refusal"] { @apply text-refusal; }
+  .drawer-status-item[data-kind="reroute"] { @apply text-reroute; }
+  .drawer-status-item[data-kind="unscored"] { @apply text-amber; }
+  .drawer-status-sep { @apply text-border-strong; }
+  .trial-label-cell { @apply inline-flex items-center gap-1.5; }
+  .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
+  .trial-reroute-tip { @apply relative z-10; cursor: help; }
   .refusal-strip { @apply flex items-center gap-2 border border-refusal/25 bg-refusal/5 px-3 py-1.5 text-[11px] text-muted; }
   .refusal-strip svg { @apply h-3.5 w-3.5 shrink-0 text-refusal; }
   /* The switch and its info icon sit at the right end of the toolbar. */
@@ -218,7 +238,6 @@
   .detail-body { @apply grid gap-5; overflow-wrap: anywhere; }
   .drawer-header { @apply grid gap-2 border-b border-border pb-5 pr-8; }
   .drawer-header h1 { @apply text-[24px]; }
-  .unscored-banner { @apply border border-amber/30 bg-amber/5 px-3 py-2 text-xs text-amber; }
   .domain-scores { @apply mt-2 grid grid-cols-2 gap-2; }
   .domain-scores button { @apply grid content-start gap-2 border border-border-strong p-3 text-left text-xs transition-colors; }
   .domain-scores button:not(:disabled):hover { @apply border-accent; }
@@ -248,7 +267,8 @@
   .trial-legend { @apply mb-3 flex-wrap gap-x-4 gap-y-1.5 text-[11px] leading-none text-muted; }
   .trial-legend > span { @apply gap-1.5; }
   .trial-legend .run-dot[data-state="error"], .trial-legend .run-dot[data-state="refused"] { transform: translateY(-0.5px); }
-  .heat-chip { @apply grid min-w-[84px] gap-0.5 px-3 py-1.5 text-center text-[15px] font-semibold; }
+  .heat-chip { @apply relative grid min-w-[84px] gap-0.5 px-3 py-1.5 text-center text-[15px] font-semibold; }
+  .heat-chip-mark { @apply absolute right-1 top-1 flex text-reroute; }
   .heat-best { font-size: 10px; font-weight: 400; line-height: 1.1; color: var(--color-muted); }
   .heat-chip[data-tone="leader"] .heat-best { color: var(--color-green); }
   .verifier-verdict { @apply border border-border bg-sheet; }
@@ -263,6 +283,7 @@
   .tip-lines + .tip-bullets { @apply border-t border-border-strong pt-1.5; }
   .tip-bullets li { @apply flex gap-1.5; }
   .tip-bullets li::before { content: "•"; @apply text-refusal; }
+  .tip[data-reroute] .tip-bullets li::before { @apply text-reroute; }
   .info-hint { @apply inline-grid size-6 place-items-center text-muted; }
   .info-hint:hover, .info-hint:focus-visible { @apply text-ink; }
   .entry-check { @apply flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border; }

@@ -98,6 +98,7 @@ The retry adds no scored trial, consumes no normal retry, and reserves no extra 
 Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
+`rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
 ## Regrade saved work
