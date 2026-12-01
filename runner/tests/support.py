@@ -36,7 +36,9 @@ def cli(*args):
 def in_process(*args):
     """Run the command line cli(*args) would run, in this process: `-m ethevals.cli ...` or `scripts/ci.py ...`.
 
-    Same working directory and hidden keys as cli(), and the same exit status a fresh interpreter reports.
+    It uses cli()'s working directory and hidden keys, captures what the command prints, and turns SystemExit
+    into the exit status. Unlike a fresh interpreter, an uncaught exception reaches the test, and output that
+    child processes write is not captured.
     """
     args = [str(arg) for arg in args]
     if args[:2] == ["-m", "ethevals.cli"]:
