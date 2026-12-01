@@ -17,8 +17,13 @@ The images' Python packages are not pinned, so each rebuild could hold different
 ## The decision
 
 A published shared image tag is not rebuilt or replaced.
-`release.yml` builds and pushes only a tag that GHCR does not have yet.
+`release.yml` asks GHCR, without credentials, whether each tag is published, and builds and pushes only a tag that is not.
+A missing tag and a missing or private package count as not published, because no reader without credentials can pull them.
+When GHCR gives any other answer or none, the release stops without building.
 It still fails when readers without credentials cannot see a tag it pushed.
+
+The check trusts the tag, so every file a shared Dockerfile copies must be a listed build input.
+A test compares the two.
 
 Keep image tags, task hashes, scoring, and which jobs pull or build images unchanged. No saved trial reruns.
 

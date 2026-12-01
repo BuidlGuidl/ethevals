@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from ethevals.cli import main as ethevals, parse_args
@@ -332,13 +333,25 @@ def pull(tag):
 
 
 def published(tag):
-    """Whether readers without credentials can see the tag on GHCR."""
-    with tempfile.TemporaryDirectory(prefix="ethevals-public-image-") as anonymous:
-        try:
-            command("docker", "--config", anonymous, "manifest", "inspect", tag, stdout=subprocess.DEVNULL)
+    """Whether readers without credentials can see the tag on GHCR.
+
+    GHCR answers 404 for a missing tag and refuses the read token with 403 for a missing or private package.
+    Any other failure is no answer, and it raises so that publication stops instead of replacing a published tag.
+    """
+    repository, reference = tag.removeprefix("ghcr.io/").rsplit(":", 1)
+    try:
+        with urlopen(f"https://ghcr.io/token?scope=repository:{repository}:pull", timeout=30) as response:
+            token = json.load(response)["token"]
+        kinds = ("vnd.oci.image.index.v1", "vnd.docker.distribution.manifest.list.v2",
+                 "vnd.oci.image.manifest.v1", "vnd.docker.distribution.manifest.v2")
+        manifest = Request(f"https://ghcr.io/v2/{repository}/manifests/{reference}", method="HEAD", headers={
+            "Authorization": f"Bearer {token}", "Accept": ", ".join(f"application/{kind}+json" for kind in kinds)})
+        with urlopen(manifest, timeout=30):
             return True
-        except subprocess.CalledProcessError:
+    except HTTPError as error:
+        if error.code in (403, 404):
             return False
+        raise
 
 
 def images(args):

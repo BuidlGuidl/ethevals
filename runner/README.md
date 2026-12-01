@@ -278,6 +278,8 @@ It runs on pushes to `main`, except results-only changes, with `HF_TOKEN` and th
 It tags dataset changes `gh-<short sha>` and supports manual reruns without inputs.
 `scripts/ci.py images` builds shared images locally with the same pinned GHCR tags used by the source tasks.
 Its `--publish` flag pushes Linux amd64 and arm64 images for tags that are not published yet and leaves a published tag as it is.
+It stops without building when GHCR does not say whether a tag is published.
+To replace a broken published image, delete that tag's version on GHCR, then run `release.yml` again.
 Pull-request and fork jobs build locally.
 Trial and regrade jobs pull only the shared images their tasks name, and build any tag that is not published yet.
 None of them needs a prior image release.

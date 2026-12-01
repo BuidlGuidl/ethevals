@@ -1,9 +1,11 @@
 from pathlib import Path
 import importlib.util
+import io
 import json
 import shutil
 import subprocess
 import sys
+from urllib.error import HTTPError
 
 import pytest
 
@@ -82,31 +84,48 @@ def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatc
     assert '"dry_run": true' in capsys.readouterr().out
 
 
-def publish_images(monkeypatch, readable, public_push=True):
-    """Publish shared images against a fake GHCR whose anonymous readers see the `readable` tags.
+def fake_ghcr(monkeypatch, readable, private=(), status=None):
+    """Point scripts/ci.py at a fake GHCR and return the build commands that reach Docker.
 
-    Returns the publish call, the build commands it sent, and the Docker configs its reads used.
+    Readers without credentials see the `readable` tags. A push makes its tag readable too,
+    unless the tag is in `private`, whose package refuses the read token.
+    With `status`, every read fails with that HTTP status.
     """
-    import argparse
+    builds = []
 
-    builds, configs = [], []
+    def read(request, timeout):
+        url = request if isinstance(request, str) else request.full_url
+        if status:
+            raise HTTPError(url, status, "no answer", {}, None)
+        if "/token?" in url:
+            repository = url.split("scope=repository:")[1].removesuffix(":pull")
+            if any(tag.startswith(f"ghcr.io/{repository}:") for tag in private):
+                raise HTTPError(url, 403, "denied", {}, None)
+            return io.BytesIO(b'{"token": "anonymous"}')
+        assert request.get_header("Authorization") == "Bearer anonymous"
+        repository, reference = url.removeprefix("https://ghcr.io/v2/").split("/manifests/")
+        if f"ghcr.io/{repository}:{reference}" not in readable:
+            raise HTTPError(url, 404, "manifest unknown", {}, None)
+        return io.BytesIO()
 
-    def external(*args, **kwargs):
-        if args[3:5] == ("manifest", "inspect"):
-            assert args[:2] == ("docker", "--config")
-            assert list(Path(args[2]).iterdir()) == []
-            configs.append(Path(args[2]))
-            if args[5] not in readable:
-                raise subprocess.CalledProcessError(1, args)
-        elif args[:3] == ("docker", "buildx", "build"):
-            builds.append(args)
-            if public_push:
-                readable.add(args[args.index("--tag") + 1])
-        else:
-            raise AssertionError(args)
+    def docker(*args, **kwargs):
+        assert args[:3] == ("docker", "buildx", "build")
+        builds.append(args)
+        tag = args[args.index("--tag") + 1]
+        if tag not in private:
+            readable.add(tag)
 
-    monkeypatch.setattr(ci, "command", external)
-    return lambda: ci.images(argparse.Namespace(publish=True)), builds, configs
+    monkeypatch.setattr(ci, "urlopen", read)
+    monkeypatch.setattr(ci, "command", docker)
+    return builds
+
+
+def publish_exit_code(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["ci.py", "images", "--publish"])
+    try:
+        return ci.main()
+    except SystemExit as exit:
+        return exit.code
 
 
 def test_image_publication_uses_the_same_tags_as_local_builds(monkeypatch):
@@ -115,31 +134,41 @@ def test_image_publication_uses_the_same_tags_as_local_builds(monkeypatch):
     local = []
     monkeypatch.setattr(ci, "command", lambda *args, **kwargs: local.append(args))
     assert ci.images(argparse.Namespace(publish=False)) == 0
-    publish, builds, configs = publish_images(monkeypatch, set())
-    assert publish() == 0
+    builds = fake_ghcr(monkeypatch, set())
+    assert publish_exit_code(monkeypatch) == 0
     assert builds == [("docker", "buildx", "build", "--platform", "linux/amd64,linux/arm64", "--push", *args[2:])
                       for args in local]
-    assert configs and not any(config.exists() for config in configs)
 
 
 def test_publication_builds_only_tags_that_are_not_published(monkeypatch):
-    quiz, chain = ("ghcr.io/buidlguidl/" + image_tag(image=name) for name in ("quiz", "chain"))
-    tags = lambda builds: [args[args.index("--tag") + 1] for args in builds]
-    publish, builds, _ = publish_images(monkeypatch, {quiz})
-    assert publish() == 0
-    assert tags(builds) == [chain]
-    publish, builds, _ = publish_images(monkeypatch, {quiz, chain})
-    assert publish() == 0
+    builds = fake_ghcr(monkeypatch, {QUIZ})
+    assert publish_exit_code(monkeypatch) == 0
+    assert [args[args.index("--tag") + 1] for args in builds] == [CHAIN]
+    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN})
+    assert publish_exit_code(monkeypatch) == 0
     assert builds == []
 
 
-def test_private_images_fail_publication_before_it_can_continue(monkeypatch):
-    _, builds, _ = publish_images(monkeypatch, set(), public_push=False)
-    monkeypatch.setattr(sys, "argv", ["ci.py", "images", "--publish"])
-    with pytest.raises(SystemExit) as exit:
-        ci.main()
-    assert exit.value.code != 0
+def test_one_private_image_fails_publication_before_it_can_continue(monkeypatch):
+    builds = fake_ghcr(monkeypatch, set(), private={CHAIN})
+    assert publish_exit_code(monkeypatch) != 0
     assert len(builds) == len(BUILD_INPUTS)
+
+
+def test_publication_stops_without_building_when_ghcr_gives_no_answer(monkeypatch):
+    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN}, status=503)
+    assert publish_exit_code(monkeypatch) != 0
+    assert builds == []
+
+
+def test_shared_dockerfiles_copy_only_listed_build_inputs():
+    # A published tag is not rebuilt, so a copied file that the tag does not hash would never reach GHCR.
+    for name, inputs in BUILD_INPUTS.items():
+        lines = (ROOT / "runner/ethevals/images" / inputs[0]).read_text().splitlines()
+        copies = [line.split()[1:] for line in lines if line.startswith(("COPY ", "ADD "))]
+        sources = {word for words in copies if not any(word.startswith("--from") for word in words)
+                   for word in words[:-1] if not word.startswith("--")}
+        assert sources and sources <= set(inputs), name
 
 
 def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkeypatch):
