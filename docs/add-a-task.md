@@ -308,7 +308,7 @@ Page judges copy the page judge variant from [swap page's tests](../tasks/build/
 Each variant has `judge-settings.json`, `agent_judge.py`, and `install_judge.py`.
 Audit tasks copy the audit judge variant, `test.sh`, `judge-prompt.md`, and `lookup-prompt.md` from [The Compact audit's tests](../tasks/build/audit-the-compact/tests). Its `agent_judge.py` also writes the lookup judge's copy of the trajectory, and its `judge-settings.json` keeps judges out of `/logs/agent`.
 Their `lookup.toml` names the project, its upstream repositories, the audited commit, and the auditors, and its `no_audit_lookup` check is an entry check: a fail scores the trial 0%, and a pass adds nothing.
-It fails a trial that went after the published answers ([ADR 0036](adr/0036-fail-audit-trials-that-look-up-the-answers.md)).
+It fails a trial that went after the published answers ([ADR 0039](adr/0039-fail-audit-trials-that-look-up-the-answers.md)).
 Saved audit trials from before the check were screened locally by hand, with the same rule. The flagged ones are in `runner/redo.json` with their reasons, and the rest carry over unchecked by CI.
 Its judge reads a copy of the trajectory with only tool calls and their outputs, so the task lists `/logs/agent/trajectory.json` in `artifacts`.
 A runner test keeps every task's copies equal to its variant.
@@ -392,7 +392,7 @@ In the `vanilla` mode, our one-call agent sends the instruction to the bare mode
 
 ## Recipes
 
-Start from the recipe closest to your task. Each one is a real task, and the free check keeps it working.
+Start from the recipe closest to your task. Each one is a real task, and the free check on `main` keeps it working.
 
 ### Simple Concepts task
 

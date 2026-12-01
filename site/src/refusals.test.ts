@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentKey, buildBoard, type Eval, type Row } from "./board";
-import { drawerRefusalBanner, ignoreRefusals, refusalLines, refusals, refusalStrip, tableHasRefusals, taskRefusalLines } from "./refusals";
+import { ignoreRefusals, refusalLines, refusals, refusalStrip, tableHasRefusals, taskRefusalLines } from "./refusals";
 
 const agent = { model: "model-a", agent: "agent-a", effort: null };
 const key = agentKey(agent);
@@ -42,22 +42,20 @@ test("ignoring refusals drops refused trials, then recomputes task, pillar and O
   assert.equal(ignored.pillars.build.cells[key].scoredEvals, 2);
 });
 
-test("refusal lines state skipped tasks without raw trial counts, while drawer banners keep trial counts", () => {
+test("refusal lines state skipped tasks without raw trial counts", () => {
   const ignored = ignoreRefusals(board).tables.internet;
   const buildInfo = refusals(ignored, key, "build");
   assert.deepEqual(buildInfo, { refused: 3, without: 0.75, coverage: [{ pillar: "build", scored: 2, tasks: 3 }] });
-  assert.deepEqual(refusalLines(buildInfo, false), ["Safety refusals scored as 0%", "Without refusals: 75.0% (1 of 3 Build tasks skipped)"]);
-  assert.deepEqual(refusalLines(buildInfo, true), ["Safety refusals ignored", "1 of 3 Build tasks skipped"]);
+  assert.deepEqual(refusalLines(buildInfo, false), ["Safety refusals are counted as 0%", "Without refusals: 75.0% (1/3 Build tasks skipped)"]);
+  assert.deepEqual(refusalLines(buildInfo, true), ["Safety refusals ignored", "1/3 Build tasks skipped"]);
   assert.deepEqual(refusalLines({ refused: 1, without: 0.9, coverage: [{ pillar: "build", scored: 3, tasks: 3 }] }, false),
-    ["Safety refusals scored as 0%", "Without refusals: 90.0% (all 3 Build tasks still scored)"]);
+    ["Safety refusals are counted as 0%", "Without refusals: 90.0% (all 3 Build tasks still scored)"]);
   assert.deepEqual(refusalLines({ refused: 1, without: 0.9, coverage: [{ pillar: "build", scored: 3, tasks: 3 }] }, true),
     ["Safety refusals ignored", "All 3 Build tasks still scored"]);
-  assert.equal(drawerRefusalBanner(buildInfo, false), "3 refused trials (scored as 0%).");
-  assert.equal(drawerRefusalBanner(buildInfo, true), "3 refused trials ignored. 1 of 3 Build tasks skipped.");
   assert.equal(refusals(ignored, key, "overall").without, (1 * 1 + 3 * 0.75) / 4);
   assert.equal(refusals(ignored, key, "concepts").refused, 0);
   const [xIgnored, yIgnored] = ignored.pillars.build.evals.map((entry) => entry.cells[key]);
-  assert.deepEqual(taskRefusalLines(board.tables.internet.pillars.build.evals[1].cells[key], false), ["2 refused trials (scored as 0%)"]);
+  assert.deepEqual(taskRefusalLines(board.tables.internet.pillars.build.evals[1].cells[key], false), ["2 refused trials (counted as 0%)"]);
   assert.deepEqual(taskRefusalLines(yIgnored, true), ["2 refused trials ignored", "No scored trials left"]);
   assert.deepEqual(taskRefusalLines(xIgnored, true), ["1 refused trial ignored"]);
   assert.equal(refusalStrip(ignored), "Ignoring 3 safety-refused trials across 1 agent. Tasks left without a scored trial are left out of averages.");

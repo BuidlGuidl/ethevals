@@ -1,12 +1,12 @@
 import importlib.metadata
-import importlib.util
 import json
 from pathlib import Path
 import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from support import ROOT, load_helper
+
 JUDGE_VARIANTS = {
     'file judge': ('act/treasury-eth-sale', [
         'act/treasury-eth-sale',
@@ -17,13 +17,6 @@ JUDGE_VARIANTS = {
     'audit judge': ('build/audit-the-compact', sorted(f'build/{task.name}' for task in (ROOT / 'tasks/build').glob('audit-*'))),
     'page judge': ('build/swap-page', ['build/swap-page', 'build/aave-savings-page']),
 }
-
-
-def load_helper(name, file):
-    spec = importlib.util.spec_from_file_location(name, file)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.mark.parametrize('variant', JUDGE_VARIANTS)
@@ -144,6 +137,7 @@ def test_regrade_check_installs_only_for_an_uncached_judge(tmp_path, monkeypatch
         (tmp_path / 'reward.json').write_text('{"reward":1.0}')
 
     monkeypatch.setattr(regrade_checks, 'replay', replay)
+    # check_one replaces rewardkit.runner.run; recording it here restores it after the test.
     monkeypatch.setattr(rewardkit.runner, 'run', rewardkit.runner.run)
     regrade_checks.check_one()
     assert (events, json.loads((tmp_path / 'reward.json').read_text())) == (

@@ -65,9 +65,11 @@ A score with planned trials that have no score yet shows an amber warning triang
 The icon's tooltip gives the count, such as "18 trials have no score yet."
 It counts errors and trials that have not run, up to the job's `n_attempts` for each task in the selected mode.
 Overall, pillar scores, and task matrix cells carry it. A task without scored trials keeps its "–".
-The Overall and pillar drawers show the same sentence in an amber banner under the configuration.
+The Overall and pillar drawers count those trials in a status bar under the score, such as "18 unscored".
 The task drawer lists each trial instead, with a muted "Not run yet" row for each planned trial that has no saved trial.
-A score with trials stopped by a safety refusal on both tries shows a purple shield, apart from the amber warning triangle. The drawer gives those trials their own dot. The Overall and pillar drawers add a purple banner; the task drawer's rows say "Safety refusal", or "Refused" while refusals are ignored.
+A score with trials stopped by a safety refusal on both tries shows a purple shield, apart from the amber warning triangle. The drawer gives those trials their own dot. The Overall and pillar drawers' status bar counts them; the task drawer's rows say "Safety refusal", or "Refused" while refusals are ignored.
+A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
+The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The "Ignore refusals" switch at the right of the toolbar (`?refusals=ignore`) leaves those trials out of task, pillar, and Overall averages and re-sorts the leaderboard.
 While it is on, an affected score shows the score with refusals counted and, for a pillar, how many tasks still have a score.
 A trial that answered on the retry after a safety refusal keeps its score; only its trial view notes the refusal.

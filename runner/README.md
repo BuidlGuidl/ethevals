@@ -99,6 +99,7 @@ The retry adds no scored trial, consumes no normal retry, and reserves no extra 
 Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
+`rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
 ## Regrade saved work
@@ -128,7 +129,7 @@ A carried pass or fail, or a carried error with no retry left, moves onto the cu
 A carried error with a retry left keeps its retry count.
 A row already on the current instruction wins. Lint fails a claim that maps to an instruction the task no longer has, and the planner ignores it.
 The saved audit trials were screened locally before they carried over, and the flagged ones are in the redo list.
-This is a stopgap until task versions are settled. See [ADR 0036](../docs/adr/0036-fail-audit-trials-that-look-up-the-answers.md).
+This is a stopgap until task versions are settled. See [ADR 0039](../docs/adr/0039-fail-audit-trials-that-look-up-the-answers.md).
 Contract Build tasks with separate verifiers and no sidecars use Harbor's `trial regrade` on saved trial files.
 Other Build tasks that save all of `/workspace` run a fresh Harbor trial with a saved-work agent.
 See [ADR 0029](../docs/adr/0029-regrade-pages-from-saved-work.md).
@@ -172,7 +173,9 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 ## CI and publication
 
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
-It runs the [Harbor free check](../docs/harbor.md).
+It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
+[sweep.yml](../.github/workflows/sweep.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
+Nothing waits on it ([ADR 0038](../docs/adr/0038-pull-requests-check-the-tasks-they-change.md)).
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
@@ -303,7 +306,9 @@ The upload removes obsolete task files and the old Concepts task `data/` exports
 It runs on pushes to `main`, except results-only changes, with `HF_TOKEN` and the workflow's GHCR token.
 It tags dataset changes `gh-<short sha>` and supports manual reruns without inputs.
 `scripts/ci.py images` builds shared images locally with the same pinned GHCR tags used by the source tasks.
-Its `--publish` flag pushes Linux amd64 and arm64 images.
+Its `--publish` flag pushes Linux amd64 and arm64 images for tags that are not published yet and leaves a published tag as it is.
+It stops without building when GHCR does not say whether a tag is published.
+To replace a broken published image, delete that tag's version on GHCR, then run `release.yml` again.
 Pull-request and fork jobs build locally.
 Trial and regrade jobs pull only the shared images their tasks name, and build any tag that is not published yet.
 None of them needs a prior image release.
@@ -331,6 +336,14 @@ The default concurrency is one.
 
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.
-Pull-request CI runs it as parallel parts: `--part unit`, `--part free`, and `--part docker --shard I/3`.
-It skips the free and Docker parts when a pull request changes only `site/`, `docs/`, `results/`, or top-level Markdown.
+Pull-request CI runs it as parallel parts: `--part unit`, `--part free --shard I/N`, and `--part docker --shard I/3`.
+With `--part all`, `--shard` splits only the Docker proofs.
+`uv run python scripts/ci.py scope --base main` prints which parts the changes since `main` need:
+
+- A change inside a task folder runs that task's oracle and nop runs. A task folder is any folder under `tasks/` with a `task.toml`.
+- Any other change under `tasks/` runs every task, including a deleted task. So does a task folder whose name has a character other than a letter, a digit, `.`, `_`, `-`, or `/`.
+- A change only to `site/`, `docs/`, `results/`, `runner/tests/`, `runner/README.md`, or top-level Markdown runs no oracle or nop runs.
+- Any other change runs every task in four shards.
+- The Docker parts are skipped only when a pull request changes nothing but `site/`, `docs/`, `results/`, or top-level Markdown.
+
 Use a fresh output directory.

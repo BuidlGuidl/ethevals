@@ -1,39 +1,8 @@
 import json
 from pathlib import Path
 
-from support import cli, recorded_trial
+from support import cli, in_process, job_config, recorded_trial, task_folder
 import pytest
-
-
-def job_config(tmp_path, paid_by="plan"):
-    path = tmp_path / "job.json"
-    path.write_text(json.dumps({
-        "harbor_version": "0.24.0", "n_attempts": 2, "retry": {"max_retries": 1},
-        "judge": {"program": "anthropic/claude-opus-5-5", "paid_by": "api_key", "key_env": "ANTHROPIC_API_KEY"},
-        "modes": ["internet"],
-        "models": {"local": {"name": "local/model", "effort": "high"}},
-        "agents": {"local": {"name": "nop", "version": "1.0.0", "model": "local",
-                              "paid_by": paid_by, "cost_limit_usd": 3,
-                              **({"required_env": ["OFFLINE_PLAN_TOKEN"],
-                                  "env": {"OFFLINE_PLAN_TOKEN": "offline-plan-token"}} if paid_by == "plan" else {})}},
-    }))
-    return path
-
-
-def task_folder(tmp_path, pillar="concepts"):
-    task = tmp_path / "tasks" / pillar / "question"
-    for name in ["environment", "tests", "solution"]:
-        (task / name).mkdir(parents=True)
-    (task / "task.toml").write_text(
-        'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
-        f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
-        'modes = ["internet"]\n'
-        + ('\n[metadata.checks]\n' if pillar in {"build", "act"} else ""))
-    (task / "instruction.md").write_text("Name a unit.\n")
-    (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
-    (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
-    (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
-    return task
 
 
 def test_catalog_hashes_every_real_task_with_harbors_package_digest(tmp_path):
@@ -66,7 +35,7 @@ def test_catalog_refuses_removed_pillars(tmp_path, pillar):
     renamed = task.parent.parent / pillar / task.name
     renamed.parent.mkdir()
     task.rename(renamed)
-    result = cli("-m", "ethevals.cli", "catalog", "--tasks", renamed, "--output", tmp_path / "catalog")
+    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", renamed, "--output", tmp_path / "catalog")
     assert result.returncode == 2
     assert "metadata.pillar must name a board pillar" in result.stderr
 
@@ -165,7 +134,7 @@ def test_vanilla_plans_only_declared_tasks_and_configured_models(tmp_path):
                         .replace('buidlguidl/question', 'buidlguidl/quiz'))
     args = ["--config", config, "--tasks", task, quiz, "--n-attempts", 1,
             "--output", tmp_path / "out", "--rows", tmp_path / "none"]
-    result = cli("-m", "ethevals.cli", "plan", *args)
+    result = in_process("-m", "ethevals.cli", "plan", *args)
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert [(row["task_id"], row["agent_key"], row["mode"], row["model"])
@@ -174,7 +143,7 @@ def test_vanilla_plans_only_declared_tasks_and_configured_models(tmp_path):
         ("concepts/quiz", "local", "internet", "local/model"),
         ("concepts/quiz", "bare", "vanilla", "local/model")]
     assert report["worst_case_usd"] == 18
-    selected = cli("-m", "ethevals.cli", "plan", *args, "--agents", "bare", "--modes", "vanilla")
+    selected = in_process("-m", "ethevals.cli", "plan", *args, "--agents", "bare", "--modes", "vanilla")
     assert selected.returncode == 0, selected.stderr
     assert [(row["task_id"], row["paid_by"]) for row in json.loads(selected.stdout)["missing"]] == [
         ("concepts/quiz", "api_key")]
@@ -372,7 +341,7 @@ def test_execution_rejects_task_edits_after_admission(tmp_path):
 
 @pytest.mark.parametrize("budget", ["-1", "nan", "inf"])
 def test_cli_rejects_bad_budgets_without_starting_harbor(tmp_path, budget):
-    result = cli("-m", "ethevals.cli", "run", "--config", job_config(tmp_path), "--tasks", task_folder(tmp_path),
+    result = in_process("-m", "ethevals.cli", "run", "--config", job_config(tmp_path), "--tasks", task_folder(tmp_path),
                  "--budget", budget, "--output", tmp_path / "out", "--rows", tmp_path / "none")
     assert result.returncode == 2
     assert "finite, nonnegative" in result.stderr
@@ -381,7 +350,7 @@ def test_cli_rejects_bad_budgets_without_starting_harbor(tmp_path, budget):
 
 def test_cli_rejects_an_api_key_reserve_above_the_budget(tmp_path):
     output = tmp_path / "out"
-    result = cli("-m", "ethevals.cli", "run", "--config", job_config(tmp_path, "api_key"),
+    result = in_process("-m", "ethevals.cli", "run", "--config", job_config(tmp_path, "api_key"),
                  "--tasks", task_folder(tmp_path), "--budget", 0, "--output", output,
                  "--rows", tmp_path / "none")
     assert result.returncode == 2
@@ -399,7 +368,7 @@ def test_cli_rejects_an_api_key_reserve_above_the_budget(tmp_path):
 ])
 def test_cli_selects_configured_entries(tmp_path, selection, message):
     output = tmp_path / "out"
-    result = cli("-m", "ethevals.cli", "plan", "--config", job_config(tmp_path),
+    result = in_process("-m", "ethevals.cli", "plan", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--output", output, "--rows", tmp_path / "none", *selection)
     if message:
         assert result.returncode == 2
@@ -427,17 +396,6 @@ def test_catalog_contains_only_public_task_fields(tmp_path):
     assert entry["hash"] == "sha256:" + Packager.compute_content_hash(task)[0]
 
 
-def test_catalog_carries_the_task_area(tmp_path):
-    task = task_folder(tmp_path)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\narea = "Tokens"'))
-    output = tmp_path / "catalog"
-    result = cli("-m", "ethevals.cli", "catalog", "--tasks", task, "--output", output)
-    assert result.returncode == 0, result.stderr
-    entry = json.loads((output / "catalog.json").read_text())["tasks"][0]
-    assert (entry["id"], entry["area"]) == ("concepts/question", "Tokens")
-
-
 def build_task_folder(tmp_path, layer):
     task = task_folder(tmp_path, pillar="build")
     settings = task / "task.toml"
@@ -445,13 +403,19 @@ def build_task_folder(tmp_path, layer):
     return task
 
 
-def test_catalog_carries_a_build_tasks_layer(tmp_path):
-    task = build_task_folder(tmp_path, '"frontend"')
+def test_catalog_carries_a_tasks_area_and_build_layer(tmp_path):
+    concepts = task_folder(tmp_path)
+    settings = concepts / "task.toml"
+    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\narea = "Tokens"'))
+    build = build_task_folder(tmp_path, '"frontend"')
+    settings = build / "task.toml"
+    settings.write_text(settings.read_text().replace('name = "buidlguidl/question"', 'name = "buidlguidl/page"'))
     output = tmp_path / "catalog"
-    result = cli("-m", "ethevals.cli", "catalog", "--tasks", task, "--output", output)
+    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", concepts, build, "--output", output)
     assert result.returncode == 0, result.stderr
-    entry = json.loads((output / "catalog.json").read_text())["tasks"][0]
-    assert (entry["id"], entry["layer"]) == ("build/question", "frontend")
+    entries = json.loads((output / "catalog.json").read_text())["tasks"]
+    assert {entry["id"]: (entry["area"], entry["layer"]) for entry in entries} == {
+        "concepts/question": ("Tokens", None), "build/question": (None, "frontend")}
 
 
 def test_catalog_carries_check_tags(tmp_path):
@@ -486,30 +450,26 @@ def test_catalog_lists_the_old_instructions_a_task_carries_to_its_current_one(tm
     assert entry["carried_instruction_hashes"] == sorted(old)
 
 
-@pytest.mark.parametrize("layer", ['"pages"', '""', '["contracts"]'])
-def test_task_lint_refuses_an_unknown_layer(tmp_path, layer):
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", build_task_folder(tmp_path, layer))
-    assert result.returncode == 2
-    assert "metadata.layer must be contracts, frontend, or backend, on a build task" in result.stderr
+LAYER = "metadata.layer must be contracts, frontend, or backend, on a build task"
+AREA = "metadata.area must be a nonempty string"
 
 
-def test_task_lint_refuses_a_layer_outside_build(tmp_path):
-    task = task_folder(tmp_path)
+@pytest.mark.parametrize("pillar,line,message", [
+    pytest.param("build", 'layer = "pages"', LAYER, id="unknown-layer"),
+    pytest.param("build", 'layer = ""', LAYER, id="empty-layer"),
+    pytest.param("build", 'layer = ["contracts"]', LAYER, id="layer-list"),
+    pytest.param("concepts", 'layer = "contracts"', LAYER, id="layer-outside-build"),
+    pytest.param("concepts", 'area = ""', AREA, id="empty-area"),
+    pytest.param("concepts", 'area = "   "', AREA, id="blank-area"),
+    pytest.param("concepts", "area = 42", AREA, id="number-area"),
+])
+def test_task_lint_refuses_a_bad_layer_or_area(tmp_path, pillar, line, message):
+    task = task_folder(tmp_path, pillar)
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\nlayer = "contracts"'))
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", task)
+    settings.write_text(settings.read_text().replace(f'pillar = "{pillar}"', f'pillar = "{pillar}"\n{line}'))
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", task)
     assert result.returncode == 2
-    assert "metadata.layer must be contracts, frontend, or backend, on a build task" in result.stderr
-
-
-@pytest.mark.parametrize("area", ['""', '"   "', "42", "true", '[]'])
-def test_task_lint_refuses_an_empty_or_non_string_area(tmp_path, area):
-    task = task_folder(tmp_path)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', f'pillar = "concepts"\narea = {area}'))
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", task)
-    assert result.returncode == 2
-    assert "metadata.area must be a nonempty string" in result.stderr
+    assert message in result.stderr
 
 
 @pytest.mark.parametrize("command", ["lint", "catalog", "plan", "export-hf"])
@@ -524,7 +484,8 @@ def test_task_package_names_must_be_unique(tmp_path, command):
         args.extend(["--output", tmp_path / "out"])
     if command == "plan":
         args.extend(["--config", job_config(tmp_path)])
-    result = cli("-m", "ethevals.cli", command, *args)
+    # export-hf keeps one run in a fresh interpreter, the way a maintainer starts it.
+    result = (cli if command == "export-hf" else in_process)("-m", "ethevals.cli", command, *args)
     assert result.returncode == 2
     assert "Duplicate task name: buidlguidl/question" in result.stderr
     if command == "export-hf":

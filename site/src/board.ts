@@ -35,7 +35,7 @@ export interface Agent {
 }
 
 export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
-  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer"> & {
+  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer" | "rerouted_to"> & {
   // What the agent spent at API prices. The judge's cost is left out.
   cost: number | null;
   // The agent's input and output tokens, cached input included. Null with the cost: a row records both or neither,
@@ -166,6 +166,8 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
       cost_source: row.cost_source,
       paid_by: row.paid_by,
       no_answer: errored ? undefined : row.no_answer,
+      // Most trials were never rerouted, so they leave the key out of the page payload.
+      ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
       limit: errored ? null : row.limit,
       cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
         ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")

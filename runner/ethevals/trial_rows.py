@@ -9,6 +9,7 @@ from harbor.models.job.lock import TaskLock
 
 from .checks import JudgeError, read_details, read_reward
 from .no_answer import blocked_by_provider, no_answer
+from .reroutes import rerouted_models
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
@@ -97,6 +98,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         "model_cost_usd": cost, "judge_cost_usd": judge_cost, "judge": judge, "judge_paid_by": judge_paid_by,
         "cost_source": "free" if metadata["paid_by"] == "free" else "harbor" if cost is not None else "unavailable",
         "total_seconds": elapsed, "working_seconds": working,
+        "rerouted_to": rerouted_models(trajectory, metadata["model"]),
         "trajectory_file": str(trajectory.resolve()) if trajectory.is_file() else None,
         "trajectory_url": trajectory_url or (f"/trajectories/{result.id}.json" if trajectory.is_file() else None),
         "verifier_files": str((folder / "verifier").resolve()),

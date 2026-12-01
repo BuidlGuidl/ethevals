@@ -1,7 +1,9 @@
-import { AlertTriangle, ShieldBan } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { AlertTriangle, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
 import { isRefusedTrial } from "../src/refusals";
-import { percent, standing, type Peers } from "./scores";
+import { trialRerouteShort } from "../src/reroutes";
+import { Hint, percent, standing, type Peers } from "./scores";
 
 export const entryLabels: Readonly<Record<string, string>> = {
   compile: "Did not compile", answered: "No answer", no_answer: "No answer", report_written: "No report",
@@ -30,7 +32,7 @@ export function trialNote(trial: Trial): string {
     const { name, more } = score.stop;
     return `Gate check failed: ${checkName(name)}${more ? ` and ${more} more` : ""}`;
   }
-  return score.total ? `${score.passed} of ${score.total} passed` : "No checks counted";
+  return score.total ? `${score.passed}/${score.total} passed` : "No checks counted";
 }
 
 // Planned trial numbers with no saved trial. `missing` counts errors and trials not run, up to the job's attempts.
@@ -41,8 +43,10 @@ export function notRunTrials({ trials, missing, errors }: Pick<EvalCell, "trials
 }
 
 export const trialScoreText = ({ score, ignored }: Trial) => score.value === null ? "Not scored" : ignored ? "Ignored" : percent(score.value);
-export const trialHint = (trial: Trial) =>
-  `Trial ${trial.trial} · ${trial.score.value === null || trial.ignored ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}`;
+export function trialHint(trial: Trial): string {
+  const reroute = trialRerouteShort(trial)?.replace(/\.$/, "");
+  return `Trial ${trial.trial} · ${trial.score.value === null || trial.ignored ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}${reroute ? ` · ${reroute}` : ""}`;
+}
 export const taskHint = (cell: EvalCell, peers: Peers) =>
   [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map(trialHint)].join("\n");
 
@@ -67,4 +71,41 @@ export function TrialLegend({ refused = false }: { refused?: boolean }) {
     <span><TrialDot state="error" /> Error</span>
     {refused && <span><TrialDot state="refused" /> Safety refusal</span>}
   </p>;
+}
+
+// A small Split icon beside "Trial N". The switcher's buttons cannot hold a focusable tooltip, so it uses a title there.
+export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; interactive?: boolean }) {
+  const tip = trialRerouteShort(trial);
+  if (!tip) return null;
+  if (!interactive) {
+    return <span className="trial-reroute-icon" title={tip} aria-label={tip}><Split size={11} strokeWidth={2.4} aria-hidden="true" /></span>;
+  }
+  return <Hint text={tip}>
+    <span className="trial-reroute-icon trial-reroute-tip" role="img" aria-label={tip} tabIndex={0}>
+      <Split size={12} strokeWidth={2.3} aria-hidden="true" />
+    </span>
+  </Hint>;
+}
+
+// One line in the Overall and pillar drawers for the trials rolled up out of sight. Only an item with more to say
+// than its label gets a tooltip: the skipped tasks while refusals are ignored.
+export function DrawerStatusBar({ missing, refused, refusalTip, ignoring, rerouted }: {
+  missing: number; refused: number; refusalTip?: string; ignoring: boolean; rerouted: number;
+}) {
+  const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string; tip?: string }[] = [];
+  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />,
+    label: `${refused} refused (${ignoring ? "not counted in score" : "counted as 0%"})`, tip: ignoring ? refusalTip : undefined });
+  if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
+  if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
+  if (!items.length) return null;
+  return <div className="drawer-status-bar" role="group" aria-label="Trial notes">
+    {items.map((item, index) => {
+      const content = <span className="drawer-status-item" data-kind={item.kind} data-tip={item.tip ? "" : undefined}
+        tabIndex={item.tip ? 0 : undefined} aria-label={item.tip ? `${item.label}. ${item.tip}` : undefined}>{item.icon}{item.label}</span>;
+      return <Fragment key={item.kind}>
+        {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
+        {item.tip ? <Hint text={item.tip}>{content}</Hint> : content}
+      </Fragment>;
+    })}
+  </div>;
 }

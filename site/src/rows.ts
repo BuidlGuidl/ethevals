@@ -22,6 +22,8 @@ export const rowSchema = z.object({
   trial: z.number().int().positive(),
   status: z.enum(["passed", "failed", "error"]),
   no_answer: z.array(z.object({ kind: z.enum(["refused", "empty"]), stop_reason: z.string().nullable() })).optional(),
+  // Models other than the requested one that answered for the agent mid-trial.
+  rerouted_to: z.array(z.string().min(1)).optional(),
   checks: z.record(z.string(), z.object({ passed: z.boolean(), reason: z.string().min(1) })),
   error_kind: z.string().nullable(),
   error_reason: z.string().nullable(),
