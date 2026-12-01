@@ -278,27 +278,27 @@ def publish_artifacts(args):
 
 # Oracle and nop results depend only on task folders and the code that runs them.
 # These paths reach neither, so a pull request that changes only them skips the oracle and nop runs.
-NO_TASK_EFFECT = ("site/", "docs/", "results/", "runner/tests/")
+NO_TASK_EFFECT = ("site/", "docs/", "results/", "runner/tests/", "runner/README.md")
 FREE_SHARDS = 4  # shards for a full sweep
 TASKS_PER_SHARD = 10  # an oracle and a nop run take about 77 seconds per task
 
 
-def free_scope(changed, tasks, folders):
+def free_scope(changed, tasks):
     """The tasks whose oracle and nop runs a change can affect: "none", a list of task folders, or "all".
 
-    `tasks` holds the task folders at head and `folders` every tasks/<pillar>/<name> folder at head,
-    so a deleted task selects nothing and a folder that is not a task selects every task.
-    Any path this does not know selects every task.
+    `tasks` holds the task folders at head. A path inside one selects that task. Any other path under
+    tasks/, such as a deleted task or a shared folder, selects every task, and so does a task folder whose
+    name the workflow's shell could split or expand. Outside tasks/, only NO_TASK_EFFECT and top-level
+    Markdown select nothing.
     """
     selected = set()
     for path in changed:
-        parts = path.split("/")
-        if parts[0] == "tasks" and len(parts) > 3:
-            if (folder := "/".join(parts[:3])) in tasks:
-                selected.add(folder)
-            elif folder in folders:
+        if path.startswith("tasks/"):
+            folder = next((task for task in tasks if path.startswith(f"{task}/")), None)
+            if folder is None or not re.fullmatch(r"[A-Za-z0-9._/-]+", folder):
                 return "all"
-        elif not (path.startswith(NO_TASK_EFFECT) or (path.endswith(".md") and parts[0] != "tasks")):
+            selected.add(folder)
+        elif not (path.startswith(NO_TASK_EFFECT) or re.fullmatch(r"[^/]+\.md", path)):
             return "all"
     return sorted(selected) or "none"
 
@@ -320,9 +320,11 @@ def scope(args):
     """Print which checks a pull request needs, as GitHub job outputs."""
     changed = command("git", "diff", "--name-only", "--no-renames", args.base, "HEAD",
                       capture_output=True).stdout.splitlines()
-    tasks = {path.parent.as_posix() for path in Path("tasks").glob("*/*/task.toml")}
-    folders = {path.as_posix() for path in Path("tasks").glob("*/*") if path.is_dir()}
-    free = free_scope(changed, tasks, folders)
+    root = Path(command("git", "rev-parse", "--show-toplevel", capture_output=True).stdout.strip())
+    tasks = {path.parent.relative_to(root).as_posix() for path in (root / "tasks").rglob("task.toml")}
+    if not tasks:
+        raise ValueError(f"No task folders found under {root / 'tasks'}.")
+    free = free_scope(changed, tasks)
     count = 0 if free == "none" else FREE_SHARDS if free == "all" else min(FREE_SHARDS, -(-len(free) // TASKS_PER_SHARD))
     lines = [f"docker={str(docker_scope(changed)).lower()}", f"free={str(count > 0).lower()}",
              f"shards={json.dumps(list(range(1, count + 1)))}",
@@ -337,8 +339,8 @@ def scope(args):
 def checks(args):
     # CI runs the parts as parallel jobs; locally, the default runs them all in order.
     tasks = None  # the free check's default: every task
-    if args.part in ("all", "free") and (args.tasks or args.shard):
-        tasks = sorted(args.tasks or (path.parent for path in Path("tasks").glob("*/*/task.toml")))
+    if args.part == "free" and (args.tasks or args.shard):
+        tasks = sorted(args.tasks or (path.parent for path in Path("tasks").rglob("task.toml")))
         tasks = shard(tasks, args.shard) if args.shard else tasks
     free = args.part in ("all", "free") and tasks != []
     if free or args.part in ("all", "docker"):
@@ -472,7 +474,8 @@ def main():
     checks_parser.add_argument("--output", type=Path, required=True)
     checks_parser.add_argument("--part", choices=("all", "unit", "free", "docker"), default="all",
                                help="Run one part of the PR job: unit and site, the free check, or the Docker proofs.")
-    checks_parser.add_argument("--shard", help="With --part free or docker, run shard I of N, written I/N.")
+    checks_parser.add_argument("--shard", help="Run shard I of N, written I/N: of the oracle and nop runs with --part free, "
+                                    "of the Docker proofs with --part docker or all.")
     checks_parser.add_argument("--tasks", nargs="+", type=Path,
                                help="With --part free, run the oracle and nop runs on these task folders only.")
     scope_parser = commands.add_parser("scope", help="Print which checks the changes since a base commit need.")

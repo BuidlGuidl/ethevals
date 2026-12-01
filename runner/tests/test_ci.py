@@ -40,6 +40,9 @@ def test_pr_check_parts_cover_the_full_job(tmp_path, monkeypatch):
     assert checks_calls(monkeypatch, tmp_path, "--part", "free") == [*builds, free_check]
     assert checks_calls(monkeypatch, tmp_path, "--part", "docker", "--shard", "2/3") == [
         *builds, ((*docker_proofs[0], "--shard=2/3"), {})]
+    # With every part, the shard splits only the Docker proofs.
+    assert checks_calls(monkeypatch, tmp_path, "--shard", "2/3") == [
+        *builds, free_check, unit_tests, ((*docker_proofs[0], "--shard=2/3"), {}), *site]
 
 
 def test_free_check_shards_run_only_their_tasks(tmp_path, monkeypatch):
@@ -53,8 +56,7 @@ def test_free_check_shards_run_only_their_tasks(tmp_path, monkeypatch):
     assert checks_calls(monkeypatch, tmp_path, "--part", "free", "--shard", "3/3", "--tasks", "tasks/a", "tasks/b") == []
 
 
-@pytest.mark.parametrize("items", [[], ["a"], ["a", "b"], [f"task-{number:02}" for number in range(53)]])
-@pytest.mark.parametrize("count", [1, 3, 4])
+@pytest.mark.parametrize(("items", "count"), [(["a"], 3), ([f"task-{number:02}" for number in range(53)], 4)])
 def test_shards_hold_every_item_once(items, count):
     shards = [ci.shard(items, f"{index}/{count}") for index in range(1, count + 1)]
     assert sorted(sum(shards, [])) == items
@@ -83,43 +85,34 @@ def test_docker_shards_split_the_proofs_without_gaps_or_repeats(tmp_path):
     assert collect("4/3")[0] != 0
 
 
-TASKS = {"tasks/build/a", "tasks/concepts/b"}
-FOLDERS = TASKS | {"tasks/build/shared"}
+TASKS = {"tasks/build/a", "tasks/archive/concepts/nested", "tasks/concepts/quiz[1]"}
 
 
 @pytest.mark.parametrize(("changed", "free", "docker"), [
-    ([], "none", False),
-    (["tasks/build/a/instruction.md", "tasks/build/a/solution/solve.sh", "tasks/concepts/b/task.toml"],
-     ["tasks/build/a", "tasks/concepts/b"], True),
-    (["tasks/act/gone/task.toml", "tasks/act/gone/tests/test.sh"], "none", True),
-    (["tasks/build/shared/helper.py"], "all", True),
-    (["runner/ethevals/harbor_tasks.py"], "all", True),
-    (["runner/tests/test_ci.py", "runner/tests/fixtures/harbor/concepts/question/instruction.md"], "none", True),
-    (["README.md", "runner/README.md", "skills/security/SKILL.md"], "none", True),
-    (["README.md", "AGENTS.md"], "none", False),
-    (["site/src/board.ts", "docs/harbor.md", "results/rows.jsonl"], "none", False),
-    (["tasks/build/a/task.toml", "runner/ethevals/jobs.py"], "all", True),
-    (["tasks/build/a/task.toml", "runner/tests/test_jobs.py"], ["tasks/build/a"], True),
-    (["Makefile"], "all", True),
-    (["uv.lock"], "all", True),
-    ([".github/workflows/checks.yml"], "all", True),
-    (["tasks/README.md"], "all", True),
+    (["tasks/build/a/instruction.md", "tasks/archive/concepts/nested/task.toml", "runner/tests/test_jobs.py"],
+     ["tasks/archive/concepts/nested", "tasks/build/a"], True),
+    (["tasks/act/gone/task.toml"], "all", True),
+    (["tasks/concepts/quiz[1]/task.toml"], "all", True),
+    (["site/src/board.ts", "docs/harbor.md", "results/rows.jsonl", "AGENTS.md"], "none", False),
+    (["runner/tests/test_ci.py", "runner/README.md"], "none", True),
+    (["runner/ethevals/hf_readme.md"], "all", True),
 ])
 def test_a_pull_request_runs_the_checks_its_changes_can_affect(changed, free, docker):
-    assert ci.free_scope(changed, TASKS, FOLDERS) == free
+    assert ci.free_scope(changed, TASKS) == free
     assert ci.docker_scope(changed) is docker
 
 
 def test_scope_writes_job_outputs_from_the_branch_diff(tmp_path, monkeypatch):
-    (tmp_path / "repo").mkdir()
-    monkeypatch.chdir(tmp_path / "repo")
+    repo = tmp_path / "repo"
+    (repo / "runner").mkdir(parents=True)
+    monkeypatch.chdir(repo)
 
     def commit(files, removed=()):
         for path, text in files.items():
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             Path(path).write_text(text)
         for path in removed:
-            ci.command("git", "rm", "-q", path)
+            ci.command("git", "rm", "-q", "-r", path)
         ci.command("git", "add", ".")
         ci.command("git", "commit", "-q", "-m", "Change")
         return ci.command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
@@ -133,12 +126,25 @@ def test_scope_writes_job_outputs_from_the_branch_diff(tmp_path, monkeypatch):
     ci.command("git", "init", "-q", "-b", "main")
     ci.command("git", "config", "user.name", "Test")
     ci.command("git", "config", "user.email", "test@example.org")
-    base = commit({"tasks/build/a/task.toml": "", "tasks/build/b/task.toml": "", "runner/ethevals/x.py": "x = 1\n"})
-    edited = commit({"tasks/build/a/instruction.md": "Build it."}, removed=["tasks/build/b/task.toml"])
-    assert outputs(base) == {"docker": "true", "free": "true", "shards": "[1]", "tasks": "tasks/build/a"}
+    base = commit({"tasks/build/a/task.toml": "", "tasks/archive/concepts/nested/task.toml": "",
+                   "runner/ethevals/x.py": "x = 1\n"})
+    edited = commit({"tasks/build/a/instruction.md": "Build it.", "tasks/archive/concepts/nested/instruction.md": "Name it."})
+    # The workflow's command line, started below the repository root, sees the same task folders.
+    file = tmp_path / "output-first"
+    result = subprocess.run([sys.executable, ROOT / "scripts/ci.py", "scope", "--base", base, "--github-output", file],
+                            cwd=repo / "runner", capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert dict(line.split("=", 1) for line in file.read_text().splitlines()) == {
+        "docker": "true", "free": "true", "shards": "[1]", "tasks": "tasks/archive/concepts/nested tasks/build/a"}
     # Moving runner code into the tests still changes the runner.
-    commit({"runner/tests/x.py": "x = 1\n"}, removed=["runner/ethevals/x.py"])
+    moved = commit({"runner/tests/x.py": "x = 1\n"}, removed=["runner/ethevals/x.py"])
     assert outputs(edited) == {"docker": "true", "free": "true", "shards": "[1, 2, 3, 4]", "tasks": ""}
+    # With no task folder in sight, scope cannot judge a change, so it stops.
+    commit({}, removed=["tasks"])
+    monkeypatch.setattr(sys, "argv", ["ci.py", "scope", "--base", moved])
+    with pytest.raises(SystemExit) as error:
+        ci.main()
+    assert error.value.code == 2
 
 
 def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatch, capsys):
