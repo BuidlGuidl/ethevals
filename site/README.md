@@ -39,6 +39,7 @@ Malformed rows and duplicate trials fail with their file and line.
 The loader accepts schema version 8 and skips older rows.
 The loader stamps rows without hashes from task history. It leaves the results file unchanged.
 It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash.
+A row on an old instruction that the task's `tests/regrade-from.json` carries to the current one counts too, until that trial has a row on the current instruction.
 A row keeps its last result while its checks hash is behind.
 If a Build or Act row has the current checks hash, every non-entry check in the row needs a tag.
 A missing tag fails the build with the task, check name, and row location.

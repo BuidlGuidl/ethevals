@@ -47,8 +47,12 @@ def task_entry(path: Path, config: JobSettings | None = None) -> dict:
 
 def write_catalog(paths: list[Path], output: Path) -> None:
     entries = [task_entry(path) for path in paths]
-    for entry in entries:
+    for path, entry in zip(paths, entries):
         del entry["checks_inputs"]
+        # The board shows a carried old row until the trial has a row on the current instruction.
+        carried = carried_instructions(regrade_options(path), entry["instruction_hash"])
+        if carried:
+            entry["carried_instruction_hashes"] = carried
     if len({entry["id"] for entry in entries}) != len(entries):
         raise ValueError("Task IDs must be unique")
     names = set()
@@ -80,10 +84,14 @@ def read_redo(path: Path) -> list[dict]:
     return entries
 
 
+def carried_instructions(options: dict, instruction_hash: str) -> list[str]:
+    """The old instruction hashes that the task's claim carries to its current instruction."""
+    return sorted(old for old, new in options["regrade_instructions"].items() if new == instruction_hash)
+
+
 def carried_rows(rows: list[dict], task: dict) -> list[dict]:
     """Move saved rows onto the current instruction when the task's claim carries their old instruction to it."""
-    options = task["regrade"]
-    sources = {old for old, new in options["regrade_instructions"].items() if new == task["instruction_hash"]}
+    sources = set(carried_instructions(task["regrade"], task["instruction_hash"]))
     return fold_rows([{**row, "instruction_hash": task["instruction_hash"]} for row in rows
                       if row.get("task_id") == task["id"] and row.get("instruction_hash") in sources
                       and row.get("environment_hash") == task["environment_hash"]])
