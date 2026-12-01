@@ -152,9 +152,9 @@ test("planned trials without a score are counted and marked on the board", () =>
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = { ...tasks[1], domain: "dapp-development" as const };
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
-  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored \(not counted in score\)/);
+  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored<\/span>/);
   assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
-  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored \(not counted in score\)/);
+  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*aria-label="3 trials have no score yet\."[^>]*>.*?3 unscored<\/span>/);
   const task = drawer({ agent, mode: "internet", evaluation: token });
   assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);

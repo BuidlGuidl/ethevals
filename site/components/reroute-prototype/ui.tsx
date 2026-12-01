@@ -41,7 +41,7 @@ export function DrawerStatusBar({ missing, refused, refusalBanner, ignoring, rer
     items.push({
       key: "unscored", kind: "unscored",
       icon: <AlertTriangle size={13} aria-hidden="true" />,
-      label: `${missing} unscored (not counted in score)`,
+      label: `${missing} unscored`,
       tip: unscored(missing),
     });
   }
