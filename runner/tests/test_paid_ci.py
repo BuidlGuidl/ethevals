@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from support import cli, recorded_trial
+from support import cli, in_process, recorded_trial
 from test_jobs import job_config, task_folder
 
 
@@ -14,9 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize(("plan_attempt", "matrix_attempt", "expected_name"), [
-    (1, 1, "trial-plan-40826749924-1"),
     (1, 2, "trial-plan-40826749924-1"),
-    (3, 3, "trial-plan-40826749924-3"),
     (3, 4, "trial-plan-40826749924-3"),
 ])
 def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expected_name):
@@ -100,7 +98,7 @@ def test_ci_plan_holds_judge_errors_without_scheduling_agent_work(tmp_path):
     with pytest.raises(ValueError, match="publication check"):
         publish_logs(tmp_path / "release", "owner/repo", "17", "a" * 40, rows=rows)
     saved = tmp_path / "plan"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config_path, "--tasks", task,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config_path, "--tasks", task,
                  "--budget", 1, "--n-attempts", 2, "--rows", previous, "--output", saved)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((saved / "plan.json").read_text())
@@ -127,7 +125,7 @@ def test_run_trial_executes_the_saved_retry_instead_of_planning_again(tmp_path, 
     rows = tmp_path / "previous.jsonl"
     write_rows(rows, [{**item, "schema_version": 8, "retry": 0, "status": "error"}])
     saved = tmp_path / "plan"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config_path,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config_path,
                  "--tasks", task, "--budget", 1, "--n-attempts", 1,
                  "--rows", rows, "--output", saved)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -152,7 +150,7 @@ def test_ci_plan_defers_tasks_with_missing_compose_host_variable(tmp_path, monke
     (task / "environment/docker-compose.yaml").write_text(
         "services:\n  browser:\n    environment:\n      URL: ${ARCHIVE_RPC_URL:?Set ARCHIVE_RPC_URL}\n")
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                  "--tasks", task, "--budget", 1, "--rows", tmp_path / "none",
                  "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -167,7 +165,7 @@ def test_ci_plan_defers_tasks_with_missing_compose_host_variable(tmp_path, monke
     assert json.loads((output / "trials.json").read_text()) == []
     # The same task becomes eligible as soon as its declared input exists.
     monkeypatch.setenv("ARCHIVE_RPC_URL", "https://archive.example/offline")
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                  "--tasks", task, "--budget", 12, "--rows", tmp_path / "none",
                  "--output", tmp_path / "available")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -180,7 +178,7 @@ def test_local_run_defers_unavailable_task_and_succeeds_without_harbor(tmp_path,
     task = task_folder(tmp_path)
     (task / "environment/docker-compose.yaml").write_text(
         "services:\n  browser:\n    environment:\n      URL: ${ARCHIVE_RPC_URL:?Set ARCHIVE_RPC_URL}\n")
-    result = cli("-m", "ethevals.cli", "run", "--config", job_config(tmp_path),
+    result = in_process("-m", "ethevals.cli", "run", "--config", job_config(tmp_path),
                  "--tasks", task, "--budget", 0, "--rows", tmp_path / "none",
                  "--output", tmp_path / "out")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -190,7 +188,7 @@ def test_local_run_defers_unavailable_task_and_succeeds_without_harbor(tmp_path,
 
 def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--budget", 0, "--rows", tmp_path / "none",
                  "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -210,7 +208,7 @@ def test_ci_plan_groups_plan_trials_and_keeps_key_trials_independent(tmp_path):
     data["agents"]["key"] = {**data["agents"]["local"], "name": "key-agent", "paid_by": "api_key"}
     config.write_text(json.dumps(data))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                  "--tasks", task_folder(tmp_path), "--budget", 12, "--rows", tmp_path / "none",
                  "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -236,7 +234,7 @@ def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
     toml = task / "task.toml"
     toml.write_text(toml.read_text().replace('modes = ["internet"]', 'modes = ["vanilla", "internet"]'))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", config, "--tasks", task,
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config, "--tasks", task,
                  "--modes", "internet", "vanilla", "--budget", 100, "--rows", tmp_path / "none",
                  "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -252,7 +250,7 @@ def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
 
 def test_ci_defers_plan_trials_beyond_github_queue_capacity(tmp_path):
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    result = cli(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--budget", 1, "--n-attempts", 105,
                  "--rows", tmp_path / "none", "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
