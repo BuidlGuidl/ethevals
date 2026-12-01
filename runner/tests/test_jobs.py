@@ -404,14 +404,18 @@ def build_task_folder(tmp_path, layer):
 
 
 def test_catalog_carries_a_tasks_area_and_build_layer(tmp_path):
-    task = build_task_folder(tmp_path, '"frontend"')
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "build"\narea = "Tokens"'))
+    concepts = task_folder(tmp_path)
+    settings = concepts / "task.toml"
+    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\narea = "Tokens"'))
+    build = build_task_folder(tmp_path, '"frontend"')
+    settings = build / "task.toml"
+    settings.write_text(settings.read_text().replace('name = "buidlguidl/question"', 'name = "buidlguidl/page"'))
     output = tmp_path / "catalog"
-    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", task, "--output", output)
+    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", concepts, build, "--output", output)
     assert result.returncode == 0, result.stderr
-    entry, = json.loads((output / "catalog.json").read_text())["tasks"]
-    assert (entry["id"], entry["area"], entry["layer"]) == ("build/question", "Tokens", "frontend")
+    entries = json.loads((output / "catalog.json").read_text())["tasks"]
+    assert {entry["id"]: (entry["area"], entry["layer"]) for entry in entries} == {
+        "concepts/question": ("Tokens", None), "build/question": (None, "frontend")}
 
 
 def test_catalog_carries_check_tags(tmp_path):
@@ -463,7 +467,8 @@ def test_task_package_names_must_be_unique(tmp_path, command):
         args.extend(["--output", tmp_path / "out"])
     if command == "plan":
         args.extend(["--config", job_config(tmp_path)])
-    result = in_process("-m", "ethevals.cli", command, *args)
+    # export-hf keeps one run in a fresh interpreter, the way a maintainer starts it.
+    result = (cli if command == "export-hf" else in_process)("-m", "ethevals.cli", command, *args)
     assert result.returncode == 2
     assert "Duplicate task name: buidlguidl/question" in result.stderr
     if command == "export-hf":

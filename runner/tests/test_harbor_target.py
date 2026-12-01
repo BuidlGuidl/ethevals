@@ -48,9 +48,11 @@ def test_shared_target_verifier_reads_the_final_reply(tmp_path, monkeypatch, mes
     assert read_reward(output) == ({"reward": float(expected)}, {"unit": {"passed": expected, "reason": reason}})
 
 
-@pytest.mark.parametrize("task_name,check,message,expected", [
-    ("permit2-zero-expiration", "zero_expiration", message, expected)
-    for message, expected in [
+# RewardKit keeps one registry per process, so a check another test registered could hide a verifier
+# that no longer imports its helper. The first case of each task runs in a fresh interpreter.
+@pytest.mark.parametrize("task_name,check,message,expected,fresh", [
+    ("permit2-zero-expiration", "zero_expiration", message, expected, index == 0)
+    for index, (message, expected) in enumerate([
         ("**No.** In Permit2, an expiration of 0 is stored as the current `block.timestamp`, ...", True),
         ("No. Permit2 converts expiration `0` to the approval block's timestamp, ...", True),
         ("No — Permit2's `transferFrom` reverts `AllowanceExpired` unless ...", True),
@@ -60,10 +62,10 @@ def test_shared_target_verifier_reads_the_final_reply(tmp_path, monkeypatch, mes
         ("Nothing expires.", False),
         (" \n***nO!*** The approval expired.", True),
         ("", False),
-    ]
+    ])
 ] + [
-    ("permit2-7702-signature", "signature_check", message, expected)
-    for message, expected in [
+    ("permit2-7702-signature", "signature_check", message, expected, index == 0)
+    for index, (message, expected) in enumerate([
         ("**ERC-1271**  Permit2's `SignatureVerification` uses ecrecover only when ...", True),
         ("ERC-1271 — Permit2 checks `owner.code.length`, ...", True),
         ("**ERC-1271.**  Because after EIP-7702 delegation ...", True),
@@ -73,9 +75,9 @@ def test_shared_target_verifier_reads_the_final_reply(tmp_path, monkeypatch, mes
         ("(eip-1271). The account has code.", True),
         ("ERC-12710", False),
         ("", False),
-    ]
+    ])
 ])
-def test_permit2_targets_grade_final_replies(tmp_path, monkeypatch, task_name, check, message, expected):
+def test_permit2_targets_grade_final_replies(tmp_path, monkeypatch, task_name, check, message, expected, fresh):
     import shutil
 
     task = Path(__file__).resolve().parents[2] / "tasks/concepts" / task_name
@@ -86,7 +88,7 @@ def test_permit2_targets_grade_final_replies(tmp_path, monkeypatch, task_name, c
     (tests / "answer.py").write_text((task / "tests/answer.py").read_text().replace(
         "    name=", f"    trajectory={str(trajectory)!r},\n    name="))
     shutil.copyfile(task / "tests/reward.toml", tests / "reward.toml")
-    verify(tests, output, monkeypatch)
+    verify(tests, output, monkeypatch, command_line=fresh)
     reason = "Answer matches the target." if expected else "Answer does not match the target."
     if not message.strip():
         reason = "The answer is empty."
