@@ -145,8 +145,8 @@
   .reroute-inline-mark svg { width: 15px; height: 15px; }
   .score-sub { @apply mt-0.5 inline-flex items-center gap-1 text-[11px] font-normal leading-none text-muted; }
   .refusal-text { @apply text-refusal; }
-  .refusal-banner, .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
-  .refusal-banner svg, .refusal-note svg { @apply shrink-0; }
+  .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
+  .refusal-note svg { @apply shrink-0; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
   .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
@@ -160,18 +160,6 @@
   .trial-label-cell { @apply inline-flex items-center gap-1.5; }
   .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
   .trial-reroute-tip { @apply relative z-10; cursor: help; }
-  .reroute-disclosure { @apply border border-border bg-sheet; }
-  .reroute-disclosure summary { @apply flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-muted; list-style: none; }
-  .reroute-disclosure summary::-webkit-details-marker { display: none; }
-  .reroute-disclosure summary::before { content: "+"; @apply text-reroute; }
-  .reroute-disclosure[open] summary::before { content: "−"; }
-  .reroute-disclosure summary:hover { @apply bg-tint text-ink; }
-  .reroute-disclosure summary span { @apply ml-auto text-[11px] text-dim; }
-  .reroute-table-wrap { @apply overflow-x-auto border-t border-border; }
-  .reroute-models-table { @apply w-full text-left text-xs; }
-  .reroute-models-table th { @apply bg-tint px-3 py-1.5 text-[11px] font-normal text-muted; }
-  .reroute-models-table td { @apply border-t border-border px-3 py-2 tabular-nums; }
-  .reroute-models-table tr[data-fallback] td:first-child { @apply text-reroute; }
   .refusal-strip { @apply flex items-center gap-2 border border-refusal/25 bg-refusal/5 px-3 py-1.5 text-[11px] text-muted; }
   .refusal-strip svg { @apply h-3.5 w-3.5 shrink-0 text-refusal; }
   /* The switch and its info icon sit at the right end of the toolbar. */
@@ -250,7 +238,6 @@
   .detail-body { @apply grid gap-5; overflow-wrap: anywhere; }
   .drawer-header { @apply grid gap-2 border-b border-border pb-5 pr-8; }
   .drawer-header h1 { @apply text-[24px]; }
-  .unscored-banner { @apply border border-amber/30 bg-amber/5 px-3 py-2 text-xs text-amber; }
   .domain-scores { @apply mt-2 grid grid-cols-2 gap-2; }
   .domain-scores button { @apply grid content-start gap-2 border border-border-strong p-3 text-left text-xs transition-colors; }
   .domain-scores button:not(:disabled):hover { @apply border-accent; }

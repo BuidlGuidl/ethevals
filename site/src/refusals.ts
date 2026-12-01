@@ -87,17 +87,13 @@ const skippedLine = ({ pillar, scored, tasks }: Refusals["coverage"][number], ca
   return `${capitalize ? "All" : "all"} ${tasks} ${names[pillar]} tasks still scored`;
 };
 
+export const refusalCoverage = (info: Refusals): string[] => info.coverage.map((entry) => skippedLine(entry, true));
+
 // Short lines for a leaderboard or Compare shield tooltip. Keeps trial counts out of the top table.
 export function refusalLines(info: Refusals, ignoring: boolean): string[] {
-  if (ignoring) return ["Safety refusals ignored", ...info.coverage.map((entry) => skippedLine(entry, true))];
+  if (ignoring) return ["Safety refusals ignored", ...refusalCoverage(info)];
   const detail = info.coverage.map((entry) => skippedLine(entry)).join(", ");
   return ["Safety refusals scored as 0%", `Without refusals: ${precise(info.without)} (${detail})`];
-}
-
-// Drawer header banner, where individual trials are listed below.
-export function drawerRefusalBanner(info: Refusals, ignoring: boolean): string {
-  if (!ignoring) return `${trials(info.refused)} (scored as 0%).`;
-  return sentences([`${trials(info.refused)} ignored`, ...info.coverage.map((entry) => skippedLine(entry, true))]);
 }
 
 // Short lines for a task score.

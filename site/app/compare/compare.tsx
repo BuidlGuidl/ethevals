@@ -7,31 +7,26 @@ import { readMode } from "../../src/modes";
 import { Configuration } from "../../components/configuration";
 import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
-import { Hint, RefusalMark, formulas, percent, pp } from "../../components/scores";
+import { Hint, RefusalMark, RerouteMark, formulas, percent, pp } from "../../components/scores";
 import { ignoreRefusals, refusalLines, refusals, tableHasRefusals } from "../../src/refusals";
 import { RefusalSwitch } from "../../components/refusal-controls";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { ignoringRefusals, updateQuery, useQuery } from "../../components/url-state";
-import { boardRerouteLines, reroutedIn, routeBoard, totalTasksIn } from "../../components/reroute-prototype/data";
-import { RerouteMark } from "../../components/reroute-prototype/ui";
+import { boardRerouteLines } from "../../src/reroutes";
 
 export default function Compare({ data: base }: { data: BoardData }) {
   const query = useQuery();
   const ignored = useMemo(() => ignoreRefusals(base), [base]);
   const ignoring = ignoringRefusals(query);
-  const scored = ignoring ? ignored : base;
-  const data = useMemo(() => routeBoard(scored), [scored]);
+  const data = ignoring ? ignored : base;
   const mode = readMode(query.get("mode"));
   const table = data.tables[mode];
   const refusal = (agent: Agent, scope: "overall" | Pillar) => {
     const info = refusals(ignored.tables[mode], agentKey(agent), scope);
     return info.refused ? refusalLines(info, ignoring) : undefined;
   };
-  const reroute = (agent: Agent, scope: "overall" | Pillar) => {
-    const key = agentKey(agent), hits = reroutedIn(table, key, scope);
-    return hits.length ? boardRerouteLines(hits, scope, totalTasksIn(table, key, scope)) : undefined;
-  };
+  const reroute = (agent: Agent, scope: "overall" | Pillar) => boardRerouteLines(table, agentKey(agent), scope);
   // Each label stands for its whole row, so it shows the row's total.
   const rowCost = (agent: Agent) => ({ cost: table.summaries[agentKey(agent)].cost, tokens: table.summaries[agentKey(agent)].tokens, plan: table.summaries[agentKey(agent)].plan });
   const keys = table.agents.map(agentKey);

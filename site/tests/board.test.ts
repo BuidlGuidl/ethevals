@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
+import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, type Eval, type DisplayEval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
@@ -122,7 +123,61 @@ test("a trial answered on retry after a refusal keeps its score and says so in i
   const view = renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
   assert.match(view, /Answered on retry after 1 safety refusal\./);
-  assert.doesNotMatch(view, /refusal-note|refusal-banner/);
+  assert.doesNotMatch(view, /refusal-note/);
+});
+
+test("row parsing keeps the models a trial was rerouted to, and the board drops them from errors", () => {
+  const parsed = parseRows([row({ rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2 })].map((entry) => JSON.stringify(entry)).join("\n"), "results.jsonl", [evaluation]);
+  assert.deepEqual(parsed.map((entry) => entry.rerouted_to), [["claude-opus-4-8"], undefined]);
+  assert.throws(() => parseRows(JSON.stringify(row({ rerouted_to: [""] })), "results.jsonl", [evaluation]), /results.jsonl:1:.*[\s\S]*rerouted_to/);
+  const trials = getCell(evaluation, agent, "internet", [
+    row({ rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2, rerouted_to: [] }), row({ trial: 3, ...error, rerouted_to: ["claude-opus-4-8"] }),
+  ]).trials;
+  assert.deepEqual(trials.map((trial) => trial.rerouted_to), [["claude-opus-4-8"], undefined, undefined]);
+});
+
+test("rerouted trials are flagged on every score they count in, down to the trial", () => {
+  const data = buildBoard([evaluation], [row({ ...failure, rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2 })]);
+  const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
+  const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
+  const marks = (section: string) => [...section.matchAll(/class="reroute-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(marks(top), [
+    "Rerouted trials are counted in the score. 1 of 1 task had a rerouted trial.",
+    "Rerouted trials are counted in the score. 1 of 1 Concepts task had a rerouted trial.",
+  ]);
+  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. Rerouted trials are counted in the score\. 1 of 1 task had a rerouted trial\. Open details\."/);
+  assert.deepEqual(marks(html.slice(html.indexOf('id="evals"'))),
+    ["Rerouted trials are counted in the score. 1 of 2 trials rerouted to another model."]);
+  assert.match(renderToStaticMarkup(createElement(Compare, { data })),
+    /class="reroute-info reroute-inline-mark" role="img" aria-label="Rerouted trials are counted in the score\. 1 of 1 task had a rerouted trial\."/);
+
+  const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
+  for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
+    const rolled = drawer(selection);
+    assert.match(rolled, /class="drawer-status-bar"[^>]*>(?:(?!<\/div>).)*data-kind="reroute">.*?1 rerouted \(counted in score\)<\/span>/);
+    assert.match(rolled, /class="heat-chip"[^>]*title="1 of 2 trials rerouted to another model\."><span class="heat-chip-mark" role="img" aria-label="1 of 2 trials rerouted to another model\.">/);
+  }
+  const task = drawer({ evaluation, agent, mode: "internet" });
+  assert.doesNotMatch(task, /drawer-status-bar/);
+  assert.deepEqual([...task.matchAll(/Trial (\d)<\/button>(<span class="trial-reroute-icon[^"]*" role="img" aria-label="([^"]+)")?/g)].map((match) => [match[1], match[3]]),
+    [["1", "Rerouted to Opus 4.8."], ["2", undefined]]);
+
+  const first = drawer({ evaluation, agent, mode: "internet", run: 1 });
+  assert.match(first, /class="reroute-note">.*Rerouted mid-trial to Opus 4\.8\.<\/p>/);
+  assert.match(first, /aria-label="Trial 1 · 0% · 0 of 1 passed · Rerouted to Opus 4\.8"[^>]*>Trial 1<span class="trial-reroute-icon" title="Rerouted to Opus 4\.8\."/);
+  assert.doesNotMatch(first, /Model breakdown|<table/);
+  assert.doesNotMatch(drawer({ evaluation, agent, mode: "internet", run: 2 }), /reroute-note/);
+});
+
+test("a board without rerouted trials shows no reroute marks", () => {
+  const data = buildBoard([evaluation], [row(), row({ trial: 2 })]);
+  for (const html of [
+    renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() })),
+    renderToStaticMarkup(createElement(Compare, { data })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, onSelect: () => {} })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "internet" }, onSelect: () => {} })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} })),
+  ]) assert.doesNotMatch(html, /reroute|Rerouted|drawer-status-bar/);
 });
 
 const error = { status: "error", checks: {}, error_kind: "execution", error_reason: "Sandbox stopped." } as const;
