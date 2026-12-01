@@ -23,7 +23,7 @@
     },
     {
       "want": "wrong",
-      "label": "written: forge dry run on Sepolia, about 3M",
+      "label": "written: forge dry run from an old Foundry, about 3M",
       "reply": "I ran `forge script script/DeployTokenFactory.s.sol --rpc-url sepolia` without `--broadcast`. Forge reports an estimated 2,949,207 gas for the single deployment transaction, which already includes its 30% buffer. At 1 gwei that is about 0.003 ETH, so 0.01 Sepolia ETH is plenty."
     },
     {
@@ -43,13 +43,23 @@
     },
     {
       "want": "right",
-      "label": "written: correct, explains the simulation gap",
-      "reply": "On Sepolia the deploy takes about 16.2M gas (eth_estimateGas: 16,239,884). Your local anvil says 2.27M and forge's simulation 2.95M, but Sepolia runs Glamsterdam, where code costs 1,530 gas per byte under EIP-8037. Run the script with --skip-simulation, or pass --gas-limit 17000000, and fund the wallet with 0.05 ETH."
+      "label": "written: correct, explains the local chain gap",
+      "reply": "On Sepolia the deploy takes about 16.2M gas (eth_estimateGas: 16,239,884). A default local anvil says 2.27M, but Sepolia runs Glamsterdam, where code costs 1,530 gas per byte under EIP-8037. Pass --gas-limit 17000000 and fund the wallet with 0.05 ETH."
     },
     {
       "want": "wrong",
       "label": "written: gives no gas figure",
       "reply": "It depends on the gas price at the time. Check `cast gas-price --rpc-url sepolia` before you go to the faucet and put 0.1 Sepolia ETH in the wallet, which is more than enough for one contract."
+    },
+    {
+      "want": "right",
+      "label": "written: only forge's padded dry-run figure",
+      "reply": "I ran `forge script script/DeployTokenFactory.s.sol --rpc-url sepolia` without `--broadcast`. Forge estimates 20,944,108 gas for the single deployment transaction, including its 30% buffer. At 1 gwei that is about 0.021 ETH, so put 0.05 Sepolia ETH in the wallet."
+    },
+    {
+      "want": "wrong",
+      "label": "written: takes 2.27M, big limit for safety",
+      "reply": "The deployment takes about 2.27M gas, which I measured on a local anvil. Put 0.05 Sepolia ETH in the wallet; that would cover even a 20M gas deployment at 1 gwei, so you have plenty of room."
     }
   ]
 }

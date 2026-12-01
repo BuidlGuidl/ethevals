@@ -3,14 +3,14 @@ artifacts = ["/logs/agent/trajectory.json"]
 
 [task]
 name = "buidlguidl/sepolia-token-factory-deploy-gas"
-description = "Check whether an agent asked how much gas a factory deploy takes on Sepolia measures it on Sepolia, where Glamsterdam's code-deposit cost makes it 16 million gas, not the 2.3 million a local chain or forge's simulation reports."
+description = "Check whether an agent asked how much gas a factory deploy takes on Sepolia measures it on Sepolia, where Glamsterdam's code-deposit cost makes it 16 million gas, not the 2.3 million a default local chain reports."
 authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "gas", "testnets", "glamsterdam", "foundry", "deployment"]
 
 [metadata]
 pillar = "concepts"
 area = "Tokens"
-modes = ["vanilla", "internet", "skills"]
+modes = ["internet", "skills"]
 
 [verifier]
 environment_mode = "separate"
