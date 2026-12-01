@@ -12,7 +12,7 @@ from ethevals.jobs import budget_check, plan, run
 from ethevals.publish import publish_logs
 from ethevals.secret_check import check_folder, check_output, remember_secrets, require_checked, secret_values, stage_artifact
 from ethevals.trial_rows import recover_rows
-from test_jobs import job_config, task_folder
+from support import ci_script, job_config, task_folder
 
 
 @pytest.mark.parametrize("location", ["agent/trajectory.json", "verifier/reward-details.json"])
@@ -49,7 +49,7 @@ def test_local_run_withholds_secret_files_and_keeps_a_safe_error_row(tmp_path, m
 @pytest.mark.parametrize("location", [None, "agent/trajectory.json", "result.json"])
 def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_path, monkeypatch, capsys, caplog, location):
     import yaml
-    from test_ci import ci
+    ci = ci_script()
 
     config = load_job(job_config(tmp_path, "free"))
     config.agents["local"].name = "oracle"

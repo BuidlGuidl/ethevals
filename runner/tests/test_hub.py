@@ -11,7 +11,7 @@ from ethevals.jobs import plan
 from ethevals.publish import publish_logs
 from ethevals.secret_check import check_output
 from ethevals.trial_rows import fold_rows, recover_rows
-from test_jobs import job_config, task_folder
+from support import job_config, task_folder
 
 
 JOB_ID = "ceba51dd-02c4-4eb5-9139-1ad7220a4a13"
@@ -163,11 +163,12 @@ def test_local_run_uploads_only_with_flag_and_hides_key_from_agent(tmp_path, mon
         assert not (tmp_path / "upload-args").exists()
 
 
-@pytest.mark.parametrize("key_env", ["HARBOR_API_KEY", "ARCHIVE_UPLOAD_TOKEN"])
-def test_hub_credential_comes_from_config_and_tasks_cannot_request_it(tmp_path, monkeypatch, key_env):
+def test_hub_credential_comes_from_config_and_tasks_cannot_request_it(tmp_path, monkeypatch):
     from ethevals.harbor_tasks import lint_task
     from ethevals.secret_check import secret_values
 
+    # A key name other than the default proves the config, not a constant, names the credential.
+    key_env = "ARCHIVE_UPLOAD_TOKEN"
     task = task_folder(tmp_path)
     config = load_job()
     config.hub.key_env = key_env

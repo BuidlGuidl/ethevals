@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { loadBoard, parseRows } from "../src/load";
+import { loadBoard, loadCatalog, parseRows } from "../src/load";
 import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
 
@@ -19,7 +19,7 @@ const paid: Row = {
   total_seconds: 8, working_seconds: 7, trajectory_url: null, limit: null,
 };
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, tasks: unknown[] = [evaluation]) {
   const scratch = path.join(siteRoot, ".test-tmp");
   mkdirSync(scratch, { recursive: true });
   const root = mkdtempSync(path.join(scratch, "loader-"));
@@ -28,12 +28,44 @@ function fixture(t: TestContext) {
   mkdirSync(path.join(site, ".catalog"), { recursive: true });
   mkdirSync(path.join(root, "tasks"));
   mkdirSync(path.join(root, "results"));
-  writeFileSync(path.join(site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks: [evaluation] }));
+  const catalog = path.join(site, ".catalog/catalog.json");
+  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks }));
   const rows = path.join(root, "results/rows.jsonl");
-  return { root, site, rows, write: (values: Partial<Row>[]) => {
+  return { root, site, rows, catalog, write: (values: Partial<Row>[]) => {
     writeFileSync(rows, "\n" + values.map((value) => JSON.stringify({ ...paid,
       skills_hash: value.mode === "skills" ? "current-pack" : null, ...value })).join("\n"));
   } };
+}
+
+test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
+  const checks = { test_transfer: "gate", test_rounding: "judgment" };
+  const f = fixture(t, [evaluation, { ...evaluation, id: "build/token", pillar: "build", checks }]);
+  const [concepts, build] = loadCatalog(f.catalog).evals;
+  assert.equal(concepts.checks, undefined);
+  assert.deepEqual(build.checks, checks);
+});
+
+test("the catalog rejects unknown check tag values", (t) => {
+  const f = fixture(t, [{ ...evaluation, id: "act/send-token", pillar: "act", checks: { transfer: "bonus" } }]);
+  assert.throws(() => loadCatalog(f.catalog), /cannot load task catalog/);
+});
+
+for (const pillar of ["build", "act"]) {
+  test(`the board rejects current ${pillar} rows with untagged checks and accepts older rows`, (t) => {
+    const id = `${pillar}/token`;
+    const f = fixture(t, [{ ...evaluation, id, pillar, checks: { acceptance: "gate", missing: "judgment" } }]);
+    const pass = { passed: true, reason: "Matches." };
+    const checks = { compile: pass, acceptance: pass, renamed: { passed: false, reason: "Differs." } };
+    f.write([{ task_id: id, status: "failed", checks }]);
+    assert.throws(() => loadBoard({}, f.site), {
+      message: `${f.rows}:2: Missing check tags for ${id}: renamed.`,
+    });
+    f.write([{ task_id: id, status: "failed", checks, checks_hash: "old" }]);
+    const data = loadBoard({}, f.site);
+    assert.equal(data.tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+    f.write([{ task_id: id, checks: { compile: pass, acceptance: pass } }]);
+    assert.equal(loadBoard({}, f.site).tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+  });
 }
 
 for (const [name, change, message] of [
@@ -70,7 +102,7 @@ test("loader accepts v8 rows, ignores unused metadata, and skips older rows", (t
   writeFileSync(f.rows, JSON.stringify({ ...paid, retry: 1,
     model_metered_usd: 9, grader_metered_usd: 8, agent_version: "1.0", images: { default: "image:1" } }));
   const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
-  assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.25]);
+  assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.2]);
   assert.equal("retry" in cell.trials[0], false);
   assert.equal("model_metered_usd" in cell.trials[0], false);
   assert.deepEqual(parseRows(JSON.stringify({ ...paid, schema_version: 7 }) + "\n" + JSON.stringify(paid), "rows.jsonl", []), [paid]);
@@ -183,15 +215,21 @@ test("published URLs reach the board and unsafe URLs fail with a line number", (
   assert.throws(() => loadBoard({}, f.site), /rows.jsonl:2:/);
 });
 
-test("default site paths do not depend on the process working directory", () => {
+test("explicit demo loading produces fixture scores regardless of the working directory", () => {
   const previous = process.cwd();
   try {
     process.chdir(path.dirname(siteRoot));
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
-    assert.equal(board.tables.internet.pillars.concepts.cells['["Demo model A","Demo agent A","high"]'].score, 0.8333333333333333);
+    const key = '["Demo model A","Demo agent A","high"]';
+    const pillar = board.tables.internet.pillars.concepts;
+    const cell = pillar.evals.find((entry) => entry.id === "concepts/units")!.cells[key];
+    assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
+    assert.equal(pillar.cells[key].score, 0.8333333333333333);
   } finally {
     process.chdir(previous);
   }
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "1", ETHEVALS_ROWS: "rows.jsonl" }), /Choose ETHEVALS_DEMO or ETHEVALS_ROWS/);
 });
 
 test("committed errors remain visible without unpublished release links", (t) => {
@@ -203,5 +241,6 @@ test("committed errors remain visible without unpublished release links", (t) =>
   assert.deepEqual([cell.passed, cell.total, cell.errors], [1, 1, 1]);
   assert.equal(cell.trials[0].trajectoryUrl, "https://github.com/example/ethevals/releases/download/results-1/trial.json");
   assert.equal(cell.trials[1].trajectoryUrl, null);
-  assert.equal(cell.trials[1].error_reason, "Provider unavailable.");
+  assert.equal(cell.trials[1].score.value, null);
+  assert.doesNotMatch(JSON.stringify(cell.trials[1]), /Provider unavailable\./);
 });

@@ -10,9 +10,7 @@ from ethevals.job_config import JudgeSettings, load_job
 from ethevals.jobs import decide_saved_row, plan, task_entry
 from ethevals.regrade import regrade_options
 from ethevals.trial_rows import fold_rows, recover_regrades, results_row, trial_identity, write_rows
-from support import recorded_trial
-from test_agent_judges import agent_task
-from test_jobs import job_config
+from support import agent_task, job_config, recorded_trial
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD_HASHES = {
@@ -95,7 +93,7 @@ def test_browser_judge_only_changes_use_the_workspace_kind_when_available(tmp_pa
         task = page
         settings = task / "task.toml"
         settings.write_text('artifacts = [{source = "/workspace"}]\n' + settings.read_text().replace(
-            'pillar = "concepts"', 'pillar = "build"'))
+            'pillar = "concepts"', 'pillar = "build"') + '\n[metadata.checks]\nexplained = "judgment"\n')
     before = task_entry(task, config)
     judge = task / "tests/judge.toml"
     judge.write_text(judge.read_text().replace("unit explained?", "unit explained correctly?"))

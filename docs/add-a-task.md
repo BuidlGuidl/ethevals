@@ -52,6 +52,7 @@ Let's look at each piece:
 | `[metadata].area`             | no                | a non-empty string naming the part of dapp development, such as Lending or Swaps |
 | `[metadata].layer`            | no                | for a Build task, what the agent writes: `contracts`, `frontend`, or `backend` |
 | `[metadata].modes`            | yes               | any of `vanilla`, `internet`, and `skills`                                |
+| `[metadata.checks]`           | Build and Act     | each check name and its tag, except entry checks                           |
 | `[verifier].environment_mode` | no                | `shared` for a task with a chain, `separate` for one without              |
 | `[verifier].user`             | no                | `root` for Forge tests                                                    |
 | `[verifier.env]`              | if it has criteria | the two optional judge credentials, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` |
@@ -69,6 +70,14 @@ Which agents run, how many trials each gets (`n_attempts`), and how many retries
 The board sets no time limit of its own, so Harbor's defaults apply. The agent has none, and the verifier gets 10 minutes.
 Add `[agent].timeout_sec` or `[verifier].timeout_sec` only when your task needs a different one.
 
+For a Build or Act task, list each check by the name the verifier reports under `[metadata.checks]`.
+Use `"gate"` for a gate check that tests a requirement in the instruction.
+Use `"judgment"` for a judgment check that tests what an experienced Ethereum developer does without being told.
+Leave entry checks out of the table. Their names are `compile`, `answered`, `no_answer`, and `report_written`.
+Leave out the whole table for Concepts tasks.
+A trial that does nothing must score 0%, so the starting files have to fail a gate check or an entry check. The free check tests this.
+Add no other key under `[metadata]`. Lint rejects it.
+
 ### `README.md`
 
 `README.md` tells people why the task exists and what it catches.
@@ -79,15 +88,15 @@ Use these sections, in this order:
 | --------------------- | ----------------------------------------------------------------------------- |
 | `# <title>`           | two or three sentences on what the user asks and what the task checks        |
 | `## The instruction`  | `instruction.md`, word for word, as a blockquote so it wraps on GitHub: every line starts with `> `, and a `>` line separates paragraphs |
-| `## What it touches`  | the areas the task touches, and the gotchas in each that the instruction leaves out |
+| `## What it touches`  | the areas the task touches, and what the instruction leaves out in each |
 | `## The checks`       | a table with every check by name, what it proves, and its area                |
-| `## Why it matters`   | where the same gotchas hurt real projects, with links                         |
+| `## Why it matters`   | where the same mistakes hurt real projects, with links                         |
 | `## Notes`            | optional caveats, such as a known contract that passes every check            |
 
 In the blockquote, start every line with `> ` and put a lone `>` line between paragraphs.
 A unit test fails the pull request if a section is missing, if the quoted instruction differs from `instruction.md`, or if the table leaves out a check.
 Write the README before the tests.
-If you can't name a gotcha that the instruction leaves out, the task probably won't tell agents apart.
+If you can't name something that the instruction leaves out, the task probably won't tell agents apart.
 The [token governor README](../tasks/build/token-governor/README.md) is a full example.
 
 ### `instruction.md`
@@ -167,7 +176,7 @@ The recipes below show two real setups.
 `tests/` holds the checks that decide whether the agent got it right.
 Harbor copies it in only after the agent stops, and runs `tests/test.sh`.
 
-A check is one pass-or-fail result with a name and a one-line reason. A trial passes only if every check passes.
+A check is one pass-or-fail result with a name and a one-line reason. The board turns a trial's checks into a trial score, defined in [CONTEXT.md](../CONTEXT.md).
 Check the outcome the instruction asked for, and give every failure a reason that says what went wrong.
 Split separate requirements into separate checks, so a failure tells readers which one broke.
 You pick the checks that fit your task, and you can use more than one kind:
@@ -378,7 +387,7 @@ In the `vanilla` mode, our one-call agent sends the instruction to the bare mode
 
 ## Recipes
 
-Start from the recipe closest to your task. Each one is a real task, and the free check keeps it working.
+Start from the recipe closest to your task. Each one is a real task, and the free check on `main` keeps it working.
 
 ### Simple Concepts task
 
@@ -547,6 +556,16 @@ keywords = ["ethereum", "governance", "react", "wagmi", "anvil"]
 [metadata]
 pillar = "build"
 modes = ["internet", "skills"]  # (2)
+
+[metadata.checks]
+lists_every_proposal = "gate"
+status_and_tallies_match = "gate"
+quorum_counts_for_only = "judgment"
+end_moves_with_late_quorum = "judgment"
+wrap_then_delegate = "gate"
+votes_at_snapshot = "judgment"
+canceled_status = "gate"
+already_voted = "judgment"
 
 [verifier]
 environment_mode = "shared"  # (3)
@@ -842,6 +861,12 @@ keywords = ["ethereum", "morpho", "vault", "fork"]
 [metadata]
 pillar = "act"
 modes = ["internet", "skills"]  # (1)
+
+[metadata.checks]
+test_vaultIsOutForGood = "gate"
+test_strangerCannotReopenIt = "gate"
+test_depositorsStillServed = "gate"
+test_nothingElseChanged = "gate"
 
 [verifier]
 environment_mode = "shared"  # (2)
@@ -1221,6 +1246,12 @@ keywords = ["ethereum", "solidity", "governance"]
 pillar = "build"
 modes = ["internet", "skills"]
 
+[metadata.checks]
+test_quorumCountsTheWholeSupply = "gate"
+test_theDelayGuardsTheMoney = "gate"
+test_lateVotesExtendTheVote = "judgment"
+test_snapshotCanRunIt = "gate"
+
 [verifier]
 environment_mode = "separate"  # (2)
 user = "root"
@@ -1473,6 +1504,14 @@ If a run gives the wrong reward, `free-check` stops and names that trial's `resu
 Give Docker at least 7 GiB for a task with a chain.
 For a fork task, set `MAINNET_RPC_URL` first.
 
+### Try the likely mistakes before trials
+
+The free check doesn't try the mistakes an agent would make.
+If your task has a judgment check, or a check that work could fail while looking right, write each likely mistake as its own `solve.sh` and run `free-check`.
+Each mistake must fail on the check meant to catch it, and any other correct way to do the task must pass.
+`free-check` skips criteria, so only a paid trial tests those.
+Restore your solution before you commit.
+
 ## Open the pull request
 
 Run the free checks that CI runs. They need Docker, Node.js 22 or later, and pnpm 9.14.2:
@@ -1486,6 +1525,13 @@ env -u OPENROUTER_API_KEY -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_AU
 
 Git ignores folders named `lib`, `out`, and `cache`, so don't use those names in a task.
 If your task forks a network, a maintainer runs the [fork check](#task-on-a-mainnet-fork) after reviewing it.
+
+Put your evidence in the pull request body:
+
+- one row per mistake or other correct way you scripted, with its result and the check that failed
+- one row per trial you ran, with the agent, the result, the check that failed, and why
+
+The Evidence section of [#134](https://github.com/BuidlGuidl/ethevals/pull/134) is an example.
 
 After merge, CI runs your task on every agent and model within the maintainers' budget, publishes each trial on [Harbor Hub](https://hub.harborframework.com/organizations/buidlguidl), and opens a pull request with the results.
 Your task folder goes to the [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test).

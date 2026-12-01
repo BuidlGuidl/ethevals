@@ -10,19 +10,14 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import plan, run, budget_check
 from ethevals.trial_rows import results_row, write_rows, read_rows
-from support import recorded_trial
-from test_jobs import job_config, task_folder
-from test_task_judges import add_judge
+from support import add_judge, job_config, recorded_trial, task_folder
 
 
 def saved_page(tmp_path):
-    original = task_folder(tmp_path)
-    task = tmp_path / "tasks/build/question"
-    task.parent.mkdir()
-    original.rename(task)
+    task = task_folder(tmp_path, pillar="build")
     settings = task / "task.toml"
     settings.write_text('artifacts = [{source = "/workspace", exclude = ["node_modules", "dist", ".git", "chain_context.json"]}]\n'
-                        + settings.read_text().replace('pillar = "concepts"', 'pillar = "build"'))
+                        + settings.read_text())
     config = load_job(job_config(tmp_path, "free"))
     item, = plan([task], config, [], n_attempts=1)["missing"]
     folder = tmp_path / "saved"
@@ -52,13 +47,10 @@ def test_page_changes_regrade_passes_and_fails_while_missing_work_reruns(tmp_pat
         (3, "Saved work is gone: No saved work is published")]
 
 
-@pytest.mark.parametrize("task_name", ["build/keeper-deposits", "build/signed-votes", "act/aave-borrow"])
+@pytest.mark.parametrize("task_name", ["build/keeper-deposits", "act/treasury-eth-sale"])
 def test_partial_workspaces_and_act_tasks_keep_their_reruns(tmp_path, monkeypatch, task_name):
     from ethevals.harbor_tasks import task_host_variables
-    root = Path(__file__).resolve().parents[2]
-    source = root / "tasks" / task_name
-    if not source.exists():
-        source = next((root / "tasks/act").iterdir())
+    source = Path(__file__).resolve().parents[2] / "tasks" / task_name
     task = tmp_path / "tasks" / source.parent.name / source.name
     shutil.copytree(source, task)
     for name in task_host_variables(task):
@@ -75,6 +67,8 @@ def test_page_judge_changes_keep_the_judge_only_regrade(tmp_path):
     from ethevals.jobs import task_entry
     from ethevals.regrade import regrade_options
     task, config, row = saved_page(tmp_path)
+    settings = task / "task.toml"
+    settings.write_text(settings.read_text() + 'explained = "judgment"\n')
     add_judge(task)
     old = task_entry(task, config)
     row.update(**{key: old[key] for key in ("checks_hash", "checks_inputs")}, judge={"model": "saved"})
@@ -241,7 +235,7 @@ def test_page_regrade_uses_normal_job_and_folds_checks_without_changing_model_fi
 
 
 def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path):
-    from support import cli
+    from support import in_process
     task, config, row = saved_page(tmp_path)
     config_path = tmp_path / "job.json"
     rows = tmp_path / "rows.jsonl"
@@ -249,7 +243,7 @@ def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path):
     (task / "tests/test.sh").write_text("Changed checks.\n")
     output = tmp_path / "plan"
     emitted = tmp_path / "github-output"
-    result = cli(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
+    result = in_process(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
                  "--tasks", task, "--n-attempts", 18, "--rows", rows, "--budget", 1,
                  "--output", output, "--github-output", emitted)
     assert result.returncode == 0, result.stdout + result.stderr

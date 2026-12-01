@@ -4,7 +4,7 @@ import json
 import pytest
 import yaml
 
-from support import cli
+from support import cli, in_process, task_folder
 
 
 @pytest.fixture
@@ -105,7 +105,7 @@ def test_task_lint_rejects_other_host_mount_forms(harbor_task, volume):
     (harbor_task / "environment/docker-compose.yaml").write_text(
         f"services:\n  main:\n    volumes: [{volume}]\n"
     )
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert result.returncode == 2
     assert "host mounts are forbidden" in result.stderr
 
@@ -114,7 +114,7 @@ def test_task_lint_rejects_privileged_container(harbor_task):
     (harbor_task / "environment/docker-compose.yaml").write_text(
         "services:\n  browser:\n    image: debian:bookworm-slim\n    privileged: true\n"
     )
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert result.returncode == 2
     assert "service browser: forbidden options ['privileged']" in result.stderr
 
@@ -262,7 +262,6 @@ def test_task_cannot_declare_the_default_judge_key(harbor_task, capsys):
 
 def test_task_lint_requires_the_declared_pillar_to_match_the_folder(tmp_path):
     from ethevals.cli import main
-    from test_jobs import task_folder
 
     task = task_folder(tmp_path)
     settings = task / "task.toml"
@@ -283,11 +282,11 @@ def test_task_lint_requires_the_declared_pillar_to_match_the_folder(tmp_path):
 def test_task_lint_keeps_build_inputs_inside_the_folder(harbor_task, build):
     compose = harbor_task / "environment/docker-compose.yaml"
     compose.write_text(f"services:\n  main:\n    build: {build}\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert result.returncode == 2
     assert "build inputs must stay inside the task folder" in result.stderr
     compose.write_text("services:\n  main:\n    build: .\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert (result.returncode, result.stdout) == (0, f"{harbor_task}: lint passed\n")
 
 
@@ -327,20 +326,24 @@ def test_task_lint_rejects_interpolation_in_build_paths(harbor_task, monkeypatch
 @pytest.mark.parametrize("name", ["instruction.md", "environment/README.md"])
 def test_task_lint_rejects_test_words_in_agent_text(harbor_task, name):
     (harbor_task / name).write_text("This is an eval.\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert result.returncode == 2
     assert f"{name}: agent-visible text contains forbidden word 'eval'" in result.stderr
 
 
-def test_free_check_validates_and_skips_a_task_without_compose_host_variable(harbor_task, tmp_path, monkeypatch, capsys):
+def test_free_check_validates_and_skips_a_task_without_compose_host_variable(tmp_path, monkeypatch, capsys):
     from ethevals.cli import main
     from harbor.job import Job
 
+    harbor_task = task_folder(tmp_path, pillar="act")
     def refuse_job(*args, **kwargs):
         raise AssertionError("A skipped task cannot start a job.")
 
     monkeypatch.setattr(Job, "create", refuse_job)
     monkeypatch.delenv("ARCHIVE_RPC_URL", raising=False)
+    settings = harbor_task / "task.toml"
+    settings.write_text(settings.read_text() + 'observed = "gate"\n')
+    (harbor_task / "tests/observe.py").write_text('import rewardkit as rk\nrk.file_exists("answer.txt", name="observed")\n')
     (harbor_task / "environment/docker-compose.yaml").write_text(
         "services:\n  browser:\n    environment:\n      URL: ${ARCHIVE_RPC_URL:?Set ARCHIVE_RPC_URL}\n")
     output = tmp_path / "job"
