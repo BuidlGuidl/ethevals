@@ -29,13 +29,13 @@ export const reroutedCount = (table: Table, key: string, scope: Pillar | "overal
 
 const counted = "Rerouted trials are counted in the score";
 
-// Short lines for a leaderboard or Compare tooltip: the rule, then what it touched. Undefined when none were rerouted.
+// Short lines for a leaderboard or Compare tooltip: what it touched, then the rule. Undefined when none were rerouted.
 export function boardRerouteLines(table: Table, key: string, scope: Pillar | "overall"): string[] | undefined {
   const { trials, tasks, total } = reroutedScope(table, key, scope);
   if (!trials) return undefined;
   const label = scope === "overall" ? "" : `${names[scope]} `;
   const had = tasks === 1 && trials > 1 ? `${trials} rerouted trials` : "a rerouted trial";
-  return [counted, `${tasks} of ${total} ${label}${total === 1 ? "task" : "tasks"} had ${had}`];
+  return [`${tasks} of ${total} ${label}${total === 1 ? "task" : "tasks"} had ${had}`, counted];
 }
 
 // "1 of 2 trials rerouted to another model", or undefined when no listed trial was rerouted.
@@ -46,7 +46,7 @@ export function taskRerouteScope(cell: Pick<EvalCell, "trials">): string | undef
 
 export function taskRerouteLines(cell: Pick<EvalCell, "trials">): string[] | undefined {
   const scope = taskRerouteScope(cell);
-  return scope ? [counted, scope] : undefined;
+  return scope ? [scope, counted] : undefined;
 }
 
 const models = (trial: RerouteTrial) => isReroutedTrial(trial)

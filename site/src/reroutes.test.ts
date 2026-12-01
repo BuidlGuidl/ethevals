@@ -53,22 +53,22 @@ test("a refused trial that was rerouted stops counting as rerouted while refusal
   assert.equal(trialRerouteShort(ignored), undefined);
 });
 
-test("board lines say reroutes count, then how many tasks in the scope had one", () => {
+test("board lines say how many tasks in the scope had a reroute, then that reroutes count", () => {
   assert.equal(reroutedCount(table, key, "build"), 3);
   assert.deepEqual(boardRerouteLines(table, key, "build"),
-    ["Rerouted trials are counted in the score", "2 of 2 Build tasks had a rerouted trial"]);
+    ["2 of 2 Build tasks had a rerouted trial", "Rerouted trials are counted in the score"]);
   assert.deepEqual(boardRerouteLines(table, key, "overall"),
-    ["Rerouted trials are counted in the score", "2 of 3 tasks had a rerouted trial"]);
+    ["2 of 3 tasks had a rerouted trial", "Rerouted trials are counted in the score"]);
   assert.equal(reroutedCount(table, key, "concepts"), 0);
   assert.equal(boardRerouteLines(table, key, "concepts"), undefined);
   const single = buildBoard([y], [row(y, 1, opus), row(y, 2, opus)]).tables.internet;
   assert.deepEqual(boardRerouteLines(single, key, "build"),
-    ["Rerouted trials are counted in the score", "1 of 1 Build task had 2 rerouted trials"]);
+    ["1 of 1 Build task had 2 rerouted trials", "Rerouted trials are counted in the score"]);
 });
 
 test("task lines count rerouted trials out of the listed trials", () => {
   assert.equal(taskRerouteScope(cell("build", 0)), "1 of 2 trials rerouted to another model");
-  assert.deepEqual(taskRerouteLines(cell("build", 1)), ["Rerouted trials are counted in the score", "2 of 2 trials rerouted to another model"]);
+  assert.deepEqual(taskRerouteLines(cell("build", 1)), ["2 of 2 trials rerouted to another model", "Rerouted trials are counted in the score"]);
   assert.equal(taskRerouteScope(cell("concepts", 0)), undefined);
   assert.equal(taskRerouteLines(cell("concepts", 0)), undefined);
 });

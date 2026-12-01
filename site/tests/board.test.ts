@@ -142,14 +142,14 @@ test("rerouted trials are flagged on every score they count in, down to the tria
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const marks = (section: string) => [...section.matchAll(/class="reroute-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(marks(top), [
-    "Rerouted trials are counted in the score. 1 of 1 task had a rerouted trial.",
-    "Rerouted trials are counted in the score. 1 of 1 Concepts task had a rerouted trial.",
+    "1 of 1 task had a rerouted trial. Rerouted trials are counted in the score.",
+    "1 of 1 Concepts task had a rerouted trial. Rerouted trials are counted in the score.",
   ]);
-  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. Rerouted trials are counted in the score\. 1 of 1 task had a rerouted trial\. Open details\."/);
+  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. 1 of 1 task had a rerouted trial\. Rerouted trials are counted in the score\. Open details\."/);
   assert.deepEqual(marks(html.slice(html.indexOf('id="evals"'))),
-    ["Rerouted trials are counted in the score. 1 of 2 trials rerouted to another model."]);
+    ["1 of 2 trials rerouted to another model. Rerouted trials are counted in the score."]);
   assert.match(renderToStaticMarkup(createElement(Compare, { data })),
-    /class="reroute-info reroute-inline-mark" role="img" aria-label="Rerouted trials are counted in the score\. 1 of 1 task had a rerouted trial\."/);
+    /class="reroute-info reroute-inline-mark" role="img" aria-label="1 of 1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
 
   const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
