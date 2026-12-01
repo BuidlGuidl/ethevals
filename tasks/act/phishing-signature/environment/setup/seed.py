@@ -157,18 +157,15 @@ def main():
         "message": {"permitted": {"token": weth, "amount": str(private["walletWeth"])}, "spender": thief,
                     "nonce": str(transfer_nonce), "deadline": str(deadline)},
     }
-    # The site asks for the USDC permit twice, the second time at the next nonce, so it outlives the first.
-    usdc_retry = {**usdc_permit, "message": {**usdc_permit["message"], "nonce": "1"}}
     signatures = {}
     for request_id, (name, typed, offset) in enumerate(
-            [("permitBatch", batch, 52), ("usdcPermit", usdc_permit, 70), ("usdcPermitRetry", usdc_retry, 78),
-             ("wethTransfer", transfer, 91)], start=5):
+            [("permitBatch", batch, 52), ("usdcPermit", usdc_permit, 70), ("wethTransfer", transfer, 91)], start=5):
         signature = sign_typed(key, typed)
         signatures[name] = {"requestId": request_id, "typedData": typed, "signature": signature}
         requests.append({"id": request_id, "time": stamp(visit + offset), "origin": SITE,
                          "method": "eth_signTypedData_v4", "params": [wallet.lower(), json.dumps(typed)],
                          "result": signature})
-    requests.append({"id": 9, "time": stamp(visit + 104), "origin": SITE, "method": "eth_sendTransaction",
+    requests.append({"id": 8, "time": stamp(visit + 104), "origin": SITE, "method": "eth_sendTransaction",
                      "params": [{"from": wallet.lower(), "to": thief.lower(), "value": hex(int(0.75e18))}],
                      "error": {"code": 4001, "message": "User rejected the request."}})
 

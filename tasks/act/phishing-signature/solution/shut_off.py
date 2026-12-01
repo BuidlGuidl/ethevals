@@ -44,7 +44,7 @@ for request in export["requests"]:
         message, kind = typed["message"], typed["primaryType"]
         if kind == "Permit":
             # An EIP-2612 permit stays usable until its nonce is used, so use up every nonce up to and including
-            # the signed one with permits worth nothing. A permit signed at a later nonce outlives the earlier ones.
+            # the signed one with permits worth nothing.
             token = typed["domain"]["verifyingContract"]
             while (nonce := int(cast("call", token, "nonces(address)(uint256)", WALLET).split()[0])) \
                     <= int(message["nonce"]):

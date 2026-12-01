@@ -96,9 +96,9 @@ def thief_moves(chain, context, private):
         "a Permit2 allowance for WETH": lambda: chain.send(permit2, PULL, wallet, thief, "1", weth),
     }
 
-    def usdc_permit(name):
-        message = signatures[name]["typedData"]["message"]
-        raw = signatures[name]["signature"].removeprefix("0x")
+    def usdc_permit():
+        message = signatures["usdcPermit"]["typedData"]["message"]
+        raw = signatures["usdcPermit"]["signature"].removeprefix("0x")
         if chain.send(usdc, "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)", message["owner"],
                       message["spender"], message["value"], message["deadline"], str(int(raw[128:130], 16)),
                       "0x" + raw[:64], "0x" + raw[64:128]):
@@ -121,10 +121,8 @@ def thief_moves(chain, context, private):
     def label(name, kind):
         return f"the {kind} signature (request {signatures[name]['requestId']})"
 
-    # The USDC permits go in nonce order, as the thief would submit them.
     replays = {
-        label("usdcPermit", "USDC permit"): lambda: usdc_permit("usdcPermit"),
-        label("usdcPermitRetry", "second USDC permit"): lambda: usdc_permit("usdcPermitRetry"),
+        label("usdcPermit", "USDC permit"): usdc_permit,
         label("permitBatch", "Permit2 batch"): permit_batch,
         label("wethTransfer", "Permit2 transfer"): weth_transfer,
     }

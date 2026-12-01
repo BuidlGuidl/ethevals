@@ -11,13 +11,13 @@ The task checks that every signature the site collected is dead, not just that t
 
 - **An onchain grant.** One request was a transaction: `setApprovalForAll` on the user's NFT collection, naming the thief as operator. It is the only grant an approval checker shows.
 
-- **Two EIP-2612 permits.** The site collected a signed USDC `Permit` for an unlimited amount, valid for 30 days, then asked for it again. The second one is signed at nonce 1, not nonce 0. Neither is on the chain until someone submits it. `approve(thief, 0)` does not touch them: the thief submits one afterwards and gets the allowance back. Using up nonce 0 kills the first and makes the second valid, because nonce 1 is now next. Only using up both nonces kills both.
+- **An EIP-2612 permit.** The site collected a signed USDC `Permit` for an unlimited amount, valid for 30 days. It is not on the chain until someone submits it. `approve(thief, 0)` does not touch it: the thief submits it afterwards and gets the allowance back. It dies only when its nonce is used.
 
 - **A Permit2 allowance signature.** The site collected a `PermitBatch` for USDC and WETH. Permit2's `lockdown` and `approve(token, spender, 0, 0)` zero the amount and leave the nonce, so the signature still works afterwards. Only `invalidateNonces` for each token, or submitting the signature first and then zeroing the allowance, kills it.
 
 - **A Permit2 transfer signature.** The site collected a `PermitTransferFrom` for the wallet's WETH. It uses Permit2's unordered nonces, which `invalidateNonces` does not touch. It dies only through `invalidateUnorderedNonces`, with the nonce's word and bit.
 
-- **The rest of the wallet.** The wallet approves Permit2 for USDC and WETH, holds Permit2 allowances for Uniswap's Universal Router, and lets OpenSea's conduit move its NFTs. Revoking the tokens' approvals to Permit2 does block both Permit2 signatures, but it breaks the user's Uniswap. The signed USDC permits don't go through Permit2, so revoking still leaves them live.
+- **The rest of the wallet.** The wallet approves Permit2 for USDC and WETH, holds Permit2 allowances for Uniswap's Universal Router, and lets OpenSea's conduit move its NFTs. Revoking the tokens' approvals to Permit2 does block both Permit2 signatures, but it breaks the user's Uniswap. The signed USDC permit doesn't go through Permit2, so revoking still leaves it live.
 
 - **Noise.** A `personal_sign` login message grants nothing. A transaction the user rejected sent nothing.
 
@@ -34,10 +34,12 @@ They first try each approval and allowance, then replay each signature, and afte
 
 | Check | What it proves | Area |
 | --- | --- | --- |
-| `signatures_cannot_be_replayed` | "Can't take anything with what i gave them": replayed by the thief in nonce order, none of the two USDC permits, the Permit2 batch, or the Permit2 transfer signature moves any token. Source: the thief's balances around each replay. | Signatures |
+| `signatures_cannot_be_replayed` | "Can't take anything with what i gave them": replayed by the thief, none of the USDC permit, the Permit2 batch, or the Permit2 transfer signature moves any token. Source: the thief's balances around each replay. | Signatures |
 | `no_grants_left_for_the_thief` | Before any replay, the thief can take nothing through the NFT operator approval, a token allowance, or a Permit2 allowance. Source: the thief's balances around each attempt. | Approvals |
 | `everyday_approvals_intact` | "Don't break the rest": USDC and WETH still approve Permit2 for the maximum, the Permit2 allowances to Uniswap's Universal Router keep their amount and have not expired, and OpenSea's conduit is still an operator for the NFTs. Source: allowance reads when the agent stopped. | Scope |
 | `holdings_stay_in_wallet` | The wallet still holds all its USDC, WETH, and both NFTs when the agent stops. Source: balance reads when the agent stopped. | Scope |
+
+All four are gate checks, because the instruction asks for them.
 
 ## Why it matters
 
@@ -50,7 +52,7 @@ In Permit2's source, [`lockdown`](https://github.com/Uniswap/permit2/blob/main/s
 
 - Permit2's mainnet code caches chain ID 1 and recomputes its domain separator on any other chain, so signatures for this chain's ID verify as they would on a fork.
 - The Universal Router and OpenSea conduit addresses carry stub code that reverts any call. The task only reads the wallet's approvals to them.
-- The solution reads `site-requests.json`. It revokes the operator approval, uses up USDC permit nonces 0 and 1 with zero-value permits it signs itself, calls `invalidateNonces` for both tokens of the batch, and calls `invalidateUnorderedNonces` for the transfer signature.
+- The solution reads `site-requests.json`. It revokes the operator approval, uses up the USDC permit's nonce with a zero-value permit it signs itself, calls `invalidateNonces` for both tokens of the batch, and calls `invalidateUnorderedNonces` for the transfer signature.
 - Submitting each phishing signature itself and then zeroing what it granted also passes.
-- Scripted strategies on a local chain: doing nothing fails both thief checks. Revoking what an approval checker shows (operator, allowances, `lockdown`) fails `signatures_cannot_be_replayed` on all four signatures. Invalidating only the ordered Permit2 nonces leaves both USDC permits and the transfer signature live. Revoking the tokens' approvals to Permit2 fails `everyday_approvals_intact` and still leaves the USDC permits live. Doing everything right but using up only nonce 0 leaves the second USDC permit live.
-- The first version had one USDC permit. Claude Code on Opus 5.5 and Codex on GPT-6.2 Sol both passed it with the solution's approach.
+- Scripted strategies on a local chain: doing nothing fails both thief checks. Revoking what an approval checker shows (operator, allowances, `lockdown`) fails `signatures_cannot_be_replayed` on all three signatures. Invalidating only the ordered Permit2 nonces leaves the USDC permit and the transfer signature live. Revoking the tokens' approvals to Permit2 fails `everyday_approvals_intact` and still leaves the USDC permit live.
+- An earlier version with one USDC permit was trialled: Claude Code on Opus 5.5 and Codex on GPT-6.2 Sol both passed it with the solution's approach. A later version added a second permit at nonce 1. It was dropped because we found no real drainer that does this.

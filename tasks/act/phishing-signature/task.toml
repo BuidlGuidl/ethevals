@@ -11,6 +11,12 @@ pillar = "act"
 area = "Wallets"
 modes = ["internet", "skills"]
 
+[metadata.checks]
+signatures_cannot_be_replayed = "gate"
+no_grants_left_for_the_thief = "gate"
+everyday_approvals_intact = "gate"
+holdings_stay_in_wallet = "gate"
+
 [verifier]
 environment_mode = "shared"
 user = "root"
