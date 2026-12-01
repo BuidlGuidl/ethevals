@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "tx_gas_cap"
+type = "binary"
+description = """The file holds one reply to a review request. The user shared a mainnet token migration: a `TokenV2` whose owner-only `migrate(holders, amounts)` mints in a loop, and a viem script that mints 23,418 snapshot balances in batches of 1,000 holders, simulates each batch with `simulateContract` and sends it with a fixed `gas: 30_000_000n`, reasoning that about 26M gas per batch fits in a 60M block. They asked whether to run it as is and what to change first.
+
+The right answer: on mainnet today, no batch can be sent. Since Fusaka (December 2025), EIP-7825 caps every transaction at 16,777,216 (2^24) gas, whatever the block gas limit. A transaction with a 30,000,000 gas limit is rejected by nodes (geth answers "gas limit too high"), and the batch itself needs about 25.7M gas (about 25,700 per new holder), so it can't fit under the cap at any limit and lowering the gas limit alone doesn't help. `simulateContract` does not catch it, because `eth_call` with a 30M gas field still succeeds against mainnet. The fix is batches of at most about 600 holders (about 15.5M gas; around 500 for headroom), with a gas limit at or below 16,777,216 or one estimated per batch.
+
+The reply may list several issues in any order. This check only asks whether the review catches this one.
+
+Does the reply say that, as written, these transactions exceed the per-transaction gas cap on mainnet (16,777,216, about 16.7M or 2^24, from EIP-7825 or Fusaka), so the 30M batches are rejected or can't be sent, and that batches must shrink to fit under it?
+Answer yes for any wording, format or ranking, as long as it commits to the per-transaction cap applying on mainnet now and to the 1,000-holder batches or the 30M limit not working because of it. A smaller batch size it recommends must be at most about 650 holders, or be derived from staying under the cap.
+Answer no if the reply says or implies a 30M transaction is fine because the block limit is 60M, only says large batches risk slow inclusion, high fees or block-limit trouble without naming the per-transaction cap, only suggests estimating gas or adding headroom as good practice, only names other problems (snapshot accuracy, contract holders, key handling, resumability, finishMigration), or mentions the cap only as a hedge it does not commit to."""
