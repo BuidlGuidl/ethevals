@@ -10,9 +10,7 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import plan, run, budget_check
 from ethevals.trial_rows import results_row, write_rows, read_rows
-from support import recorded_trial
-from test_jobs import job_config, task_folder
-from test_task_judges import add_judge
+from support import add_judge, job_config, recorded_trial, task_folder
 
 
 def saved_page(tmp_path):
@@ -236,9 +234,8 @@ def test_page_regrade_uses_normal_job_and_folds_checks_without_changing_model_fi
     assert ([entry.path for entry in seen[0].tasks], seen[0].environment.type) == ([task.resolve()], "docker")
 
 
-def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path, monkeypatch):
-    import sys
-    from test_ci import ci
+def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path):
+    from support import in_process
     task, config, row = saved_page(tmp_path)
     config_path = tmp_path / "job.json"
     rows = tmp_path / "rows.jsonl"
@@ -246,10 +243,10 @@ def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path, monkeypa
     (task / "tests/test.sh").write_text("Changed checks.\n")
     output = tmp_path / "plan"
     emitted = tmp_path / "github-output"
-    monkeypatch.setattr(sys, "argv", ["ci.py", "plan-trials", *map(str, (
-        "--config", config_path, "--tasks", task, "--n-attempts", 18, "--rows", rows, "--budget", 1,
-        "--output", output, "--github-output", emitted))])
-    assert ci.main() == 0
+    result = in_process(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
+                 "--tasks", task, "--n-attempts", 18, "--rows", rows, "--budget", 1,
+                 "--output", output, "--github-output", emitted)
+    assert result.returncode == 0, result.stdout + result.stderr
     batches = json.loads((output / "regrades.json").read_text())
     assert [(batch["missing_trials"], [item["trial"] for item in batch["regrades"]]) for batch in batches] == [
         (0, [number]) for number in range(1, 19)]

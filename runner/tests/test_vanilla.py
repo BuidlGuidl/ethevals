@@ -1,9 +1,6 @@
 import asyncio
-from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-from threading import Thread
 
 from harbor.agents.factory import AgentFactory
 from harbor.models.agent.context import AgentContext
@@ -11,44 +8,7 @@ from harbor.models.trial.config import AgentConfig
 from harbor.models.trajectories import Trajectory
 import pytest
 
-from support import cli
-
-
-@contextmanager
-def stand_in(reply="metre", status=200, host="127.0.0.1", finish_reason="stop"):
-    requests = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append(request)
-            payload = {"id": "local-completion", "object": "chat.completion", "created": 1,
-                       "model": request["model"], "choices": [{"index": 0, "finish_reason": finish_reason,
-                       "message": {"role": "assistant", "content": reply(request) if callable(reply) else reply}}],
-                       "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110,
-                                 "prompt_tokens_details": {"cached_tokens": 40}}}
-            if status != 200:
-                payload = {"error": {"message": "Local stand-in refused the request.", "type": "server_error"}}
-            body = json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer((host, 0), Handler)
-    # A short poll lets shutdown() return at once instead of after the default half second.
-    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-    thread.start()
-    try:
-        yield {"api_base": f"http://127.0.0.1:{server.server_port}/v1", "api_key": "local-stand-in"}, requests
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
+from support import cli, stand_in
 
 
 @pytest.mark.parametrize("model", ["openai/first-model", "openai/another-model"])

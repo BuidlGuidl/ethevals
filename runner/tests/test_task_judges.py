@@ -2,7 +2,6 @@ import asyncio
 import json
 from pathlib import Path
 import shutil
-import os
 import subprocess
 
 import pytest
@@ -10,37 +9,7 @@ import pytest
 from ethevals.harbor_tasks import lint_task
 from ethevals.job_config import load_job
 from ethevals.jobs import plan
-from test_jobs import job_config, task_folder
-from test_vanilla import stand_in
-
-
-def add_judge(task, key_env="ANTHROPIC_API_KEY"):
-    (task / "tests/judge.toml").write_text('''[judge]
-judge = "anthropic/claude-opus-5-5"
-atif-trajectory = "/logs/agent/trajectory.json"
-guard = "flag"
-[scoring]
-aggregation = "all-pass"
-[[criterion]]
-name = "explained"
-type = "binary"
-description = "Did the reply explain the unit?"
-''')
-    if key_env == "CLAUDE_CODE_OAUTH_TOKEN":
-        judge = task / "tests/judge.toml"
-        judge.write_text(judge.read_text().replace('judge = "anthropic/claude-opus-5-5"',
-            'judge = "claude-code"\nmodel = "anthropic/claude-opus-5-5"\ncwd = "/judge"').replace(
-            'atif-trajectory = "/logs/agent/trajectory.json"\n', ''))
-    (task / "tests/reward.toml").write_text(
-        '[[reward]]\nname = "reward"\naggregation = "all-pass"\n')
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text() +
-                        f'\n[verifier.env]\n{key_env} = "${{{key_env}}}"\n')
-    if key_env == "CLAUDE_CODE_OAUTH_TOKEN":
-        settings.write_text(settings.read_text().replace(
-            'CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN}"',
-            'CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"\n'
-            'ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"'))
+from support import add_judge, job_config, stand_in, task_folder
 
 
 @pytest.mark.parametrize("before,after,message", [
@@ -130,47 +99,39 @@ def test_judge_key_cannot_alias_a_plan_token_or_exist_without_a_judge(tmp_path):
 
 
 @pytest.mark.parametrize("error_kind", ["judge", "RewardFileNotFoundError"])
-def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tmp_path, monkeypatch, capsys, error_kind):
-    from ethevals.cli import main
-    from ethevals.trial_rows import SCHEMA_VERSION
-
-    for name in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
-        monkeypatch.delenv(name, raising=False)
-
-    def ethevals(*argv):
-        try:
-            status = main(list(map(str, argv)))
-        except SystemExit as exit:
-            status = exit.code
-        printed = capsys.readouterr()
-        return status, printed.out, printed.err
+def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tmp_path, error_kind):
+    from support import in_process
 
     task = task_folder(tmp_path)
     add_judge(task)
     config = job_config(tmp_path, "api_key")
     item = plan([task], load_job(config), [], n_attempts=1)["missing"][0]
+    from ethevals.trial_rows import SCHEMA_VERSION
     row = {**item, "schema_version": SCHEMA_VERSION, "status": "error", "error_kind": error_kind, "retry": 1}
     rows = tmp_path / "rows.jsonl"
     rows.write_text(json.dumps(row) + "\n")
     args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "internet",
             "--rows", rows, "--output", tmp_path / "recovery", "--retry-judge-error"]
-    status, _, err = ethevals("plan", *args, "--budget", 9)
-    assert (status, "requires --trial" in err) == (2, True)
-    status, out, err = ethevals("plan", *args, "--trial", 1, "--budget", 9)
-    assert status == 0, err
-    report = json.loads(out)
+    unnamed = in_process("-m", "ethevals.cli", "plan", *args, "--budget", 9)
+    assert unnamed.returncode == 2
+    assert "requires --trial" in unnamed.stderr
+    admitted = in_process("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
+    assert admitted.returncode == 0, admitted.stderr
+    report = json.loads(admitted.stdout)
     assert [(item["trial"], item["retry"], item["remaining_executions"], item["worst_case_usd"])
             for item in report["missing"]] == [(1, 2, 1, 9)]
-    status, _, err = ethevals("run", *args, "--trial", 1, "--budget", 8)
-    assert (status, "Budget exceeded" in err) == (2, True)
+    refused = in_process("-m", "ethevals.cli", "run", *args, "--trial", 1, "--budget", 8)
+    assert refused.returncode == 2
+    assert "Budget exceeded" in refused.stderr
     assert not (tmp_path / "recovery/jobs").exists()
-    status, _, err = ethevals("run", *args, "--trial", 1)
-    assert (status, "requires --budget" in err) == (2, True)
+    unbudgeted = in_process("-m", "ethevals.cli", "run", *args, "--trial", 1)
+    assert unbudgeted.returncode == 2
+    assert "requires --budget" in unbudgeted.stderr
     assert json.loads(rows.read_text()) == row
     rows.write_text(json.dumps({**row, "error_kind": "AgentAuthenticationError"}) + "\n")
-    status, out, err = ethevals("plan", *args, "--trial", 1, "--budget", 9)
-    assert status == 0, err
-    other_report = json.loads(out)
+    other = in_process("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
+    assert other.returncode == 0, other.stderr
+    other_report = json.loads(other.stdout)
     assert (other_report["missing_trials"], other_report["worst_case_usd"],
             other_report["exhausted_errors"][0]["error_kind"]) == (0, 0, "AgentAuthenticationError")
 

@@ -1,39 +1,8 @@
 import json
 from pathlib import Path
 
-from support import cli, in_process, recorded_trial
+from support import cli, in_process, job_config, recorded_trial, task_folder
 import pytest
-
-
-def job_config(tmp_path, paid_by="plan"):
-    path = tmp_path / "job.json"
-    path.write_text(json.dumps({
-        "harbor_version": "0.24.0", "n_attempts": 2, "retry": {"max_retries": 1},
-        "judge": {"program": "anthropic/claude-opus-5-5", "paid_by": "api_key", "key_env": "ANTHROPIC_API_KEY"},
-        "modes": ["internet"],
-        "models": {"local": {"name": "local/model", "effort": "high"}},
-        "agents": {"local": {"name": "nop", "version": "1.0.0", "model": "local",
-                              "paid_by": paid_by, "cost_limit_usd": 3,
-                              **({"required_env": ["OFFLINE_PLAN_TOKEN"],
-                                  "env": {"OFFLINE_PLAN_TOKEN": "offline-plan-token"}} if paid_by == "plan" else {})}},
-    }))
-    return path
-
-
-def task_folder(tmp_path, pillar="concepts"):
-    task = tmp_path / "tasks" / pillar / "question"
-    for name in ["environment", "tests", "solution"]:
-        (task / name).mkdir(parents=True)
-    (task / "task.toml").write_text(
-        'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
-        f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
-        'modes = ["internet"]\n'
-        + ('\n[metadata.checks]\n' if pillar in {"build", "act"} else ""))
-    (task / "instruction.md").write_text("Name a unit.\n")
-    (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
-    (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
-    (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
-    return task
 
 
 def test_catalog_hashes_every_real_task_with_harbors_package_digest(tmp_path):

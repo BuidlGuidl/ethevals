@@ -6,27 +6,10 @@ import pytest
 
 from ethevals.checks import JudgeError, read_reward
 from ethevals.harbor_tasks import lint_task
-from ethevals.job_config import JudgeSettings, check_judge_key, load_job
+from ethevals.job_config import check_judge_key
 from ethevals.jobs import budget_check, decide_saved_row, plan, run, task_entry
 from ethevals.regrade import regrade_options
-from test_jobs import job_config, task_folder
-
-
-def agent_task(tmp_path, *, live=False):
-    task = task_folder(tmp_path)
-    (task / "task.toml").write_text((task / "task.toml").read_text() +
-        '\n[verifier.env]\nCLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"\n'
-        'ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"\n')
-    (task / "tests/judge.toml").write_text(
-        '[judge]\njudge = "claude-code"\nmodel = "anthropic/claude-opus-5-5"\n'
-        'cwd = "/judge"\nguard = "flag"\n'
-        + ('[[judge.mcp_servers]]\nname = "playwright"\ntransport = "stdio"\ncommand = "true"\n' if live else '')
-        + '[scoring]\naggregation = "all-pass"\n[[criterion]]\nname = "explained"\n'
-        'description = "Is the unit explained?"\ntype = "binary"\n')
-    (task / "tests/reward.toml").write_text('[[reward]]\nname = "reward"\naggregation = "all-pass"\n')
-    config = load_job(job_config(tmp_path, "free"))
-    config.judge = JudgeSettings()
-    return task, config
+from support import agent_task
 
 
 def test_saved_input_judge_change_regrades_without_a_live_session(tmp_path):

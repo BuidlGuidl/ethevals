@@ -11,7 +11,7 @@ from ethevals.jobs import plan
 from ethevals.publish import publish_logs
 from ethevals.secret_check import check_output
 from ethevals.trial_rows import fold_rows, recover_rows
-from test_jobs import job_config, task_folder
+from support import job_config, task_folder
 
 
 JOB_ID = "ceba51dd-02c4-4eb5-9139-1ad7220a4a13"

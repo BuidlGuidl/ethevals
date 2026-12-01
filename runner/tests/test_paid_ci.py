@@ -6,8 +6,7 @@ import tarfile
 
 import pytest
 
-from support import cli, in_process, recorded_trial
-from test_jobs import job_config, task_folder
+from support import add_judge, ci_script, cli, in_process, job_config, recorded_trial, task_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,7 +78,6 @@ def test_ci_plan_holds_judge_errors_without_scheduling_agent_work(tmp_path):
     from ethevals.trial_rows import recover_rows, write_rows
 
     config_path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
-    from test_task_judges import add_judge
     add_judge(task)
     config = load_job(config_path)
     config.agents["local"].name = "oracle"
@@ -115,7 +113,7 @@ def test_run_trial_executes_the_saved_retry_instead_of_planning_again(tmp_path, 
     from ethevals.job_config import load_job
     from ethevals.jobs import plan
     from ethevals.trial_rows import write_rows
-    from test_ci import ci
+    ci = ci_script()
 
     config_path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
     data = json.loads(config_path.read_text())

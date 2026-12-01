@@ -7,8 +7,7 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
 from ethevals.trial_rows import recover_rows
-from support import recorded_trial
-from test_jobs import job_config, task_folder
+from support import job_config, recorded_trial, task_folder
 
 
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])

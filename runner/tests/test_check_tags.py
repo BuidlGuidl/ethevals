@@ -3,7 +3,7 @@ import tomllib
 import pytest
 
 from ethevals.harbor_tasks import lint_task
-from test_jobs import task_folder
+from support import task_folder
 
 
 @pytest.mark.parametrize("pillar", ["build", "act"])

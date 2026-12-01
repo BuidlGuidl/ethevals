@@ -1,5 +1,4 @@
 from pathlib import Path
-import importlib.util
 import io
 import json
 import shutil
@@ -11,13 +10,11 @@ import pytest
 
 from ethevals.trial_rows import fold_rows, read_rows, write_rows
 from ethevals.images.tag import BUILD_INPUTS, image_tag
-from test_publish import ReleaseGitHub, recorded_row
+from support import ReleaseGitHub, ci_script, recorded_row, task_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("ci", ROOT / "scripts/ci.py")
-ci = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ci)
+ci = ci_script()
 
 
 def checks_calls(monkeypatch, tmp_path, *argv):
@@ -251,7 +248,6 @@ def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkey
     import argparse
     from ethevals.images import tag
     from ethevals.cli import main
-    from test_jobs import task_folder
 
     directory = tmp_path / "runner/ethevals/images"
     shutil.copytree(ROOT / "runner/ethevals/images", directory)
@@ -315,7 +311,6 @@ def test_trial_jobs_build_an_image_that_is_not_published_yet(tmp_path, monkeypat
 
 def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
     from ethevals.cli import main
-    from test_jobs import task_folder
 
     task = task_folder(tmp_path)
     (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-task-owned:latest\n")

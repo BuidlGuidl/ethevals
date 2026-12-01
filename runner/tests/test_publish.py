@@ -10,62 +10,7 @@ import pytest
 from ethevals.publish import publish_logs
 from ethevals.trial_rows import results_row
 from ethevals.secret_check import check_output
-
-
-class ReleaseGitHub:
-    """Keep a release across calls and fail after a chosen number of uploads."""
-
-    def __init__(self, *, fail_after=None, failures=0, error=None):
-        self.exists = False
-        self.files = {}
-        self.unfinished = set()
-        self.sent = []
-        self.batches = []
-        self.waits = []
-        self.fail_after = fail_after
-        self.failures = failures
-        self.error = error or "HTTP 403: You have exceeded a secondary rate limit"
-
-    def __call__(self, command, **kwargs):
-        operation = command[2] if command[1] == "release" else "assets"
-        if operation == "view":
-            result = subprocess.CompletedProcess(command, 0 if self.exists else 1,
-                                                 stdout=json.dumps({"databaseId": 123}),
-                                                 stderr="" if self.exists else "release not found")
-            if kwargs.get("check"):
-                result.check_returncode()
-            return result
-        if operation == "assets":
-            assert "--paginate" in command and "--slurp" in command
-            files = [{"name": name, "size": size, "state": "open" if name in self.unfinished else "uploaded"}
-                     for name, size in self.files.items()]
-            pages = [files[i:i + 100] for i in range(0, len(files), 100)]
-            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(pages))
-        assert operation in {"create", "upload"}
-        if operation == "create":
-            assert not self.exists
-            self.exists = True
-        else:
-            assert self.exists
-        paths = [Path(arg) for arg in command if arg.startswith("/") and Path(arg).is_file()]
-        if paths:
-            self.batches.append([path.name for path in paths])
-        try:
-            for path in paths:
-                if self.fail_after is not None and len(self.sent) >= self.fail_after and self.failures:
-                    self.failures -= 1
-                    raise subprocess.CalledProcessError(1, command, stderr=self.error)
-                if path.name in self.files:
-                    assert "--clobber" in command
-                self.files[path.name] = path.stat().st_size
-                self.unfinished.discard(path.name)
-                self.sent.append(path.name)
-        except subprocess.CalledProcessError:
-            if operation == "create":
-                self.exists = False
-                self.files.clear()
-            raise
-        return subprocess.CompletedProcess(command, 0, stdout="")
+from support import ReleaseGitHub, recorded_row
 
 
 @pytest.fixture
@@ -155,16 +100,6 @@ def test_rate_limit_gives_up_with_progress_and_no_receipt(tmp_path, release_gith
     assert [wait for wait in release_github.waits if wait >= 60] == [60, 120, 240, 480, 960, 1920]
     assert len(release_github.files) == 15
     assert not (tmp_path / "release/published").exists()
-
-
-def recorded_row(tmp_path):
-    fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
-    folder = tmp_path / "jobs/job/trial"
-    shutil.copytree(fixture, folder)
-    metadata = json.loads((fixture / "board.json").read_text())
-    (folder.parent / "board.json").write_text(json.dumps(metadata))
-    check_output(tmp_path, {})
-    return results_row(folder, metadata)
 
 
 def test_release_stages_trajectory_and_all_verifier_output_without_remote_writes(tmp_path):
