@@ -29,17 +29,15 @@ def agent_task(tmp_path, *, live=False):
     return task, config
 
 
-@pytest.mark.parametrize("live", [False, True])
-def test_judge_changes_rerun_only_when_the_task_declares_a_live_session(tmp_path, live):
-    task, config = agent_task(tmp_path, live=live)
+def test_saved_input_judge_change_regrades_without_a_live_session(tmp_path):
+    # With a live session the same change reruns: test_browser_judge_only_changes_use_the_workspace_kind_when_available.
+    task, config = agent_task(tmp_path)
     before = task_entry(task, config)
     judge = task / "tests/judge.toml"
     judge.write_text(judge.read_text().replace("unit explained?", "unit explained correctly?"))
     current = {**task_entry(task, config), "regrade": regrade_options(task)}
     row = {**before, "status": "passed"}
-    assert decide_saved_row(row, current, config.retry) == (
-        {"action": "rerun", "reason": "The judge needs a live browser or chain."} if live else
-        {"action": "regrade", "kind": "judge", "judge_required": True})
+    assert decide_saved_row(row, current, config.retry) == {"action": "regrade", "kind": "judge", "judge_required": True}
 
 
 def test_plan_judge_reserves_no_api_spend_and_sends_only_verifier_credentials(tmp_path, monkeypatch):
@@ -105,7 +103,7 @@ def test_a_model_call_cannot_stand_in_for_the_planned_agent_judge(tmp_path):
 
 
 @pytest.mark.parametrize("legacy_files", [[], ["/logs/verifier/reply.txt"]])
-def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, monkeypatch, legacy_files):
+def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, legacy_files):
     import ethevals.regrade as regrade
 
     task, _ = agent_task(tmp_path)
@@ -115,15 +113,19 @@ def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp
         'kind': 'agent' if not legacy_files else 'llm',
         'judge': {'files': legacy_files, 'atif_trajectory': None},
         'score': 1, 'criteria': [{'name': 'explained', 'value': 1, 'reasoning': 'The unit is explained.'}]}}))
-    monkeypatch.setattr(regrade, 'fetch_work', lambda *args: {'verifier': str(verifier)})
-    item = {'kind': 'judge', 'source_row': {}, 'task_path': str(task)}
+    trajectory = tmp_path / 'trajectory.json'
+    trajectory.write_text('{"steps": []}')
+    item = {'kind': 'judge', 'source_row': {'trajectory_file': str(trajectory), 'verifier_files': str(verifier)},
+            'task_path': str(task)}
     ready, rerun, deferred = regrade.prepare_regrades([item], tmp_path / 'cache')
     assert deferred == []
     if legacy_files:
         assert ready == []
         assert rerun == [{**item, 'rerun_reason': "The judge's input selection changed."}]
     else:
-        assert (ready, rerun) == ([{**item, 'saved_work': {'verifier': str(verifier)}}], [])
+        assert rerun == []
+        assert [(Path(entry['saved_work']['verifier']) / 'reward-details.json').read_bytes() for entry in ready] == [
+            (verifier / 'reward-details.json').read_bytes()]
 
 
 def test_file_agent_replay_reuses_answers_until_the_copied_input_changes(tmp_path, monkeypatch):

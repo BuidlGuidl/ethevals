@@ -147,6 +147,7 @@ def test_regrade_check_installs_only_for_an_uncached_judge(tmp_path, monkeypatch
         (tmp_path / 'reward.json').write_text('{"reward":1.0}')
 
     monkeypatch.setattr(regrade_checks, 'replay', replay)
+    # check_one replaces rewardkit.runner.run; recording it here restores it after the test.
     monkeypatch.setattr(rewardkit.runner, 'run', rewardkit.runner.run)
     regrade_checks.check_one()
     assert (events, json.loads((tmp_path / 'reward.json').read_text())) == (
