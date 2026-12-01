@@ -101,7 +101,7 @@ export function boardRerouteLines(hits: Hit[], scope: "overall" | Pillar, totalT
   const scopeLabel = scope === "overall" ? "" : `${names[scope]} `;
   const trialsWord = hits.length === 1 ? "a rerouted trial" : tasksHit === 1 ? `${hits.length} rerouted trials` : "a rerouted trial";
   return [
-    "Rerouted trials counted in score",
+    "Rerouted trials are counted in the score",
     `${tasksHit} of ${totalTasks} ${scopeLabel}${totalTasks === 1 ? "task" : "tasks"} had ${trialsWord}`,
   ];
 }
@@ -110,7 +110,7 @@ export function taskRerouteLines(count: number, totalTrials?: number): string[] 
   const scope = totalTrials && totalTrials > 0
     ? `${count} of ${totalTrials} ${totalTrials === 1 ? "trial" : "trials"} rerouted to another model`
     : `${count} ${count === 1 ? "trial" : "trials"} rerouted to another model`;
-  return ["Rerouted trials counted in score", scope];
+  return ["Rerouted trials are counted in the score", scope];
 }
 
 export function trialRerouteSentence(route: Reroute): string {
