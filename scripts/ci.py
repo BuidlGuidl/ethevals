@@ -331,25 +331,38 @@ def pull(tag):
             return False
 
 
+def published(tag):
+    """Whether readers without credentials can see the tag on GHCR."""
+    with tempfile.TemporaryDirectory(prefix="ethevals-public-image-") as anonymous:
+        try:
+            command("docker", "--config", anonymous, "manifest", "inspect", tag, stdout=subprocess.DEVNULL)
+            return True
+        except subprocess.CalledProcessError:
+            return False
+
+
 def images(args):
     directory = Path(__file__).resolve().parents[1] / "runner/ethevals/images"
     plan = getattr(args, "plan", None)
     needed = None if plan is None else job_images(plan, args.index, args.regrade)
-    tags = []
+    pushed = []
     for name, inputs in BUILD_INPUTS.items():
         dockerfile = inputs[0]
         tag = "ghcr.io/buidlguidl/" + image_tag(directory, name)
-        tags.append(tag)
         if args.publish:
+            # A tag is a hash of the build inputs, so a published tag already holds this image.
+            if published(tag):
+                print(f"{tag} is already published; leaving it as it is")
+                continue
             command("docker", "buildx", "build", "--platform", "linux/amd64,linux/arm64", "--push",
                     "--file", directory / dockerfile, "--tag", tag, directory)
+            pushed.append(tag)
         elif needed is None or (tag in needed and not pull(tag)):
             command("docker", "build", "--file", directory / dockerfile, "--tag", tag, directory)
-    if args.publish:
-        # GHCR starts new packages as private. Do not publish tasks until readers can pull them.
-        with tempfile.TemporaryDirectory(prefix="ethevals-public-image-") as anonymous:
-            for tag in tags:
-                command("docker", "--config", anonymous, "manifest", "inspect", tag, stdout=subprocess.DEVNULL)
+    # GHCR starts new packages as private. Do not publish tasks until readers can pull them.
+    for tag in pushed:
+        if not published(tag):
+            raise ValueError(f"{tag} was pushed but readers without credentials cannot see it")
     return 0
 
 

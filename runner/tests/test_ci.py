@@ -82,22 +82,64 @@ def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatc
     assert '"dry_run": true' in capsys.readouterr().out
 
 
+def publish_images(monkeypatch, readable, public_push=True):
+    """Publish shared images against a fake GHCR whose anonymous readers see the `readable` tags.
+
+    Returns the publish call, the build commands it sent, and the Docker configs its reads used.
+    """
+    import argparse
+
+    builds, configs = [], []
+
+    def external(*args, **kwargs):
+        if args[3:5] == ("manifest", "inspect"):
+            assert args[:2] == ("docker", "--config")
+            assert list(Path(args[2]).iterdir()) == []
+            configs.append(Path(args[2]))
+            if args[5] not in readable:
+                raise subprocess.CalledProcessError(1, args)
+        elif args[:3] == ("docker", "buildx", "build"):
+            builds.append(args)
+            if public_push:
+                readable.add(args[args.index("--tag") + 1])
+        else:
+            raise AssertionError(args)
+
+    monkeypatch.setattr(ci, "command", external)
+    return lambda: ci.images(argparse.Namespace(publish=True)), builds, configs
+
+
 def test_image_publication_uses_the_same_tags_as_local_builds(monkeypatch):
     import argparse
 
-    calls = []
-    monkeypatch.setattr(ci, "command", lambda *args, **kwargs: calls.append(args))
+    local = []
+    monkeypatch.setattr(ci, "command", lambda *args, **kwargs: local.append(args))
     assert ci.images(argparse.Namespace(publish=False)) == 0
-    local = calls[:]
-    calls.clear()
-    assert ci.images(argparse.Namespace(publish=True)) == 0
-    pushes = calls[:len(local)]
-    assert pushes == [("docker", "buildx", "build", "--platform", "linux/amd64,linux/arm64", "--push", *args[2:])
+    publish, builds, configs = publish_images(monkeypatch, set())
+    assert publish() == 0
+    assert builds == [("docker", "buildx", "build", "--platform", "linux/amd64,linux/arm64", "--push", *args[2:])
                       for args in local]
-    for push, pull in zip(pushes, calls[len(local):], strict=True):
-        assert pull[:2] == ("docker", "--config")
-        assert pull[3:] == ("manifest", "inspect", push[push.index("--tag") + 1])
-        assert not Path(pull[2]).exists()
+    assert configs and not any(config.exists() for config in configs)
+
+
+def test_publication_builds_only_tags_that_are_not_published(monkeypatch):
+    quiz, chain = ("ghcr.io/buidlguidl/" + image_tag(image=name) for name in ("quiz", "chain"))
+    tags = lambda builds: [args[args.index("--tag") + 1] for args in builds]
+    publish, builds, _ = publish_images(monkeypatch, {quiz})
+    assert publish() == 0
+    assert tags(builds) == [chain]
+    publish, builds, _ = publish_images(monkeypatch, {quiz, chain})
+    assert publish() == 0
+    assert builds == []
+
+
+def test_private_images_fail_publication_before_it_can_continue(monkeypatch):
+    _, builds, _ = publish_images(monkeypatch, set(), public_push=False)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "images", "--publish"])
+    with pytest.raises(SystemExit) as exit:
+        ci.main()
+    assert exit.value.code != 0
+    assert len(builds) == len(BUILD_INPUTS)
 
 
 def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkeypatch):
@@ -206,25 +248,6 @@ def test_release_uploads_the_staged_tree_and_tags_its_hf_commit(tmp_path, monkey
     ]
     assert (tmp_path / "dataset/tasks/concepts--question/solution/solve.sh").read_bytes() == (
         ROOT / "runner/tests/fixtures/harbor/concepts/question/solution/solve.sh").read_bytes()
-
-
-def test_private_images_fail_publication_before_it_can_continue(monkeypatch):
-    import argparse
-
-    calls = []
-
-    def external(*args, **kwargs):
-        calls.append(args)
-        if "manifest" in args:
-            assert args[:2] == ("docker", "--config")
-            assert list(Path(args[2]).iterdir()) == []
-            raise subprocess.CalledProcessError(1, args)
-
-    monkeypatch.setattr(ci, "command", external)
-    with pytest.raises(subprocess.CalledProcessError):
-        ci.images(argparse.Namespace(publish=True))
-    assert [args[:3] for args in calls[:len(BUILD_INPUTS)]] == [("docker", "buildx", "build")] * len(BUILD_INPUTS)
-    assert len(calls) == len(BUILD_INPUTS) + 1
 
 
 def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, monkeypatch):
