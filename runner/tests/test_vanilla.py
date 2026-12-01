@@ -40,7 +40,8 @@ def stand_in(reply="metre", status=200, host="127.0.0.1", finish_reason="stop"):
             pass
 
     server = ThreadingHTTPServer((host, 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    # A short poll lets shutdown() return at once instead of after the default half second.
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:
         yield {"api_base": f"http://127.0.0.1:{server.server_port}/v1", "api_key": "local-stand-in"}, requests
