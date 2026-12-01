@@ -84,6 +84,7 @@ def test_docker_shards_split_the_proofs_without_gaps_or_repeats(tmp_path):
 
 
 TASKS = {"tasks/build/a", "tasks/concepts/b"}
+FOLDERS = TASKS | {"tasks/build/shared"}
 
 
 @pytest.mark.parametrize(("changed", "free", "docker"), [
@@ -91,6 +92,7 @@ TASKS = {"tasks/build/a", "tasks/concepts/b"}
     (["tasks/build/a/instruction.md", "tasks/build/a/solution/solve.sh", "tasks/concepts/b/task.toml"],
      ["tasks/build/a", "tasks/concepts/b"], True),
     (["tasks/act/gone/task.toml", "tasks/act/gone/tests/test.sh"], "none", True),
+    (["tasks/build/shared/helper.py"], "all", True),
     (["runner/ethevals/harbor_tasks.py"], "all", True),
     (["runner/tests/test_ci.py", "runner/tests/fixtures/harbor/concepts/question/instruction.md"], "none", True),
     (["README.md", "runner/README.md", "skills/security/SKILL.md"], "none", True),
@@ -104,7 +106,7 @@ TASKS = {"tasks/build/a", "tasks/concepts/b"}
     (["tasks/README.md"], "all", True),
 ])
 def test_a_pull_request_runs_the_checks_its_changes_can_affect(changed, free, docker):
-    assert ci.free_scope(changed, TASKS) == free
+    assert ci.free_scope(changed, TASKS, FOLDERS) == free
     assert ci.docker_scope(changed) is docker
 
 

@@ -283,10 +283,11 @@ FREE_SHARDS = 4  # shards for a full sweep
 TASKS_PER_SHARD = 10  # an oracle and a nop run take about 77 seconds per task
 
 
-def free_scope(changed, tasks):
+def free_scope(changed, tasks, folders):
     """The tasks whose oracle and nop runs a change can affect: "none", a list of task folders, or "all".
 
-    `tasks` holds the task folders at head, so a deleted task selects nothing.
+    `tasks` holds the task folders at head and `folders` every tasks/<pillar>/<name> folder at head,
+    so a deleted task selects nothing and a folder that is not a task selects every task.
     Any path this does not know selects every task.
     """
     selected = set()
@@ -295,6 +296,8 @@ def free_scope(changed, tasks):
         if parts[0] == "tasks" and len(parts) > 3:
             if (folder := "/".join(parts[:3])) in tasks:
                 selected.add(folder)
+            elif folder in folders:
+                return "all"
         elif not (path.startswith(NO_TASK_EFFECT) or (path.endswith(".md") and parts[0] != "tasks")):
             return "all"
     return sorted(selected) or "none"
@@ -318,7 +321,8 @@ def scope(args):
     changed = command("git", "diff", "--name-only", "--no-renames", args.base, "HEAD",
                       capture_output=True).stdout.splitlines()
     tasks = {path.parent.as_posix() for path in Path("tasks").glob("*/*/task.toml")}
-    free = free_scope(changed, tasks)
+    folders = {path.as_posix() for path in Path("tasks").glob("*/*") if path.is_dir()}
+    free = free_scope(changed, tasks, folders)
     count = 0 if free == "none" else FREE_SHARDS if free == "all" else min(FREE_SHARDS, -(-len(free) // TASKS_PER_SHARD))
     lines = [f"docker={str(docker_scope(changed)).lower()}", f"free={str(count > 0).lower()}",
              f"shards={json.dumps(list(range(1, count + 1)))}",
