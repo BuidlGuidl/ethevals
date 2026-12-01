@@ -1,16 +1,14 @@
 name: Oracle and nop sweep
-# Pull requests run only the tasks they can affect, so every push to main runs every task.
+# Pull requests run only the tasks they can affect, so every push to main except results-only pushes runs every task.
 # Nothing waits on this workflow; a failure here shows drift or a merge that broke a task.
 on:
   push:
     branches: [main]
     paths-ignore:
       - 'results/**'
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: sweep-main
-  cancel-in-progress: true
 jobs:
   free:
     name: Oracle and nop runs (${{ matrix.shard }} of ${{ strategy.job-total }})

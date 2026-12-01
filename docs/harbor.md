@@ -218,8 +218,8 @@ The copies drop aggregation weights and empty judge groups; `all-pass` still req
 It prints the skipped-criteria note and runs the unchanged programmatic tests through RewardKit.
 Source tasks and published folders keep their judges and required keys.
 
-Pull-request CI calls the free check through `scripts/ci.py checks`, on the tasks the pull request changes, or on every task in shards when it changes shared code.
-Every push to `main` runs it on every task.
+Pull-request CI calls the free check through `scripts/ci.py checks`, on the tasks the pull request changes, or on every task in shards when it changes anything else that can reach a task ([ADR 0037](adr/0037-pull-requests-check-the-tasks-they-change.md)).
+Every push to `main` except results-only pushes runs it on every task.
 
 ## Dataset publication
 

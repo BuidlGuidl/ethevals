@@ -147,7 +147,7 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
-[sweep.yml](../.github/workflows/sweep.yml) runs it on every task after each push to `main` that changes more than results.
+[sweep.yml](../.github/workflows/sweep.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
 Nothing waits on it ([ADR 0037](../docs/adr/0037-pull-requests-check-the-tasks-they-change.md)).
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
@@ -310,10 +310,12 @@ The default concurrency is one.
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.
 Pull-request CI runs it as parallel parts: `--part unit`, `--part free --shard I/N`, and `--part docker --shard I/3`.
+With `--part all`, `--shard` splits only the Docker proofs.
 `uv run python scripts/ci.py scope --base main` prints which parts the changes since `main` need:
 
-- A change inside a task folder runs that task's oracle and nop runs.
-- A change only to `site/`, `docs/`, `results/`, `runner/tests/`, or Markdown outside `tasks/` runs no oracle or nop runs.
+- A change inside a task folder runs that task's oracle and nop runs. A task folder is any folder under `tasks/` with a `task.toml`.
+- Any other change under `tasks/` runs every task, including a deleted task. So does a task folder whose name has a character other than a letter, a digit, `.`, `_`, `-`, or `/`.
+- A change only to `site/`, `docs/`, `results/`, `runner/tests/`, `runner/README.md`, or top-level Markdown runs no oracle or nop runs.
 - Any other change runs every task in four shards.
 - The Docker parts are skipped only when a pull request changes nothing but `site/`, `docs/`, `results/`, or top-level Markdown.
 
