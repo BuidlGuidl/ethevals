@@ -142,20 +142,20 @@ test("rerouted trials are flagged on every score they count in, down to the tria
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const marks = (section: string) => [...section.matchAll(/class="reroute-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(marks(top), [
-    "1 of 1 task had a rerouted trial. Rerouted trials are counted in the score.",
-    "1 of 1 Concepts task had a rerouted trial. Rerouted trials are counted in the score.",
+    "1/1 task had a rerouted trial. Rerouted trials are counted in the score.",
+    "1/1 Concepts task had a rerouted trial. Rerouted trials are counted in the score.",
   ]);
-  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. 1 of 1 task had a rerouted trial\. Rerouted trials are counted in the score\. Open details\."/);
+  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. 1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\. Open details\."/);
   assert.deepEqual(marks(html.slice(html.indexOf('id="evals"'))),
-    ["1 of 2 trials rerouted to another model. Rerouted trials are counted in the score."]);
+    ["1/2 trials rerouted to another model. Rerouted trials are counted in the score."]);
   assert.match(renderToStaticMarkup(createElement(Compare, { data })),
-    /class="reroute-info reroute-inline-mark" role="img" aria-label="1 of 1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
+    /class="reroute-info reroute-inline-mark" role="img" aria-label="1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
 
   const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
     const rolled = drawer(selection);
     assert.match(rolled, /class="drawer-status-bar"[^>]*>(?:(?!<\/div>).)*data-kind="reroute">.*?1 rerouted \(counted in score\)<\/span>/);
-    assert.match(rolled, /class="heat-chip"[^>]*title="1 of 2 trials rerouted to another model\."><span class="heat-chip-mark" role="img" aria-label="1 of 2 trials rerouted to another model\.">/);
+    assert.match(rolled, /class="heat-chip"[^>]*title="1\/2 trials rerouted to another model\."><span class="heat-chip-mark" role="img" aria-label="1\/2 trials rerouted to another model\.">/);
   }
   const task = drawer({ evaluation, agent, mode: "internet" });
   assert.doesNotMatch(task, /drawer-status-bar/);
@@ -164,7 +164,7 @@ test("rerouted trials are flagged on every score they count in, down to the tria
 
   const first = drawer({ evaluation, agent, mode: "internet", run: 1 });
   assert.match(first, /class="reroute-note">.*Rerouted mid-trial to Opus 4\.8\.<\/p>/);
-  assert.match(first, /aria-label="Trial 1 · 0% · 0 of 1 passed · Rerouted to Opus 4\.8"[^>]*>Trial 1<span class="trial-reroute-icon" title="Rerouted to Opus 4\.8\."/);
+  assert.match(first, /aria-label="Trial 1 · 0% · 0\/1 passed · Rerouted to Opus 4\.8"[^>]*>Trial 1<span class="trial-reroute-icon" title="Rerouted to Opus 4\.8\."/);
   assert.doesNotMatch(first, /Model breakdown|<table/);
   assert.doesNotMatch(drawer({ evaluation, agent, mode: "internet", run: 2 }), /reroute-note/);
 });
@@ -514,9 +514,9 @@ test("task details open the instruction and list one button per trial with compa
   assert.ok(panel.includes('<table class="runs-table">'));
   for (const label of ["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"]) assert.ok(panel.includes(`<th scope="col">${label}</th>`));
   assert.equal((panel.match(/class="run-open"/g) ?? []).length, 3);
-  assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1 of 2 passed. Open trial."'));
+  assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1/2 passed. Open trial."'));
   assert.match(panel, /data-state="full"[^>]*><\/span>100%.*data-state="zero"[^>]*><\/span>0%.*data-state="error"[^>]*><svg[^>]*lucide-triangle-alert[^>]*>.*?<\/svg><\/span>Not scored/s);
-  assert.ok(panel.includes('<td>1 of 2 passed</td>') && panel.includes('<td>7K</td>') && panel.includes('aria-hidden="true">›</td>'));
+  assert.ok(panel.includes('<td>1/2 passed</td>') && panel.includes('<td>7K</td>') && panel.includes('aria-hidden="true">›</td>'));
   assert.equal((panel.match(/open=""/g) ?? []).length, 1);
   assert.ok(!panel.includes('<ul class="checks">') && !panel.includes('class="run-row"'));
   assert.equal((panel.match(/class="back-button"/g) ?? []).length, 0);
@@ -530,25 +530,25 @@ test("trial details show the selected trial, failed reasons first, and a switche
   } }), row({ trial: 3, ...error })]);
   const selection = { evaluation, agent, mode: "internet" as const, fromList: true as const, run: 2 };
   const panel = renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  assert.match(panel, /<h1[^>]*>Trial 2 of 3 <span class="trial-heading-score">0%<\/span><\/h1>/);
+  assert.match(panel, /<h1[^>]*>Trial 2\/3 <span class="trial-heading-score">0%<\/span><\/h1>/);
   assert.ok(panel.includes('<p>Units</p>') && panel.includes("agent-a · effort high</small>"));
-  assert.ok(panel.includes('aria-label="Trials"') && panel.includes('aria-pressed="true" aria-label="Trial 2 · 0% · 1 of 2 passed"'));
+  assert.ok(panel.includes('aria-label="Trials"') && panel.includes('aria-pressed="true" aria-label="Trial 2 · 0% · 1/2 passed"'));
   assert.match(panel, /Trial 1 <span class="run-dot" data-state="full".*Trial 2 <span class="run-dot" data-state="zero".*Trial 3 <span class="run-dot" data-state="error"/s);
   assert.match(panel, /class="back-button"[\s\S]*?<\/svg>All trials/);
   assert.ok(panel.includes('<code>bad</code>') && panel.includes('<code>good</code>') && panel.includes("The answer differs."));
   assert.ok(panel.indexOf('<code>bad</code>') < panel.indexOf('<code>good</code>'));
   assert.ok(panel.includes("Test passed.") && !panel.includes("Cost source:") && !panel.includes('prompt-disclosure') && !panel.includes('aria-label="Agent modes"'));
   assert.equal(spend(panel), "$0.20 · 7K tok · 8.0s");
-  assert.ok(panel.includes('<h3>Checks <span>1 of 2</span></h3>'));
+  assert.ok(panel.includes('<h3>Checks <span>1/2</span></h3>'));
   // The checks follow the trial switcher, with no time box between them.
   assert.ok(!panel.includes(">Time<") && panel.indexOf('class="run-switcher"') < panel.indexOf('class="verifier-verdict"'));
   assert.ok(panel.indexOf('class="verifier-verdict"') < panel.indexOf('class="trajectory-links"'));
   assert.ok(panel.includes('href="https://example.com/run.json" target="_blank" rel="noreferrer">Open trajectory ↗'));
   const passed = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: 1 }, onSelect: () => {} }));
-  assert.match(passed, /<h1[^>]*>Trial 1 of 3 <span class="trial-heading-score">100%<\/span><\/h1>/);
+  assert.match(passed, /<h1[^>]*>Trial 1\/3 <span class="trial-heading-score">100%<\/span><\/h1>/);
   assert.ok(passed.includes('<code>answer</code>') && passed.includes("The answer matches."));
   const errored = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: 3 }, onSelect: () => {} }));
-  assert.match(errored, /<h1[^>]*>Trial 3 of 3 <span class="trial-heading-score">Not scored<\/span><\/h1>/);
+  assert.match(errored, /<h1[^>]*>Trial 3\/3 <span class="trial-heading-score">Not scored<\/span><\/h1>/);
   assert.ok(errored.includes("This trial ended in an error, so it is left out of the score."));
   assert.doesNotMatch(errored, /Sandbox stopped\.|class="verifier-verdict"/);
   const allRuns = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: undefined }, onSelect: () => {} }));

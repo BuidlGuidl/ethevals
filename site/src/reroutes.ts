@@ -35,13 +35,13 @@ export function boardRerouteLines(table: Table, key: string, scope: Pillar | "ov
   if (!trials) return undefined;
   const label = scope === "overall" ? "" : `${names[scope]} `;
   const had = tasks === 1 && trials > 1 ? `${trials} rerouted trials` : "a rerouted trial";
-  return [`${tasks} of ${total} ${label}${total === 1 ? "task" : "tasks"} had ${had}`, counted];
+  return [`${tasks}/${total} ${label}${total === 1 ? "task" : "tasks"} had ${had}`, counted];
 }
 
-// "1 of 2 trials rerouted to another model", or undefined when no listed trial was rerouted.
+// "1/2 trials rerouted to another model", or undefined when no listed trial was rerouted.
 export function taskRerouteScope(cell: Pick<EvalCell, "trials">): string | undefined {
   const count = cell.trials.filter(isReroutedTrial).length, total = cell.trials.length;
-  return count ? `${count} of ${total} ${total === 1 ? "trial" : "trials"} rerouted to another model` : undefined;
+  return count ? `${count}/${total} ${total === 1 ? "trial" : "trials"} rerouted to another model` : undefined;
 }
 
 export function taskRerouteLines(cell: Pick<EvalCell, "trials">): string[] | undefined {

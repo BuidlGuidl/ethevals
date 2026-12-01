@@ -101,7 +101,7 @@ function CheckGroup({ label, note, checks }: { label: string; note?: string; che
   const failed = checks.filter(([, check]) => !check.passed);
   const passed = checks.filter(([, check]) => check.passed);
   return <section className="check-group">
-    <h3>{label} <span>{passed.length} of {checks.length}{note && <InfoHint label={label} text={note} />}</span></h3>
+    <h3>{label} <span>{passed.length}/{checks.length}{note && <InfoHint label={label} text={note} />}</span></h3>
     <CheckList checks={[...failed, ...passed]} />
   </section>;
 }
@@ -166,7 +166,7 @@ export function Detail({ selection, data, domain, onSelect }: {
   const rerouted = rolledUp ? reroutedCount(table, key, pillar ?? "overall") : 0;
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
-      Trial {trial.trial} of {trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
+      Trial {trial.trial}/{trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
     </> : evaluation?.title ?? (pillar ? names[pillar] : "All pillars")}</h1>
       {trial && <p>{evaluation!.title}</p>}
       <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}

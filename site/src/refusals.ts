@@ -83,7 +83,7 @@ export const precise = (score: number | null) => score === null ? "–" : `${(sc
 const trials = (count: number) => `${count} refused ${count === 1 ? "trial" : "trials"}`;
 const skippedLine = ({ pillar, scored, tasks }: Refusals["coverage"][number], capitalize = false) => {
   const skipped = tasks - scored;
-  if (skipped > 0) return `${skipped} of ${tasks} ${names[pillar]} tasks skipped`;
+  if (skipped > 0) return `${skipped}/${tasks} ${names[pillar]} tasks skipped`;
   return `${capitalize ? "All" : "all"} ${tasks} ${names[pillar]} tasks still scored`;
 };
 

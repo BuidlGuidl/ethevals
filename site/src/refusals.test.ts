@@ -46,8 +46,8 @@ test("refusal lines state skipped tasks without raw trial counts", () => {
   const ignored = ignoreRefusals(board).tables.internet;
   const buildInfo = refusals(ignored, key, "build");
   assert.deepEqual(buildInfo, { refused: 3, without: 0.75, coverage: [{ pillar: "build", scored: 2, tasks: 3 }] });
-  assert.deepEqual(refusalLines(buildInfo, false), ["Safety refusals are counted as 0%", "Without refusals: 75.0% (1 of 3 Build tasks skipped)"]);
-  assert.deepEqual(refusalLines(buildInfo, true), ["Safety refusals ignored", "1 of 3 Build tasks skipped"]);
+  assert.deepEqual(refusalLines(buildInfo, false), ["Safety refusals are counted as 0%", "Without refusals: 75.0% (1/3 Build tasks skipped)"]);
+  assert.deepEqual(refusalLines(buildInfo, true), ["Safety refusals ignored", "1/3 Build tasks skipped"]);
   assert.deepEqual(refusalLines({ refused: 1, without: 0.9, coverage: [{ pillar: "build", scored: 3, tasks: 3 }] }, false),
     ["Safety refusals are counted as 0%", "Without refusals: 90.0% (all 3 Build tasks still scored)"]);
   assert.deepEqual(refusalLines({ refused: 1, without: 0.9, coverage: [{ pillar: "build", scored: 3, tasks: 3 }] }, true),

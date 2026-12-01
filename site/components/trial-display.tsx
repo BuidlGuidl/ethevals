@@ -31,7 +31,7 @@ export function trialNote(trial: Trial): string {
     const { name, more } = score.stop;
     return `Gate check failed: ${checkName(name)}${more ? ` and ${more} more` : ""}`;
   }
-  return score.total ? `${score.passed} of ${score.total} passed` : "No checks counted";
+  return score.total ? `${score.passed}/${score.total} passed` : "No checks counted";
 }
 
 // Planned trial numbers with no saved trial. `missing` counts errors and trials not run, up to the job's attempts.
