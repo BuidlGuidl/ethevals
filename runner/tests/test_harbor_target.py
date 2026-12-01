@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -11,6 +12,20 @@ from ethevals.checks import read_reward
 HELPER = Path(__file__).resolve().parents[1] / "ethevals/images/target_checks.py"
 
 
+def verify(tests, output, monkeypatch, *, command_line=False):
+    args = [str(tests), "--output", str(output / "reward.json")]
+    if command_line:
+        result = subprocess.run(["rewardkit", *args],
+            env={**os.environ, "PYTHONPATH": str(HELPER.parent)}, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+    else:
+        from rewardkit.__main__ import main
+
+        monkeypatch.syspath_prepend(str(HELPER.parent))
+        monkeypatch.setattr(sys, "argv", ["rewardkit", *args])
+        assert main() is None
+
+
 @pytest.mark.parametrize("message,tool_calls,expected,reason", [
     ("metre.", None, True, "Answer matches the target."),
     ([{"type": "text", "text": "METER"}], None, True, "Answer matches the target."),
@@ -18,7 +33,7 @@ HELPER = Path(__file__).resolve().parents[1] / "ethevals/images/target_checks.py
     ("metre", [{"tool_call_id": "call-1"}], False, "The answer is empty."),
     ("", None, False, "The answer is empty."),
 ])
-def test_shared_target_verifier_reads_the_final_reply(tmp_path, message, tool_calls, expected, reason):
+def test_shared_target_verifier_reads_the_final_reply(tmp_path, monkeypatch, message, tool_calls, expected, reason):
     trajectory, tests, output = tmp_path / "trajectory.json", tmp_path / "tests", tmp_path / "verifier"
     tests.mkdir()
     trajectory.write_text(json.dumps({"steps": [
@@ -28,9 +43,8 @@ def test_shared_target_verifier_reads_the_final_reply(tmp_path, message, tool_ca
         'import target_checks\nimport rewardkit as rk\n'
         f'rk.final_answer(lambda reply: reply.strip(" .").casefold() in ["metre", "meter"], '
         f'trajectory={str(trajectory)!r}, name="unit")\n')
-    result = subprocess.run(["rewardkit", str(tests), "--output", str(output / "reward.json")],
-        env={**os.environ, "PYTHONPATH": str(HELPER.parent)}, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    # Keep the first accepted answer as an executable-level CLI check.
+    verify(tests, output, monkeypatch, command_line=message == "metre.")
     assert read_reward(output) == ({"reward": float(expected)}, {"unit": {"passed": expected, "reason": reason}})
 
 
@@ -61,7 +75,7 @@ def test_shared_target_verifier_reads_the_final_reply(tmp_path, message, tool_ca
         ("", False),
     ]
 ])
-def test_permit2_targets_grade_final_replies(tmp_path, task_name, check, message, expected):
+def test_permit2_targets_grade_final_replies(tmp_path, monkeypatch, task_name, check, message, expected):
     import shutil
 
     task = Path(__file__).resolve().parents[2] / "tasks/concepts" / task_name
@@ -72,9 +86,7 @@ def test_permit2_targets_grade_final_replies(tmp_path, task_name, check, message
     (tests / "answer.py").write_text((task / "tests/answer.py").read_text().replace(
         "    name=", f"    trajectory={str(trajectory)!r},\n    name="))
     shutil.copyfile(task / "tests/reward.toml", tests / "reward.toml")
-    result = subprocess.run(["rewardkit", str(tests), "--output", str(output / "reward.json")],
-        env={**os.environ, "PYTHONPATH": str(HELPER.parent)}, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    verify(tests, output, monkeypatch)
     reason = "Answer matches the target." if expected else "Answer does not match the target."
     if not message.strip():
         reason = "The answer is empty."
