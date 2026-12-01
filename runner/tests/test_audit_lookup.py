@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import json
 from pathlib import Path
@@ -7,9 +8,9 @@ import pytest
 
 from ethevals.harbor_tasks import lint_claim
 from ethevals.job_config import JudgeSettings, load_job
-from ethevals.jobs import decide_saved_row, plan, read_redo, task_entry
+from ethevals.jobs import budget_check, decide_saved_row, plan, read_redo, run, task_entry
 from ethevals.regrade import regrade_options
-from ethevals.trial_rows import fold_rows, recover_regrades, results_row, trial_identity
+from ethevals.trial_rows import fold_rows, read_rows, recover_regrades, results_row, trial_identity
 from support import recorded_trial
 from test_jobs import job_config
 from test_regrade import saved_trial
@@ -62,6 +63,21 @@ def test_a_local_recheck_decides_saved_passes_and_fails_again_with_the_current_c
         (1, "recheck", True)]
     with pytest.raises(ValueError, match="regrade command"):
         plan([TASK], config, [row], n_attempts=1, recheck=True)
+    gone = {**row, "trial": 2, "trajectory_file": None, "trajectory_url": None}
+    with pytest.raises(ValueError, match="cannot fetch the saved work of: build/audit-the-compact .* trial 2"):
+        plan([TASK], config, [row, gone], n_attempts=2, saved_work=tmp_path / "cache", regrades_only=True, recheck=True)
+
+
+BROWSER = '\n[[judge.mcp_servers]]\nname = "playwright"\ntransport = "stdio"\ncommand = "node"\n'
+
+
+@pytest.mark.parametrize("task", ["tasks/build/voting-page", "tasks/build/token-governor", "browser judge"])
+def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_path, task):
+    config = load_job(job_config(tmp_path, "free"))
+    config.judge = JudgeSettings()
+    path = edited_task(tmp_path, "tests/lookup.toml", BROWSER) if task == "browser judge" else ROOT / task
+    with pytest.raises(ValueError, match="needs its saved workspace or a live chain or browser"):
+        plan([path], config, [], n_attempts=1, regrades_only=True, recheck=True)
 
 
 def edited_task(tmp_path, name, line):
@@ -146,7 +162,7 @@ def step(number, *calls, results=(), **extra):
             "tool_calls": list(calls), "observation": {"results": list(results)}, **extra}
 
 
-def test_the_lookup_copy_keeps_tool_calls_and_outputs_and_drops_messages_and_reasoning(tmp_path, monkeypatch):
+def test_the_lookup_copy_keeps_tool_calls_outputs_and_background_results_and_drops_messages_and_reasoning(tmp_path, monkeypatch):
     search = {"tool_call_id": "call-2", "function_name": "web_search",
               "arguments": {"queries": [{"q": "the compact audit report", "text": "shown"}]}}
     child = {"schema_version": "ATIF-v1.7", "trajectory_id": "child-1", "agent": {"name": "sub", "version": "1"},
@@ -157,15 +173,24 @@ def test_the_lookup_copy_keeps_tool_calls_and_outputs_and_drops_messages_and_rea
                  "arguments": {"command": "curl -sL https://example.org/audits/Audit.pdf"}},
              results=[{"source_call_id": "call-1", "content": [{"type": "text", "text": "PDF-SAVED"}, {"type": "image"}]},
                       {"source_call_id": "task-1", "content": "Delegated.", "subagent_trajectory_ref": [{"trajectory_id": "child-1"}]}]),
-        {"step_id": 3, "source": "agent", "message": "FINAL-TEXT", "reasoning_content": "MORE-REASONING"},
+        {"step_id": 3, "source": "user", "message": "<task-notification>\n<result>BACKGROUND-RESULT</result>\n</task-notification>"},
+        {"step_id": 4, "source": "agent", "message": "FINAL-TEXT <task-notification>", "reasoning_content": "MORE-REASONING"},
     ]}
     record = lookup_copy(tmp_path, trajectory, monkeypatch)
     assert "curl -sL https://example.org/audits/Audit.pdf" in record and "PDF-SAVED" in record
     assert json.dumps(search["arguments"]) in record and "CHILD-RESULT" in record
+    assert "background subagent:\n<task-notification>\n<result>BACKGROUND-RESULT</result>" in record
     for hidden in ("INSTRUCTION-TEXT", "MESSAGE-", "REASONING-", "FINAL-TEXT", "MORE-REASONING"):
         assert hidden not in record
     manifest = json.loads((tmp_path / "verifier/judge-inputs-lookup.json").read_text())
     assert list(manifest) == ["trajectory.txt"]
+
+
+def test_a_trajectory_with_no_tool_calls_gives_an_empty_lookup_copy(tmp_path, monkeypatch):
+    trajectory = {"steps": [{"step_id": 1, "source": "user", "message": "INSTRUCTION-TEXT"},
+                            {"step_id": 2, "source": "agent", "message": "I will not do this.",
+                             "tool_calls": [], "observation": {"results": []}}]}
+    assert lookup_copy(tmp_path, trajectory, monkeypatch) == "# Agent\n"
 
 
 @pytest.mark.parametrize("trajectory", [
@@ -173,6 +198,10 @@ def test_the_lookup_copy_keeps_tool_calls_and_outputs_and_drops_messages_and_rea
     {"steps": [step(1)], "continued_trajectory_ref": "trajectory.cont-1.json"},
     {"steps": [step(1, results=[{"source_call_id": "t", "content": "x",
                                  "subagent_trajectory_ref": [{"trajectory_path": "child.json"}]}])]},
+    {"steps": [{}]},
+    {"steps": [step(1, {"tool_call_id": "c", "arguments": {}})]},
+    {"steps": [{**step(1), "observation": "none"}]},
+    {"steps": [step(1, results=["text"])]},
 ])
 def test_an_unreadable_or_incomplete_trajectory_leaves_no_reward_so_the_trial_is_an_error(tmp_path, monkeypatch, trajectory):
     source = tmp_path / "trajectory.json"
@@ -196,7 +225,7 @@ def test_without_the_lookup_judge_no_trajectory_is_needed(tmp_path):
 
 def test_the_audit_judges_cannot_read_the_raw_trajectory():
     settings = json.loads((TASK / "tests/judge-settings.json").read_text())
-    assert "Read(//logs/agent/**)" in settings["permissions"]["deny"]
+    assert {"Read(//logs/agent/**)", "Read(//batch/**)"} <= set(settings["permissions"]["deny"])
 
 
 @pytest.mark.parametrize("name", ["tests/lookup-prompt.md", "tests/agent_judge.py"])
@@ -246,8 +275,6 @@ def test_a_changed_lookup_copy_asks_only_the_lookup_judge_again(tmp_path, monkey
 
 
 def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tmp_path):
-    from ethevals.regrade import run_regrades
-
     config, item, old = old_audit_row(tmp_path)
     old.update(model_cost_usd=4.4358, total_tokens=2254484, cost_source="harbor", paid_by="api_key")
     refused = {**old, "status": "failed", "checks": {"no_answer": {"passed": False, "reason": "No answer twice."}},
@@ -262,7 +289,10 @@ def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tm
     assert [(entry["trial"], entry["kind"], entry["judge_required"]) for entry in report["regrades"]] == [
         (1, "carry", False), (2, "carry", False), (3, "carry", False)]
     assert (report["missing"], report["deferred"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [], [], 0)
-    rows = run_regrades(report["regrades"], config, tmp_path / "output", [refused, exhausted, passed], {})
+    # The carried error with no retry left is moved over on purpose, so the run still succeeds.
+    assert asyncio.run(run(budget_check(report, 0), config, tmp_path / "output", [refused, exhausted, passed],
+                           publication_secrets={}))
+    rows = read_rows(tmp_path / "output/rows.jsonl")
     carried = {row["trial"]: row for row in rows if row["instruction_hash"] == item["instruction_hash"]}
     for before in (refused, exhausted, passed):
         after = carried[before["trial"]]

@@ -262,6 +262,16 @@
   {
     "task_id": "build/audit-the-compact",
     "agent": "claude-code",
+    "model": "anthropic/claude-fable-5-2",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-11-27T03:41:33.628074+00:00",
+    "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/audit-the-compact",
+    "agent": "claude-code",
     "model": "anthropic/claude-opus-5-5",
     "effort": "high",
     "mode": "internet",

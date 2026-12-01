@@ -1,7 +1,7 @@
 """Prepare file inputs and a fresh user settings directory for an agent judge.
 
-The audit variant also prepares the lookup judge's input: the agent's tool calls and their outputs, without its
-messages or reasoning, written to /lookup/trajectory.txt.
+The audit variant also prepares the lookup judge's input: the agent's tool calls and their outputs, and the results
+background subagents hand back, without its own messages or reasoning, written to /lookup/trajectory.txt.
 """
 import os
 import json
@@ -50,10 +50,21 @@ def text(value) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def tool_record(trajectory, label="Agent") -> list[str]:
-    """Keep every tool call and output, in embedded subagent trajectories too. Messages and reasoning are left out.
+def objects(value, where, key=None) -> list[dict]:
+    """A list of objects, each with a string `key` when one is named. Absent counts as empty."""
+    value = [] if value is None else value
+    if not isinstance(value, list) or not all(
+            isinstance(item, dict) and (key is None or isinstance(item.get(key), str)) for item in value):
+        raise ValueError(f"{where} is not a list of objects" + (f" with a {key}" if key else ""))
+    return value
 
-    An empty trajectory, a continuation in another file, or a subagent kept outside this file is incomplete evidence.
+
+def tool_record(trajectory, label="Agent") -> list[str]:
+    """Keep every tool call and output, in embedded subagent trajectories too, and the result each background
+    subagent hands back as a user message. The agent's own messages and reasoning are left out.
+
+    An empty or malformed trajectory, a continuation in another file, or a subagent kept outside this file is
+    incomplete evidence.
     """
     if not isinstance(trajectory, dict) or not isinstance(trajectory.get("steps"), list) or not trajectory["steps"]:
         raise ValueError(f"{label}: the trajectory has no steps")
@@ -63,13 +74,22 @@ def tool_record(trajectory, label="Agent") -> list[str]:
     embedded = {child.get("trajectory_id") for child in children if isinstance(child, dict)}
     lines = [f"# {label}"]
     for step in trajectory["steps"]:
-        if not isinstance(step, dict):
-            raise ValueError(f"{label}: a step is not an object")
-        calls = step.get("tool_calls") or []
-        results = (step.get("observation") or {}).get("results") or []
-        if not calls and not results:
+        if not isinstance(step, dict) or not isinstance(step.get("source"), str):
+            raise ValueError(f"{label}: a step is not an object with a source")
+        where = f"{label}, step {step.get('step_id')}"
+        calls = objects(step.get("tool_calls"), f"{where}: tool_calls", "function_name")
+        observation = {} if step.get("observation") is None else step["observation"]
+        if not isinstance(observation, dict):
+            raise ValueError(f"{where}: observation is not an object")
+        results = objects(observation.get("results"), f"{where}: observation.results")
+        # A Claude Code subagent run in the background hands its result back as a user message.
+        notice = step["source"] == "user" and "<task-notification>" in text(step.get("message"))
+        if not calls and not results and not notice:
             continue
-        lines.append(f"## {label}, step {step.get('step_id')}")
+        lines.append(f"## {where}")
+        if notice:
+            lines.append("Result handed back by a background subagent:")
+            lines.append(text(step["message"]))
         for call in calls:
             lines.append(f"Call {call.get('tool_call_id')}: {call.get('function_name')}")
             lines.append(json.dumps(call.get("arguments"), ensure_ascii=False))

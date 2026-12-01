@@ -163,6 +163,9 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
     for path in paths:
         task = task_entry(path, config)
         task["regrade"] = regrade_options(path)
+        if recheck and (task["regrade"]["kind"] in {"workspace", "contract"} or task["regrade"]["live_judge"]):
+            raise ValueError(f"{path}: --recheck replays only the saved trajectory and verifier output, "
+                             "and this task needs its saved workspace or a live chain or browser")
         # A row already on the current instruction always wins over a carried old row.
         for row in carried_rows(previous, task):
             if trial_identity(row) not in prior:
@@ -256,6 +259,10 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         raise ValueError("--trial requires exactly one task, agent, and mode")
     deferred_ids = {trial_identity(row) for row in deferred}
     regrades, unavailable, pending = prepare_regrades(candidates, saved_work or Path("results/saved-work"))
+    if recheck and (unavailable or pending):
+        raise ValueError("--recheck cannot fetch the saved work of: " + "; ".join(
+            f"{item['task_id']} {item['model']} {item['mode']} trial {item['trial']} "
+            f"({item.get('rerun_reason') or item.get('defer_reason')})" for item in [*unavailable, *pending]))
     deferred.extend(pending)
     deferred_ids.update(trial_identity(item) for item in pending)
     for item in unavailable:
@@ -357,7 +364,10 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
             item = {**item, "no_answer": row["no_answer"]}
     selected = {tuple(identity) for identity in report["selected"]}
     observed = {trial_identity(row): row for row in rows if trial_identity(row) in selected}
-    return (len(observed) == len(selected) and all(row["status"] != "error" for row in observed.values())
+    # A carried error with no retry left is moved over on purpose, so it is no failure of this run.
+    carried = {trial_identity(item) for item in regrades if item["kind"] == "carry"}
+    return (len(observed) == len(selected)
+            and all(row["status"] != "error" for identity, row in observed.items() if identity not in carried)
             and all(observed[trial_identity(item)]["checks_hash"] == item["checks_hash"] for item in report.get("regrades", [])))
 
 
