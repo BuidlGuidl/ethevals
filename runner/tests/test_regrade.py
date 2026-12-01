@@ -525,9 +525,10 @@ def test_concepts_regrade_runs_real_tests_and_publishes_one_verifier_archive(tmp
     assert len(json.loads((downloads / "combined/release.json").read_text())["assets"]) == 1
 
 
-def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
+def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path, monkeypatch):
+    import sys
     from ethevals.trial_rows import write_rows
-    from support import cli
+    from test_ci import ci
     task, config, row = saved_trial(tmp_path)
     config_path = tmp_path / "config.json"
     config_path.write_text(config.model_dump_json())
@@ -535,10 +536,10 @@ def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
     write_rows(rows, [{**row, "trial": number} for number in range(1, 641)])
     (task / "tests/test.sh").write_text("Changed checks.\n")
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    completed = cli(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
-                    "--tasks", task, "--n-attempts", 640, "--rows", rows, "--budget", 1,
-                    "--output", output, "--github-output", github_output)
-    assert completed.returncode == 0, completed.stdout + completed.stderr
+    monkeypatch.setattr(sys, "argv", ["ci.py", "plan-trials", *map(str, (
+        "--config", config_path, "--tasks", task, "--n-attempts", 640, "--rows", rows, "--budget", 1,
+        "--output", output, "--github-output", github_output))])
+    assert ci.main() == 0
     report = json.loads((output / "plan.json").read_text())
     assert (report["missing_trials"], report["regrade_trials"], report["worst_case_usd"]) == (0, 640, 0)
     batch, = json.loads((output / "regrades.json").read_text())

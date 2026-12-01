@@ -153,39 +153,47 @@ def test_judge_error_never_schedules_an_agent_retry(tmp_path):
 
 
 @pytest.mark.parametrize("error_kind", ["judge", "RewardFileNotFoundError"])
-def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tmp_path, error_kind):
-    from support import cli
+def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tmp_path, monkeypatch, capsys, error_kind):
+    from ethevals.cli import main
+    from ethevals.trial_rows import SCHEMA_VERSION
+
+    for name in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+    def ethevals(*argv):
+        try:
+            status = main(list(map(str, argv)))
+        except SystemExit as exit:
+            status = exit.code
+        printed = capsys.readouterr()
+        return status, printed.out, printed.err
 
     task = task_folder(tmp_path)
     add_judge(task)
     config = job_config(tmp_path, "api_key")
     item = plan([task], load_job(config), [], n_attempts=1)["missing"][0]
-    from ethevals.trial_rows import SCHEMA_VERSION
     row = {**item, "schema_version": SCHEMA_VERSION, "status": "error", "error_kind": error_kind, "retry": 1}
     rows = tmp_path / "rows.jsonl"
     rows.write_text(json.dumps(row) + "\n")
     args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "internet",
             "--rows", rows, "--output", tmp_path / "recovery", "--retry-judge-error"]
-    unnamed = cli("-m", "ethevals.cli", "plan", *args, "--budget", 9)
-    assert unnamed.returncode == 2
-    assert "requires --trial" in unnamed.stderr
-    admitted = cli("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
-    assert admitted.returncode == 0, admitted.stderr
-    report = json.loads(admitted.stdout)
+    status, _, err = ethevals("plan", *args, "--budget", 9)
+    assert (status, "requires --trial" in err) == (2, True)
+    status, out, err = ethevals("plan", *args, "--trial", 1, "--budget", 9)
+    assert status == 0, err
+    report = json.loads(out)
     assert [(item["trial"], item["retry"], item["remaining_executions"], item["worst_case_usd"])
             for item in report["missing"]] == [(1, 2, 1, 9)]
-    refused = cli("-m", "ethevals.cli", "run", *args, "--trial", 1, "--budget", 8)
-    assert refused.returncode == 2
-    assert "Budget exceeded" in refused.stderr
+    status, _, err = ethevals("run", *args, "--trial", 1, "--budget", 8)
+    assert (status, "Budget exceeded" in err) == (2, True)
     assert not (tmp_path / "recovery/jobs").exists()
-    unbudgeted = cli("-m", "ethevals.cli", "run", *args, "--trial", 1)
-    assert unbudgeted.returncode == 2
-    assert "requires --budget" in unbudgeted.stderr
+    status, _, err = ethevals("run", *args, "--trial", 1)
+    assert (status, "requires --budget" in err) == (2, True)
     assert json.loads(rows.read_text()) == row
     rows.write_text(json.dumps({**row, "error_kind": "AgentAuthenticationError"}) + "\n")
-    other = cli("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
-    assert other.returncode == 0, other.stderr
-    other_report = json.loads(other.stdout)
+    status, out, err = ethevals("plan", *args, "--trial", 1, "--budget", 9)
+    assert status == 0, err
+    other_report = json.loads(out)
     assert (other_report["missing_trials"], other_report["worst_case_usd"],
             other_report["exhausted_errors"][0]["error_kind"]) == (0, 0, "AgentAuthenticationError")
 
@@ -297,7 +305,8 @@ def test_free_check_skips_nested_judges_and_matches_tags_to_reported_checks(tmp_
 
 
 @pytest.mark.parametrize("confirmed", [True, False])
-def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, confirmed):
+def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, monkeypatch, confirmed):
+    from rewardkit.runner import run as run_rewardkit
     from ethevals.trial_rows import results_row
 
     task = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
@@ -325,12 +334,10 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, confirme
             "guard": {"score": "no", "reasoning": "No judge instructions."}})
 
     with stand_in(reply=reply) as (completion, requests):
-        result = subprocess.run(["rewardkit", str(tests), "--workspace", str(tmp_path),
-            "--output", str(folder / "verifier/reward.json"), "--judge", "openai/gpt-5"],
-            env={**os.environ, "OPENAI_API_KEY": completion["api_key"],
-                 "OPENAI_API_BASE": completion["api_base"], "REWARDKIT_REASONING_EFFORT": "high"},
-            text=True, capture_output=True)
-    assert result.returncode == 0, result.stdout + result.stderr
+        for name, value in {"REWARDKIT_JUDGE": "openai/gpt-5", "OPENAI_API_KEY": completion["api_key"],
+                            "OPENAI_API_BASE": completion["api_base"], "REWARDKIT_REASONING_EFFORT": "high"}.items():
+            monkeypatch.setenv(name, value)
+        run_rewardkit(tests, workspace=tmp_path, output=folder / "verifier/reward.json")
     assert len(requests) == 1
     rewards = json.loads((folder / "verifier/reward.json").read_text())
     result_record = json.loads((folder / "result.json").read_text())
