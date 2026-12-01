@@ -151,7 +151,7 @@ Compose build contexts stay inside the task folder.
 Keep starting files as plain files; copy them with `COPY` rather than creating them in a Compose command.
 The lint checks shared image pins against their build inputs.
 After changing a shared image input, run `uv run python -m ethevals.images.tag` and update the affected task pins.
-`scripts/ci.py images` builds those tags locally. `--publish` pushes both Linux architectures to GHCR.
+`scripts/ci.py images` builds those tags locally. `--publish` pushes both Linux architectures to GHCR for tags that are not published yet.
 The shared chain image runs setup before its healthcheck releases the agent.
 Setup writes `chain_context.json` on a read-only public volume.
 It writes `private_chain_context.json` in a root-only directory on a separate volume.
@@ -277,10 +277,10 @@ This also applies to `oracle`; the published task does not pretend that unpaid c
 The runner's explicit free check removes judges and uses solution-only walk-throughs on browser tasks.
 Tasks without judges continue to run without a judge credential.
 
-On `main`, the release workflow pushes the shared images before uploading the dataset with `HF_TOKEN`.
+On `main`, the release workflow pushes the shared images that are not published yet before uploading the dataset with `HF_TOKEN`.
 The upload removes obsolete files under `tasks/` and the old Concepts task `data/` folder in the same commit.
 Files outside those managed folders remain unless the staged output replaces them.
-It checks image access with an empty Docker credential directory before the dataset upload.
+It checks image access without credentials before the dataset upload.
 GHCR creates new packages as private, even for public repositories.
 After each package's first push, an owner must set its visibility to public in GitHub Packages and rerun the workflow.
 It tags HF revisions `gh-SHORT_SHA` and supports manual reruns on `main`.
