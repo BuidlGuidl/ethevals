@@ -276,20 +276,88 @@ def publish_artifacts(args):
     return 0
 
 
+# Oracle and nop results depend only on task folders and the code that runs them.
+# These paths reach neither, so a pull request that changes only them skips the oracle and nop runs.
+NO_TASK_EFFECT = ("site/", "docs/", "results/", "runner/tests/", "runner/README.md")
+FREE_SHARDS = 4  # shards for a full sweep
+TASKS_PER_SHARD = 10  # an oracle and a nop run take about 77 seconds per task
+
+
+def free_scope(changed, tasks):
+    """The tasks whose oracle and nop runs a change can affect: "none", a list of task folders, or "all".
+
+    `tasks` holds the task folders at head. A path inside one selects that task. Any other path under
+    tasks/, such as a deleted task or a shared folder, selects every task, and so does a task folder whose
+    name the workflow's shell could split or expand. Outside tasks/, only NO_TASK_EFFECT and top-level
+    Markdown select nothing.
+    """
+    selected = set()
+    for path in changed:
+        if path.startswith("tasks/"):
+            folder = next((task for task in tasks if path.startswith(f"{task}/")), None)
+            if folder is None or not re.fullmatch(r"[A-Za-z0-9._/-]+", folder):
+                return "all"
+            selected.add(folder)
+        elif not (path.startswith(NO_TASK_EFFECT) or re.fullmatch(r"[^/]+\.md", path)):
+            return "all"
+    return sorted(selected) or "none"
+
+
+def docker_scope(changed):
+    """Whether a change can affect the Docker proofs: anything but the site, docs, results, or top-level Markdown."""
+    return any(not re.match(r"(site/|docs/|results/|[^/]+\.md$)", path) for path in changed)
+
+
+def shard(items, spec):
+    """Shard I of N, written I/N: every Nth item from position I. The N shards hold each item once."""
+    index, count = map(int, spec.split("/"))
+    if not 1 <= index <= count:
+        raise ValueError("--shard must be I/N with 1 <= I <= N")
+    return items[index - 1::count]
+
+
+def scope(args):
+    """Print which checks a pull request needs, as GitHub job outputs."""
+    changed = command("git", "diff", "--name-only", "--no-renames", args.base, "HEAD",
+                      capture_output=True).stdout.splitlines()
+    root = Path(command("git", "rev-parse", "--show-toplevel", capture_output=True).stdout.strip())
+    tasks = {path.parent.relative_to(root).as_posix() for path in (root / "tasks").rglob("task.toml")}
+    if not tasks:
+        raise ValueError(f"No task folders found under {root / 'tasks'}.")
+    free = free_scope(changed, tasks)
+    count = 0 if free == "none" else FREE_SHARDS if free == "all" else min(FREE_SHARDS, -(-len(free) // TASKS_PER_SHARD))
+    lines = [f"docker={str(docker_scope(changed)).lower()}", f"free={str(count > 0).lower()}",
+             f"shards={json.dumps(list(range(1, count + 1)))}",
+             f"tasks={' '.join(free) if isinstance(free, list) else ''}"]
+    print("\n".join(lines))
+    if args.github_output:
+        with args.github_output.open("a") as output:
+            output.write("".join(f"{line}\n" for line in lines))
+    return 0
+
+
 def checks(args):
     # CI runs the parts as parallel jobs; locally, the default runs them all in order.
-    if args.part in ("all", "free", "docker"):
+    tasks = None  # the free check's default: every task
+    if args.part == "free" and (args.tasks or args.shard):
+        tasks = sorted(args.tasks or (path.parent for path in Path("tasks").rglob("task.toml")))
+        tasks = shard(tasks, args.shard) if args.shard else tasks
+    free = args.part in ("all", "free") and tasks != []
+    if free or args.part in ("all", "docker"):
         images(argparse.Namespace(publish=False))
-    if args.part in ("all", "free"):
-        command(sys.executable, "-m", "ethevals.cli", "free-check", "--output", args.output / "harbor")
+    if free:
+        command(sys.executable, "-m", "ethevals.cli", "free-check", "--output", args.output / "harbor",
+                *(["--tasks", *tasks] if tasks else []))
+    elif args.part == "free":
+        print("No tasks in this shard.")
     if args.part == "unit":
         command(sys.executable, "-m", "ethevals.cli", "lint")
     if args.part in ("all", "unit"):
         command(sys.executable, "-m", "pytest", "-q")
     if args.part in ("all", "docker"):
         # Pytest reads a bare "I/N" as a test path before it loads the option, so pass it joined.
-        shard = [f"--shard={args.shard}"] if args.shard else []
-        command(sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker", *shard)
+        shard_option = [f"--shard={args.shard}"] if args.shard else []
+        command(sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker", *shard_option)
     if args.part in ("all", "unit"):
         for task in ("test", "typecheck", "lint", "build"):
             command("pnpm", task, cwd="site")
@@ -406,7 +474,13 @@ def main():
     checks_parser.add_argument("--output", type=Path, required=True)
     checks_parser.add_argument("--part", choices=("all", "unit", "free", "docker"), default="all",
                                help="Run one part of the PR job: unit and site, the free check, or the Docker proofs.")
-    checks_parser.add_argument("--shard", help="With --part docker, run shard I of N, written I/N.")
+    checks_parser.add_argument("--shard", help="Run shard I of N, written I/N: of the oracle and nop runs with --part free, "
+                                    "of the Docker proofs with --part docker or all.")
+    checks_parser.add_argument("--tasks", nargs="+", type=Path,
+                               help="With --part free, run the oracle and nop runs on these task folders only.")
+    scope_parser = commands.add_parser("scope", help="Print which checks the changes since a base commit need.")
+    scope_parser.add_argument("--base", required=True, help="The commit the pull request starts from.")
+    scope_parser.add_argument("--github-output", type=Path)
     builder = commands.add_parser("images", help="Build shared images with the GHCR tags used by task folders.")
     builder.add_argument("--publish", action="store_true", help="Push multi-architecture images to GHCR.")
     builder.add_argument("--plan", type=Path,
@@ -448,6 +522,8 @@ def main():
             return publish_artifacts(args)
         if args.command == "checks":
             return checks(args)
+        if args.command == "scope":
+            return scope(args)
         return release(args)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"ci: {error}\n")

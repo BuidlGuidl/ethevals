@@ -215,15 +215,21 @@ test("published URLs reach the board and unsafe URLs fail with a line number", (
   assert.throws(() => loadBoard({}, f.site), /rows.jsonl:2:/);
 });
 
-test("default site paths do not depend on the process working directory", () => {
+test("explicit demo loading produces fixture scores regardless of the working directory", () => {
   const previous = process.cwd();
   try {
     process.chdir(path.dirname(siteRoot));
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
-    assert.equal(board.tables.internet.pillars.concepts.cells['["Demo model A","Demo agent A","high"]'].score, 0.8333333333333333);
+    const key = '["Demo model A","Demo agent A","high"]';
+    const pillar = board.tables.internet.pillars.concepts;
+    const cell = pillar.evals.find((entry) => entry.id === "concepts/units")!.cells[key];
+    assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
+    assert.equal(pillar.cells[key].score, 0.8333333333333333);
   } finally {
     process.chdir(previous);
   }
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "1", ETHEVALS_ROWS: "rows.jsonl" }), /Choose ETHEVALS_DEMO or ETHEVALS_ROWS/);
 });
 
 test("committed errors remain visible without unpublished release links", (t) => {

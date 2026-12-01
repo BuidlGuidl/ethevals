@@ -7,7 +7,7 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import plan, task_entry
 from ethevals.stamp_rows import stamp_file, stamp_rows
-from test_jobs import job_config, task_folder
+from support import job_config, task_folder
 
 
 def test_check_tags_leave_all_three_hashes_unchanged(tmp_path):

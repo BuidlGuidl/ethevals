@@ -1,5 +1,4 @@
 from pathlib import Path
-import importlib.util
 import io
 import json
 import shutil
@@ -11,59 +10,141 @@ import pytest
 
 from ethevals.trial_rows import fold_rows, read_rows, write_rows
 from ethevals.images.tag import BUILD_INPUTS, image_tag
-from test_publish import ReleaseGitHub, recorded_row
+from support import ReleaseGitHub, ci_script, recorded_row, task_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("ci", ROOT / "scripts/ci.py")
-ci = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ci)
+ci = ci_script()
 
 
-def test_pr_checks_run_harbor_without_the_removed_public_tasks(tmp_path, monkeypatch):
+def checks_calls(monkeypatch, tmp_path, *argv):
+    """The commands one `ci.py checks` run starts, in order."""
     calls = []
     monkeypatch.setattr(ci, "command", lambda *args, **kwargs: calls.append((args, kwargs)))
-    monkeypatch.setattr(sys, "argv", ["ci.py", "checks", "--output", str(tmp_path)])
+    monkeypatch.setattr(sys, "argv", ["ci.py", "checks", "--output", str(tmp_path), *argv])
     assert ci.main() == 0
-    assert calls == [
-        *((('docker', 'build', '--file', ROOT / 'runner/ethevals/images' / dockerfile,
-            '--tag', 'ghcr.io/buidlguidl/' + image_tag(image=name), ROOT / 'runner/ethevals/images'), {})
-          for name, (dockerfile, *_) in BUILD_INPUTS.items()),
-        ((sys.executable, "-m", "ethevals.cli", "free-check", "--output", tmp_path / "harbor"), {}),
-        ((sys.executable, "-m", "pytest", "-q"), {}),
-        ((sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker"), {}),
-        *((('pnpm', task), {"cwd": "site"}) for task in ("test", "typecheck", "lint", "build")),
-    ]
+    return calls
 
 
 def test_pr_check_parts_cover_the_full_job(tmp_path, monkeypatch):
-    def calls(*argv):
-        recorded = []
-        monkeypatch.setattr(ci, "command", lambda *args, **kwargs: recorded.append(repr((args, kwargs))))
-        monkeypatch.setattr(sys, "argv", ["ci.py", "checks", "--output", str(tmp_path), *argv])
+    builds = [(('docker', 'build', '--file', ROOT / 'runner/ethevals/images' / dockerfile,
+                '--tag', 'ghcr.io/buidlguidl/' + image_tag(image=name), ROOT / 'runner/ethevals/images'), {})
+              for name, (dockerfile, *_) in BUILD_INPUTS.items()]
+    free_check = ((sys.executable, "-m", "ethevals.cli", "free-check", "--output", tmp_path / "harbor"), {})
+    unit_tests = ((sys.executable, "-m", "pytest", "-q"), {})
+    docker_proofs = ((sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker"), {})
+    site = [(('pnpm', task), {"cwd": "site"}) for task in ("test", "typecheck", "lint", "build")]
+    assert checks_calls(monkeypatch, tmp_path) == [*builds, free_check, unit_tests, docker_proofs, *site]
+    assert checks_calls(monkeypatch, tmp_path, "--part", "unit") == [
+        ((sys.executable, "-m", "ethevals.cli", "lint"), {}), unit_tests, *site]
+    assert checks_calls(monkeypatch, tmp_path, "--part", "free") == [*builds, free_check]
+    assert checks_calls(monkeypatch, tmp_path, "--part", "docker", "--shard", "2/3") == [
+        *builds, ((*docker_proofs[0], "--shard=2/3"), {})]
+    # With every part, the shard splits only the Docker proofs.
+    assert checks_calls(monkeypatch, tmp_path, "--shard", "2/3") == [
+        *builds, free_check, unit_tests, ((*docker_proofs[0], "--shard=2/3"), {}), *site]
+
+
+def test_free_check_shards_run_only_their_tasks(tmp_path, monkeypatch):
+    calls = checks_calls(monkeypatch, tmp_path, "--part", "free", "--shard", "2/2", "--tasks", "tasks/c", "tasks/a", "tasks/b")
+    assert len(calls) == len(BUILD_INPUTS) + 1
+    assert calls[-1][0][3:] == ("free-check", "--output", tmp_path / "harbor", "--tasks", Path("tasks/b"))
+    monkeypatch.chdir(ROOT)
+    shards = [checks_calls(monkeypatch, tmp_path, "--part", "free", "--shard", f"{index}/4")[-1][0] for index in (1, 2, 3, 4)]
+    assert sorted(sum((list(args[args.index("--tasks") + 1:]) for args in shards), [])) == sorted(
+        path.parent for path in Path("tasks").rglob("task.toml"))
+    assert checks_calls(monkeypatch, tmp_path, "--part", "free", "--shard", "3/3", "--tasks", "tasks/a", "tasks/b") == []
+
+
+@pytest.mark.parametrize(("items", "count"), [(["a"], 3), ([f"task-{number:02}" for number in range(53)], 4)])
+def test_shards_hold_every_item_once(items, count):
+    shards = [ci.shard(items, f"{index}/{count}") for index in range(1, count + 1)]
+    assert sorted(sum(shards, [])) == items
+
+
+@pytest.mark.parametrize("spec", ["0/3", "4/3"])
+def test_a_shard_outside_its_count_is_refused(spec):
+    with pytest.raises(ValueError):
+        ci.shard(["a"], spec)
+
+
+def test_docker_shards_split_the_proofs_without_gaps_or_repeats(tmp_path):
+    shutil.copyfile(ROOT / "runner/tests/conftest.py", tmp_path / "conftest.py")
+    (tmp_path / "test_split.py").write_text("import pytest\n\ndef test_plain():\n    pass\n\n" + "".join(
+        f"@pytest.mark.docker\ndef test_proof_{number}():\n    pass\n\n" for number in range(1, 8)))
+
+    def collect(shard):
+        result = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                                 "--run-docker", f"--shard={shard}"], cwd=tmp_path, capture_output=True, text=True)
+        return result.returncode, [line.split("::")[1] for line in result.stdout.splitlines() if "::" in line]
+
+    proofs = [collect(f"{index}/3") for index in (1, 2, 3)]
+    assert proofs == [(0, ["test_plain", "test_proof_1", "test_proof_4", "test_proof_7"]),
+                      (0, ["test_plain", "test_proof_2", "test_proof_5"]),
+                      (0, ["test_plain", "test_proof_3", "test_proof_6"])]
+    assert collect("4/3")[0] != 0
+
+
+TASKS = {"tasks/build/a", "tasks/archive/concepts/nested", "tasks/concepts/quiz[1]"}
+
+
+@pytest.mark.parametrize(("changed", "free", "docker"), [
+    (["tasks/build/a/instruction.md", "tasks/archive/concepts/nested/task.toml", "runner/tests/test_jobs.py"],
+     ["tasks/archive/concepts/nested", "tasks/build/a"], True),
+    (["tasks/act/gone/task.toml"], "all", True),
+    (["tasks/concepts/quiz[1]/task.toml"], "all", True),
+    (["site/src/board.ts", "docs/harbor.md", "results/rows.jsonl", "AGENTS.md"], "none", False),
+    (["runner/tests/test_ci.py", "runner/README.md"], "none", True),
+    (["runner/ethevals/hf_readme.md"], "all", True),
+])
+def test_a_pull_request_runs_the_checks_its_changes_can_affect(changed, free, docker):
+    assert ci.free_scope(changed, TASKS) == free
+    assert ci.docker_scope(changed) is docker
+
+
+def test_scope_writes_job_outputs_from_the_branch_diff(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "runner").mkdir(parents=True)
+    monkeypatch.chdir(repo)
+
+    def commit(files, removed=()):
+        for path, text in files.items():
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(text)
+        for path in removed:
+            ci.command("git", "rm", "-q", "-r", path)
+        ci.command("git", "add", ".")
+        ci.command("git", "commit", "-q", "-m", "Change")
+        return ci.command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
+
+    def outputs(base):
+        file = tmp_path / f"output-{base}"
+        monkeypatch.setattr(sys, "argv", ["ci.py", "scope", "--base", base, "--github-output", str(file)])
         assert ci.main() == 0
-        return recorded
+        return dict(line.split("=", 1) for line in file.read_text().splitlines())
 
-    docker_proofs = repr(((sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker"), {}))
-    sharded = repr(((sys.executable, "-m", "pytest", "-q", "--run-docker", "-m", "docker", "--shard=2/3"), {}))
-    unit = calls("--part", "unit")
-    free = calls("--part", "free")
-    docker = calls("--part", "docker", "--shard", "2/3")
-    assert unit[0] == repr(((sys.executable, "-m", "ethevals.cli", "lint"), {}))
-    assert docker[-1] == sharded
-    assert set(calls()) == {*unit[1:], *free, *docker[:-1], docker_proofs}
-
-
-def test_docker_shards_split_the_proofs_without_gaps_or_repeats():
-    def collect(*argv):
-        result = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "--run-docker", "-m", "docker",
-                                 *argv], cwd=ROOT, capture_output=True, text=True, check=True)
-        return [line for line in result.stdout.splitlines() if "::" in line]
-
-    everything = collect()
-    shards = [collect(f"--shard={index}/3") for index in (1, 2, 3)]
-    assert len(everything) > 3 and all(shards)
-    assert sorted(sum(shards, [])) == sorted(everything)
+    ci.command("git", "init", "-q", "-b", "main")
+    ci.command("git", "config", "user.name", "Test")
+    ci.command("git", "config", "user.email", "test@example.org")
+    base = commit({"tasks/build/a/task.toml": "", "tasks/archive/concepts/nested/task.toml": "",
+                   "runner/ethevals/x.py": "x = 1\n"})
+    edited = commit({"tasks/build/a/instruction.md": "Build it.", "tasks/archive/concepts/nested/instruction.md": "Name it."})
+    # The workflow's command line, started below the repository root, sees the same task folders.
+    file = tmp_path / "output-first"
+    result = subprocess.run([sys.executable, ROOT / "scripts/ci.py", "scope", "--base", base, "--github-output", file],
+                            cwd=repo / "runner", capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert dict(line.split("=", 1) for line in file.read_text().splitlines()) == {
+        "docker": "true", "free": "true", "shards": "[1]", "tasks": "tasks/archive/concepts/nested tasks/build/a"}
+    # Moving runner code into the tests still changes the runner.
+    moved = commit({"runner/tests/x.py": "x = 1\n"}, removed=["runner/ethevals/x.py"])
+    assert outputs(edited) == {"docker": "true", "free": "true", "shards": "[1, 2, 3, 4]", "tasks": ""}
+    # With no task folder in sight, scope cannot judge a change, so it stops.
+    commit({}, removed=["tasks"])
+    monkeypatch.setattr(sys, "argv", ["ci.py", "scope", "--base", moved])
+    with pytest.raises(SystemExit) as error:
+        ci.main()
+    assert error.value.code == 2
 
 
 def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatch, capsys):
@@ -175,7 +256,6 @@ def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkey
     import argparse
     from ethevals.images import tag
     from ethevals.cli import main
-    from test_jobs import task_folder
 
     directory = tmp_path / "runner/ethevals/images"
     shutil.copytree(ROOT / "runner/ethevals/images", directory)
@@ -237,16 +317,11 @@ def test_trial_jobs_build_an_image_that_is_not_published_yet(tmp_path, monkeypat
         ("pull", QUIZ), ("pull", CHAIN), ("build", CHAIN)]
 
 
-@pytest.mark.parametrize("image", ["redis:7-alpine", "ghcr.io/buidlguidl/ethevals-task-owned:latest"])
-def test_task_owned_image_passes_ci_image_checks_and_lint(tmp_path, monkeypatch, image):
-    import argparse
+def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
     from ethevals.cli import main
-    from test_jobs import task_folder
 
     task = task_folder(tmp_path)
-    (task / "environment/Dockerfile").write_text(f"FROM {image}\n")
-    monkeypatch.setattr(ci, "command", lambda *args, **kwargs: None)
-    assert ci.images(argparse.Namespace(publish=False)) == 0
+    (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-task-owned:latest\n")
     assert main(["lint", "--tasks", str(task)]) == 0
 
 

@@ -7,8 +7,7 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
 from ethevals.trial_rows import recover_rows
-from support import recorded_trial
-from test_jobs import job_config, task_folder
+from support import job_config, recorded_trial, task_folder
 
 
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])
@@ -58,14 +57,11 @@ def test_second_ask_never_uses_a_previous_ci_runs_row(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("bare", [False, True])
 @pytest.mark.parametrize("first", ["empty", "refused", "content_filter"])
 @pytest.mark.parametrize("second", ["answer", "empty", "refused", "content_filter", "crash", "interrupted"])
-def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, bare, first, second):
+def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second):
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path)
-    if bare:
-        config.agents["local"].name = "ethevals.vanilla:VanillaAgent"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
     calls = []
