@@ -20,7 +20,7 @@ These rules cover `runner/tests` and the site's tests. Tests under `tasks/` grad
 - Before adding a test, name the behavior it protects, the bug that turns it red, and why no existing test catches that bug. If an existing test covers the behavior, extend that test.
 - Call the code the way its users do: a CLI command, a public function, a site loader. Write expected values by hand from the requirement.
 - Mock real boundaries only: GitHub, Hugging Face, OpenRouter, Docker, the network, the clock. Our own functions run for real.
-- Keep one subprocess test per CLI command. Every other CLI test uses `in_process` from [support.py](runner/tests/support.py).
+- Keep one subprocess test per CLI command. Every other CLI test runs in the test process: `in_process` in [support.py](runner/tests/support.py) takes the same command line.
 - Give `parametrize` one case per branch or boundary.
 - Tautological tests are harmful: a restated constant, an expected value computed the way the code computes it, an assertion on source text or a call count.
 - Before deleting a test, break the code it guards and confirm another test goes red.
