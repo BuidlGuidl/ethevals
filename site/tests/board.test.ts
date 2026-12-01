@@ -3,8 +3,9 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
+import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, type Eval, type DisplayEval, type Row, type Agent } from "../src/board";
-import { currentRows, parseRows } from "../src/load";
+import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
 import { ignoreRefusals } from "../src/refusals";
 import { Configuration } from "../components/configuration";
@@ -42,7 +43,7 @@ function getCell(evaluation: Eval, agent: Agent, mode: "internet" | "vanilla", r
   return buildBoard([evaluation], rows).tables[mode].pillars[evaluation.pillar].evals[0].cells[agentKey(agent)];
 }
 
-test("the drawer labels trajectory links and the payment source", () => {
+test("the drawer labels the full Harbor Hub trial and the release fallback", () => {
   for (const [url, label] of [
     ["https://hub.harborframework.com/jobs/job-id/trials/trial-id", "Open full trial on Harbor Hub ↗"],
     ["https://github.com/owner/repo/releases/download/results-1/trajectory.json", "Open trajectory ↗"],
@@ -53,7 +54,6 @@ test("the drawer labels trajectory links and the payment source", () => {
       onSelect: () => {},
     }));
     assert.ok(panel.includes(`href="${url}" target="_blank" rel="noreferrer">${label}</a>`));
-    assert.ok(panel.includes("Paid by API key"));
   }
 });
 
@@ -61,6 +61,17 @@ const failure = { status: "failed", checks: { answer: { passed: false, reason: "
 
 const noAnswerTwice = (kind: "refused" | "empty"): Partial<Row> => ({ status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
   no_answer: [{ kind, stop_reason: "stop" }, { kind, stop_reason: "stop" }] });
+
+test("the drawer names a safety refusal or an empty reply after two no-answer tries", () => {
+  for (const [kind, label] of [["refused", /class="refusal-note">.*Safety refusal on both tries\./], ["empty", /<p class="negative">Empty reply<\/p>/]] as const) {
+    const data = buildBoard([evaluation], [row(noAnswerTwice(kind))]);
+    const panel = renderToStaticMarkup(createElement(Detail, {
+      data, selection: { evaluation, pillar: "concepts", agent, mode: "internet", run: 1 }, onSelect: () => {},
+    }));
+    assert.match(panel, label);
+    assert.equal(data.tables.internet.summaries[agentKey(agent)].total, 1);
+  }
+});
 
 test("refused trials get their own label and dot, and say when they are ignored", () => {
   const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
@@ -73,37 +84,38 @@ test("refused trials get their own label and dot, and say when they are ignored"
   assert.doesNotMatch(task(buildBoard([evaluation], [row({ trial: 2 })])), /refusal|data-state="refused"/);
 });
 
-test("only the Overall and pillar drawers carry the refusal banner; the task drawer's rows say it", () => {
+test("only the Overall and pillar drawers carry the refusal status item; the task drawer's rows say it", () => {
   const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  for (const [data, banner] of [[buildBoard([evaluation], rows), "1 refused trial (scored as 0%)."],
-    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused trial ignored."]] as const) {
-    for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[])
-      assert.match(drawer(data, selection), new RegExp(`class="refusal-banner">.*${banner.replace(/[().]/g, "\\$&")}`));
+  for (const [data, label, tip] of [
+    [buildBoard([evaluation], rows), "1 refused (counted as 0%)", undefined],
+    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (not counted in score)", "All 1 Concepts tasks still scored."],
+  ] as const) {
+    for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
+      const html = drawer(data, selection);
+      const pattern = tip
+        ? `class="drawer-status-bar".*data-kind="refusal" data-tip=""[^>]*aria-label="${`${label}. ${tip}`.replace(/[().]/g, "\\$&")}"[^>]*>.*?${label.replace(/[().]/g, "\\$&")}`
+        : `class="drawer-status-bar".*data-kind="refusal">.*?${label.replace(/[().]/g, "\\$&")}`;
+      assert.match(html, new RegExp(pattern));
+    }
     const task = drawer(data, { evaluation, agent, mode: "internet" });
-    assert.doesNotMatch(task, /refusal-banner/);
+    assert.doesNotMatch(task, /drawer-status-bar/);
     assert.match(task, /class="refusal-text">(Safety refusal|Refused)<\/td>/);
   }
 });
 
-test("the trial view distinguishes safety refusals from empty replies without repeating refusal checks", () => {
+test("a refused trial view gives the refusal note without repeating it as a no-answer check", () => {
   const view = (data: ReturnType<typeof buildBoard>) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
   const refused = buildBoard([evaluation], [row(noAnswerTwice("refused"))]);
-  assert.equal(refused.tables.internet.summaries[agentKey(agent)].total, 1);
-  const counted = view(refused);
-  assert.match(counted, /class="refusal-note">.*Safety refusal on both tries, so this trial scores 0%\./);
-  for (const html of [counted, view(ignoreRefusals(refused))]) {
+  for (const data of [refused, ignoreRefusals(refused)]) {
+    const html = view(data);
     assert.match(html, /class="refusal-note">/);
     assert.doesNotMatch(html, /class="entry-check"|No answer twice\.|No checks counted/);
   }
   // An empty reply is not a refusal, so its no-answer check stays listed.
-  const empty = buildBoard([evaluation], [row(noAnswerTwice("empty"))]);
-  assert.equal(empty.tables.internet.summaries[agentKey(agent)].total, 1);
-  const html = view(empty);
-  assert.match(html, /<p class="negative">Empty reply<\/p>/);
-  assert.match(html, /class="entry-check">.*<b>No answer<\/b><small>No answer twice\.<\/small>/);
+  assert.match(view(buildBoard([evaluation], [row(noAnswerTwice("empty"))])), /class="entry-check">.*<b>No answer<\/b><small>No answer twice\.<\/small>/);
 });
 
 test("a trial answered on retry after a refusal keeps its score and says so in its trial view", () => {
@@ -111,7 +123,61 @@ test("a trial answered on retry after a refusal keeps its score and says so in i
   const view = renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
   assert.match(view, /Answered on retry after 1 safety refusal\./);
-  assert.doesNotMatch(view, /refusal-note|refusal-banner/);
+  assert.doesNotMatch(view, /refusal-note/);
+});
+
+test("row parsing keeps the models a trial was rerouted to, and the board drops them from errors", () => {
+  const parsed = parseRows([row({ rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2 })].map((entry) => JSON.stringify(entry)).join("\n"), "results.jsonl", [evaluation]);
+  assert.deepEqual(parsed.map((entry) => entry.rerouted_to), [["claude-opus-4-8"], undefined]);
+  assert.throws(() => parseRows(JSON.stringify(row({ rerouted_to: [""] })), "results.jsonl", [evaluation]), /results.jsonl:1:.*[\s\S]*rerouted_to/);
+  const trials = getCell(evaluation, agent, "internet", [
+    row({ rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2, rerouted_to: [] }), row({ trial: 3, ...error, rerouted_to: ["claude-opus-4-8"] }),
+  ]).trials;
+  assert.deepEqual(trials.map((trial) => trial.rerouted_to), [["claude-opus-4-8"], undefined, undefined]);
+});
+
+test("rerouted trials are flagged on every score they count in, down to the trial", () => {
+  const data = buildBoard([evaluation], [row({ ...failure, rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2 })]);
+  const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
+  const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
+  const marks = (section: string) => [...section.matchAll(/class="reroute-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(marks(top), [
+    "1/1 task had a rerouted trial. Rerouted trials are counted in the score.",
+    "1/1 Concepts task had a rerouted trial. Rerouted trials are counted in the score.",
+  ]);
+  assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. 1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\. Open details\."/);
+  assert.deepEqual(marks(html.slice(html.indexOf('id="evals"'))),
+    ["1/2 trials rerouted to another model. Rerouted trials are counted in the score."]);
+  assert.match(renderToStaticMarkup(createElement(Compare, { data })),
+    /class="reroute-info reroute-inline-mark" role="img" aria-label="1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
+
+  const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
+  for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
+    const rolled = drawer(selection);
+    assert.match(rolled, /class="drawer-status-bar"[^>]*>(?:(?!<\/div>).)*data-kind="reroute">.*?1 rerouted \(counted in score\)<\/span>/);
+    assert.match(rolled, /class="heat-chip"[^>]*title="1\/2 trials rerouted to another model\."><span class="heat-chip-mark" role="img" aria-label="1\/2 trials rerouted to another model\.">/);
+  }
+  const task = drawer({ evaluation, agent, mode: "internet" });
+  assert.doesNotMatch(task, /drawer-status-bar/);
+  assert.deepEqual([...task.matchAll(/Trial (\d)<\/button>(<span class="trial-reroute-icon[^"]*" role="img" aria-label="([^"]+)")?/g)].map((match) => [match[1], match[3]]),
+    [["1", "Rerouted to Opus 4.8."], ["2", undefined]]);
+
+  const first = drawer({ evaluation, agent, mode: "internet", run: 1 });
+  assert.match(first, /class="reroute-note">.*Rerouted mid-trial to Opus 4\.8\.<\/p>/);
+  assert.match(first, /aria-label="Trial 1 · 0% · 0\/1 passed · Rerouted to Opus 4\.8"[^>]*>Trial 1<span class="trial-reroute-icon" title="Rerouted to Opus 4\.8\."/);
+  assert.doesNotMatch(first, /Model breakdown|<table/);
+  assert.doesNotMatch(drawer({ evaluation, agent, mode: "internet", run: 2 }), /reroute-note/);
+});
+
+test("a board without rerouted trials shows no reroute marks", () => {
+  const data = buildBoard([evaluation], [row(), row({ trial: 2 })]);
+  for (const html of [
+    renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() })),
+    renderToStaticMarkup(createElement(Compare, { data })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, onSelect: () => {} })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "internet" }, onSelect: () => {} })),
+    renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} })),
+  ]) assert.doesNotMatch(html, /reroute|Rerouted|drawer-status-bar/);
 });
 
 const error = { status: "error", checks: {}, error_kind: "execution", error_reason: "Sandbox stopped." } as const;
@@ -140,17 +206,17 @@ test("planned trials without a score are counted and marked on the board", () =>
   assert.deepEqual([...page.matchAll(/class="unscored-info" role="img" aria-label="([^"]+)"/g)].map((match) => match[1]),
     ["3 trials have no score yet.", "3 trials have no score yet.", "1 trial has no score yet."]);
   assert.ok(page.includes('title="No trials yet">–</span>'));
-  // The Overall drawer says the same in a banner. The task drawer and trial view list each trial instead.
+  // The Overall and pillar drawers collect unscored counts in the unified status bar. Task and trial views list each trial instead.
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = { ...tasks[1], domain: "dapp-development" as const };
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
-  assert.ok(drawer({ agent, mode: "internet" }).includes('<p class="unscored-banner">3 trials have no score yet.</p><p>83% · 3 scored trials</p>'));
-  assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("unscored-banner"));
-  assert.ok(drawer({ agent, mode: "internet", pillar: "build" }).includes('<p class="unscored-banner">3 trials have no score yet.</p>'));
+  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored">.*?3 unscored<\/span>/);
+  assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
+  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored">.*?3 unscored<\/span>/);
   const task = drawer({ agent, mode: "internet", evaluation: token });
-  assert.ok(!task.includes("unscored-banner"));
+  assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
-  assert.ok(!drawer({ agent, mode: "internet", evaluation: token, run: 1 }).includes("unscored-banner"));
+  assert.ok(!drawer({ agent, mode: "internet", evaluation: token, run: 1 }).includes("drawer-status-bar"));
   // The Page task never ran: both planned trials get a row that cannot be opened.
   const page2 = drawer({ agent, mode: "internet", evaluation: { ...tasks[2], domain: "dapp-development" } });
   assert.deepEqual([...page2.matchAll(/<tr class="not-run"><td>Trial (\d)<\/td><td>Not run yet<\/td>/g)].map((match) => match[1]), ["1", "2"]);
@@ -224,13 +290,17 @@ test("the knowledge table and its panel data include only declared vanilla tasks
   assert.equal(board.tables.internet.pillars.build.evals[0].id, "build/token");
 });
 
-test("pillars without declared tasks are empty and display No tasks yet, unlike unsupported tasks", () => {
-  const data = buildBoard([evaluation, { ...evaluation, id: "build/check", pillar: "build", modes: ["vanilla"] }], [row()]);
-  assert.deepEqual(data.tables.internet.pillars.act.cells[agentKey(agent)],
+test("a pillar with no declared tasks for a mode differs from an unsupported task", () => {
+  const board = buildBoard([evaluation, { ...evaluation, id: "build/check", pillar: "build", modes: ["vanilla"] }], [row()]);
+  assert.deepEqual(board.tables.internet.pillars.act.cells[agentKey(agent)],
     { state: "empty", score: null, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
-  assert.equal(data.tables.internet.pillars.build.cells[agentKey(agent)].state, "empty");
-  assert.equal(data.tables.internet.pillars.build.evals[0].cells[agentKey(agent)].state, "na");
-  assert.equal(data.tables.internet.pillars.concepts.cells[agentKey(agent)].score, 1);
+  assert.equal(board.tables.internet.pillars.build.cells[agentKey(agent)].state, "empty");
+  assert.equal(board.tables.internet.pillars.build.evals[0].cells[agentKey(agent)].state, "na");
+  assert.equal(board.tables.internet.pillars.concepts.cells[agentKey(agent)].score, 1);
+});
+
+test("the table and panel both label an empty pillar as No tasks yet", () => {
+  const data = buildBoard([evaluation], [row()]);
   const table = renderToStaticMarkup(createElement(Board, { data }));
   const panel = renderToStaticMarkup(createElement(Detail, {
     data, selection: { pillar: "act", agent, mode: "internet" },
@@ -444,9 +514,9 @@ test("task details open the instruction and list one button per trial with compa
   assert.ok(panel.includes('<table class="runs-table">'));
   for (const label of ["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"]) assert.ok(panel.includes(`<th scope="col">${label}</th>`));
   assert.equal((panel.match(/class="run-open"/g) ?? []).length, 3);
-  assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1 of 2 passed. Open trial."'));
+  assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1/2 passed. Open trial."'));
   assert.match(panel, /data-state="full"[^>]*><\/span>100%.*data-state="zero"[^>]*><\/span>0%.*data-state="error"[^>]*><svg[^>]*lucide-triangle-alert[^>]*>.*?<\/svg><\/span>Not scored/s);
-  assert.ok(panel.includes('<td>1 of 2 passed</td>') && panel.includes('<td>7K</td>') && panel.includes('aria-hidden="true">›</td>'));
+  assert.ok(panel.includes('<td>1/2 passed</td>') && panel.includes('<td>7K</td>') && panel.includes('aria-hidden="true">›</td>'));
   assert.equal((panel.match(/open=""/g) ?? []).length, 1);
   assert.ok(!panel.includes('<ul class="checks">') && !panel.includes('class="run-row"'));
   assert.equal((panel.match(/class="back-button"/g) ?? []).length, 0);
@@ -460,25 +530,25 @@ test("trial details show the selected trial, failed reasons first, and a switche
   } }), row({ trial: 3, ...error })]);
   const selection = { evaluation, agent, mode: "internet" as const, fromList: true as const, run: 2 };
   const panel = renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  assert.match(panel, /<h1[^>]*>Trial 2 of 3 <span class="trial-heading-score">0%<\/span><\/h1>/);
+  assert.match(panel, /<h1[^>]*>Trial 2\/3 <span class="trial-heading-score">0%<\/span><\/h1>/);
   assert.ok(panel.includes('<p>Units</p>') && panel.includes("agent-a · effort high</small>"));
-  assert.ok(panel.includes('aria-label="Trials"') && panel.includes('aria-pressed="true" aria-label="Trial 2 · 0% · 1 of 2 passed"'));
+  assert.ok(panel.includes('aria-label="Trials"') && panel.includes('aria-pressed="true" aria-label="Trial 2 · 0% · 1/2 passed"'));
   assert.match(panel, /Trial 1 <span class="run-dot" data-state="full".*Trial 2 <span class="run-dot" data-state="zero".*Trial 3 <span class="run-dot" data-state="error"/s);
   assert.match(panel, /class="back-button"[\s\S]*?<\/svg>All trials/);
   assert.ok(panel.includes('<code>bad</code>') && panel.includes('<code>good</code>') && panel.includes("The answer differs."));
   assert.ok(panel.indexOf('<code>bad</code>') < panel.indexOf('<code>good</code>'));
   assert.ok(panel.includes("Test passed.") && !panel.includes("Cost source:") && !panel.includes('prompt-disclosure') && !panel.includes('aria-label="Agent modes"'));
   assert.equal(spend(panel), "$0.20 · 7K tok · 8.0s");
-  assert.ok(panel.includes('<h3>Checks <span>1 of 2</span></h3>'));
+  assert.ok(panel.includes('<h3>Checks <span>1/2</span></h3>'));
   // The checks follow the trial switcher, with no time box between them.
   assert.ok(!panel.includes(">Time<") && panel.indexOf('class="run-switcher"') < panel.indexOf('class="verifier-verdict"'));
   assert.ok(panel.indexOf('class="verifier-verdict"') < panel.indexOf('class="trajectory-links"'));
   assert.ok(panel.includes('href="https://example.com/run.json" target="_blank" rel="noreferrer">Open trajectory ↗'));
   const passed = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: 1 }, onSelect: () => {} }));
-  assert.match(passed, /<h1[^>]*>Trial 1 of 3 <span class="trial-heading-score">100%<\/span><\/h1>/);
+  assert.match(passed, /<h1[^>]*>Trial 1\/3 <span class="trial-heading-score">100%<\/span><\/h1>/);
   assert.ok(passed.includes('<code>answer</code>') && passed.includes("The answer matches."));
   const errored = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: 3 }, onSelect: () => {} }));
-  assert.match(errored, /<h1[^>]*>Trial 3 of 3 <span class="trial-heading-score">Not scored<\/span><\/h1>/);
+  assert.match(errored, /<h1[^>]*>Trial 3\/3 <span class="trial-heading-score">Not scored<\/span><\/h1>/);
   assert.ok(errored.includes("This trial ended in an error, so it is left out of the score."));
   assert.doesNotMatch(errored, /Sandbox stopped\.|class="verifier-verdict"/);
   const allRuns = renderToStaticMarkup(createElement(Detail, { data, selection: { ...selection, run: undefined }, onSelect: () => {} }));
@@ -526,6 +596,13 @@ test("both results tables fall back to Internet for unavailable URL modes and op
   assert.match(top, /aria-checked="true"[^>]*>Model only<\/button>/);
 });
 
+test("details link directly to the trial trajectory and show its payment source", () => {
+  const data = buildBoard([evaluation], [row({ trajectory_url: "https://example.com/trajectory.json" })]);
+  const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
+  assert.ok(panel.includes('href="https://example.com/trajectory.json" target="_blank" rel="noreferrer">Open trajectory ↗'));
+  assert.ok(panel.includes("Paid by API key"));
+});
+
 test("configurations show one agent logo beside the name, or one provider logo for model-only rows", () => {
   for (const [model, agent, provider, icon, label] of [
     ["anthropic/claude-opus-5-5", "claude-code", "claude", "claude-code"],
@@ -558,6 +635,15 @@ test("row parsing keeps long named-check reasons and reports malformed verdicts 
   const reason = "The expected answer differs. ".repeat(60).trim();
   assert.equal(parseRows(JSON.stringify(row({ ...failure, checks: { answer: { passed: false, reason } } })), "results.jsonl", [evaluation])[0].checks.answer.reason, reason);
   assert.throws(() => parseRows(`\n${JSON.stringify(row({ status: "invalid" as Row["status"] }))}`, "results.jsonl", [evaluation]), /results.jsonl:2:.*[\s\S]*status/);
+});
+
+test("demo loading is explicit and produces scores from fixture rows and catalog", () => {
+  const data = loadBoard({ ETHEVALS_DEMO: "1" });
+  const cell = data.tables.internet.pillars.concepts.evals.find((entry) => entry.id === "concepts/units")!
+    .cells['["Demo model A","Demo agent A","high"]'];
+  assert.deepEqual([data.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "1", ETHEVALS_ROWS: "rows.jsonl" }), /Choose ETHEVALS_DEMO or ETHEVALS_ROWS/);
 });
 
 test("the board keeps a listed model and drops a retired model with a current task hash", () => {

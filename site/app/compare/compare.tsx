@@ -7,12 +7,13 @@ import { readMode } from "../../src/modes";
 import { Configuration } from "../../components/configuration";
 import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
-import { Hint, RefusalMark, formulas, percent, pp } from "../../components/scores";
+import { Hint, RefusalMark, RerouteMark, formulas, percent, pp } from "../../components/scores";
 import { ignoreRefusals, refusalLines, refusals, tableHasRefusals } from "../../src/refusals";
 import { RefusalSwitch } from "../../components/refusal-controls";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { ignoringRefusals, updateQuery, useQuery } from "../../components/url-state";
+import { boardRerouteLines } from "../../src/reroutes";
 
 export default function Compare({ data: base }: { data: BoardData }) {
   const query = useQuery();
@@ -25,6 +26,7 @@ export default function Compare({ data: base }: { data: BoardData }) {
     const info = refusals(ignored.tables[mode], agentKey(agent), scope);
     return info.refused ? refusalLines(info, ignoring) : undefined;
   };
+  const reroute = (agent: Agent, scope: "overall" | Pillar) => boardRerouteLines(table, agentKey(agent), scope);
   // Each label stands for its whole row, so it shows the row's total.
   const rowCost = (agent: Agent) => ({ cost: table.summaries[agentKey(agent)].cost, tokens: table.summaries[agentKey(agent)].tokens, plan: table.summaries[agentKey(agent)].plan });
   const keys = table.agents.map(agentKey);
@@ -40,9 +42,8 @@ export default function Compare({ data: base }: { data: BoardData }) {
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>← Back to results</Link></div>
     <div className="toolbar"><ModeToggle mode={mode} onChange={(value) => updateQuery({ mode: value, pick: JSON.stringify(chosen) })} />
-
       <p className="muted">{modeHints[mode]}</p>{(tableHasRefusals(base.tables[mode]) || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
-    {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length} of 5 selected</span></summary>
+    {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length}/5 selected</span></summary>
       <ToggleGroup type="multiple" className="configuration-picks grid border-0" value={chosen}
       onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Configurations to compare">
       {table.agents.map((agent) => <ToggleGroupItem key={agentKey(agent)} value={agentKey(agent)} className="justify-start text-left data-[state=on]:bg-accent/10 data-[state=on]:text-ink data-[state=on]:border-accent" disabled={!chosen.includes(agentKey(agent)) && chosen.length >= 5}>
@@ -56,8 +57,10 @@ export default function Compare({ data: base }: { data: BoardData }) {
           const best = Math.max(...scored);
           return <tr key={metric.label} className={metric.className}><th scope="row">{metric.label}</th>{values.map((value, index) => {
             const note = metric.scope && refusal(selected[index], metric.scope);
+            const route = metric.scope && reroute(selected[index], metric.scope);
             return <td key={agentKey(selected[index])} className={scored.length > 1 && value !== null && value === best ? "best" : ""}>
-              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && <RefusalMark lines={note} inline />}</td>;
+              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && <RefusalMark lines={note} inline />}
+              {route && <RerouteMark lines={route} inline />}</td>;
           })}</tr>;
         })}</tbody></table></div><div className="table-note">Highest scores are highlighted when at least two configurations have scores. Missing scores show –.</div></div> :
       <div className="empty"><h3>{table.agents.length ? "Select configurations to compare" : "No configurations yet"}</h3><p>{table.agents.length ? 'Open "Change configurations" to choose whose scores to compare.' : "Scores will appear when results are published."}</p></div>}

@@ -98,6 +98,7 @@ The retry adds no scored trial, consumes no normal retry, and reserves no extra 
 Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
+`rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
 ## Regrade saved work
@@ -148,7 +149,7 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [sweep.yml](../.github/workflows/sweep.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
-Nothing waits on it ([ADR 0037](../docs/adr/0037-pull-requests-check-the-tasks-they-change.md)).
+Nothing waits on it ([ADR 0038](../docs/adr/0038-pull-requests-check-the-tasks-they-change.md)).
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.

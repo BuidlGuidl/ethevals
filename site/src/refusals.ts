@@ -83,27 +83,23 @@ export const precise = (score: number | null) => score === null ? "–" : `${(sc
 const trials = (count: number) => `${count} refused ${count === 1 ? "trial" : "trials"}`;
 const skippedLine = ({ pillar, scored, tasks }: Refusals["coverage"][number], capitalize = false) => {
   const skipped = tasks - scored;
-  if (skipped > 0) return `${skipped} of ${tasks} ${names[pillar]} tasks skipped`;
+  if (skipped > 0) return `${skipped}/${tasks} ${names[pillar]} tasks skipped`;
   return `${capitalize ? "All" : "all"} ${tasks} ${names[pillar]} tasks still scored`;
 };
 
+export const refusalCoverage = (info: Refusals): string[] => info.coverage.map((entry) => skippedLine(entry, true));
+
 // Short lines for a leaderboard or Compare shield tooltip. Keeps trial counts out of the top table.
 export function refusalLines(info: Refusals, ignoring: boolean): string[] {
-  if (ignoring) return ["Safety refusals ignored", ...info.coverage.map((entry) => skippedLine(entry, true))];
+  if (ignoring) return ["Safety refusals ignored", ...refusalCoverage(info)];
   const detail = info.coverage.map((entry) => skippedLine(entry)).join(", ");
-  return ["Safety refusals scored as 0%", `Without refusals: ${precise(info.without)} (${detail})`];
-}
-
-// Drawer header banner, where individual trials are listed below.
-export function drawerRefusalBanner(info: Refusals, ignoring: boolean): string {
-  if (!ignoring) return `${trials(info.refused)} (scored as 0%).`;
-  return sentences([`${trials(info.refused)} ignored`, ...info.coverage.map((entry) => skippedLine(entry, true))]);
+  return ["Safety refusals are counted as 0%", `Without refusals: ${precise(info.without)} (${detail})`];
 }
 
 // Short lines for a task score.
 export function taskRefusalLines(cell: EvalCell, ignoring: boolean): string[] {
   const count = cell.trials.filter(isRefusedTrial).length;
-  if (!ignoring) return [`${trials(count)} (scored as 0%)`];
+  if (!ignoring) return [`${trials(count)} (counted as 0%)`];
   return [`${trials(count)} ignored`, ...(cell.score === null ? ["No scored trials left"] : [])];
 }
 

@@ -1,5 +1,5 @@
 ---
-status: amended by ADR-0008, ADR-0010, and ADR-0037
+status: amended by ADR-0008, ADR-0010, and ADR-0038
 ---
 
 # Free checks on pull requests, paid runs after merge
