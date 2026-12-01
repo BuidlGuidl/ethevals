@@ -101,22 +101,28 @@ def test_free_check_rejects_blank_check_names_like_board_rows(harbor_task, tmp_p
     '"./data:/data"',
     '{type: bind, source: /tmp, target: /data}',
 ])
-def test_task_lint_rejects_other_host_mount_forms(harbor_task, volume):
+def test_task_lint_rejects_other_host_mount_forms(harbor_task, volume, capsys):
+    from ethevals.cli import main
+
     (harbor_task / "environment/docker-compose.yaml").write_text(
         f"services:\n  main:\n    volumes: [{volume}]\n"
     )
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
-    assert result.returncode == 2
-    assert "host mounts are forbidden" in result.stderr
+    with pytest.raises(SystemExit) as error:
+        main(["lint", "--tasks", str(harbor_task)])
+    assert error.value.code == 2
+    assert "host mounts are forbidden" in capsys.readouterr().err
 
 
-def test_task_lint_rejects_privileged_container(harbor_task):
+def test_task_lint_rejects_privileged_container(harbor_task, capsys):
+    from ethevals.cli import main
+
     (harbor_task / "environment/docker-compose.yaml").write_text(
         "services:\n  browser:\n    image: debian:bookworm-slim\n    privileged: true\n"
     )
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
-    assert result.returncode == 2
-    assert "service browser: forbidden options ['privileged']" in result.stderr
+    with pytest.raises(SystemExit) as error:
+        main(["lint", "--tasks", str(harbor_task)])
+    assert error.value.code == 2
+    assert "service browser: forbidden options ['privileged']" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("key,value", [
@@ -280,15 +286,18 @@ def test_task_lint_requires_the_declared_pillar_to_match_the_folder(tmp_path):
     '{context: ., additional_contexts: {files: ../../shared}}',
     '{context: ., additional_contexts: [files=../../shared]}',
 ])
-def test_task_lint_keeps_build_inputs_inside_the_folder(harbor_task, build):
+def test_task_lint_keeps_build_inputs_inside_the_folder(harbor_task, build, capsys):
+    from ethevals.cli import main
+
     compose = harbor_task / "environment/docker-compose.yaml"
     compose.write_text(f"services:\n  main:\n    build: {build}\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
-    assert result.returncode == 2
-    assert "build inputs must stay inside the task folder" in result.stderr
+    with pytest.raises(SystemExit) as error:
+        main(["lint", "--tasks", str(harbor_task)])
+    assert error.value.code == 2
+    assert "build inputs must stay inside the task folder" in capsys.readouterr().err
     compose.write_text("services:\n  main:\n    build: .\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
-    assert (result.returncode, result.stdout) == (0, f"{harbor_task}: lint passed\n")
+    assert main(["lint", "--tasks", str(harbor_task)]) == 0
+    assert capsys.readouterr().out == f"{harbor_task}: lint passed\n"
 
 
 @pytest.mark.parametrize("options", [
@@ -325,11 +334,14 @@ def test_task_lint_rejects_interpolation_in_build_paths(harbor_task, monkeypatch
 
 
 @pytest.mark.parametrize("name", ["instruction.md", "environment/README.md"])
-def test_task_lint_rejects_test_words_in_agent_text(harbor_task, name):
+def test_task_lint_rejects_test_words_in_agent_text(harbor_task, name, capsys):
+    from ethevals.cli import main
+
     (harbor_task / name).write_text("This is an eval.\n")
-    result = cli("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
-    assert result.returncode == 2
-    assert f"{name}: agent-visible text contains forbidden word 'eval'" in result.stderr
+    with pytest.raises(SystemExit) as error:
+        main(["lint", "--tasks", str(harbor_task)])
+    assert error.value.code == 2
+    assert f"{name}: agent-visible text contains forbidden word 'eval'" in capsys.readouterr().err
 
 
 def test_free_check_validates_and_skips_a_task_without_compose_host_variable(tmp_path, monkeypatch, capsys):
