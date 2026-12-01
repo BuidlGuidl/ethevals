@@ -295,6 +295,7 @@
   .tip-lines + .tip-bullets { @apply border-t border-border-strong pt-1.5; }
   .tip-bullets li { @apply flex gap-1.5; }
   .tip-bullets li::before { content: "•"; @apply text-refusal; }
+  .tip[data-reroute] .tip-bullets li::before { @apply text-reroute; }
   .info-hint { @apply inline-grid size-6 place-items-center text-muted; }
   .info-hint:hover, .info-hint:focus-visible { @apply text-ink; }
   .entry-check { @apply flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border; }

@@ -2,16 +2,18 @@
 
 import { Fragment } from "react";
 import { AlertTriangle, ShieldBan, Split } from "lucide-react";
-import { Hint, tokens, unscored } from "../scores";
+import { Hint, TipBody, tokens, unscored } from "../scores";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { sentences } from "../../src/refusals";
 import { trialRerouteSentence, trialRerouteShort, type Reroute } from "./data";
 
-// Board-level reroute corner mark (or inline on Compare). Optically matched to ShieldBan and AlertTriangle.
+// Board-level reroute corner mark (or inline on Compare). Uses the same bulleted tooltip shape as RefusalMark.
 export function RerouteMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
-  return <Hint text={lines}>
-    <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={lines.join(" ")} tabIndex={0}>
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
+    <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={sentences(lines)} tabIndex={0}>
       <Split aria-hidden="true" />
     </span>
-  </Hint>;
+  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-reroute><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
 
 // Single unified neutral status bar for Overall and Pillar drawers (replaces stacked colored banners).

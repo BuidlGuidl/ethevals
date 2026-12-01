@@ -95,27 +95,22 @@ export function totalTasksIn(table: Table, key: string, scope: "overall" | Pilla
     sum + table.pillars[pillar].evals.filter((entry) => entry.cells[key]?.state !== "na").length, 0);
 }
 
-// Scope-aware, model-agnostic tooltip lines for the main board and Compare.
+// Scope-aware, model-agnostic tooltip bullets matching RefusalMark's structure: rule first, scope impact second.
 export function boardRerouteLines(hits: Hit[], scope: "overall" | Pillar, totalTasks: number): string[] {
-  if (scope === "overall") {
-    const tasksHit = new Set(hits.map((hit) => hit.task)).size;
-    return [
-      `${tasksHit} of ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} had a rerouted trial.`,
-      "Rerouted trials count in the score.",
-    ];
-  }
-  const count = hits.length;
+  const tasksHit = new Set(hits.map((hit) => hit.task)).size;
+  const scopeLabel = scope === "overall" ? "" : `${names[scope]} `;
+  const trialsWord = hits.length === 1 ? "a rerouted trial" : tasksHit === 1 ? `${hits.length} rerouted trials` : "a rerouted trial";
   return [
-    `${count} ${names[scope]} ${count === 1 ? "trial was" : "trials were"} rerouted to another model.`,
-    count === 1 ? "It counts in the score." : count === 2 ? "Both count in the score." : "All count in the score.",
+    "Rerouted trials counted in score",
+    `${tasksHit} of ${totalTasks} ${scopeLabel}${totalTasks === 1 ? "task" : "tasks"} had ${trialsWord}`,
   ];
 }
 
-export function taskRerouteLines(count: number): string[] {
-  return [
-    `${count} ${count === 1 ? "trial was" : "trials were"} rerouted to another model.`,
-    count === 1 ? "Counts in the score." : "Count in the score.",
-  ];
+export function taskRerouteLines(count: number, totalTrials?: number): string[] {
+  const scope = totalTrials && totalTrials > 0
+    ? `${count} of ${totalTrials} ${totalTrials === 1 ? "trial" : "trials"} rerouted to another model`
+    : `${count} ${count === 1 ? "trial" : "trials"} rerouted to another model`;
+  return ["Rerouted trials counted in score", scope];
 }
 
 export function trialRerouteSentence(route: Reroute): string {

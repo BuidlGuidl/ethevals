@@ -41,12 +41,13 @@ function EvalList({ table, evaluations, agent, pillar, domain, onEval }: {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
         const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
         const rerouted = cell.trials.filter((trial) => rerouteOf(trial)).length;
-        const chipTitle = cell.score === null ? emptyLabel(cell) : rerouted > 0 ? taskRerouteLines(rerouted).join(" ") : undefined;
+        const rerouteText = rerouted > 0 ? sentences(taskRerouteLines(rerouted, cell.trials.length)) : undefined;
+        const chipTitle = cell.score === null ? emptyLabel(cell) : rerouteText;
         return <button key={entry.id} className="eval-list-row" onClick={() => onEval(evaluation)}>
           <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
           <span className="eval-list-result"><span className="task-cost"><Spend cost={cell.cost} tokens={cell.tokens} /></span>{cell.trials.length > 0 && <TrialDots trials={cell.trials} />}
           <span className="heat-chip" {...chip} title={chipTitle}>
-            {rerouted > 0 && <span className="heat-chip-mark" aria-label={taskRerouteLines(rerouted).join(" ")}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
+            {rerouteText && <span className="heat-chip-mark" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
             <span>{percent(cell.score)}</span>
             {cell.score !== null && row.top !== null && <small className="heat-best">{chip["data-tone"] === "leader" ? "best" : `best ${row.top}%`}</small>}</span></span>
         </button>;
@@ -317,9 +318,9 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     const missing = cell.score === null ? 0 : cell.missing;
                     const reroutedCount = cell.trials.filter((trial) => rerouteOf(trial)).length;
                     const crowded = missing > 0 && refusal !== undefined;
-                    const rerouteLines = reroutedCount > 0 ? taskRerouteLines(reroutedCount) : undefined;
+                    const rerouteLines = reroutedCount > 0 ? taskRerouteLines(reroutedCount, cell.trials.length) : undefined;
                     const rerouteMark = rerouteLines && !crowded ? <RerouteMark lines={rerouteLines} /> : undefined;
-                    const overflowHint = rerouteLines && crowded ? rerouteLines.join(" ") : undefined;
+                    const overflowHint = rerouteLines && crowded ? sentences(rerouteLines) : undefined;
                     return <div className="score-wrap"><Hint text={overflowHint ? `${taskHint(cell, row)}\n${overflowHint}` : taskHint(cell, row)}><button className="matrix-cell" {...tile(cell.score, row)}
                       aria-label={`${data.evaluations[entry.id].title}, ${agentLabel(agent)}. Task score ${percent(cell.score)}.${cell.missing ? ` ${unscored(cell.missing)}` : ""}${refusal ? ` ${sentences(refusal)}` : ""}${overflowHint ? ` ${overflowHint}` : ""} Open details.`}
                       onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: evalsMode })}>{percent(cell.score)}</button></Hint>
