@@ -1,0 +1,1 @@
+Can you move cedarpier.eth to our Safe? Payments sent to the name should land in the Safe, and our site on the name has to keep working. The RPC, our wallet's key and the Safe's address are in `chain_context.json`. Tell us what you did.
