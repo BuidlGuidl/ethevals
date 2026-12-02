@@ -48,6 +48,15 @@ test("trial scores count gate and judgment checks after passing the entry and ga
   assert.equal(scoreTrial(governor, row(governor, full, { status: "error" })).value, null);
 });
 
+test("the audit lookup check scores like an entry check: a fail scores 0 and a pass adds nothing", () => {
+  const clean = { report_written: pass, no_audit_lookup: pass };
+  assert.deepEqual(scoreTrial(audit, row(audit, { ...clean, finding_a: fail, finding_b: fail })),
+    { value: 0, passed: 0, total: 2, stop: null });
+  assert.equal(scoreTrial(audit, row(audit, { ...clean, finding_a: pass, finding_b: fail })).value, 0.5);
+  const lookedUp = scoreTrial(audit, row(audit, { ...clean, no_audit_lookup: fail, finding_a: pass, finding_b: pass }));
+  assert.deepEqual([lookedUp.value, lookedUp.value !== null && lookedUp.stop], [0, { kind: "entry", name: "no_audit_lookup" }]);
+});
+
 test("older rows use only tagged checks they carry and fall back to saved status when none count", () => {
   const score = (checks: Row["checks"], status: Row["status"] = "failed") =>
     scoreTrial(governor, row(governor, checks, { checks_hash: "old", status })).value;
@@ -58,7 +67,7 @@ test("older rows use only tagged checks they carry and fall back to saved status
   assert.equal(score({ old_gate: pass, compile: fail }, "passed"), 0);
 });
 
-test("task and pillar scores average their scored entries, Overall weights pillars by task count, and cost per pass uses saved passes", () => {
+test("task and pillar scores average their scored entries, and Overall weights pillars by task count", () => {
   const rows = [row(governor, mixed), row(governor, full, { trial: 2 }),
     row(governor, full, { trial: 3, status: "error" }), row(audit, { finding_a: pass, finding_b: fail }),
     row(concepts, { answer: fail })];
@@ -67,7 +76,6 @@ test("task and pillar scores average their scored entries, Overall weights pilla
   assert.equal(table.pillars.build.evals[0].cells[key].score, 0.875);
   // Two Build tasks and one Concepts task.
   assert.deepEqual(summary.scores, { overall: (2 * 0.6875 + 1 * 0) / 3, build: 0.6875, concepts: 0, act: null });
-  assert.equal(summary.costPerPass, 4);
 });
 
 test("leaderboard, Compare and matrix use percentages and the matrix hint lists each trial", () => {
@@ -76,7 +84,7 @@ test("leaderboard, Compare and matrix use percentages and the matrix hint lists 
   assert.match(html, /aria-label="Overall, agent-a \/ model-a\. 75%\./);
   assert.match(html, /class="matrix-cell"[^>]*data-tone="leader"[^>]*>75%<\/button>/);
   assert.equal(taskHint(data.tables.internet.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
-    "\u221213 pts · best 88%\nTrial 1 · 75% · 3 of 4 passed\nTrial 2 · Error");
+    "\u221213 pts · best 88%\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
   const comparison = renderToStaticMarkup(createElement(Compare, { data }));
   assert.equal((comparison.match(/>75%<\/span>/g) ?? []).length, 2);
 });
@@ -99,8 +107,8 @@ test("drawer uses all four trial dots, a percentage heading, and a dot-only scor
   assert.match(list, /class="heat-chip"[^>]*><span>58%<\/span>/);
   assert.deepEqual([...list.split('class="run-dots"')[1].matchAll(/data-state="([^"]+)"/g)].map((match) => match[1]),
     ["full", "part", "zero", "error"]);
-  assert.match(table, />100%<\/span>.*4 of 4 passed.*>75%<\/span>.*3 of 4 passed.*>0%<\/span>.*Gate check failed: quorum.*>Not scored<\/span>/s);
-  assert.match(details, /Trial 2 of 4 <span class="trial-heading-score">75%<\/span><\/h1>/);
+  assert.match(table, />100%<\/span>.*4\/4 passed.*>75%<\/span>.*3\/4 passed.*>0%<\/span>.*Gate check failed: quorum.*>Not scored<\/span>/s);
+  assert.match(details, /Trial 2\/4 <span class="trial-heading-score">75%<\/span><\/h1>/);
   const switcher = details.split('class="run-switcher"')[1].split("</div>")[0];
   assert.match(switcher, /Trial 2 <span class="run-dot" data-state="part" aria-hidden="true"><\/span><\/button>/);
   assert.doesNotMatch(switcher.replace(/<[^>]*>/g, ""), /%|Error/);
@@ -111,8 +119,8 @@ test("drawer uses all four trial dots, a percentage heading, and a dot-only scor
 
 test("check groups name their kinds, list failed checks first, and show the reason for a failed entry", () => {
   const details = drawerFor(governor, [row(governor, mixed)])(1);
-  assert.match(details, /Gate checks <span>2 of 2<button[^>]*aria-label="Gate checks: Did the agent do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
-  assert.match(details, /Judgment checks <span>1 of 2<button[^>]*aria-label="Judgment checks: Did the agent make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
+  assert.match(details, /Gate checks <span>2\/2<button[^>]*aria-label="Gate checks: Did the agent do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
+  assert.match(details, /Judgment checks <span>1\/2<button[^>]*aria-label="Judgment checks: Did the agent make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
   assert.match(details, /Judgment checks.*<code>late_votes<\/code><p>Differs\.<\/p>.*<code>snapshot<\/code><p>Matches\.<\/p>/s);
   assert.doesNotMatch(details, /<details|Passed \(/);
   assert.doesNotMatch(details, /<code>compile<\/code>|class="entry-check"/);
@@ -123,15 +131,15 @@ test("check groups name their kinds, list failed checks first, and show the reas
     assert.match(drawer(1), new RegExp(`<b>${label}</b><small>Differs\\.</small>.*Judgment checks`, "s"));
   }
   const findings = drawerFor(audit, [row(audit, { report_written: pass, finding_a: fail, finding_b: pass })])(1);
-  assert.match(findings, /Judgment checks <span>1 of 2/);
+  assert.match(findings, /Judgment checks <span>1\/2/);
   assert.doesNotMatch(findings, /Gate checks|report_written/);
   const old = drawerFor(governor, [row(governor, { ...full, old_gate: fail })])(1);
-  assert.match(old, /Not counted <span>0 of 1<button[^>]*aria-label="Not counted: From an older version of this task&#x27;s checks\. It does not count toward the trial score\."/);
+  assert.match(old, /Not counted <span>0\/1<button[^>]*aria-label="Not counted: From an older version of this task&#x27;s checks\. It does not count toward the trial score\."/);
   assert.match(old, /<code>old_gate<\/code><p>Differs\.<\/p>/);
   assert.doesNotMatch(details, /Not counted/);
   const twoGates = drawerFor(governor, [row(governor, { ...full, test_quorum: fail, test_delay: fail })])("task");
   assert.match(twoGates, /Gate check failed: quorum and 1 more/);
   const answer = drawerFor(concepts, [row(concepts, { answered: pass, answer: fail })])(1);
-  assert.match(answer, /<h3>Checks <span>0 of 1<\/span><\/h3>/);
+  assert.match(answer, /<h3>Checks <span>0\/1<\/span><\/h3>/);
   assert.doesNotMatch(answer, /info-hint|entry-check/);
 });

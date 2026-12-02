@@ -10,9 +10,7 @@ from ethevals.checks import read_reward
 from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
 from ethevals.trial_rows import results_row, fold_rows
-from support import recorded_trial
-from test_jobs import job_config, task_folder
-from test_task_judges import add_judge
+from support import add_judge, ci_script, job_config, recorded_trial, task_folder
 
 
 def saved_trial(tmp_path):
@@ -288,7 +286,7 @@ def test_expired_ci_artifacts_confirm_that_contract_work_is_gone(tmp_path, monke
 @pytest.mark.parametrize("limit,count,batch_size,expected", [("jobs", 257, 1, 256), ("assets", 2, 501, 1)])
 def test_ci_lists_regrade_batches_deferred_by_limits(tmp_path, monkeypatch, capsys, limit, count, batch_size, expected):
     import argparse
-    from test_ci import ci
+    ci = ci_script()
     task, config, old = saved_trial(tmp_path)
     config_file = tmp_path / "config.json"
     config_file.write_text(config.model_dump_json())
@@ -400,7 +398,9 @@ def test_rewardkit_reuses_a_judge_and_asks_again_only_for_changed_criteria_or_in
                                      '    return {"score": False, "reasoning": "Old check."}\n')
     (tests / "reward.toml").write_text('[[reward]]\nname = "reward"\naggregation = "all-pass"\n')
     judge = tests / "judge.toml"
-    judge.write_text('[judge]\njudge = "openai/gpt-5"\nguard = "flag"\n'
+    prompt = tests / "prompt.md"
+    prompt.write_text("Judge the reply.\n{criteria}\n")
+    judge.write_text('[judge]\njudge = "openai/gpt-5"\nguard = "flag"\nprompt_template = "prompt.md"\n'
                      f'atif-trajectory = "{current_trajectory}"\n[scoring]\naggregation = "all-pass"\n'
                      '[[criterion]]\nname = "explained"\ntype = "binary"\ndescription = "Was the unit explained?"\n')
     calls = []
@@ -413,7 +413,8 @@ def test_rewardkit_reuses_a_judge_and_asks_again_only_for_changed_criteria_or_in
     monkeypatch.setattr(litellm, "acompletion", fake_judge)
     rewardkit_run(tests, workspace=tmp_path, output=source / "saved-verifier/reward.json")
     assert read_reward(source / "saved-verifier")[0] == {"reward": 0.0}
-    inputs = {"tests/judge.toml": digest(judge.read_text()), "@judge": {"model": "openai/gpt-5", "effort": None}}
+    inputs = {"tests/judge.toml": digest(judge.read_text()), "tests/prompt.md": digest(prompt.read_text()),
+              "@judge": {"model": "openai/gpt-5", "effort": None}}
     item = {"source_row": {"checks_inputs": inputs}, "checks_inputs": dict(inputs), "judge_required": False}
     item_file = tmp_path / "item.json"
     monkeypatch.setenv("ETHEVALS_REGRADE_ITEM", str(item_file))
@@ -442,6 +443,14 @@ def test_rewardkit_reuses_a_judge_and_asks_again_only_for_changed_criteria_or_in
     item_file.write_text(json.dumps(item))
     replay(tests, workspace=tmp_path, output=tmp_path / "new-input/reward.json")
     assert (len(calls), read_reward(tmp_path / "new-input")[0]) == (3, {"reward": 1.0})
+    # A change to the judge's prompt template alone asks the judge again.
+    shutil.copyfile(current_trajectory, trajectory)
+    item["source_row"]["checks_inputs"] = dict(item["checks_inputs"])
+    prompt.write_text("Judge the reply strictly.\n{criteria}\n")
+    item["checks_inputs"]["tests/prompt.md"] = digest(prompt.read_text())
+    item_file.write_text(json.dumps(item))
+    replay(tests, workspace=tmp_path, output=tmp_path / "new-prompt/reward.json")
+    assert len(calls) == 4
 
 
 def test_a_regrade_replaces_an_old_retry_without_changing_the_original_model_cost(tmp_path):
@@ -515,7 +524,7 @@ def test_concepts_regrade_runs_real_tests_and_publishes_one_verifier_archive(tmp
     assert (moved["checks"], moved["model_cost_usd"], moved["trajectory_url"]) == (
         row["checks"], 4.25, old["trajectory_url"])
     import argparse
-    from test_ci import ci
+    ci = ci_script()
     downloads = tmp_path / "downloads"
     shutil.copytree(tmp_path / "artifact", downloads / "trial-run-12-1-regrade-0")
     assert ci.publish_artifacts(argparse.Namespace(
@@ -527,7 +536,7 @@ def test_concepts_regrade_runs_real_tests_and_publishes_one_verifier_archive(tmp
 
 def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
     from ethevals.trial_rows import write_rows
-    from support import cli
+    from support import in_process
     task, config, row = saved_trial(tmp_path)
     config_path = tmp_path / "config.json"
     config_path.write_text(config.model_dump_json())
@@ -535,7 +544,7 @@ def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
     write_rows(rows, [{**row, "trial": number} for number in range(1, 641)])
     (task / "tests/test.sh").write_text("Changed checks.\n")
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
-    completed = cli(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
+    completed = in_process(Path(__file__).resolve().parents[2] / "scripts/ci.py", "plan-trials", "--config", config_path,
                     "--tasks", task, "--n-attempts", 640, "--rows", rows, "--budget", 1,
                     "--output", output, "--github-output", github_output)
     assert completed.returncode == 0, completed.stdout + completed.stderr

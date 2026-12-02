@@ -1,0 +1,31 @@
+name: Oracle and nop sweep
+# Pull requests run only the tasks they can affect, so every push to main except results-only pushes runs every task.
+# Nothing waits on this workflow; a failure here shows drift or a merge that broke a task.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'results/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  free:
+    name: Oracle and nop runs (${{ matrix.shard }} of ${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - run: uv sync --frozen
+      - env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: uv run python scripts/ci.py checks --part free --shard "$SHARD" --output results/ci-checks

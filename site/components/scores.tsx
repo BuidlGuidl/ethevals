@@ -1,11 +1,28 @@
 "use client";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { AlertTriangle, Info, ShieldBan } from "lucide-react";
+import { AlertTriangle, Info, ShieldBan, Split } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { sentences } from "../src/refusals";
 import { pillarTaskCap } from "../src/board";
 export const percent = (score: number | null) => score === null ? "–" : `${Math.round(score * 100)}%`;
-export const money = (value: number | null, digits = 2) => value === null ? "–" : `$${value.toFixed(digits)}`;
+// Every cost on the site: whole dollars from $10, cents from $1, two significant digits below.
+const usd = (options: Intl.NumberFormatOptions) => new Intl.NumberFormat("en", { style: "currency", currency: "USD", ...options });
+const dollars = usd({ maximumFractionDigits: 0 }), cents = usd({ minimumFractionDigits: 2 }),
+  small = usd({ minimumFractionDigits: 2, maximumFractionDigits: 6 });
+export const money = (value: number | null) => value === null ? "–" : value === 0 ? "$0"
+  : value >= 9.995 ? dollars.format(value) : value >= 0.995 ? cents.format(value) : small.format(Number(value.toPrecision(2)));
+const tokenFormat = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+export const tokens = (value: number | null) => value === null ? "–" : tokenFormat.format(value);
+export const elapsed = (seconds: number | null) => seconds === null ? "–" : `${seconds.toFixed(1)}s`;
+// What the trials under a label spent, as "$61 · 81.9M tok". Cost and tokens are known together or not at all,
+// and unknown reads as one "–". A single trial's label adds its time, "$0.44 · 1.6M tok · 369.6s", unless that is unknown.
+// Each part keeps its number and unit together, so a narrow line breaks before a dot.
+export function Spend({ cost, tokens: count, seconds, note }: { cost: number | null; tokens: number | null; seconds?: number | null; note?: string }) {
+  const time = seconds == null ? null : <> <span className="spend-time">· {elapsed(seconds)}</span></>;
+  if (cost === null || count === null) return <><span className="spend-cost">–</span>{time}</>;
+  const amount = <span className={note ? "spend-cost has-hint" : "spend-cost"} tabIndex={note ? 0 : undefined}>{money(cost)}</span>;
+  return <>{note ? <Hint text={note}>{amount}</Hint> : amount} <span className="spend-tokens">· {tokens(count)} tok</span>{time}</>;
+}
 export const pp = (value: number | null) => value === null ? "–" : `${Math.round(value) > 0 ? "+" : ""}${Math.round(value)}pp`;
 // Tile color and tooltip compare a score with the best score among its peers: a leaderboard column or a task row.
 // Both use rounded percentages, so two tiles showing the same number look the same.
@@ -65,24 +82,30 @@ export function Unscored({ count }: { count: number }) {
 export function RefusalMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
   return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
 }
-// Corner icons for one score. Both can show; they sit side by side.
-export function CornerMarks({ missing = 0, refusal }: { missing?: number; refusal?: string[] }) {
-  if (!missing && !refusal) return null;
-  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{missing > 0 && <Unscored count={missing} />}</span>;
+// Marks a score that has trials another model finished. The bullets take the reroute color.
+export function RerouteMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
+    <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><Split aria-hidden="true" /></span>
+  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-reroute><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, sub }: {
+// Corner icons for one score, side by side: refusal, reroute, then unscored.
+export function CornerMarks({ missing = 0, refusal, reroute }: { missing?: number; refusal?: string[]; reroute?: string[] }) {
+  if (!missing && !refusal && !reroute) return null;
+  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{reroute && <RerouteMark lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
+}
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, reroute, sub }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
-  // Refusal lines show on the shield icon tooltip; `sub` adds a line under the score.
-  refusal?: string[]; sub?: ReactNode;
+  // Refusal and reroute lines show on their icon tooltips; `sub` adds a line under the score.
+  refusal?: string[]; reroute?: string[]; sub?: ReactNode;
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
   const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
   return <div className="score-wrap"><Hint text={hint}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
-      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""} Open details.`}>
+      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
       <span>{percent(score)}</span>{sub}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
     </button>
-  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} /></div>;
+  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} reroute={reroute} /></div>;
 }

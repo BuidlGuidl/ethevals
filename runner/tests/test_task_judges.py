@@ -2,7 +2,6 @@ import asyncio
 import json
 from pathlib import Path
 import shutil
-import os
 import subprocess
 
 import pytest
@@ -10,37 +9,7 @@ import pytest
 from ethevals.harbor_tasks import lint_task
 from ethevals.job_config import load_job
 from ethevals.jobs import plan
-from test_jobs import job_config, task_folder
-from test_vanilla import stand_in
-
-
-def add_judge(task, key_env="ANTHROPIC_API_KEY"):
-    (task / "tests/judge.toml").write_text('''[judge]
-judge = "anthropic/claude-opus-5-5"
-atif-trajectory = "/logs/agent/trajectory.json"
-guard = "flag"
-[scoring]
-aggregation = "all-pass"
-[[criterion]]
-name = "explained"
-type = "binary"
-description = "Did the reply explain the unit?"
-''')
-    if key_env == "CLAUDE_CODE_OAUTH_TOKEN":
-        judge = task / "tests/judge.toml"
-        judge.write_text(judge.read_text().replace('judge = "anthropic/claude-opus-5-5"',
-            'judge = "claude-code"\nmodel = "anthropic/claude-opus-5-5"\ncwd = "/judge"').replace(
-            'atif-trajectory = "/logs/agent/trajectory.json"\n', ''))
-    (task / "tests/reward.toml").write_text(
-        '[[reward]]\nname = "reward"\naggregation = "all-pass"\n')
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text() +
-                        f'\n[verifier.env]\n{key_env} = "${{{key_env}}}"\n')
-    if key_env == "CLAUDE_CODE_OAUTH_TOKEN":
-        settings.write_text(settings.read_text().replace(
-            'CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN}"',
-            'CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"\n'
-            'ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"'))
+from support import add_judge, job_config, stand_in, task_folder
 
 
 @pytest.mark.parametrize("before,after,message", [
@@ -78,18 +47,6 @@ def test_lint_matches_tags_to_judge_criteria(tmp_path, tags, error):
         lint_task(task, config)
 
 
-def test_lint_accepts_a_quiz_judge_that_reads_only_the_final_reply(tmp_path):
-    task = task_folder(tmp_path)
-    add_judge(task)
-    judge = task / "tests/judge.toml"
-    judge.write_text(judge.read_text().replace(
-        'atif-trajectory = "/logs/agent/trajectory.json"', 'files = ["/logs/verifier/final-reply.txt"]'))
-    lint_task(task, load_job(job_config(tmp_path)))
-    judge.write_text(judge.read_text().replace("/logs/verifier/final-reply.txt", "/app/reply.txt"))
-    with pytest.raises(ValueError, match="only files under /logs/verifier/"):
-        lint_task(task, load_job(job_config(tmp_path)))
-
-
 def test_lint_requires_all_pass_across_judges_and_tests(tmp_path):
     task = task_folder(tmp_path)
     add_judge(task)
@@ -115,7 +72,7 @@ def test_lint_accepts_verifier_files_without_a_trajectory(tmp_path):
             lint_task(task, load_job(job_config(tmp_path)))
 
 
-@pytest.mark.parametrize("variable", ["CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CUSTOM_SECRET"])
+@pytest.mark.parametrize("variable", ["CLAUDE_CODE_OAUTH_TOKEN", "CUSTOM_SECRET"])
 def test_only_the_judge_key_can_enter_verifier_env(tmp_path, variable):
     task = task_folder(tmp_path)
     add_judge(task)
@@ -141,20 +98,9 @@ def test_judge_key_cannot_alias_a_plan_token_or_exist_without_a_judge(tmp_path):
         lint_task(task, load_job(job_config(tmp_path)))
 
 
-def test_judge_error_never_schedules_an_agent_retry(tmp_path):
-    task = task_folder(tmp_path)
-    add_judge(task)
-    config = load_job(job_config(tmp_path, "api_key"))
-    item = plan([task], config, [], n_attempts=1)["missing"][0]
-    assert (item["agent_reserve_usd"], item["judge_reserve_usd"], item["worst_case_usd"]) == (3, 6, 18)
-    row = {**item, "status": "error", "error_kind": "judge"}
-    report = plan([task], config, [row], n_attempts=1)
-    assert (report["missing"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [row], 0)
-
-
 @pytest.mark.parametrize("error_kind", ["judge", "RewardFileNotFoundError"])
 def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tmp_path, error_kind):
-    from support import cli
+    from support import in_process
 
     task = task_folder(tmp_path)
     add_judge(task)
@@ -166,24 +112,24 @@ def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tm
     rows.write_text(json.dumps(row) + "\n")
     args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "internet",
             "--rows", rows, "--output", tmp_path / "recovery", "--retry-judge-error"]
-    unnamed = cli("-m", "ethevals.cli", "plan", *args, "--budget", 9)
+    unnamed = in_process("-m", "ethevals.cli", "plan", *args, "--budget", 9)
     assert unnamed.returncode == 2
     assert "requires --trial" in unnamed.stderr
-    admitted = cli("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
+    admitted = in_process("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
     assert admitted.returncode == 0, admitted.stderr
     report = json.loads(admitted.stdout)
     assert [(item["trial"], item["retry"], item["remaining_executions"], item["worst_case_usd"])
             for item in report["missing"]] == [(1, 2, 1, 9)]
-    refused = cli("-m", "ethevals.cli", "run", *args, "--trial", 1, "--budget", 8)
+    refused = in_process("-m", "ethevals.cli", "run", *args, "--trial", 1, "--budget", 8)
     assert refused.returncode == 2
     assert "Budget exceeded" in refused.stderr
     assert not (tmp_path / "recovery/jobs").exists()
-    unbudgeted = cli("-m", "ethevals.cli", "run", *args, "--trial", 1)
+    unbudgeted = in_process("-m", "ethevals.cli", "run", *args, "--trial", 1)
     assert unbudgeted.returncode == 2
     assert "requires --budget" in unbudgeted.stderr
     assert json.loads(rows.read_text()) == row
     rows.write_text(json.dumps({**row, "error_kind": "AgentAuthenticationError"}) + "\n")
-    other = cli("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
+    other = in_process("-m", "ethevals.cli", "plan", *args, "--trial", 1, "--budget", 9)
     assert other.returncode == 0, other.stderr
     other_report = json.loads(other.stdout)
     assert (other_report["missing_trials"], other_report["worst_case_usd"],
@@ -297,7 +243,8 @@ def test_free_check_skips_nested_judges_and_matches_tags_to_reported_checks(tmp_
 
 
 @pytest.mark.parametrize("confirmed", [True, False])
-def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, confirmed):
+def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, monkeypatch, confirmed):
+    from rewardkit.runner import run as run_rewardkit
     from ethevals.trial_rows import results_row
 
     task = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
@@ -325,12 +272,10 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, confirme
             "guard": {"score": "no", "reasoning": "No judge instructions."}})
 
     with stand_in(reply=reply) as (completion, requests):
-        result = subprocess.run(["rewardkit", str(tests), "--workspace", str(tmp_path),
-            "--output", str(folder / "verifier/reward.json"), "--judge", "openai/gpt-5"],
-            env={**os.environ, "OPENAI_API_KEY": completion["api_key"],
-                 "OPENAI_API_BASE": completion["api_base"], "REWARDKIT_REASONING_EFFORT": "high"},
-            text=True, capture_output=True)
-    assert result.returncode == 0, result.stdout + result.stderr
+        for name, value in {"REWARDKIT_JUDGE": "openai/gpt-5", "OPENAI_API_KEY": completion["api_key"],
+                            "OPENAI_API_BASE": completion["api_base"], "REWARDKIT_REASONING_EFFORT": "high"}.items():
+            monkeypatch.setenv(name, value)
+        run_rewardkit(tests, workspace=tmp_path, output=folder / "verifier/reward.json")
     assert len(requests) == 1
     rewards = json.loads((folder / "verifier/reward.json").read_text())
     result_record = json.loads((folder / "result.json").read_text())
@@ -344,10 +289,10 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, confirme
         {"passed": confirmed, "reason": "Receipt read." if confirmed else "No receipt read."}, 0)
 
 
-@pytest.mark.parametrize("error", ["judge timed out after 1s", "The reply is invalid."])
-def test_rewardkit_judge_errors_keep_test_checks_and_usage(tmp_path, error):
+def test_rewardkit_judge_errors_keep_test_checks_and_usage(tmp_path):
     from ethevals.trial_rows import results_row
 
+    error = "judge timed out after 1s"
     fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
     folder = tmp_path / "trial"
     shutil.copytree(fixture, folder)

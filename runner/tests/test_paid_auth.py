@@ -14,7 +14,7 @@ from harbor.job import Job
 
 from ethevals.job_config import check_credentials, load_job
 from ethevals.jobs import budget_check, plan, run
-from test_jobs import task_folder
+from support import ci_script, job_config, task_folder
 
 
 class Captured(Exception):
@@ -171,7 +171,7 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
 @pytest.mark.parametrize("through_ci", [False, True, "json"])
 def test_api_key_only_auth_file_is_refused_for_a_codex_plan(tmp_path, monkeypatch, through_ci):
     import argparse
-    from test_ci import ci
+    ci = ci_script()
 
     config, task = load_job(), task_folder(tmp_path)
     config.agents = {"selected": config.agents["codex-gpt-6.1-sol"]}
@@ -244,7 +244,6 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
 
 @pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget"])
 def test_job_load_rejects_missing_plan_credentials_and_duplicate_budget_settings(tmp_path, field):
-    from test_jobs import job_config
 
     path = job_config(tmp_path, "api_key")
     data = json.loads(path.read_text())

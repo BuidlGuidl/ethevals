@@ -13,21 +13,23 @@ jobs:
     timeout-minutes: 5
     outputs:
       docker: ${{ steps.paths.outputs.docker }}
+      free: ${{ steps.paths.outputs.free }}
+      shards: ${{ steps.paths.outputs.shards }}
+      tasks: ${{ steps.paths.outputs.tasks }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Changes only to the site, docs, results, or top-level Markdown can't change a trial, so they skip Docker.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: false
+      - run: uv sync --frozen
+      # The scope decides which tasks get oracle and nop runs, and whether the Docker proofs run.
       - id: paths
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if git diff --name-only "$BASE" HEAD | grep -qvE '^(site/|docs/|results/|[^/]+\.md$)'; then
-            echo docker=true >> "$GITHUB_OUTPUT"
-          else
-            echo docker=false >> "$GITHUB_OUTPUT"
-          fi
+        run: uv run python scripts/ci.py scope --base "$BASE" --github-output "$GITHUB_OUTPUT"
   unit:
     name: Unit tests and site
     runs-on: ubuntu-latest
@@ -52,11 +54,15 @@ jobs:
       - run: pnpm --dir site install --frozen-lockfile
       - run: uv run python scripts/ci.py checks --part unit --output results/ci-checks
   free:
-    name: Oracle and nop runs
+    name: Oracle and nop runs (${{ matrix.shard }} of ${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.docker == 'true'
+    if: needs.changes.outputs.free == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -65,7 +71,11 @@ jobs:
         with:
           enable-cache: false
       - run: uv sync --frozen
-      - run: uv run python scripts/ci.py checks --part free --output results/ci-checks
+      # An empty task list means every task.
+      - env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          TASKS: ${{ needs.changes.outputs.tasks }}
+        run: uv run python scripts/ci.py checks --part free --shard "$SHARD" ${TASKS:+--tasks $TASKS} --output results/ci-checks
   docker:
     name: Docker proofs (${{ matrix.shard }} of 3)
     needs: changes

@@ -73,7 +73,7 @@ Add `[agent].timeout_sec` or `[verifier].timeout_sec` only when your task needs 
 For a Build or Act task, list each check by the name the verifier reports under `[metadata.checks]`.
 Use `"gate"` for a gate check that tests a requirement in the instruction.
 Use `"judgment"` for a judgment check that tests what an experienced Ethereum developer does without being told.
-Leave entry checks out of the table. Their names are `compile`, `answered`, `no_answer`, and `report_written`.
+Leave entry checks out of the table. Their names are `compile`, `answered`, `no_answer`, `report_written`, and, on audit tasks, `no_audit_lookup`.
 Leave out the whole table for Concepts tasks.
 A trial that does nothing must score 0%, so the starting files have to fail a gate check or an entry check. The free check tests this.
 Add no other key under `[metadata]`. Lint rejects it.
@@ -306,6 +306,11 @@ Save judge inputs, transcripts, and program versions in `/logs/verifier`, withou
 File judges copy the file judge variant from [treasury sale's tests](../tasks/act/treasury-eth-sale/tests).
 Page judges copy the page judge variant from [swap page's tests](../tasks/build/swap-page/tests).
 Each variant has `judge-settings.json`, `agent_judge.py`, and `install_judge.py`.
+Audit tasks copy the audit judge variant, `test.sh`, `judge-prompt.md`, and `lookup-prompt.md` from [The Compact audit's tests](../tasks/build/audit-the-compact/tests). Its `agent_judge.py` also writes the lookup judge's copy of the trajectory, and its `judge-settings.json` keeps judges out of `/logs/agent`.
+Their `lookup.toml` names the project, its upstream repositories, the audited commit, and the auditors, and its `no_audit_lookup` check is an entry check: a fail scores the trial 0%, and a pass adds nothing.
+It fails a trial that went after the published answers ([ADR 0039](adr/0039-fail-audit-trials-that-look-up-the-answers.md)).
+Saved audit trials from before the check were screened locally by hand, with the same rule. The flagged ones are in `runner/redo.json` with their reasons, and the rest carry over unchecked by CI.
+Its judge reads a copy of the trajectory with only tool calls and their outputs, so the task lists `/logs/agent/trajectory.json` in `artifacts`.
 A runner test keeps every task's copies equal to its variant.
 The page variant allows both pages' condition commands.
 Copy the MCP package manifests outside `tests/` before installing browser packages.
@@ -387,7 +392,7 @@ In the `vanilla` mode, our one-call agent sends the instruction to the bare mode
 
 ## Recipes
 
-Start from the recipe closest to your task. Each one is a real task, and the free check keeps it working.
+Start from the recipe closest to your task. Each one is a real task, and the free check on `main` keeps it working.
 
 ### Simple Concepts task
 
@@ -1504,6 +1509,14 @@ If a run gives the wrong reward, `free-check` stops and names that trial's `resu
 Give Docker at least 7 GiB for a task with a chain.
 For a fork task, set `MAINNET_RPC_URL` first.
 
+### Try the likely mistakes before trials
+
+The free check doesn't try the mistakes an agent would make.
+If your task has a judgment check, or a check that work could fail while looking right, write each likely mistake as its own `solve.sh` and run `free-check`.
+Each mistake must fail on the check meant to catch it, and any other correct way to do the task must pass.
+`free-check` skips criteria, so only a paid trial tests those.
+Restore your solution before you commit.
+
 ## Open the pull request
 
 Run the free checks that CI runs. They need Docker, Node.js 22 or later, and pnpm 9.14.2:
@@ -1517,6 +1530,13 @@ env -u OPENROUTER_API_KEY -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_AU
 
 Git ignores folders named `lib`, `out`, and `cache`, so don't use those names in a task.
 If your task forks a network, a maintainer runs the [fork check](#task-on-a-mainnet-fork) after reviewing it.
+
+Put your evidence in the pull request body:
+
+- one row per mistake or other correct way you scripted, with its result and the check that failed
+- one row per trial you ran, with the agent, the result, the check that failed, and why
+
+The Evidence section of [#134](https://github.com/BuidlGuidl/ethevals/pull/134) is an example.
 
 After merge, CI runs your task on every agent and model within the maintainers' budget, publishes each trial on [Harbor Hub](https://hub.harborframework.com/organizations/buidlguidl), and opens a pull request with the results.
 Your task folder goes to the [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test).

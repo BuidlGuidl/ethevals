@@ -15,6 +15,8 @@ export interface Eval {
   instruction_hash: string;
   environment_hash: string;
   checks_hash: string;
+  // Old instruction hashes whose saved trials carry over to the current instruction.
+  carried_instruction_hashes?: string[];
   checks?: CheckTags;
   title: string;
   pillar: Pillar;
@@ -24,7 +26,7 @@ export interface Eval {
   instruction: string;
   modes: Mode[];
 }
-export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"> & { domain: Domain };
+export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash" | "carried_instruction_hashes"> & { domain: Domain };
 
 export interface Agent {
   model: string;
@@ -33,9 +35,12 @@ export interface Agent {
 }
 
 export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
-  | "total_tokens" | "total_seconds" | "model_cost_usd" | "judge_cost_usd"
-  | "cost_source" | "limit" | "paid_by" | "no_answer"> & {
+  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer" | "rerouted_to"> & {
+  // What the agent spent at API prices. The judge's cost is left out.
   cost: number | null;
+  // The agent's input and output tokens, cached input included. Null with the cost: a row records both or neither,
+  // and a missing count is saved as 0, so only the missing cost tells "unknown" from a real zero.
+  tokens: number | null;
   score: TrialScore;
   // Set on a refused trial while the board ignores refusals. It stays listed but leaves the averages.
   ignored?: true;
@@ -50,6 +55,10 @@ interface Counts {
   errors: number;
   // Planned trials without a score: errors and trials not run yet.
   missing: number;
+  // What the trials cost, errors and refusals included. Null when no trial has a price.
+  cost: number | null;
+  // The agent's input and output tokens, cached input included, over the same trials as cost. Null with the cost.
+  tokens: number | null;
 }
 export interface EvalCell extends Counts {
   state: "score" | "na" | "pending";
@@ -71,12 +80,15 @@ export interface Table {
 }
 export interface ConfigurationSummary {
   scores: Record<Pillar | "overall", number | null>;
-  costPerPass: number | null;
   medianTokens: number | null;
   passed: number;
   total: number;
   errors: number;
   missing: number;
+  cost: number | null;
+  tokens: number | null;
+  // Some trial ran on a plan, so its cost is what the API would have charged.
+  plan: boolean;
 }
 export interface BoardData {
   demo: boolean;
@@ -112,18 +124,19 @@ export function scoreSummary(cells: Counts[]): Counts {
     total: cells.reduce((sum, cell) => sum + cell.total, 0),
     errors: cells.reduce((sum, cell) => sum + cell.errors, 0),
     missing: cells.reduce((sum, cell) => sum + cell.missing, 0),
+    cost: knownTotal(cells.map((cell) => cell.cost)),
+    tokens: knownTotal(cells.map((cell) => cell.tokens)),
   };
+}
+
+// Adds known costs or token counts. Null only when none is known.
+export function knownTotal(values: (number | null)[]): number | null {
+  const known = values.filter((value): value is number => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
 
 export function emptyTrialLabel(cell: EvalCell): string {
   return cell.state === "na" ? "Not applicable" : cell.errors ? `${cell.errors} ${cell.errors === 1 ? "error" : "errors"}. No scored trials.` : "No trials yet";
-}
-
-export function costPerPass(trials: Pick<Trial, "status" | "model_cost_usd">[]): number | null {
-  const scored = trials.filter((trial) => trial.status !== "error");
-  const passed = scored.filter((trial) => trial.status === "passed").length;
-  if (!passed || scored.some((trial) => trial.model_cost_usd === null)) return null;
-  return scored.reduce((sum, trial) => sum + trial.model_cost_usd!, 0) / passed;
 }
 
 export function skillLift(skills: number | null, internet: number | null): number | null {
@@ -149,13 +162,14 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
     return {
       trial: row.trial, status: row.status, score,
       checks: errored ? {} : row.checks, error_kind: errored ? null : row.error_kind,
-      total_tokens: row.total_tokens, total_seconds: row.total_seconds,
-      model_cost_usd: row.model_cost_usd, judge_cost_usd: row.judge_cost_usd,
+      total_seconds: row.total_seconds,
       cost_source: row.cost_source,
       paid_by: row.paid_by,
       no_answer: errored ? undefined : row.no_answer,
+      // Most trials were never rerouted, so they leave the key out of the page payload.
+      ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
       limit: errored ? null : row.limit,
-      cost: trialCost(row), issue: errored ? "" : (row.error_reason ?? (row.limit
+      cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
         ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
         : "")),
       trajectoryUrl: row.trajectory_url,
@@ -166,6 +180,8 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
     score: meanScore(trials.map((trial) => trial.score.value)),
     passed, total: scored.length, errors: rows.length - scored.length,
     missing: evaluation.modes.includes(mode) ? Math.max(0, attempts - scored.length) : 0,
+    cost: knownTotal(trials.map((trial) => trial.cost)),
+    tokens: knownTotal(trials.map((trial) => trial.tokens)),
     trials,
   };
 }
@@ -187,9 +203,9 @@ export function configurationSummary(rows: Table["pillars"], key: string): Confi
   const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null };
   for (const pillar of pillars) scores[pillar] = rows[pillar].cells[key].score;
   return {
-    scores, costPerPass: costPerPass(trials),
-    medianTokens: median(scored.map((trial) => trial.total_tokens)),
+    scores, medianTokens: median(scored.map((trial) => trial.tokens)),
     passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
+    cost: summary.cost, tokens: summary.tokens, plan: trials.some((trial) => trial.paid_by === "plan"),
   };
 }
 
@@ -252,9 +268,4 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
       ...(evaluation.checks && { checks: evaluation.checks }),
     }])),
   };
-}
-
-export function trialCost(row: Pick<Row, "model_cost_usd" | "judge_cost_usd">): number | null {
-  return row.model_cost_usd === null || row.judge_cost_usd === null
-    ? null : row.model_cost_usd + row.judge_cost_usd;
 }

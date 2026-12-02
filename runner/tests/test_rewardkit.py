@@ -1,8 +1,8 @@
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -15,7 +15,9 @@ IMAGES = Path(__file__).resolve().parents[1] / "ethevals/images"
 
 
 @pytest.mark.parametrize("passed,expected", [(True, 1.0), (False, 0.0)])
-def test_check_records_become_named_rewardkit_criteria_and_board_checks(tmp_path, passed, expected):
+def test_check_records_become_named_rewardkit_criteria_and_board_checks(tmp_path, monkeypatch, passed, expected):
+    from rewardkit.__main__ import main
+
     tests = tmp_path / "tests"
     tests.mkdir()
     shutil.copy(IMAGES / "check_records.py", tests)
@@ -34,11 +36,12 @@ def test_check_records_become_named_rewardkit_criteria_and_board_checks(tmp_path
         "compile": {"passed": True, "reason": "Compilation passed."},
         "test_result": {"passed": passed, "reason": "Expected value."},
     }))
-    result = subprocess.run([
+    monkeypatch.setenv("CHECKS_FILE", str(records))
+    monkeypatch.setattr(sys, "argv", [
         "rewardkit", str(tests), "--workspace", str(tmp_path),
         "--output", str(folder / "verifier/reward.json"),
-    ], env={**os.environ, "CHECKS_FILE": str(records)}, capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
+    ])
+    assert main() is None
     rewards = json.loads((folder / "verifier/reward.json").read_text())
     assert rewards == {"check_records": expected, "structure": 1.0, "reward": expected}
     saved = json.loads((folder / "result.json").read_text())

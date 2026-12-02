@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from ethevals.checks import read_reward
-from test_judge_helpers import ROOT, load_helper
+from support import ROOT, load_helper
 
 CODE_CHECKS = {
     'swap-page': ['swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty'],
