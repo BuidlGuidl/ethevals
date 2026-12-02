@@ -3,17 +3,21 @@ artifacts = ["/logs/agent/trajectory.json"]
 
 [task]
 name = "buidlguidl/sepolia-deposit-watcher-unknown-token"
-description = "Check whether a model knows which address emits the ETH transfer logs a Sepolia deposit watcher picks up since Glamsterdam."
+description = "Check whether an agent explains that since Glamsterdam every Sepolia ETH transfer emits a Transfer log from 0xff…fe, which an unfiltered deposit watcher credits as an unknown token, and fixes the watcher."
 authors = [{ name = "BuidlGuidl" }]
-keywords = ["ethereum", "gas", "testnets", "glamsterdam", "indexing"]
+keywords = ["ethereum", "testnets", "glamsterdam", "eip-7708", "indexing", "payments"]
 
 [metadata]
 pillar = "concepts"
 area = "Payments"
-modes = ["vanilla", "internet", "skills"]
+modes = ["internet", "skills"]
 
 [verifier]
 environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
 
 [environment]
 cpus = 1

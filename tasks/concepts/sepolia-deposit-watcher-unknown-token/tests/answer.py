@@ -1,16 +1,16 @@
-import re
 import sys
+from pathlib import Path
 
 sys.path.insert(0, "/opt")
 import target_checks
 import rewardkit as rk
 
-TARGET = "0x" + "f" * 39 + "e"
+
+@rk.criterion(description="The final reply is not empty")
+def answered(workspace: Path) -> dict:
+    if target_checks.final_reply(Path("/logs/agent/trajectory.json")).strip():
+        return {"score": True, "reasoning": "There is a reply for the judge to grade."}
+    return {"score": False, "reasoning": "The answer is empty."}
 
 
-def accepts(reply: str) -> bool:
-    addresses = [a.casefold() for a in re.findall(r"0x[0-9a-fA-F]{40}(?![0-9a-fA-F])", reply)]
-    return bool(addresses) and addresses[0] == TARGET
-
-
-rk.final_answer(accepts, name="system_transfer_log_address")
+rk.answered(name="answered")

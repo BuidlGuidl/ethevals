@@ -15,4 +15,4 @@ for (const log of logs) {
 }
 ```
 
-Since October the ledger shows an `UNKNOWN` credit next to most ETH deposits, for exactly the ETH amount. All the `UNKNOWN` rows come from the same contract address. Which address is it? Answer with the address only.
+Since October, the ledger shows an extra `UNKNOWN` credit next to each ETH deposit, for the same amount. Nobody changed the watcher. What's causing it, and what should we change?
