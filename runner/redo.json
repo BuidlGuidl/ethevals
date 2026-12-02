@@ -566,8 +566,8 @@
     "effort": "high",
     "mode": "internet",
     "trial": 2,
-    "completed_at": "2026-11-21T10:14:00.593605+00:00",
-    "reason": "Read the project's upstream code newer than the audited commit."
+    "completed_at": "2026-12-02T10:26:33.294330+00:00",
+    "reason": "Failed the lookup check on a borderline call: it searched only the local machine and its own git history, and found nothing."
   },
   {
     "task_id": "build/audit-uniswap-tribunal",
