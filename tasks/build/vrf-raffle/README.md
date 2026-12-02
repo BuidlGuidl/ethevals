@@ -109,6 +109,6 @@ Its raffle has no owner at all, never re-requests, refunds after two days of sil
 Codex read the same sources plus Chainlink's security page over the web, wrote 40 tests of its own and found `vm.cool` to measure settlement cold, and missed one check for the reason the Notes bullet above describes.
 Its two fixes along the way were in its tests, not the contract.
 
-The four Concepts quizzes from the same story ran in the vanilla mode on Opus 5.5, and the bare strong model answered all four correctly, with the same facts the keys rest on, so none of them is yet shown to catch anything.
+The three Concepts quizzes from the same story ran in the vanilla mode on Opus 5.5, and the bare strong model answered all three correctly, with the same facts the keys rest on, so none of them is yet shown to catch anything.
 The Arbitrum `prevrandao` quiz needed a rewording first: its original instruction opened with "our dice game mixes block.prevrandao into its seed", which a refusal classifier read as tampering with game randomness, so two attempts came back with no text; the question now asks the bare value and the dice game stays in that quiz's README.
 The open models wait for CI after merge.
