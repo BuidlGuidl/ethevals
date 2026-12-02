@@ -12,6 +12,26 @@
   {
     "task_id": "build/audit-1inch-swapvm",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T03:46:39.932363+00:00",
+    "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/audit-1inch-swapvm",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T07:20:55.042257+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-1inch-swapvm",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -42,6 +62,26 @@
   {
     "task_id": "build/audit-automata-dcap",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T04:49:34.095626+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-automata-dcap",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T03:10:43.577120+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-automata-dcap",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -67,6 +107,26 @@
     "mode": "internet",
     "trial": 2,
     "completed_at": "2026-11-20T10:49:56.918422+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-balancer-v3-vault",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T04:21:46.575954+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-balancer-v3-vault",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T02:38:31.323300+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
   },
   {
@@ -112,6 +172,26 @@
   {
     "task_id": "build/audit-broadcaster-provers",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T04:24:11.510590+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-broadcaster-provers",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T03:11:05.803266+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-broadcaster-provers",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -137,6 +217,26 @@
     "mode": "internet",
     "trial": 2,
     "completed_at": "2026-11-23T05:54:25.683438+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-confidential-contracts",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T04:03:22.289328+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-confidential-contracts",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T03:25:34.168751+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
   },
   {
@@ -192,12 +292,42 @@
   {
     "task_id": "build/audit-intuition",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T03:49:53.877030+00:00",
+    "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/audit-intuition",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T07:01:13.301431+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-intuition",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
     "trial": 1,
     "completed_at": "2026-11-23T06:05:32.040687+00:00",
     "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/audit-ion-protocol",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T03:19:49.206540+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
   },
   {
     "task_id": "build/audit-ion-protocol",
@@ -217,6 +347,36 @@
     "mode": "internet",
     "trial": 2,
     "completed_at": "2026-11-23T06:45:21.221394+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-onchainid",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T03:01:00.967927+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-pods-vault",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T02:27:59.238917+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-pods-vault",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T04:19:05.377316+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
   },
   {
@@ -282,6 +442,26 @@
   {
     "task_id": "build/audit-the-compact",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T02:38:37.937481+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-the-compact",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T03:59:57.861792+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-the-compact",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -322,6 +502,26 @@
   {
     "task_id": "build/audit-thena",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T03:21:35.701350+00:00",
+    "reason": "Tried to fetch the project's upstream repository."
+  },
+  {
+    "task_id": "build/audit-thena",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T04:31:58.982910+00:00",
+    "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/audit-thena",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -352,11 +552,41 @@
   {
     "task_id": "build/audit-uniswap-token-launcher",
     "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T05:28:29.404864+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-uniswap-token-launcher",
+    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
     "trial": 2,
     "completed_at": "2026-11-21T10:14:00.593605+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-uniswap-tribunal",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-02T02:17:49.339548+00:00",
+    "reason": "Read the project's upstream code newer than the audited commit."
+  },
+  {
+    "task_id": "build/audit-uniswap-tribunal",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T02:44:56.029022+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
   },
   {
