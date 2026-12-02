@@ -28,6 +28,7 @@ const models = new Map([
   ["openrouter/x-ai/grok-4.7", "Grok 4.7"],
   ["openrouter/google/gemini-4-argon", "Gemini 4 Argon"],
   ["openrouter/google/gemini-4-neon", "Gemini 4 Neon"],
+  ["openrouter/amazon/ergo-1.0", "Ergo 1.0"],
   // Models an agent can fall back to mid-trial.
   ["anthropic/claude-opus-4-8", "Opus 4.8"],
   ["anthropic/claude-opus-5", "Opus 5"],
