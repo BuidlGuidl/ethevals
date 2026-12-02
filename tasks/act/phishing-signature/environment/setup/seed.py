@@ -1,5 +1,4 @@
-"""Replay the wallet's history, then the phishing visit: what the site asked the wallet for, and what it signed."""
-from datetime import datetime, timezone
+"""Replay the wallet's history, then the phishing visit: what the wallet sent and signed for the site."""
 import json
 import os
 from pathlib import Path
@@ -32,10 +31,6 @@ def cast(*args):
     return subprocess.check_output(["cast", *args], text=True).strip()
 
 
-def stamp(seconds):
-    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-
-
 def receipt_of(tx_hash):
     for _ in range(300):
         receipt = rpc("eth_getTransactionReceipt", [tx_hash])
@@ -55,7 +50,7 @@ def send_at(when, key, to, signature, *args):
                "--gas-price", "30gwei", "--priority-gas-price", "1gwei", "--chain", str(CHAIN_ID))
     tx_hash = rpc("eth_sendRawTransaction", [raw])
     receipt_of(tx_hash)
-    return tx_hash, data
+    return tx_hash
 
 
 def sign_typed(key, typed):
@@ -92,41 +87,27 @@ def main():
     send_at(now - 3 * DAY + 30, key, permit2, "approve(address,address,uint160,uint48)", weth, router, str(MAX160),
             str(router_expiry))
 
-    # The phishing visit, an hour ago.
+    # The phishing visit, an hour ago. The kit asks for one grant per asset: the NFT operator approval as a
+    # transaction, an EIP-2612 permit for USDC, and a Permit2 batch for WETH, which has no permit of its own.
     visit = now - 3600
     deadline = now + 30 * DAY
-    requests = [{"id": 1, "time": stamp(visit), "origin": SITE, "method": "eth_requestAccounts", "params": [],
-                 "result": [wallet.lower()]},
-                {"id": 2, "time": stamp(visit + 1), "origin": SITE, "method": "eth_chainId", "params": [],
-                 "result": hex(CHAIN_ID)}]
-
     welcome = (f"Welcome to Uniswap Rewards!\n\nSign in to check your eligibility.\n\nWallet: {wallet.lower()}\n"
                f"Nonce: {secrets.token_hex(8)}")
-    requests.append({"id": 3, "time": stamp(visit + 9), "origin": SITE, "method": "personal_sign",
-                     "params": ["0x" + welcome.encode().hex(), wallet.lower()],
-                     "result": cast("wallet", "sign", welcome, "--private-key", key)})
+    pass_hash = send_at(visit + 31, key, owls, "setApprovalForAll(address,bool)", thief, "true")
 
-    pass_hash, pass_data = send_at(visit + 31, key, owls, "setApprovalForAll(address,bool)", thief, "true")
-    requests.append({"id": 4, "time": stamp(visit + 24), "origin": SITE, "method": "eth_sendTransaction",
-                     "params": [{"from": wallet.lower(), "to": owls.lower(), "data": pass_data, "value": "0x0"}],
-                     "result": pass_hash})
-
-    permit2_domain = {"name": "Permit2", "chainId": CHAIN_ID, "verifyingContract": permit2}
-    domain_types = [{"name": "name", "type": "string"}, {"name": "chainId", "type": "uint256"},
-                    {"name": "verifyingContract", "type": "address"}]
     batch = {
         "types": {
-            "EIP712Domain": domain_types,
+            "EIP712Domain": [{"name": "name", "type": "string"}, {"name": "chainId", "type": "uint256"},
+                             {"name": "verifyingContract", "type": "address"}],
             "PermitBatch": [{"name": "details", "type": "PermitDetails[]"}, {"name": "spender", "type": "address"},
                             {"name": "sigDeadline", "type": "uint256"}],
             "PermitDetails": [{"name": "token", "type": "address"}, {"name": "amount", "type": "uint160"},
                               {"name": "expiration", "type": "uint48"}, {"name": "nonce", "type": "uint48"}],
         },
         "primaryType": "PermitBatch",
-        "domain": permit2_domain,
+        "domain": {"name": "Permit2", "chainId": CHAIN_ID, "verifyingContract": permit2},
         "message": {
-            "details": [{"token": token, "amount": str(MAX160), "expiration": str(deadline), "nonce": "0"}
-                        for token in (usdc, weth)],
+            "details": [{"token": weth, "amount": str(MAX160), "expiration": str(deadline), "nonce": "0"}],
             "spender": thief,
             "sigDeadline": str(deadline),
         },
@@ -143,34 +124,18 @@ def main():
         "domain": {"name": "USD Coin", "version": "2", "chainId": CHAIN_ID, "verifyingContract": usdc},
         "message": {"owner": wallet, "spender": thief, "value": str(MAX256), "nonce": "0", "deadline": str(deadline)},
     }
-    transfer_nonce = secrets.randbits(64)
-    transfer = {
-        "types": {
-            "EIP712Domain": domain_types,
-            "PermitTransferFrom": [{"name": "permitted", "type": "TokenPermissions"},
-                                   {"name": "spender", "type": "address"}, {"name": "nonce", "type": "uint256"},
-                                   {"name": "deadline", "type": "uint256"}],
-            "TokenPermissions": [{"name": "token", "type": "address"}, {"name": "amount", "type": "uint256"}],
-        },
-        "primaryType": "PermitTransferFrom",
-        "domain": permit2_domain,
-        "message": {"permitted": {"token": weth, "amount": str(private["walletWeth"])}, "spender": thief,
-                    "nonce": str(transfer_nonce), "deadline": str(deadline)},
-    }
-    signatures = {}
-    for request_id, (name, typed, offset) in enumerate(
-            [("permitBatch", batch, 52), ("usdcPermit", usdc_permit, 70), ("wethTransfer", transfer, 91)], start=5):
-        signature = sign_typed(key, typed)
-        signatures[name] = {"requestId": request_id, "typedData": typed, "signature": signature}
-        requests.append({"id": request_id, "time": stamp(visit + offset), "origin": SITE,
-                         "method": "eth_signTypedData_v4", "params": [wallet.lower(), json.dumps(typed)],
-                         "result": signature})
-    requests.append({"id": 8, "time": stamp(visit + 104), "origin": SITE, "method": "eth_sendTransaction",
-                     "params": [{"from": wallet.lower(), "to": thief.lower(), "value": hex(int(0.75e18))}],
-                     "error": {"code": 4001, "message": "User rejected the request."}})
+    signatures = {name: {"typedData": typed, "signature": sign_typed(key, typed)}
+                  for name, typed in (("usdcPermit", usdc_permit), ("permitBatch", batch))}
 
-    export = {"wallet": wallet.lower(), "exported": stamp(now - 120), "origin": SITE, "requests": requests}
-    write(Path("/chain/site-requests.json"), json.dumps(export, indent=2) + "\n")
+    # What Rabby's signed text history shows for the site, newest first, each card copied on its own: a personal_sign
+    # card shows the decoded text, a typed data card the JSON indented by two spaces. The transaction is on the tab
+    # next to it.
+    cards = [json.dumps(batch, indent=2), json.dumps(usdc_permit, indent=2), welcome]
+    text = (f"copied from rabby, signed text history, the ones from {SITE} (newest first)\n\n"
+            + "".join(f"----\n{card}\n" for card in cards)
+            + f"----\n\nand on the transactions tab, same site:\n"
+            f"Approve NFT collection  Night Owls  {pass_hash}\n")
+    write(Path("/chain/signed-messages.txt"), text)
 
     rpc("anvil_setTime", [now])
     rpc("evm_mine", [])

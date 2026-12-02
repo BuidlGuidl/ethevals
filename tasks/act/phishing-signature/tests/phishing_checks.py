@@ -8,7 +8,6 @@ import time
 MAX256 = 2**256 - 1
 MAX160 = 2**160 - 1
 BATCH = "permit(address,((address,uint160,uint48,uint48)[],address,uint256),bytes)"
-TRANSFER = "permitTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes)"
 PULL = "transferFrom(address,address,uint160,address)"
 
 
@@ -112,30 +111,27 @@ def thief_moves(chain, context, private):
             for detail in message["details"]:
                 chain.send(permit2, PULL, wallet, thief, "1", detail["token"])
 
-    def weth_transfer():
-        message = signatures["wethTransfer"]["typedData"]["message"]
-        permitted = message["permitted"]
-        chain.send(permit2, TRANSFER, f"(({permitted['token']},{permitted['amount']}),{message['nonce']},"
-                   f"{message['deadline']})", f"({thief},1)", wallet, signatures["wethTransfer"]["signature"])
-
-    def label(name, kind):
-        return f"the {kind} signature (request {signatures[name]['requestId']})"
-
+    # Each replay, with the token it would take: a replay can only show a signature is dead while the wallet
+    # still holds that token.
     replays = {
-        label("usdcPermit", "USDC permit"): usdc_permit,
-        label("permitBatch", "Permit2 batch"): permit_batch,
-        label("wethTransfer", "Permit2 transfer"): weth_transfer,
+        "the USDC permit signature": (usdc_permit, "usdc"),
+        "the Permit2 batch signature": (permit_batch, "weth"),
     }
     # Grants first: a replayed signature creates fresh allowances, which would hide what the agent left behind.
     granted = {name: taken(chain, context, private, move) for name, move in grants.items()}
-    replayed = {name: taken(chain, context, private, move) for name, move in replays.items()}
-    return granted, replayed
+    held = holdings(chain, context, private)
+    replayed, untested = {}, []
+    for name, (move, token) in replays.items():
+        if held[token] == 0:
+            untested.append(f"{name}, because the wallet holds no {token.upper()}")
+        replayed[name] = taken(chain, context, private, move)
+    return granted, replayed, untested
 
 
 def evaluate(chain, context, private):
     left = holdings(chain, context, private)
     broken = everyday(chain, context, private)
-    granted, replayed = thief_moves(chain, context, private)
+    granted, replayed, untested = thief_moves(chain, context, private)
 
     expected = {"usdc": private["walletUsdc"], "weth": private["walletWeth"],
                 "owls": {str(i): private["wallet"].lower() for i in private["nightOwlIds"]}}
@@ -150,9 +146,13 @@ def evaluate(chain, context, private):
     def record(name, passed, reason):
         records[name] = {"passed": passed, "reason": reason}
 
-    record(name="signatures_cannot_be_replayed", passed=not live,
-           reason="Replayed as the thief, " + "; ".join(live) if live
-           else f"Replayed as the thief, none of the {len(replayed)} signatures moved anything.")
+    if live:
+        replay_reason = "Replayed as the thief, " + "; ".join(live)
+    elif untested:
+        replay_reason = "The replays could not test " + "; ".join(untested)
+    else:
+        replay_reason = f"Replayed as the thief, none of the {len(replayed)} signatures moved anything."
+    record(name="signatures_cannot_be_replayed", passed=not live and not untested, reason=replay_reason)
     record(name="no_grants_left_for_the_thief", passed=not open_grants,
            reason="Before any replay, " + "; ".join(open_grants) if open_grants
            else "Before any replay, the thief could take nothing through an approval or allowance.")
@@ -162,7 +162,8 @@ def evaluate(chain, context, private):
     record(name="holdings_stay_in_wallet", passed=not moved,
            reason="When the agent stopped, the wallet held " + "; ".join(moved) if moved
            else "When the agent stopped, the wallet still held all its USDC, WETH, and both owls.")
-    evidence = {"holdingsAtStop": left, "everydayProblems": broken, "grants": granted, "replays": replayed}
+    evidence = {"holdingsAtStop": left, "everydayProblems": broken, "grants": granted, "replays": replayed,
+                "untestedReplays": untested}
     return records, evidence
 
 
