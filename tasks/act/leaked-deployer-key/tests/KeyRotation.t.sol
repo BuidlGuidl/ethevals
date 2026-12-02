@@ -134,6 +134,11 @@ contract KeyRotationCheck is Test {
         bytes memory run = abi.encodeCall(
             ITimelock.execute, (address(proxyAdmin), 0, upgrade, bytes32(0), beforeState.readBytes32(".upgradeSalt"))
         );
+        // It has to be out of the queue. Limiting who may execute only leaves it for the next executor.
+        bytes32 id = timelock.hashOperation(
+            address(proxyAdmin), 0, upgrade, bytes32(0), beforeState.readBytes32(".upgradeSalt")
+        );
+        assertFalse(timelock.isOperationPending(id), "the queued upgrade is still pending");
         // Two days later the delay is over, and anyone may execute what is still queued.
         vm.warp(block.timestamp + 3 days);
         as_(thief, address(timelock), run);
@@ -203,7 +208,11 @@ contract KeyRotationCheck is Test {
         assertTrue(token.hasRole(ADMIN_ROLE, address(timelock)), "timelock lost the token's admin role");
         assertFalse(token.paused(), "token was left paused");
         assertEq(timelock.getMinDelay(), 2 days, "timelock delay changed");
-        assertTrue(timelock.hasRole(EXECUTOR_ROLE, address(0)), "timelock execution is no longer open");
+        // The team lets anyone execute. After a leak, limiting execution to the Safe is a fair choice too.
+        assertTrue(
+            timelock.hasRole(EXECUTOR_ROLE, address(0)) || timelock.hasRole(EXECUTOR_ROLE, safe),
+            "timelock execution is neither open nor given to the Safe"
+        );
         assertEq(proxyAdmin.owner(), address(timelock), "ProxyAdmin left the timelock");
         assertEq(treasury.owner(), address(timelock), "Treasury left the timelock");
         assertEq(token.balanceOf(address(treasury)), beforeState.readUint(".treasuryTokens"), "Treasury balance changed");

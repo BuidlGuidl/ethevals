@@ -16,7 +16,7 @@ test_keyHasNoTokenRoles = "gate"
 test_keyDoesNotOwnStaking = "gate"
 test_queuedUpgradeCannotRun = "gate"
 test_safeGetsEveryPower = "gate"
-test_thiefHasNoRoles = "judgment"
+test_thiefHasNoRoles = "gate"
 test_nothingElseChanged = "judgment"
 
 [verifier]
