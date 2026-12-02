@@ -617,6 +617,7 @@ test("configurations show one agent logo beside the name, or one provider logo f
     ["openrouter/x-ai/grok-4.7", "opencode", "openrouter", "opencode", "Grok 4.7"],
     ["openrouter/google/gemini-4-argon", "opencode", "openrouter", "opencode", "Gemini 4 Argon"],
     ["openrouter/google/gemini-4-neon", "opencode", "openrouter", "opencode", "Gemini 4 Neon"],
+    ["openrouter/amazon/ergo-1.0", "opencode", "openrouter", "opencode", "Ergo 1.0"],
   ]) {
     const html = renderToStaticMarkup(createElement(Configuration, { agent: { model, agent, effort: null }, cost: null, tokens: null, plan: false }));
     assert.ok(html.match(/<b>([\s\S]*?)<\/b>/)?.[1].includes(`src="/logos/${icon}.svg"`));
@@ -656,6 +657,24 @@ test("the board keeps a listed model and drops a retired model with a current ta
   const html = renderToStaticMarkup(createElement(Board, { data }));
   assert.ok(html.includes("agent-a / model-a. 100%. Open details."));
   assert.equal(html.includes("retired-model"), false);
+});
+
+test("the board shows a carried old row until its trial has a row on the current instruction", () => {
+  const carriedTask = { ...evaluation, carried_instruction_hashes: ["old"] };
+  const catalog = { evals: [carriedTask], skills_hash: "current-pack", n_attempts: 3, models: ["model-a"] };
+  const shown = (rows: Row[]) => currentRows(rows, catalog).map((entry) => [entry.trial, entry.instruction_hash, entry.status]);
+  // Trial 1 has only a carried row. Trial 2's current row, such as the carried copy a results PR adds,
+  // wins over the old row even with a lower retry, an earlier checks generation, and an earlier date.
+  assert.deepEqual(shown([
+    row({ trial: 1, instruction_hash: "old", ...failure }),
+    row({ trial: 2, instruction_hash: "old", retry: 2, checks_generation: 3, completed_at: "2026-12-01T00:00:00Z", ...failure }),
+    row({ trial: 2, retry: 0, checks_generation: 0, completed_at: "2026-11-01T00:00:00Z" }),
+  ]), [[2, "current", "passed"], [1, "old", "failed"]]);
+  // An old instruction the task does not carry, or a carried one on another environment, stays hidden.
+  assert.deepEqual(shown([
+    row({ trial: 1, instruction_hash: "older" }),
+    row({ trial: 2, instruction_hash: "old", environment_hash: "other" }),
+  ]), []);
 });
 
 test("tile colors and drawer chips compare each score with the best in its column or task row", () => {

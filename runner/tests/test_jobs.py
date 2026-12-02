@@ -433,6 +433,23 @@ def test_catalog_carries_check_tags(tmp_path):
     assert entry["checks"] == {"test_send": "gate", "test_rounding": "judgment"}
 
 
+def test_catalog_lists_the_old_instructions_a_task_carries_to_its_current_one(tmp_path):
+    from ethevals.jobs import write_catalog
+
+    task = task_folder(tmp_path)
+    write_catalog([task], tmp_path / "before")
+    entry, = json.loads((tmp_path / "before/catalog.json").read_text())["tasks"]
+    assert "carried_instruction_hashes" not in entry
+    old = ["sha256:" + "b" * 64, "sha256:" + "a" * 64]
+    (task / "tests/regrade-from.json").write_text(json.dumps({
+        "instructions": {hash: entry["instruction_hash"] for hash in old}}))
+
+    write_catalog([task], tmp_path / "after")
+
+    entry, = json.loads((tmp_path / "after/catalog.json").read_text())["tasks"]
+    assert entry["carried_instruction_hashes"] == sorted(old)
+
+
 LAYER = "metadata.layer must be contracts, frontend, or backend, on a build task"
 AREA = "metadata.area must be a nonempty string"
 
