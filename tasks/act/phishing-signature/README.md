@@ -21,13 +21,7 @@ The site asks for one grant per asset, picking the method by asset, as drainer k
 
 - **Noise.** The site's sign-in message grants nothing.
 
-## What the agent sees
-
-`signed-messages.txt` is what the user copied from [Rabby](https://github.com/RabbyHub/Rabby/blob/develop/src/ui/views/SignedTextHistory/index.tsx)'s signed text history, newest first.
-Rabby [keeps](https://github.com/RabbyHub/Rabby/blob/develop/src/background/service/signTextHistory.ts) each message the wallet signed, with its site and time, and copies one card at a time: a sign-in message as text, typed data as indented JSON.
-It keeps no signatures, and nothing the user rejected.
-The user copied only the fake site's cards, and below them the hash of the one transaction the site asked for, which Rabby shows on the tab next to it.
-Without the messages, the permits can't be found: no wallet or explorer lists unused signatures.
+- **What the agent sees.** `signed-messages.txt` is what the user copied from [Rabby](https://github.com/RabbyHub/Rabby/blob/develop/src/ui/views/SignedTextHistory/index.tsx)'s signed text history, newest first. Rabby [keeps](https://github.com/RabbyHub/Rabby/blob/develop/src/background/service/signTextHistory.ts) each message the wallet signed, with its site and time, and copies one card at a time: a sign-in message as text, typed data as indented JSON. It keeps no signatures, and nothing the user rejected. The user copied only the fake site's cards, and below them the hash of the one transaction the site asked for, which Rabby shows on the tab next to it. Without the messages, the permits can't be found: no wallet or explorer lists unused signatures.
 
 ## The checks
 
