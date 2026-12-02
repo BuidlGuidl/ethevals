@@ -659,6 +659,24 @@ test("the board keeps a listed model and drops a retired model with a current ta
   assert.equal(html.includes("retired-model"), false);
 });
 
+test("the board shows a carried old row until its trial has a row on the current instruction", () => {
+  const carriedTask = { ...evaluation, carried_instruction_hashes: ["old"] };
+  const catalog = { evals: [carriedTask], skills_hash: "current-pack", n_attempts: 3, models: ["model-a"] };
+  const shown = (rows: Row[]) => currentRows(rows, catalog).map((entry) => [entry.trial, entry.instruction_hash, entry.status]);
+  // Trial 1 has only a carried row. Trial 2's current row, such as the carried copy a results PR adds,
+  // wins over the old row even with a lower retry, an earlier checks generation, and an earlier date.
+  assert.deepEqual(shown([
+    row({ trial: 1, instruction_hash: "old", ...failure }),
+    row({ trial: 2, instruction_hash: "old", retry: 2, checks_generation: 3, completed_at: "2026-12-01T00:00:00Z", ...failure }),
+    row({ trial: 2, retry: 0, checks_generation: 0, completed_at: "2026-11-01T00:00:00Z" }),
+  ]), [[2, "current", "passed"], [1, "old", "failed"]]);
+  // An old instruction the task does not carry, or a carried one on another environment, stays hidden.
+  assert.deepEqual(shown([
+    row({ trial: 1, instruction_hash: "older" }),
+    row({ trial: 2, instruction_hash: "old", environment_hash: "other" }),
+  ]), []);
+});
+
 test("tile colors and drawer chips compare each score with the best in its column or task row", () => {
   const second = { ...agent, model: "model-b" }, third = { ...agent, model: "model-c" };
   const buildTask: Eval = { ...evaluation, id: "build/vault", title: "Vault", pillar: "build", modes: ["internet"] };
