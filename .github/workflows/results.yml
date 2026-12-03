@@ -25,7 +25,11 @@ jobs:
       actions: read # Fetch saved trial files from older CI artifacts.
     timeout-minutes: 15
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
+      key_matrix: ${{ steps.plan.outputs.key_matrix }}
+      key_trials: ${{ steps.plan.outputs.key_trials }}
+      key_max_parallel: ${{ steps.plan.outputs.key_max_parallel }}
+      plan_matrix: ${{ steps.plan.outputs.plan_matrix }}
+      plan_trials: ${{ steps.plan.outputs.plan_trials }}
       scheduled_trials: ${{ steps.plan.outputs.scheduled_trials }}
       regrade_matrix: ${{ steps.plan.outputs.regrade_matrix }}
       scheduled_regrades: ${{ steps.plan.outputs.scheduled_regrades }}
@@ -71,22 +75,20 @@ jobs:
         run: |
           echo "::error::$DEFERRED regrades were deferred. Their rows keep the old result until a later CI run regrades them. The plan job's log gives each reason."
           exit 1
-  matrix:
+  key-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan
-    if: needs.plan.outputs.scheduled_trials != '0'
+    if: needs.plan.outputs.key_trials != '0'
     runs-on: ubuntu-latest
     # Harbor builds task environments and runs their declared sidecars.
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    concurrency:
-      # Plan lanes are shared across runs, since they share a credential. Key lanes belong to one run.
-      group: ${{ matrix.plan_group && format('ethevals-{0}', matrix.lane) || format('ethevals-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.lane) }}
-      queue: max
-      cancel-in-progress: false
-    steps:
+      matrix: ${{ fromJSON(needs.plan.outputs.key_matrix) }}
+      # A free runner takes the next key-paid trial. The plan leaves runners for PR checks and this run's plan lanes.
+      max-parallel: ${{ fromJSON(needs.plan.outputs.key_max_parallel) }}
+    # The plan-trials job runs these same steps.
+    steps: &trial-steps
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ needs.plan.outputs.sha }}
@@ -134,6 +136,21 @@ jobs:
           if-no-files-found: warn
           # The publication check covers hidden files, such as an agent's .gitignore.
           include-hidden-files: true
+  plan-trials:
+    name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
+    needs: plan
+    if: needs.plan.outputs.plan_trials != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.plan_matrix) }}
+    concurrency:
+      # Plan lanes are shared across runs, since each plan group shares one credential.
+      group: ethevals-${{ matrix.lane }}
+      queue: max
+      cancel-in-progress: false
+    steps: *trial-steps
   regrade:
     name: Regrade ${{ matrix.task_id }}
     needs: plan
@@ -190,7 +207,7 @@ jobs:
           include-hidden-files: true
   publish:
     name: Publish results
-    needs: [plan, matrix, regrade]
+    needs: [plan, key-trials, plan-trials, regrade]
     if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.plan.outputs.scheduled_trials != '0' || needs.plan.outputs.scheduled_regrades != '0')
     runs-on: ubuntu-latest
     timeout-minutes: 180

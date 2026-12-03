@@ -192,7 +192,7 @@ The workflow needs these GitHub secrets:
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
-The job graph is `plan → matrix and regrade → publish`.
+The job graph is `plan → key-trials, plan-trials, and regrade → publish`.
 The plan reads current `main`; later jobs check out its saved SHA.
 Each trial or regrade CI job downloads the exact plan artifact named by its plan job's output.
 Resuming only failed jobs keeps that output.
@@ -210,8 +210,12 @@ Only a regrade that needs a judge receives the judge credential.
 The plan also limits each release to 1,000 assets and defers work beyond that limit.
 The plan lists regrade batches deferred by job or asset limits.
 Later runs pick up deferred trials and regrades.
+Plan-paid and key-paid trials run in two matrices of CI jobs, `plan-trials` and `key-trials`, with the same steps.
 Plan groups use the configured agent name, so models and modes using the same plan share five lanes and run five trials at once.
-Key-paid trials share 10 lanes. GitHub Free runs 20 jobs at once, so 10 runners stay free for the plan lanes and plan trials never wait behind key-paid ones.
+Plan lanes span CI runs, since every trial in a group shares one credential.
+Key-paid trials have no lanes. A free runner takes the next key-paid trial, in plan order.
+GitHub Free runs 20 jobs at once. The plan leaves 2 runners for pull-request checks and one for each plan lane the run uses, and key-paid trials get the rest, at least one.
+A run with no plan-paid trials runs 18 key-paid trials at once; one with five or more trials on each of two plans runs 8.
 One job runs all of a model's vanilla trials, since each is one API call and shorter than the job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
