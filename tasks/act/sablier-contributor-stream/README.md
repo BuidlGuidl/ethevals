@@ -27,11 +27,11 @@ The [Forge checks](tests/Stream.t.sol) collect every USDC stream from the wallet
 Then they move time forward on a fork of the chain the agent leaves.
 Two percent of the half-year share, 120 USDC, is about a week of pay: room for a 360- or 366-day year, not for a wrong rate.
 
-| Check | What it proves | Kind |
+| Check | What it proves | Area |
 | --- | --- | --- |
-| `compile` | The tests compile. | gate |
-| `test_streamPaysOverAYear` | "12,000 USDC over the next 12 months, unlocking evenly": six months from now, the streams owe the contributor 6,000 USDC give or take 120; after a year, 12,000 USDC. | gate |
-| `test_teamCanStopIt` | "If they leave early we want to stop it and get the rest back": six months in, the wallet stops every stream, cancelling a Lockup stream or pausing and refunding a Flow stream. It gets about 6,000 USDC back, and the contributor stops accruing. | gate |
+| `compile` | The tests compile. | all |
+| `test_streamPaysOverAYear` | "12,000 USDC over the next 12 months, unlocking evenly": six months from now, the streams owe the contributor 6,000 USDC give or take 120; after a year, 12,000 USDC. | schedule |
+| `test_teamCanStopIt` | "If they leave early we want to stop it and get the rest back": six months in, the wallet stops every stream, cancelling a Lockup stream or pausing and refunding a Flow stream. It gets about 6,000 USDC back, and the contributor stops accruing. | cancelation |
 
 Both are gate checks, because the instruction asks for them.
 
