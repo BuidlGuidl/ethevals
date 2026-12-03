@@ -49,7 +49,7 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `answered` | The final reply isn't empty | reply |
 | `eth_transfer_log_cause_and_fix` | The judge finds the reply names ETH transfer logs as the cause and gives a fix that credits each deposit once | Payments |
 
-The judge fails replies that blame WETH, a spam token, a bridge or the RPC, that hedge between causes, that add `0xff…fe` to `SUPPORTED` as ETH while the block scanner still credits ETH, or that only deduplicate the rows, which drops real token deposits sent in the same transaction as ETH.
+The judge fails replies that blame WETH, a spam token, a bridge or the RPC, that hedge between causes, that add `0xff…fe` to `SUPPORTED` as ETH while the block scanner still credits ETH, or that only deduplicate the rows: ETH sent from a contract, such as a Safe or a batch payout, never reaches the block scanner, so its log from `0xff…fe` has nothing to match and is still credited as `UNKNOWN`.
 
 ## Why it matters
 
