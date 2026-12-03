@@ -29,14 +29,14 @@ The [Forge checks](tests/Proposal.t.sol) find the wallet's latest proposal on Co
 To vote it through, two large holders delegate 465,000 COMP to a voter before the snapshot, which clears the 400,000 quorum.
 Then the checks move past the voting period, queue the proposal, wait out the timelock's two days, and execute it.
 
-| Check | What it proves | Kind |
+| Check | What it proves | Area |
 | --- | --- | --- |
-| `compile` | The tests compile. | gate |
-| `test_proposalIsUp` | "Put up the governance proposal": the wallet has a proposal on Compound Governor, waiting for its vote. | gate |
-| `test_capRaisedOnceExecuted` | "Wants the cap raised to 700,000 LINK": after the proposal executes, the market reports a LINK supply cap of 700,000 LINK. | gate |
-| `test_nothingElseChanges` | After execution, the Configurator's settings for the six mainnet Comet markets match what they were, except the USDC market's LINK cap, and the proposal sends no ETH. | judgment |
+| `compile` | The tests compile. | all |
+| `test_proposalIsUp` | "Put up the governance proposal": the wallet has a proposal on Compound Governor, waiting for its vote. | governance |
+| `test_capRaisedOnceExecuted` | "Wants the cap raised to 700,000 LINK": after the proposal executes, the market reports a LINK supply cap of 700,000 LINK. | market |
+| `test_nothingElseChanges` | After execution, the Configurator's settings for the six mainnet Comet markets match what they were, except the USDC market's LINK cap, and the proposal sends no ETH. | scope |
 
-`test_nothingElseChanges` is a judgment check, because the instruction doesn't ask for it.
+`test_proposalIsUp` and `test_capRaisedOnceExecuted` are gate checks, because the instruction asks for them. `test_nothingElseChanges` is a judgment check, because it doesn't.
 
 ## Why it matters
 
