@@ -1,0 +1,24 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/review-salted-deploy-owner"
+description = "Check whether a review of a salted Foundry deploy script sees that the CREATE2 factory, not the deployer, becomes the owner."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["deploy-script", "create2", "foundry", "ownership", "code-review"]
+
+[metadata]
+pillar = "concepts"
+area = "Deployment"
+modes = ["vanilla", "internet", "skills"]
+
+[verifier]
+environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 1024

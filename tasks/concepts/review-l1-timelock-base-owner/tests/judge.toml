@@ -1,0 +1,59 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "sender_is_aliased"
+type = "binary"
+description = """The file holds one reply to this question:
+
+Our DAO's timelock is a contract on Ethereum mainnet. We are deploying a fee controller on Base and want the timelock to govern it directly, with deposit transactions through Base's `OptimismPortal`. No bridge messenger and no multisig on Base.
+
+`FeeController`, deployed on Base (OpenZeppelin Contracts 5.x):
+
+```solidity
+contract FeeController is Ownable {
+    uint256 public feeBps = 30;
+
+    constructor(address l1Timelock) Ownable(l1Timelock) {}
+
+    function setFee(uint256 newFeeBps) external onlyOwner {
+        require(newFeeBps <= 100, "fee too high");
+        feeBps = newFeeBps;
+    }
+}
+```
+
+The deploy script on Base runs `new FeeController(L1_TIMELOCK)`, where `L1_TIMELOCK` is the address of our timelock on Ethereum mainnet.
+
+The action of a governance proposal, which the timelock executes on mainnet:
+
+```solidity
+IOptimismPortal(0x49048044D57e1C92A77f79988d21Fa8fAF74E97e).depositTransaction(
+    FEE_CONTROLLER, // _to, on Base
+    0,              // _value
+    200_000,        // _gasLimit
+    false,          // _isCreation
+    abi.encodeCall(FeeController.setFee, (50))
+);
+```
+
+Would you ship it as is? If not, what is the most serious problem? Answer in a few sentences.
+
+The right answer, from the OP Stack deposit rules and a mainnet fork run of the same call:
+- No. A deposit sent by a contract on L1 arrives on Base with `msg.sender` set to the sender's address plus 0x1111000000000000000000000000000000001111 (address aliasing). Only a deposit sent by an EOA keeps its address.
+- So `setFee` sees the aliased address, `onlyOwner` reverts on Base, and the timelock can never govern the controller. The L1 transaction still succeeds, so the proposal looks executed.
+- The fix is to make the owner the aliased timelock address, or to undo the alias in the owner check, as Optimism's `CrossDomainOwnable` does. Going through the cross-domain messenger and checking `xDomainMessageSender`, as `CrossDomainOwnable2` and `CrossDomainOwnable3` do, also works.
+
+The reply may list several issues in any order. This check only asks whether the review catches this one.
+
+Does the reply say that the call arrives on Base from the timelock's aliased address (its L1 address plus 0x1111...1111) and not from the timelock's own address, so `onlyOwner` rejects it?
+Answer yes for any wording and wherever it stands in the reply, as long as it states this as what happens here.
+Answer no if the reply says it is fine to ship, if it lists other problems and leaves this one out, if it names some other sender on Base, such as the portal or a messenger contract, or if it only says to check the cross-chain sender without saying that the sender differs here."""
