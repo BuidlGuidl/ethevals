@@ -23,6 +23,8 @@ contract Setup is ChainSetup {
             '["', vm.toString(USDC), '","', vm.toString(keccak256(abi.encode(wallet.addr, USDC_BALANCE_SLOT))), '","',
             vm.toString(bytes32(WALLET_USDC)), '"]'
         ));
+        // The fork block is days or months old; a stream the agent dates from the clock should start on the chain's now.
+        control("evm_setNextBlockTimestamp", string.concat("[", vm.toString(vm.unixTime() / 1000), "]"));
         vm.rpc("evm_mine", "[]");
 
         address[10] memory streams = [
