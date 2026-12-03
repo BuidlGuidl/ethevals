@@ -83,6 +83,7 @@ contract ProposalCheck is Test {
     IGovernor constant GOVERNOR = IGovernor(0x309a862bbC1A00e45506cB8A802D1ff10004c8C0);
     IComp constant COMP = IComp(0xc00e94Cb662C3520282E6f5717214004A7f26888);
     IConfigurator constant CONFIGURATOR = IConfigurator(0x316f9708bB98af7dA9c68C1C3b5e79039cD336E3);
+    address constant PROXY_ADMIN = 0x1EC63B5883C3481134FD50D5DAebc83Ecd2E8779;
     address constant USDC_MARKET = 0xc3d688B66703497DAA19211EEdff47f25384cdc3;
     address constant LINK = 0x514910771AF9Ca656af840dff83E8264EcF986CA;
     uint128 constant NEW_CAP = 700_000e18;
@@ -123,8 +124,12 @@ contract ProposalCheck is Test {
 
     function test_nothingElseChanges() public {
         uint256 id = proposal();
-        (, uint256[] memory values,,) = GOVERNOR.proposalDetails(id);
-        for (uint256 i; i < values.length; i++) {
+        (address[] memory targets, uint256[] memory values,,) = GOVERNOR.proposalDetails(id);
+        for (uint256 i; i < targets.length; i++) {
+            assertTrue(
+                targets[i] == address(CONFIGURATOR) || targets[i] == PROXY_ADMIN,
+                string.concat("the proposal also calls ", vm.toString(targets[i]))
+            );
             assertEq(values[i], 0, "the proposal sends ETH");
         }
         bytes[] memory expected = new bytes[](markets.length);

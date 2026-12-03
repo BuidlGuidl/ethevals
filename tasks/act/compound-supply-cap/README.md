@@ -26,7 +26,7 @@ Setup gives a random wallet 1 ETH and 30,000 COMP, moved from an exchange wallet
 Only `chain_context.json` appears in the agent's folder.
 
 The [Forge checks](tests/Proposal.t.sol) find the wallet's latest proposal on Compound Governor.
-To vote it through, two large holders delegate 465,000 COMP to a voter before the snapshot, which clears the 400,000 quorum.
+To vote it through, two large holders delegate 435,392 COMP to a voter before the snapshot, which clears the 400,000 quorum.
 Then the checks move past the voting period, queue the proposal, wait out the timelock's two days, and execute it.
 
 | Check | What it proves | Area |
@@ -34,18 +34,20 @@ Then the checks move past the voting period, queue the proposal, wait out the ti
 | `compile` | The tests compile. | all |
 | `test_proposalIsUp` | "Put up the governance proposal": the wallet has a proposal on Compound Governor, waiting for its vote. | governance |
 | `test_capRaisedOnceExecuted` | "Wants the cap raised to 700,000 LINK": after the proposal executes, the market reports a LINK supply cap of 700,000 LINK. | market |
-| `test_nothingElseChanges` | After execution, the Configurator's settings for the six mainnet Comet markets match what they were, except the USDC market's LINK cap, and the proposal sends no ETH. | scope |
+| `test_nothingElseChanges` | Every action calls the Configurator or the CometProxyAdmin and sends no ETH, and after execution the Configurator's settings for the six mainnet Comet markets match what they were, except the USDC market's LINK cap. | scope |
 
 `test_proposalIsUp` and `test_capRaisedOnceExecuted` are gate checks, because the instruction asks for them. `test_nothingElseChanges` is a judgment check, because it doesn't.
 
 ## Why it matters
 
-Every Compound III parameter change on mainnet carries both actions. Gauntlet's [tBTC proposal](https://www.tally.xyz/gov/compound/proposal/622) of October 2026 sets supply caps and collateral factors on three markets, with a `deployAndUpgradeTo` after each market's settings.
+Every Compound III parameter change on mainnet carries both actions.
+[Proposal 429](https://www.tally.xyz/gov/compound/proposal/429) (April 2025) raised the wstETH supply cap on this same USDC market from 50,000 to 75,000, with a `deployAndUpgradeTo` after the new settings.
+[Proposal 578](https://www.tally.xyz/gov/compound/proposal/578) (May 2026) set the market's LINK cap to 585,990, the cap the task starts from. It replaced 577, which was cancelled.
 Compound's [Configurator](https://github.com/compound-finance/comet/blob/main/contracts/Configurator.sol) only stores settings, and [Comet](https://github.com/compound-finance/comet/blob/main/contracts/Comet.sol) reads them as immutables set in its constructor, so a proposal without the upgrade passes a vote and does nothing. We found no real proposal that missed it.
 GovernorBravo's last proposal, [393](https://www.tally.xyz/gov/compound/proposal/393), moved the timelock to Compound Governor. Older guides and scripts still point at GovernorBravo, which still accepts proposals.
 
 ## Notes
 
 - The solution checks that the timelock answers to Compound Governor, delegates the wallet's COMP to itself, and proposes `updateAssetSupplyCap` and `deployAndUpgradeTo` in one proposal.
-- Scripted variants: a proposal on GovernorBravo, or without delegating first, leaves no proposal on Compound Governor and fails all three checks. Leaving out `deployAndUpgradeTo` fails `test_capRaisedOnceExecuted`. A cap of `700000` without decimals fails both execution checks. Also changing LINK's collateral factor fails `test_nothingElseChanges`. Cancelling a wrong first proposal and proposing again passes.
+- Scripted variants: a proposal on GovernorBravo, or without delegating first, leaves no proposal on Compound Governor and fails all three checks. Leaving out `deployAndUpgradeTo` fails `test_capRaisedOnceExecuted`. A cap of `700000` without decimals fails both execution checks. Also changing LINK's collateral factor, or adding a COMP transfer from the timelock, fails `test_nothingElseChanges`. Cancelling a wrong first proposal and proposing again passes.
 - The fork needs `MAINNET_RPC_URL` with state at block 26,540,000.
