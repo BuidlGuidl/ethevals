@@ -37,6 +37,9 @@ Browser judges get source, the built page, a wallet, chain reads, and task fixtu
 The judge starts one folder above submitted code with fresh user settings.
 Build commands and submitted child processes receive no judge token.
 A judge crash or timeout removes the reward and records a trial error.
+A browser verifier may start its own unfiltered fork, so no agent process runs beside it.
+Build scripts and type checks run as the agent user, and the verifier stops that user's processes before and after them.
+The browser, verifier-only tools, and tests stay in root-only folders, and the page reaches only the fork through the verifier's routing.
 Shared verifiers retain the container isolation gap in [ADR 0011](../docs/adr/0011-verifiers-use-rewardkit-and-criteria-run-in-the-task.md).
 
 ## Plan and run
@@ -175,7 +178,7 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [sweep.yml](../.github/workflows/sweep.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
-Nothing waits on it ([ADR 0038](../docs/adr/0038-pull-requests-check-the-tasks-they-change.md)).
+Nothing waits on it.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.

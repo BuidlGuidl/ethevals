@@ -1,7 +1,7 @@
 # ETH Evals
 
-- Before writing project prose, read [CONTEXT.md](CONTEXT.md) for the vocabulary.
-- Before changing vocabulary, agree on the change to [CONTEXT.md](CONTEXT.md).
+- Before writing project prose, read [GLOSSARY.md](GLOSSARY.md) for the vocabulary.
+- Before changing vocabulary, agree on the change to [GLOSSARY.md](GLOSSARY.md).
 - Before adding or changing a task, read [Add a task](docs/add-a-task.md).
 - Before finding a new task, read [the meta doc](docs/dapp-dev-meta-doc.md).
 - Before changing architecture or scoring contracts, read [the ADRs](docs/adr/) and [the runner reference](runner/README.md).

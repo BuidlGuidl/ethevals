@@ -12,7 +12,7 @@ No build input changed in that time, so every one of those runs rebuilt tags tha
 Each rebuild also replaced the image under its unchanged tag.
 `ethevals-quiz:inputs-477f6b3f35664858` was pushed as three different manifests on 2026-11-20, 2026-11-25, and 2026-11-26, and so was `ethevals-chain:inputs-d0ef1955a98ec678`.
 The images' Python packages are not pinned, so each rebuild could hold different packages.
-[ADR 0032](0032-trial-jobs-pull-published-images.md) says one tag means one image for every trial that pulls it, which does not hold while every push replaces the tag.
+Trial jobs pull the published image for each tag, so one tag should mean one image for every trial that pulls it, which does not hold while every push replaces the tag.
 
 ## The decision
 

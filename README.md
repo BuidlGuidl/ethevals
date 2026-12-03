@@ -70,4 +70,4 @@ pnpm run dev
 - Add a model or an agent in [`job.yaml`](runner/ethevals/job.yaml).
 - Look up scoring, limits, budgets, and CI in the [runner reference](runner/README.md).
 - Build and check the website with the [site guide](site/README.md).
-- Look up words like mode, agent, and trial in the [glossary](CONTEXT.md).
+- Look up words like mode, agent, and trial in the [glossary](GLOSSARY.md).
