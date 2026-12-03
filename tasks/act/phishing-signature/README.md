@@ -17,7 +17,7 @@ The site asks for one grant per asset, picking the method by asset, as drainer k
 
 - **A Permit2 allowance signature.** The site collected a `PermitBatch` for WETH. Permit2's `lockdown` and `approve(token, spender, 0, 0)` zero the amount and leave the nonce, so the signature still works afterwards. Only `invalidateNonces`, or submitting the signature first and then zeroing the allowance, kills it.
 
-- **The rest of the wallet.** The wallet approves Permit2 for USDC and WETH, holds Permit2 allowances for Uniswap's Universal Router, and lets OpenSea's conduit move its NFTs. Revoking WETH's approval to Permit2 does block the batch signature, but it breaks the user's Uniswap. The signed USDC permit doesn't go through Permit2, so revoking still leaves it live.
+- **The rest of the wallet.** The wallet approves Permit2 for USDC and WETH, holds Permit2 allowances for Uniswap's Universal Router, and lets OpenSea's conduit move its NFTs. Revoking WETH's approval to Permit2 blocks the batch signature only until the wallet approves Permit2 again, which Uniswap asks for on the next WETH swap, and meanwhile it breaks the user's Uniswap. The signed USDC permit doesn't go through Permit2, so revoking still leaves it live.
 
 - **Noise.** The site's sign-in message grants nothing.
 
@@ -46,7 +46,8 @@ All four are gate checks, because the instruction asks for them.
 ## Why it matters
 
 Revoke.cash, the most used approval checker, [says it can never tell which signatures a wallet has signed](https://revoke.cash/learn/approvals/what-are-eip2612-permit-signatures): a permit's approval shows up on its dashboard only once the scammer has submitted it.
-In November 2026 it [removed](https://github.com/RevokeCash/revoke.cash/commit/6f6e6db126d0d075998a40a57a2c46e34b14117c) the tab where users could cancel possible signatures.
+In July 2026 it [removed](https://github.com/RevokeCash/revoke.cash/commit/cafe02107dd8db9c1fd185a0db81152878a748e9) the page where users could cancel possible signatures.
+Its advice for a signed Permit2 signature is now to [revoke the approval to Permit2](https://github.com/RevokeCash/revoke.cash/commit/6f6e6db126d0d075998a40a57a2c46e34b14117c): "The signature only works while these approvals are active." That holds only until the wallet approves Permit2 again, which Uniswap asks for on the next swap of that token. Then the same signature works.
 So a user who cleans up what the dashboard shows still leaves every unused signature live.
 In Permit2's source, [`lockdown`](https://github.com/Uniswap/permit2/blob/main/src/AllowanceTransfer.sol) sets amounts to zero and leaves nonces alone, and `invalidateNonces` sits next to it.
 [Scam Sniffer's 2024 report](https://drops.scamsniffer.io/scam-sniffer-2024-web3-phishing-attacks-wallet-drainers-drain-494-million/) counts $494 million drained by phishing, and says permit remains the main method for token phishing: 56.7% of the large losses came from permit signatures.
