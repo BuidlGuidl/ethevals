@@ -45,6 +45,7 @@ def test_jobs_pass_only_the_import_path_so_harbor_loads_the_subclass():
 
 
 # A registry that records every request; a start that goes to the registry shows up in its log.
+# The test sends one request of its own first, so an empty log from a recorder that never ran can't pass.
 RECORDER = """
 import http.server
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -53,6 +54,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
 http.server.HTTPServer(('127.0.0.1', 18081), Handler).serve_forever()
+"""
+
+
+PROBE = """
+import urllib.error, urllib.request
+try:
+    urllib.request.urlopen('http://127.0.0.1:18081/probe')
+except urllib.error.HTTPError:
+    pass
 """
 
 
@@ -83,16 +93,16 @@ def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeyp
                 await agent.setup(environment)
                 await agent.exec_as_agent(environment, agent._build_register_config_command())
                 await environment.exec(f"nohup python3 -c {shlex.quote(RECORDER)} > /dev/null 2>&1 &")
-                await environment.exec("touch /tmp/registry.log; sleep 1")
+                await environment.exec(f"sleep 1; python3 -c {shlex.quote(PROBE)}")
                 started = await environment.exec(
                     "[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; opencode debug config",
                     env={"npm_config_registry": "http://127.0.0.1:18081/"}, timeout_sec=300)
                 requests = await environment.exec("cat /tmp/registry.log")
-                return started, requests.stdout or ""
+                return started, requests
         finally:
             await environment.stop(delete=True)
 
     started, requests = asyncio.run(start())
     assert started.return_code == 0, started.stdout
     assert PLUGIN in started.stdout
-    assert requests == ""
+    assert (requests.return_code, requests.stdout) == (0, "/probe\n")

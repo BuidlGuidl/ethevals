@@ -27,14 +27,15 @@ BASE_BRANCH = "main"
 RESULTS_BRANCH = "ci/results"
 GITHUB_RUNNERS = 20  # GitHub Free runs 20 jobs at once across the organization
 PR_CHECK_RUNNERS = 2  # left free so pull-request checks don't wait behind trials
+MIN_KEY_RUNNERS = 10  # key-paid trials at once when both plans are busy, as many as the old key lanes
 # Each plan lane is one GitHub concurrency group, so it runs one trial at a time.
 PLAN_LANES = 5  # trials at once on one plan credential
 
 
 def key_max_parallel(plan_counts):
-    """Key-paid trials get the runners left after PR checks and this run's plan lanes."""
+    """Key-paid trials get the runners left after PR checks and this run's plan lanes, and never fewer than before."""
     plan_runners = sum(min(count, PLAN_LANES) for count in plan_counts.values())
-    return max(1, GITHUB_RUNNERS - PR_CHECK_RUNNERS - plan_runners)
+    return max(MIN_KEY_RUNNERS, GITHUB_RUNNERS - PR_CHECK_RUNNERS - plan_runners)
 
 
 def command(*args, **kwargs):

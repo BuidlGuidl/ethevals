@@ -49,7 +49,6 @@ def _stable_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     member.mtime = 0
     member.uid = member.gid = 0
     member.uname = member.gname = ""
-    member.mode = 0o755 if member.isdir() or member.mode & 0o100 else 0o644
     return member
 
 

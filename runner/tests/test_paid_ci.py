@@ -205,6 +205,7 @@ def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
 
 
 # GitHub Free runs 20 jobs at once. Two stay free for PR checks, and each plan group keeps a runner per lane it uses, up to 5.
+# Key-paid trials never get fewer than the 10 they had as lanes.
 @pytest.mark.parametrize(("plan_agents", "attempts", "plan_jobs", "key_max_parallel"), [
     ({}, 2, [], "18"),
     ({"local": "nop"}, 3, [("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"), ("local", 3, "plan-nop-2")], "15"),
@@ -214,7 +215,7 @@ def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
     ({"local": "nop", "other-plan": "other"}, 5, [
         ("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"), ("local", 3, "plan-nop-2"), ("local", 4, "plan-nop-3"),
         ("local", 5, "plan-nop-4"), ("other-plan", 1, "plan-other-0"), ("other-plan", 2, "plan-other-1"),
-        ("other-plan", 3, "plan-other-2"), ("other-plan", 4, "plan-other-3"), ("other-plan", 5, "plan-other-4")], "8"),
+        ("other-plan", 3, "plan-other-2"), ("other-plan", 4, "plan-other-3"), ("other-plan", 5, "plan-other-4")], "10"),
     # Two models on one plan share its lanes and its credential.
     ({"local": "nop", "other-model": "nop"}, 2, [("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"),
                                                  ("other-model", 1, "plan-nop-2"), ("other-model", 2, "plan-nop-3")], "14"),

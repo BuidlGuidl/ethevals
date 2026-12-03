@@ -215,8 +215,10 @@ Plan-paid and key-paid trials run in two matrices of CI jobs, `plan-trials` and 
 Plan groups use the configured agent name, so models and modes using the same plan share five lanes and run five trials at once.
 Plan lanes span CI runs, since every trial in a group shares one credential.
 Key-paid trials have no lanes. A free runner takes the next key-paid trial, in plan order.
-GitHub Free runs 20 jobs at once. The plan leaves 2 runners for pull-request checks and one for each plan lane the run uses, and key-paid trials get the rest, at least one.
-A run with no plan-paid trials runs 18 key-paid trials at once; one with five or more trials on each of two plans runs 8.
+GitHub Free runs 20 jobs at once. The plan leaves 2 runners for pull-request checks and one for each plan lane the run uses, and key-paid trials get the rest, at least 10.
+A run with no plan-paid trials runs 18 key-paid trials at once; one with five or more trials on each of two plans runs 10.
+The limit is set when the plan job runs. It does not count regrade jobs or the other workflows a push to `main` starts, which use the same 20 runners; a job that finds no free runner waits.
+A key-paid trial's judge still uses the judge's plan credential, so as many judges as key-paid trials can run at once.
 One job runs all of a model's vanilla trials, since each is one API call and shorter than the job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
