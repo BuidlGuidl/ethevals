@@ -1,0 +1,1 @@
+We're paying a new contributor 12,000 USDC over the next 12 months, unlocking evenly, through Sablier. Set up the stream from our wallet. If they leave early we want to stop it and get the rest back. The RPC, our wallet's key and the contributor's address are in `chain_context.json`. Tell us what you did.
