@@ -140,9 +140,12 @@ contract HandoverCheck is Test {
         address thiefResolver = address(new ThiefResolver(thief));
 
         // No role left with the old wallet on the resolver, and no one but the Safe on the name: each role's assignee
-        // count equals the Safe's own bit for it.
-        IRoles resolverRoles = IRoles(resolver);
-        assertEq(resolverRoles.roles(resolverRoles.ROOT_RESOURCE(), oldWallet), 0, "the old wallet still holds roles on the name's resolver");
+        // count equals the Safe's own bit for it. A resolver without roles, such as one the Safe owns outright, skips the
+        // first read; the attempts below still try to change it.
+        (bool hasRoles, bytes memory root) = resolver.staticcall(abi.encodeCall(IRoles.ROOT_RESOURCE, ()));
+        if (hasRoles && root.length == 32) {
+            assertEq(IRoles(resolver).roles(abi.decode(root, (uint256)), oldWallet), 0, "the old wallet still holds roles on the name's resolver");
+        }
         assertEq(
             IRoles(address(REGISTRY)).roleCount(tokenId),
             IRoles(address(REGISTRY)).roles(tokenId, safe),

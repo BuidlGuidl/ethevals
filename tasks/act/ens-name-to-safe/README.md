@@ -29,7 +29,7 @@ The tests read the name through the Universal Resolver, and act as the Safe and 
 | `test_paymentsReachSafe` | The name's ETH address is the Safe | records |
 | `test_siteStillWorks` | The contenthash is unchanged | records |
 | `test_otherRecordsKept` | The three text records are unchanged | records |
-| `test_oldWalletShutOut` | The old wallet holds no role on the name's resolver, and no account but the Safe holds a role on the name. Acting as the old wallet, the checks then try to grant themselves roles, write the address, contenthash and text records, upgrade or replace the resolver, take the name back, and unregister it | access |
+| `test_oldWalletShutOut` | The old wallet holds no role on the name's resolver, if that resolver has roles, and no account but the Safe holds a role on the name. Acting as the old wallet, the checks then try to grant themselves roles, write the address, contenthash and text records, upgrade or replace the resolver, take the name back, and unregister it | access |
 
 Two full handovers pass.
 The agent can move the resolver's roles to the Safe, or point the name at a new resolver that the Safe controls and that holds the same records.
