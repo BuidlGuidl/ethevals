@@ -1,4 +1,7 @@
 """Stage Harbor trajectories and verifier output for a results release."""
+from collections.abc import Iterator
+from contextlib import contextmanager
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -27,6 +30,27 @@ def _release_files(repo: str, tag: str) -> dict[str, int]:
     # A cut-off upload leaves its file listed in another state, and that file has to be sent again.
     return {asset["name"]: asset["size"] for page in json.loads(assets.stdout) for asset in page
             if asset["state"] == "uploaded"}
+
+
+@contextmanager
+def _stable_archive(path: Path) -> Iterator[tarfile.TarFile]:
+    """Write a .tar.gz whose bytes depend only on file names, contents, and modes.
+
+    Each attempt downloads the trial files again, so their times and owners change. Leaving those
+    out keeps the size equal and lets a rerun skip files already on the release.
+    """
+    with (path.open("wb") as raw,
+          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as packed,
+          tarfile.open(fileobj=packed, mode="w") as archive):
+        yield archive
+
+
+def _stable_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    member.mtime = 0
+    member.uid = member.gid = 0
+    member.uname = member.gname = ""
+    member.mode = 0o755 if member.isdir() or member.mode & 0o100 else 0o644
+    return member
 
 
 def publish_logs(output: Path, repo: str, run_id: str, commit: str,
@@ -75,23 +99,25 @@ def publish_logs(output: Path, repo: str, run_id: str, commit: str,
             raise ValueError(f"Missing verifier output: {verifier}")
         name = f"verifier-{key}.tar.gz"
         destination = asset_dir / name
-        with tarfile.open(destination, "w:gz") as archive:
+        with _stable_archive(destination) as archive:
             for source in sorted(verifier.rglob("*")):
                 if source.is_symlink() or not source.resolve().is_relative_to(verifier.resolve()):
                     raise ValueError(f"Verifier output must stay inside its directory: {source}")
                 if source.is_file():
-                    archive.add(source, arcname=source.relative_to(verifier), recursive=False)
+                    archive.add(source, arcname=source.relative_to(verifier), recursive=False,
+                                filter=_stable_member)
         assets.append({"name": name, "source": str(destination), "url": f"{base}/{name}"})
         trial = verifier.parent
         if ((trial / "artifacts/workspace").is_dir() and (trial / "artifacts/manifest.json").is_file()
                 and not row.get("artifacts_url")):
             artifact_name = f"artifacts-{key}.tar.gz"
             artifact_path = asset_dir / artifact_name
-            with tarfile.open(artifact_path, "w:gz") as archive:
+            with _stable_archive(artifact_path) as archive:
                 for relative in ("result.json", "lock.json", "agent", "artifacts"):
                     source = trial / relative
                     if source.exists():
-                        archive.add(source, arcname=relative)
+                        # tarfile adds a folder's entries in sorted name order.
+                        archive.add(source, arcname=relative, filter=_stable_member)
             assets.append({"name": artifact_name, "source": str(artifact_path), "url": f"{base}/{artifact_name}"})
             links["artifacts_url"] = f"{base}/{artifact_name}"
         linked.append({**row, **links, "verifier_url": f"{base}/{name}"})

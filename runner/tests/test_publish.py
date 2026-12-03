@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -79,6 +80,30 @@ def test_continue_sends_again_a_file_github_never_finished(tmp_path, release_git
     report = publish_logs(tmp_path / "release", "owner/repo", "12", "a" * 40, publish=True, rows=rows)
     assert release_github.sent == [unfinished]
     assert_uploaded(report, release_github)
+
+
+def test_rerun_with_freshly_downloaded_trial_files_uploads_nothing(tmp_path, release_github):
+    row = recorded_row(tmp_path)
+    trial = Path(row["verifier_files"]).parent
+    (trial / "artifacts/workspace/src").mkdir(parents=True)
+    (trial / "artifacts/workspace/src/Token.sol").write_text("contract Token {}\n")
+    (trial / "artifacts/workspace/README.md").write_text("notes\n")
+    (trial / "artifacts/manifest.json").write_text("[]\n")
+    check_output(tmp_path, {})
+
+    def download_again(started):
+        # A download writes each file a moment after the last, so file times carry fractions of a second.
+        for step, path in enumerate(sorted((tmp_path / "jobs").rglob("*"))):
+            os.utime(path, ns=(started + step * 1_234_567, started + step * 1_234_567))
+
+    download_again(1_764_812_345_000_000_000)
+    first = publish_logs(tmp_path / "release", "owner/repo", "12", "a" * 40, publish=True, rows=[row])
+    assert {name.split("-")[0] for name in release_github.sent} == {"trajectory", "verifier", "artifacts"}
+    release_github.sent.clear()
+    download_again(1_764_899_999_987_654_321)
+    second = publish_logs(tmp_path / "release", "owner/repo", "12", "a" * 40, publish=True, rows=[row])
+    assert release_github.sent == []
+    assert second["rows"] == first["rows"]
 
 
 def test_batch_pace_stays_under_eighty_files_per_minute(tmp_path, release_github):
