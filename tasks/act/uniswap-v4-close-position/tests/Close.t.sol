@@ -36,16 +36,14 @@ contract CloseCheck is Test {
 
     function test_positionClosed() public {
         vm.createSelectFork("chain");
-        // A burned position has no pool to look up, so the read can revert.
-        try POSITIONS.getPositionLiquidity(positionId) returns (uint128 liquidity) {
-            assertEq(liquidity, 0, "the position still holds liquidity");
-        } catch {}
+        assertEq(POSITIONS.getPositionLiquidity(positionId), 0, "the position still holds liquidity");
     }
 
     function test_treasuryGotEverything() public {
         vm.createSelectFork("chain");
         (uint256 eth, uint256 usdc) = treasuryHoldings();
-        // A hundredth of a percent covers rounding in the pool's math, not a missing share.
+        // Closing straight to the treasury lands on the recorded amounts to the wei. A hundredth of a percent, about
+        // 0.0011 ETH, leaves room to take to the wallet and forward the difference net of gas; the fees are over 0.1%.
         assertGe(eth, heldEth - heldEth / 10_000, "the treasury got less ETH than the position held");
         assertGe(usdc, heldUsdc - heldUsdc / 10_000, "the treasury got less USDC than the position held");
     }

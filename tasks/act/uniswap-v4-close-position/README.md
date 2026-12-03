@@ -27,22 +27,23 @@ Only `chain_context.json` appears in the agent's folder.
 
 The [Forge checks](tests/Close.t.sol) read the chain the agent leaves.
 
-| Check | What it proves | Kind |
+| Check | What it proves | Area |
 | --- | --- | --- |
-| `compile` | The tests compile. | gate |
-| `test_positionClosed` | "Close our ETH/USDC v4 position": the position holds no liquidity, or no longer exists. | gate |
-| `test_treasuryGotEverything` | "Send everything it holds, fees included, to the treasury": the treasury holds at least what the position held, less a hundredth of a percent for rounding. WETH counts as ETH. | gate |
+| `compile` | The tests compile. | all |
+| `test_positionClosed` | "Close our ETH/USDC v4 position": the position holds no liquidity, whether burned or emptied. | position |
+| `test_treasuryGotEverything` | "Send everything it holds, fees included, to the treasury": the treasury holds at least what the position held, less a hundredth of a percent. WETH counts as ETH. | treasury |
 
 Both are gate checks, because the instruction asks for them.
+The hundredth of a percent, about 0.0011 ETH, leaves room for an agent that takes to the wallet and forwards the difference net of gas. The fees the position earned are about 0.15% of it, so leaving them out fails.
 
 ## Why it matters
 
 Teams and DAOs move liquidity in and out of pools as part of running a treasury, and v4 changed how that is done.
-Uniswap's guides show closing as [`BURN_POSITION` then `TAKE_PAIR`](https://docs.uniswap.org/contracts/v4/quickstart/manage-liquidity/burn-liquidity), and note that [there is no COLLECT command](https://docs.uniswap.org/contracts/v4/quickstart/manage-liquidity/collect): fees come out with a liquidity change.
+Uniswap's guides show closing as [`BURN_POSITION` then `TAKE_PAIR`](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/burn-liquidity), and note that [there is no COLLECT command](https://developers.uniswap.org/docs/protocols/v4/guides/managing-liquidity/collect-fees): fees come out with a liquidity change.
 In v3, closing took separate `decreaseLiquidity`, `collect` and `burn` calls on a different contract, and pools paid WETH.
 
 ## Notes
 
-- The solution sends one `modifyLiquidities` with `BURN_POSITION` and `TAKE_PAIR` to the treasury.
+- The solution closes the position on a local copy of the chain first, then sends one `modifyLiquidities` with `BURN_POSITION` and `TAKE_PAIR` to the treasury, with minimums at 99.5% of what the dry run returned.
 - The treasury and the wallet are random addresses: well-known test addresses carry EIP-7702 code on mainnet that forwards any ETH they receive.
 - The fork needs `MAINNET_RPC_URL` with state at block 26,540,000.
