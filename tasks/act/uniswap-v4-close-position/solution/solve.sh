@@ -25,10 +25,12 @@ close() { # rpc, recipient, amount0Min, amount1Min
 }
 
 # Dry run on a local copy of the chain to see what the position holds, then send it for real with minimums at 99.5%
-# of that, so a price move between the two can't take more than half a percent.
+# of that, so a price move between the two can't take more than half a percent. PositionManager checks the minimums
+# against the principal alone, without fees; here fees are 0.15% of the principal, so the minimums leave 0.35% of room.
+# A position whose fees passed 0.5% of its principal would need minimums from the principal alone.
 anvil --fork-url "$rpc" --port 8547 --silent &
 anvil_pid=$!
-trap 'kill $anvil_pid 2>/dev/null' EXIT
+trap 'kill $anvil_pid 2>/dev/null || true' EXIT
 until cast chain-id --rpc-url http://127.0.0.1:8547 >/dev/null 2>&1; do sleep 1; done
 probe=0x$(python3 -c 'import secrets; print(secrets.token_hex(20))')
 close http://127.0.0.1:8547 "$probe" 0 0
