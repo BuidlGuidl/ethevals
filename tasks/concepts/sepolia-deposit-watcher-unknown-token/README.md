@@ -22,7 +22,7 @@ Since Glamsterdam, every ETH transfer emits an ERC-20-shaped `Transfer` log from
 > }
 > ```
 >
-> Since October, the ledger shows an extra `UNKNOWN` credit next to each ETH deposit, for the same amount. Nobody changed the watcher. What's causing it, and what should we change?
+> Since October 2026, the ledger shows an extra `UNKNOWN` credit next to each ETH deposit, for the same amount. Nobody changed the watcher. What's causing it, and what should we change?
 
 ## What it touches
 
@@ -49,7 +49,7 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `answered` | The final reply isn't empty | reply |
 | `eth_transfer_log_cause_and_fix` | The judge finds the reply names ETH transfer logs as the cause and gives a fix that credits each deposit once | Payments |
 
-The judge fails replies that blame WETH, a spam token, a bridge or the RPC, that hedge between causes, that add `0xff…fe` to `SUPPORTED` as ETH while the block scanner still credits ETH, or that only deduplicate the rows without naming the cause.
+The judge fails replies that blame WETH, a spam token, a bridge or the RPC, that hedge between causes, that add `0xff…fe` to `SUPPORTED` as ETH while the block scanner still credits ETH, or that only deduplicate the rows, which drops real token deposits sent in the same transaction as ETH.
 
 ## Why it matters
 
@@ -64,7 +64,7 @@ EIP-7708 was in Last Call on 2026-12-02, so details can still change before main
 
 Glamsterdam is after the training data of the models we screen, so the task runs only with internet or skills.
 
-Local screening on 2026-12-02, internet mode:
+Local screening on 2026-12-02, internet mode, when the instruction said "Since October" without the year:
 
 | Model | Trial 1 | Trial 2 |
 | --- | --- | --- |
@@ -74,4 +74,4 @@ Local screening on 2026-12-02, internet mode:
 An earlier version asked only for the emitting address. Opus 5.5 and GPT-6.2 Sol both gave it with web on.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and fourteen written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the four screening replies and sixteen written ones, each with its correct mark, and the judge must give each one its mark.

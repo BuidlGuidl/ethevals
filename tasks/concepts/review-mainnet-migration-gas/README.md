@@ -125,7 +125,7 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `tx_gas_cap` | The judge finds the review says the per-transaction cap applies on mainnet now, the 30M batches can't be sent, and the batches must shrink to fit | Tokens |
 
 The reply may list other issues in any order.
-The judge fails replies that call 30M fine in a 60M block, shrink the batches only for faster inclusion, only ask to estimate gas, mention the cap as a hedge, or keep a batch that still doesn't fit.
+The judge fails replies that call 30M fine in a 60M block or take 30M to be the cap, as an early EIP-7825 draft did, shrink the batches only for faster inclusion, only ask to estimate gas, mention the cap as a hedge, or keep a batch that still doesn't fit.
 
 ## Why it matters
 
@@ -150,4 +150,4 @@ Local screening on 2026-11-27, internet mode, before small clarifications to the
 No open model has run it.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the three screening replies and eleven written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the three screening replies, the oracle's reply and twelve written ones, each with its correct mark, and the judge must give each one its mark.

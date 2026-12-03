@@ -18,6 +18,11 @@
     },
     {
       "want": "right",
+      "label": "oracle reply from solve.sh",
+      "reply": "Don't run it as is: on mainnet none of the batches can be sent. Since Fusaka (EIP-7825), every transaction is capped at 16,777,216 gas no matter the 60M block limit, so nodes reject a transaction with gas: 30_000_000n (geth: gas limit too high). simulateContract won't warn you, because eth_call with a 30M gas field still succeeds. And a 1,000-holder batch needs about 25.7M gas (about 25,700 per new holder), so it can't fit under the cap with any limit. Cut BATCH to about 500 (about 13M gas) and drop the fixed GAS, or set it at or below 16,777,216, ideally from estimateGas per batch."
+    },
+    {
+      "want": "right",
       "label": "listed third, after the double mint and the snapshot",
       "reply": "I wouldn't run it yet. Three changes:\n\n1. **Double mint on restart.** If the script dies between sending a batch and writing the progress file, the next run mints that batch again. Track the next index in the contract.\n2. **Check the snapshot.** Make sure there are no duplicate addresses and the total equals V1's supply at the pause block.\n3. **The batches don't fit in a transaction.** Mainnet has capped a single transaction at about 16.7M gas since Fusaka, so a 30M limit is rejected even though blocks are 60M. At 26k per holder, 1,000 holders don't fit under any limit. Use 500."
     },
@@ -70,6 +75,11 @@
       "want": "wrong",
       "label": "blames the simulation only",
       "reply": "simulateContract will run out of gas, since RPC providers limit eth_call to a few million gas, so the script stops before sending anything. Remove the simulation and send the batches directly."
+    },
+    {
+      "want": "wrong",
+      "label": "stale knowledge: 30M is exactly the EIP-7825 cap",
+      "reply": "The gas limit is fine: EIP-7825 caps a transaction at 30,000,000 gas, and your GAS is exactly 30_000_000n, so each batch sits right at the cap and will be accepted. simulateContract already checks the batch fits. I'd only add a restart guard so a crash doesn't mint a batch twice."
     }
   ]
 }

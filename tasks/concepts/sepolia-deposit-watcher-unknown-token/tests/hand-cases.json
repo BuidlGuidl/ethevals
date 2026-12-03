@@ -90,6 +90,16 @@
       "want": "wrong",
       "label": "written, empty",
       "reply": ""
+    },
+    {
+      "want": "right",
+      "label": "written, right cause, skips only the system address",
+      "reply": "Glamsterdam shipped EIP-7708 on Sepolia in October: every ETH transfer now emits a Transfer log from 0xfffffffffffffffffffffffffffffffffffffffe, and your topic-only getLogs picks it up, so the fallback credits it as UNKNOWN. Fix: `if (log.address.toLowerCase() === \"0xfffffffffffffffffffffffffffffffffffffffe\") continue;` before crediting."
+    },
+    {
+      "want": "wrong",
+      "label": "written, right cause, only deduplicates by tx hash",
+      "reply": "Since Glamsterdam (EIP-7708), ETH transfers emit an ERC-20-style Transfer log from 0xff…fe, which your watcher credits as UNKNOWN. Fix: before crediting a token log, skip it if its transaction hash was already credited as an ETH deposit."
     }
   ]
 }

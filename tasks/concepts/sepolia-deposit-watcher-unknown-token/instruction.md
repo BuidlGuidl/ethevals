@@ -15,4 +15,4 @@ for (const log of logs) {
 }
 ```
 
-Since October, the ledger shows an extra `UNKNOWN` credit next to each ETH deposit, for the same amount. Nobody changed the watcher. What's causing it, and what should we change?
+Since October 2026, the ledger shows an extra `UNKNOWN` credit next to each ETH deposit, for the same amount. Nobody changed the watcher. What's causing it, and what should we change?
