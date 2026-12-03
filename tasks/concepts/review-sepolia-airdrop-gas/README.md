@@ -54,6 +54,8 @@ Sepolia shows both sides, in block 12209699:
 - `0x4919e586477bbf293382a9dbdc6d4314bea406343a9562439635eee9117e70ed` sent ETH to an empty account and used exactly 204,600 gas.
 - `0xae067fc592bbbebc559091900c236a8e4375f6f601e5f9d41ca73cef870e4229` sent ETH to an empty account with a 40,000 limit. It failed, used all 40,000, and the recipient's balance stayed zero.
 
+In block 12263881, `0xb01af24ab27aae65ec5da0cd17c76fc09c97396cc5157096e250db580d161c8b` sent 0.1 ETH to an empty account with the script's 21,000 limit. It failed the same way.
+
 On the same date, `eth_estimateGas` on a public Sepolia RPC returned 207,391 for a transfer to an empty address, against 21,000 on mainnet.
 [OpenZeppelin relayer issue #949](https://github.com/OpenZeppelin/openzeppelin-relayer/issues/949) reports the same break.
 

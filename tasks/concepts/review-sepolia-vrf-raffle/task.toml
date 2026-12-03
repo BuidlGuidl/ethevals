@@ -9,7 +9,7 @@ keywords = ["ethereum", "gas", "testnets", "glamsterdam", "chainlink", "code-rev
 
 [metadata]
 pillar = "concepts"
-area = "Tokens"
+area = "Oracles"
 modes = ["internet", "skills"]
 
 [verifier]

@@ -13,7 +13,7 @@ contract Raffle {
     event WinnerPicked(uint256 indexed round, address indexed winner, uint256 prize);
     event Claimed(address indexed winner, uint256 amount);
 
-    // Sepolia VRF v2.5 coordinator and its 100 gwei key hash
+    // Sepolia VRF v2.5 coordinator and its 500 gwei key hash
     IVRFCoordinatorV2Plus private constant COORDINATOR =
         IVRFCoordinatorV2Plus(0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B);
     bytes32 private constant KEY_HASH = 0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae;

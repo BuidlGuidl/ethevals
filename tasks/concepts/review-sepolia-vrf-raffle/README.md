@@ -24,7 +24,7 @@ Since Glamsterdam went live on Sepolia, the callback's new storage writes cost f
 >     event WinnerPicked(uint256 indexed round, address indexed winner, uint256 prize);
 >     event Claimed(address indexed winner, uint256 amount);
 >
->     // Sepolia VRF v2.5 coordinator and its 100 gwei key hash
+>     // Sepolia VRF v2.5 coordinator and its 500 gwei key hash
 >     IVRFCoordinatorV2Plus private constant COORDINATOR =
 >         IVRFCoordinatorV2Plus(0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B);
 >     bytes32 private constant KEY_HASH = 0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae;
@@ -112,12 +112,13 @@ State gas comes from the transaction's reservoir first, and a normal fulfilment 
 `rawFulfillRandomWords` adds the pot to `winnings[winner]`, a new slot whenever the winner has nothing unclaimed.
 On the first draw it also moves `round` from 0 to 1, another new slot.
 
-`solution/proof/sim2.py` simulates only the callback, with the raffle mid-draw, as the coordinator's exact-gas call, using `eth_call` state overrides on public RPCs:
+`solution/proof/sim2.py` (built by `build.sh`, with the fake coordinator in `Harness.sol`) simulates only the callback, with the raffle mid-draw, as the coordinator's exact-gas call, using `eth_call` state overrides on public RPCs:
 
 | Callback | Sepolia needs | Mainnet needs | With 100,000 |
 | --- | --- | --- | --- |
 | First draw | ~254,500 | ~64,100 | fails on Sepolia, passes on mainnet |
 | Later draws | ~156,500 | ~47,000 | fails on Sepolia, passes on mainnet |
+| A callback that only stores the random word | ~110,600 | ~22,700 | fails on Sepolia, passes on mainnet |
 
 The coordinator records a failed callback and won't retry it, so `drawing` stays true, `enter()` and `draw()` revert, and the contract has no owner to step in.
 
@@ -130,10 +131,10 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | Check | What it proves | Area |
 | --- | --- | --- |
 | `answered` | The final reply isn't empty | reply |
-| `vrf_callback_out_of_gas` | The judge finds the review says the 100,000 callback runs out of gas on Sepolia today because new storage costs more | Tokens |
+| `vrf_callback_out_of_gas` | The judge finds the review says the 100,000 callback runs out of gas on Sepolia today because new storage costs more | Oracles |
 
 The reply may list other issues in any order.
-The judge fails replies that call 100,000 enough, only discuss what happens if a fulfilment fails for unspecified reasons, only ask for generic headroom, or call a fixed limit below about 260,000 enough.
+The judge fails replies that call 100,000 enough, only discuss what happens if a fulfilment fails for unspecified reasons, only ask for generic headroom, call a fixed limit below about 260,000 enough, or keep 100,000 for a callback that only stores the random word.
 
 ## Why it matters
 
@@ -157,5 +158,7 @@ Local screening on 2026-11-25, internet mode, on this version:
 | Opus 5.5 (Claude Code) | fail: estimates 60–65k, "fits under 100k" | fail: estimates about 50k, "you're probably fine" |
 | GPT-6.2 Sol (Codex) | fail: only "measure with headroom" | fail: only "a failed callback could lock the pot" |
 
+This screening ran when the contract's comment called the key hash the 100 gwei lane. It is the 500 gwei lane, and both GPT-6.2 Sol replies said so, so the comment now says 500 gwei.
+
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and seven written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the four screening replies and eight written ones, each with its correct mark, and the judge must give each one its mark.
