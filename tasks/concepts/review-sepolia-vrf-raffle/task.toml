@@ -10,7 +10,7 @@ keywords = ["ethereum", "gas", "testnets", "glamsterdam", "chainlink", "code-rev
 [metadata]
 pillar = "concepts"
 area = "Tokens"
-modes = ["vanilla", "internet", "skills"]
+modes = ["internet", "skills"]
 
 [verifier]
 environment_mode = "separate"

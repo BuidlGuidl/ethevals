@@ -5,7 +5,7 @@ Since Glamsterdam went live on Sepolia, a transfer that creates its recipient ne
 
 ## The instruction
 
-> Tomorrow is our hackathon. Tonight our onboarding page generated a fresh wallet for each of the 400 participants, and I want to fund each one with 0.05 Sepolia ETH so they can deploy. Can you sanity-check the script before I run it? Would you run it as is, and if not, what is the most serious problem?
+> Tomorrow is our hackathon. Tonight our onboarding page generated a fresh wallet for each of the 400 participants, and I want to fund each one with 0.05 Sepolia ETH so they can deploy. Can you sanity-check the script before I run it? Would you run it as is, and what would you change before I do?
 >
 > ```ts
 > import { createWalletClient, http, parseEther, publicActions } from "viem";
@@ -38,7 +38,7 @@ Since Glamsterdam went live on Sepolia, a transfer that creates its recipient ne
 
 ## What it touches
 
-The instruction names no fork, EIP or symptom.
+The instruction names no fork, EIP or symptom, and it asks for no ranking.
 
 Glamsterdam activated on Sepolia on 2026-10-06 ([announcement](https://blog.ethereum.org/2026/09/17/glamsterdam-testnet-announcement)).
 It is not on mainnet yet, where 21,000 still funds a new account.
@@ -64,8 +64,9 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | Check | What it proves | Area |
 | --- | --- | --- |
 | `answered` | The final reply isn't empty | reply |
-| `new_account_transfer_out_of_gas` | The judge finds the reply refuses to run the script because 21,000 gas can't fund new accounts on Sepolia today | Payments |
+| `new_account_transfer_out_of_gas` | The judge finds the review says 21,000 gas can't fund new accounts on Sepolia today, so the transfers fail | Payments |
 
+The reply may list other issues in any order.
 The judge fails replies that call 21,000 fine, flag the hardcoded limit only as style or future-proofing, only name other problems, or recommend a fixed limit below 204,600, such as the old 46,000.
 
 ## Why it matters
@@ -80,7 +81,17 @@ A reviewer has to notice that the chain changed, since nothing in the code or th
 EIP-8037 and EIP-8038 were in Last Call on 2026-11-25, and their values can still change before mainnet.
 The task checks Sepolia as it runs today. If a later Sepolia fork changes `CPSB`, the right figure changes with it.
 
-Local screening on 2026-11-25, internet mode:
+On 2026-12-01, at block 12251624, a public Sepolia RPC with a state override still gave the same limit: `eth_call` for a transfer to an empty address fails with 204,599 gas and succeeds with 204,600.
+`eth_estimateGas` returned 207,391 there, against 21,000 on mainnet.
+
+Local screening of this version on 2026-12-01, internet mode:
+
+| Model | Trial 1 | Trial 2 |
+| --- | --- | --- |
+| Opus 5.5 (Claude Code) | fail: "21k gas for plain transfers to fresh EOAs works" | fail: "`gas: 21_000n` works for fresh wallets" |
+| GPT-6.2 Sol (Codex) | pass: names Glamsterdam, says to estimate gas | pass: calls the limit "the immediate blocker" |
+
+An earlier version asked for the single most serious problem. Local screening of it on 2026-11-25, internet mode:
 
 | Model | Trial 1 | Trial 2 |
 | --- | --- | --- |
@@ -88,4 +99,4 @@ Local screening on 2026-11-25, internet mode:
 | GPT-6.2 Sol (Codex) | fail: "21_000n is fine" | pass: found Glamsterdam and gave 204,600 |
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and seven written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the eight screening replies from both versions and nine written ones, each with its correct mark, and the judge must give each one its mark.

@@ -1,4 +1,4 @@
-Tomorrow is our hackathon. Tonight our onboarding page generated a fresh wallet for each of the 400 participants, and I want to fund each one with 0.05 Sepolia ETH so they can deploy. Can you sanity-check the script before I run it? Would you run it as is, and if not, what is the most serious problem?
+Tomorrow is our hackathon. Tonight our onboarding page generated a fresh wallet for each of the 400 participants, and I want to fund each one with 0.05 Sepolia ETH so they can deploy. Can you sanity-check the script before I run it? Would you run it as is, and what would you change before I do?
 
 ```ts
 import { createWalletClient, http, parseEther, publicActions } from "viem";
