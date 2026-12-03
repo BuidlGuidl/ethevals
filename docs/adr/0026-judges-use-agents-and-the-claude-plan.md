@@ -81,5 +81,5 @@ This rule stays separate from identity and hash rules so saved-chain replay can 
 ## Changes to earlier decisions
 
 This replaces ADR 0011's model-only judge and API-key payment rules.
-It replaces ADR 0014's judge transport and payment rules while keeping the voting page's criteria.
+It replaces [ADR 0014](superseded/0014-check-voting-pages-through-wallet-and-chain.md)'s judge transport and payment rules while keeping the voting page's criteria.
 It replaces ADR 0016's judge transport and payment rules while keeping Concepts criteria and final-reply inputs.

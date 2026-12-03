@@ -1,5 +1,5 @@
 ---
-status: accepted, amended by ADR-0011 and ADR-0038
+status: accepted, amended by ADR-0011
 ---
 
 # Run tasks on Harbor
@@ -7,7 +7,7 @@ status: accepted, amended by ADR-0011 and ADR-0038
 ETH Evals runs on [Harbor](https://harborframework.com), locally, on CI, and for anyone who pulls our tasks from Hugging Face.
 Each task is a Harbor task folder that its author writes directly, usually through the author's own agent.
 Inspect, inspect_swe, and our own eval folder format leave the repo.
-This ADR supersedes [ADR 0002](0002-run-evals-on-inspect.md) and [ADR 0008](0008-eval-spec-v2.md), and amends [ADR 0004](0004-evals-bring-their-own-services.md), [ADR 0005](0005-free-checks-on-pr-paid-runs-after-merge.md), and [ADR 0006](0006-direct-provider-keys-and-native-search.md).
+This ADR supersedes [ADR 0002](superseded/0002-run-evals-on-inspect.md) and [ADR 0008](superseded/0008-eval-spec-v2.md), and amends [ADR 0004](superseded/0004-evals-bring-their-own-services.md), [ADR 0005](0005-free-checks-on-pr-paid-runs-after-merge.md), and [ADR 0006](superseded/0006-direct-provider-keys-and-native-search.md).
 
 We switched for four reasons:
 

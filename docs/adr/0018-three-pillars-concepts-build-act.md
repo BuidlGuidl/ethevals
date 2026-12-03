@@ -19,6 +19,7 @@ So the pillars now follow those three kinds. Building becomes Build, and Transac
 
 - **No task used it,** so removing it removes no task and no result.
 - **Security is part of every kind of task.** A security mistake shows up as a missed quiz or as a failed check in a build or an Act task. A Security pillar would split tasks by topic while the other three split them by kind.
+- **Security came back later as a domain, not a pillar.** Security tasks are Concepts questions and Build audit tasks, and the pillars still split tasks by kind.
 
 ## The new names go all the way down
 

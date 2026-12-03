@@ -54,7 +54,7 @@ A few quick questions to sanity-check an idea:
 
 Start from whichever door fits best:
 
-- **Your own Ethereum work.** Things you built, sent onchain, got wrong, or had to debug in production. War stories make the best tasks, especially for Act.
+- **Your own Ethereum work.** Things you built, sent onchain, got wrong, or had to debug in production. The best tasks come from a builder story: the app a developer would ask an agent for, plus the mechanics that make it theirs. One story gives a few Concepts tasks, and a Build or an Act task.
 - **Live mainnet protocols and incidents.** Reading how real apps work on Ethereum mainnet, what their libraries warn about in comments, and what went wrong in audits or post-mortems.
 - **The map below.** Optional inspiration when you want to see areas we have not covered yet.
 
@@ -63,7 +63,7 @@ Before writing checks, scan the existing tasks in [`tasks/`](../tasks/) and [ope
 ## From idea to pull request
 
 1. **Share the rough idea first.** Write a few lines on who is asking, what they want done, and where you expect agents to fail. Align on the idea with the team before building the full task.
-2. **Build the task folder.** Read [CONTEXT.md](../CONTEXT.md) for the repo's vocabulary and [Add a task](add-a-task.md) for the folder layout, sidecar chains, and verifier setup.
+2. **Build the task folder.** Read [GLOSSARY.md](../GLOSSARY.md) for the repo's vocabulary and [Add a task](add-a-task.md) for the folder layout, sidecar chains, and verifier setup.
 3. **Run `free-check`.** Confirm lint passes, the oracle run passes every check, and the nop run fails.
 4. **Try the likely mistakes before trials.** If the task has a judgment check, or a check that work could fail while looking right, script each likely mistake and confirm it fails on the check meant to catch it. Any other correct way should pass. [Add a task](add-a-task.md#try-the-likely-mistakes-before-trials) shows how.
 5. **Trial it on the models you have access to.** Run the task in internet mode on your frontier plans (ideally both Claude Code and Codex). If you also have OpenRouter access, run the open models from [`job.yaml`](../runner/ethevals/job.yaml) too for the strongest evidence. If you do not have OpenRouter keys, that is fine. Maintainers and CI can run those checks.
