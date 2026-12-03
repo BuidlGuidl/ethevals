@@ -228,6 +228,7 @@ The job config forces Codex plan payment and requires plan tokens in its credent
 Local and CI trials use the same credential check.
 The judge plan token enters only the verifier's commands; agent commands use their own configured credentials.
 The run step allows 190 minutes; the job allows 240 minutes for setup, builds, and uploads too.
+A step after it prints any out-of-memory kill in the runner's kernel log, since Harbor removes the trial's container. It never fails the job.
 Each trial or regrade job uploads only `results/ci-run/public/` after success or failure.
 CI artifacts remain available for 14 days.
 Before the artifact upload, a separate step uploads checked Harbor jobs publicly to the configured Hub org.

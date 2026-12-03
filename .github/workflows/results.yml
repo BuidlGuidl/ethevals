@@ -118,6 +118,12 @@ jobs:
         run: >-
           uv run python scripts/ci.py run-trial --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
+      # Harbor removes the trial's container, but the runner's kernel log keeps any out-of-memory kill.
+      - name: Show out-of-memory kills
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        run: sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' || true
       - name: Upload checked trials to Harbor Hub
         if: always()
         continue-on-error: true
