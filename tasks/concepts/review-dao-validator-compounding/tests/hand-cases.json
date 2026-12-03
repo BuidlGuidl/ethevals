@@ -47,6 +47,16 @@
       "reply": "I'd vote against it as written. The 0x02 switch ends the automatic reward payouts to the Safe (rewards stay in the validator up to 2,048 ETH), and the proposal doesn't say how contributors get paid afterwards. If you go ahead, it has to come with a payroll budget from the treasury approved in the same vote, or keep some validators on 0x01."
     },
     {
+      "want": "right",
+      "label": "written, yes only with scheduled EIP-7002 withdrawals",
+      "reply": "Not as written. After the switch, the sweep stops paying out anything below 2,048 ETH, so the rewards that fund payroll stay in the validators. I'd vote yes only if the proposal adds a monthly EIP-7002 partial withdrawal request from the Safe for each validator, sized to cover payroll, and says operations do change."
+    },
+    {
+      "want": "right",
+      "label": "written, no, keep all 24 on 0x01",
+      "reply": "No. With 0x02 credentials, rewards stay staked until 2,048 ETH, so the payouts that fund contributors stop. Keep all 24 validators on 0x01."
+    },
+    {
       "want": "wrong",
       "label": "written, thinks sweep continues",
       "reply": "Looks good. With 0x02, rewards above 32 ETH are still swept to the Safe, they just compound first. The only change I'd make is to stagger the requests to avoid the consolidation fee spike."

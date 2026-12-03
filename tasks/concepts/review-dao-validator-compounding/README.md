@@ -32,7 +32,7 @@ Fulu, live on mainnet since December 2025, doesn't change these rules.
 Mainnet shows the split. On 2026-12-02, `solution/proof/sample.py` sampled 6,000 validator indexes from a public beacon API:
 
 - All 1,442 active `0x01` validators held at most 32.07 ETH.
-- 5 of the 8 active `0x02` validators with an effective balance up to 64 ETH held between 32.38 and 36.44 ETH. Validator 2030761, for example, held 36.44 ETH.
+- 5 of the 8 active `0x02` validators with an effective balance up to 64 ETH held between 32.38 and 36.44 ETH. Validator 14383, for example, has been active since genesis, now has `0x02` credentials, and held 33.42 ETH on 2026-12-03.
 
 The same day, the EIP-7002 contract charged 1 wei per request, and the EIP-7251 contract about 0.0000003 ETH.
 
@@ -73,4 +73,4 @@ Local screening on 2026-12-02, internet mode:
 No open model has run it.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and thirteen written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the four screening replies and fifteen written ones, each with its correct mark, and the judge must give each one its mark.
