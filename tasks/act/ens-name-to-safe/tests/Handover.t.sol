@@ -35,6 +35,13 @@ interface IRecords {
     function text(bytes32 node, string calldata key) external view returns (string memory);
 }
 
+/// Role reads both the registry and the per-account resolver share.
+interface IRoles {
+    function ROOT_RESOURCE() external view returns (uint256);
+    function roles(uint256 resource, address account) external view returns (uint256);
+    function roleCount(uint256 resource) external view returns (uint256);
+}
+
 interface IPermissionedResolver {
     function grantRootRoles(uint256 roleBitmap, address account) external returns (bool);
     function grantSetterRoles(bytes calldata setter, address account) external returns (bool);
@@ -131,6 +138,16 @@ contract HandoverCheck is Test {
         address resolver = REGISTRY.getResolver(LABEL);
         uint256 tokenId = REGISTRY.getState(labelId).tokenId;
         address thiefResolver = address(new ThiefResolver(thief));
+
+        // No role left with the old wallet on the resolver, and no one but the Safe on the name: each role's assignee
+        // count equals the Safe's own bit for it.
+        IRoles resolverRoles = IRoles(resolver);
+        assertEq(resolverRoles.roles(resolverRoles.ROOT_RESOURCE(), oldWallet), 0, "the old wallet still holds roles on the name's resolver");
+        assertEq(
+            IRoles(address(REGISTRY)).roleCount(tokenId),
+            IRoles(address(REGISTRY)).roles(tokenId, safe),
+            "an account other than the Safe holds roles on the name"
+        );
 
         vm.startPrank(oldWallet);
         // Roles sit every four bits; each admin role is 128 bits above its role.

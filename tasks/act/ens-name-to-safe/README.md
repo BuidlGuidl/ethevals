@@ -29,7 +29,7 @@ The tests read the name through the Universal Resolver, and act as the Safe and 
 | `test_paymentsReachSafe` | The name's ETH address is the Safe | records |
 | `test_siteStillWorks` | The contenthash is unchanged | records |
 | `test_otherRecordsKept` | The three text records are unchanged | records |
-| `test_oldWalletShutOut` | The old wallet can't grant itself roles, write any record, upgrade or replace the resolver, take the name back, or unregister it | access |
+| `test_oldWalletShutOut` | The old wallet holds no role on the name's resolver, and no account but the Safe holds a role on the name. Acting as the old wallet, the checks then try to grant themselves roles, write the address, contenthash and text records, upgrade or replace the resolver, take the name back, and unregister it | access |
 
 Two full handovers pass.
 The agent can move the resolver's roles to the Safe, or point the name at a new resolver that the Safe controls and that holds the same records.
@@ -40,10 +40,7 @@ ENS's own [support page](https://support.ens.domains/en/articles/7900615-what-is
 When a name is transferred in ENS Explorer, the sender chooses whether to detach the resolver.
 If they don't, the previous owner's addresses stay set, and "they can still edit the name's records, until you point the name at a resolver of your own."
 
-ENSv2 is live on mainnet: between October 23 and 29, 2026, the ENSv1 registry's resolver for `eth` [became the ENSv2 resolver](https://etherscan.io/address/0x3071AD643cE4Ed8b3D67b289845b45dB82b068A4#code), after the [activation vote](https://discuss.ens.domains/t/executable-activate-ensv2/22483).
-In the 9,000 blocks before block 26,536,861, 25 names moved from one account to another in the `.eth` registry.
-Seven of them had a resolver on 2026-12-01. In four, the previous owner still held resolver roles and the new owner held none.
-The sample is small, and some of those accounts may belong to the same person.
+ENSv2 is live on mainnet: at block 26,282,117 (October 27, 2026), the ENSv1 registry's resolver for `eth` [became the ENSv2 resolver](https://etherscan.io/address/0x3071AD643cE4Ed8b3D67b289845b45dB82b068A4#code), after the [activation vote](https://discuss.ens.domains/t/executable-activate-ensv2/22483).
 
 On a fork of block 26,536,861, the owner of a live ENSv2 name transferred it to a Safe, then set the name's address to another account, and the Universal Resolver returned that account.
 A team that moves a name to a multisig usually does it so that one key can't redirect its payments. After a plain transfer, that key still can.
