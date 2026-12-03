@@ -189,6 +189,7 @@ The workflow needs these GitHub secrets:
 - `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
 - `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
+  Its agent install also installs the plugin's npm package, so OpenCode's start installs nothing ([ADR 0040](../docs/adr/0040-install-opencode-plugin-package-during-agent-install.md)).
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
