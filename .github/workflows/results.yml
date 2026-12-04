@@ -86,8 +86,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.api_matrix) }}
-      # An idle CI machine takes the next API-paid trial. GitHub Free executes 20 CI jobs at once,
-      # so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.
+      # GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks
+      # when only API-paid trials are left.
       max-parallel: 18
     # Each subscription's trial job runs these same steps.
     steps: &trial-steps
@@ -146,7 +146,8 @@ jobs:
           include-hidden-files: true
   # A subscription executes at most 5 of its trials at once. GitHub's only limit above one at a time is a matrix's
   # max-parallel, so each subscription has its own job, named in SUBSCRIPTION_JOBS in scripts/ci.py.
-  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time.
+  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time,
+  # re-runs of failed CI jobs included.
   claude-code-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan

@@ -2,6 +2,8 @@
 status: accepted, amended by ADR-0011
 ---
 
+[ADR 0042](0042-limit-each-subscription-with-its-own-trial-ci-job.md) replaces the rule below that each subscription runs one trial at a time on CI.
+
 # Run tasks on Harbor
 
 ETH Evals runs on [Harbor](https://harborframework.com), locally, on CI, and for anyone who pulls our tasks from Hugging Face.

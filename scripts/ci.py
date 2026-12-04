@@ -26,6 +26,8 @@ from ethevals.trial_rows import SCHEMA_VERSION, fold_rows, previous_rows, read_r
 BASE_BRANCH = "main"
 RESULTS_BRANCH = "ci/results"
 # results.yml has one trial CI job for each subscription, which limits how many of its trials execute at once.
+# A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
+# two outputs for it, and a place in publish's needs.
 SUBSCRIPTION_JOBS = ("claude-code", "codex")
 
 
@@ -67,6 +69,11 @@ def plan_trials(args, run_args):
     else:
         write_rows(rows, read_rows(options.rows))
     config = load_job(options.config)
+    # Only a plan for the workflow needs a trial CI job per subscription. A local plan's trials execute by index.
+    without_job = sorted({agent.name for agent in config.agents.values() if agent.paid_by == "plan"} - set(SUBSCRIPTION_JOBS))
+    if args.github_output and without_job:
+        raise ValueError(f"results.yml has no trial CI job for the {', '.join(without_job)} subscription. Add one like codex-trials, "
+                         "with the plan CI job's two outputs for it and a place in publish's needs, and name the subscription in SUBSCRIPTION_JOBS")
     (args.output / "config.json").write_text(config.model_dump_json() + "\n")
     captured = io.StringIO()
     with redirect_stdout(captured):
@@ -139,7 +146,7 @@ def plan_trials(args, run_args):
             entry = {"index": index, "agent_key": row["agent_key"], "mode": row["mode"],
                      **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
                         else {"task_id": row["task_id"], "trial": row["trial"]})}
-            # An idle CI machine takes its matrix's next trial in plan order. Models and modes on one subscription share a matrix.
+            # Models and modes on one subscription share a matrix, so they share its limit.
             if row["paid_by"] == "plan":
                 subscription_matrices.setdefault(config.agents[row["agent_key"]].name, []).append(entry)
             else:
@@ -150,10 +157,6 @@ def plan_trials(args, run_args):
     if deferred:
         print(f"Deferred {deferred} trials to a later run.", file=sys.stderr)
     if args.github_output:
-        without_job = sorted(set(subscription_matrices) - set(SUBSCRIPTION_JOBS))
-        if without_job:
-            raise ValueError(f"results.yml has no trial CI job for the {', '.join(without_job)} subscription. "
-                             "Add one like codex-trials and name the subscription in SUBSCRIPTION_JOBS")
         with args.github_output.open("a") as output:
             output.write(f"api_matrix={json.dumps({'include': api_matrix}, separators=(',', ':'))}\n")
             output.write(f"api_trials={len(api_matrix)}\n")

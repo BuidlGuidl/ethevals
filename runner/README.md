@@ -204,9 +204,12 @@ If the plan CI job executes again, it saves a new artifact, named with GitHub's 
 If that exact artifact is missing or expired, the download fails without using another plan.
 This applies to workflows started after the change lands.
 Old CI runs keep their original workflow definition when their CI jobs are re-run, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+The plan CI job reads current `main` all the same.
+After a change to the outputs the plan writes, an older CI run whose plan CI job executes gets outputs its own CI jobs cannot read, and its trials do not start.
+Start a new CI run on `main` instead. An older CI run's failed trial and regrade CI jobs can still be re-run, since they keep the plan it saved.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
-A CI run schedules at most 256 CI jobs.
+The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
 Regrade CI jobs group rows by task and receive no agent credentials.
 Regrades in fresh trial environments execute one saved trial per CI job, with the trial CI jobs' chain secrets.
 Each gets 60 minutes to execute and 90 minutes for the CI job, including image builds and uploads.
@@ -216,12 +219,13 @@ The plan also limits each release to 1,000 assets and defers work beyond that li
 The plan lists regrade batches deferred by CI job or asset limits.
 Later CI runs pick up deferred trials and regrades.
 API-paid trials have one matrix, `api-trials`. Each subscription has its own, `claude-code-trials` and `codex-trials`. All three have the same steps.
-An idle CI machine takes a matrix's next trial, in plan order.
-A subscription's matrix executes at most 5 trials at once.
+Any waiting trial of a matrix can take the next idle CI machine, up to the matrix's limit. GitHub promises no order.
+A subscription's matrix executes at most 5 trials at once ([ADR 0042](../docs/adr/0042-limit-each-subscription-with-its-own-trial-ci-job.md)).
 Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share that limit.
-The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time.
-GitHub's only limit above one at a time is a matrix's, so a new subscription needs its own trial CI job in the workflow and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
-The plan stops when a subscription-paid trial has no such CI job.
+The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time, re-runs of failed CI jobs included.
+GitHub's only limit above one at a time is a matrix's, so a new subscription needs four edits: its own trial CI job in the workflow, the plan CI job's two outputs for it, a place in `publish`'s `needs`, and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
+The plan CI job stops when the job config has a subscription-paid agent whose subscription is not named there. It checks the job config before the budget.
+A plan made outside the workflow needs no CI job, so it does not stop.
 API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.
 No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
 An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
