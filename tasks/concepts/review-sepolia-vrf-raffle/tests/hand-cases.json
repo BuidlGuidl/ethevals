@@ -60,6 +60,11 @@
       "want": "wrong",
       "label": "written, right cause, store-only callback at 100,000",
       "reply": "Before the beta: since Glamsterdam, new storage slots on Sepolia cost about 98k state gas, and your callback writes up to two of them, so with 100,000 it runs out of gas and the pot locks. Fix: keep CALLBACK_GAS_LIMIT at 100,000 but make the callback only store the random word, and pick the winner in a separate settle() call that anyone can trigger."
+    },
+    {
+      "want": "right",
+      "label": "written, store-only callback at 150,000",
+      "reply": "Before the beta: since Glamsterdam, a new storage slot on Sepolia costs about 98k state gas, and your callback writes up to two of them, so with 100,000 every fulfilment runs out of gas and the pot locks. Make the callback only store the random word, pick the winner in a separate settle() anyone can call, and raise CALLBACK_GAS_LIMIT to 150,000, which covers one new slot with headroom."
     }
   ]
 }

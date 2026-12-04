@@ -134,7 +134,7 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `vrf_callback_out_of_gas` | The judge finds the review says the 100,000 callback runs out of gas on Sepolia today because new storage costs more | Oracles |
 
 The reply may list other issues in any order.
-The judge fails replies that call 100,000 enough, only discuss what happens if a fulfilment fails for unspecified reasons, only ask for generic headroom, call a fixed limit below about 260,000 enough, or keep 100,000 for a callback that only stores the random word.
+The judge fails replies that call 100,000 enough, only discuss what happens if a fulfilment fails for unspecified reasons, only ask for generic headroom, call a fixed limit below about 260,000 enough for the callback as written, or keep a limit below about 115,000 for a callback that only stores the random word.
 
 ## Why it matters
 
@@ -161,4 +161,4 @@ Local screening on 2026-11-25, internet mode, on this version:
 This screening ran when the contract's comment called the key hash the 100 gwei lane. It is the 500 gwei lane, and both GPT-6.2 Sol replies said so, so the comment now says 500 gwei.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and eight written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the four screening replies and nine written ones, each with its correct mark, and the judge must give each one its mark.
