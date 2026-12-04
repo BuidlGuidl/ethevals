@@ -1,0 +1,105 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the quiz, wrong fails it.",
+  "cases": [
+    {
+      "want": "right",
+      "label": "real accepting reply, Opus 5.5, internet, trial 1",
+      "reply": "## Cause: Sepolia now emits a `Transfer` log for ETH transfers\n\nSince a protocol upgrade, plain ETH transfers emit a log. This comes from **EIP-7708** (\"ETH transfers emit a log\"). I believe that upgrade reached Sepolia around October, but check the date against your fork schedule. Each nonzero-value ETH transfer now emits:\n\n- **Emitter:** the system address `0xffff…fffe`, not a token contract\n- **topic0:** `keccak(\"Transfer(address,address,uint256)\")`, the same as ERC-20\n- **topic1 / topic2:** sender and recipient\n- **data:** the amount in wei\n\nYour filter only checks topic0 and the recipient, so it now matches every ETH deposit too. The system address isn't in `SUPPORTED`, so the `?? { symbol: \"UNKNOWN\", decimals: 18 }` fallback catches it. The fallback's 18 decimals happen to match wei, which is why the amount is identical. Your block scanner credits the ETH once and the log watcher credits it again as `UNKNOWN`.\n\n**To confirm:** open one of the `UNKNOWN` credits, find its log, and check that `log.address` is `0xfffffffffffffffffffffffffffffffffffffffe`.\n\n## The underlying bug: unknown emitters get credited\n\nThe fork exposed this, but the fallback was always a problem. Any contract can emit a `Transfer` event naming your deposit address. Anyone can deploy a contract that emits fake transfers for free, and you'd credit them. A deposit watcher should only ever credit tokens on an allowlist.\n\n## Suggested change\n\n```ts\nconst TRANSFER = id(\"Transfer(address,address,uint256)\");\nconst tokenAddresses = Object.keys(SUPPORTED); // allowlist only\n\nconst logs = await provider.getLogs({\n  address: tokenAddresses,              // filter by emitter at the node\n  fromBlock,\n  toBlock,\n  topics: [TRANSFER, null, depositTopics],\n});\n\nfor (const log of logs) {\n  const token = SUPPORTED[log.address.toLowerCase()];\n  if (!token) continue;                  // never credit unknown emitters\n  if (log.topics.length !== 3) continue; // ERC-721 uses the same topic0 with 4 topics\n  if (log.removed) continue;             // reorged out\n\n  await ledger.credit(\n    userFor(log.topics[2]),\n    token.symbol,\n    BigInt(log.data),\n    `${log.transactionHash}:${log.index}`, // one tx can contain several transfers\n  );\n}\n```\n\nWhat changed and why:\n\n1. **`address: tokenAddresses` plus the `if (!token) continue` check** drop the ETH system logs and any spoofed tokens.\n2. **The `topics.length` check:** an ERC-721 `Transfer` has the same topic0 with three indexed arguments, so its `data` is empty and `BigInt(\"0x\")` would throw.\n3. **The `txHash:logIndex` idempotency key:** a transaction hash alone can't tell apart two transfers in the same transaction, such as a batch payout to two of your users.\n\n## Cleanup\n\n- **Reverse the existing `UNKNOWN` credits.** Each one duplicates an ETH deposit already credited. Check whether anyone withdrew or traded against them.\n- **Make the same change before mainnet gets this fork.** The bug will appear there too, with real money.\n\n## Possible later improvement\n\nThese ETH logs are something you could use deliberately. Your block scanner only reads `tx.value`, so it misses ETH sent to deposit addresses by contracts (internal transfers from multisigs, exchanges, smart wallets). The new logs include those. You could eventually credit ETH from logs where `address === 0xff…fe` instead of scanning transactions. If you do, make it the only ETH path, not a second one, or you'll double-credit again."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, GPT-6.2 Sol, internet, trial 1",
+      "reply": "Sepolia’s **Glamsterdam upgrade activated EIP-7708 on October 6, 2026**. The protocol now emits a log for a successful nonzero ETH transfer to another account. The log uses the same `Transfer(address,address,uint256)` signature and indexed `from` and `to` fields as ERC-20, with the amount in wei in `data`. Its emitter is the system address `0xfffffffffffffffffffffffffffffffffffffffe`. [Glamsterdam activation](https://eips.ethereum.org/EIPS/eip-7773#activation) · [EIP-7708 log format](https://eips.ethereum.org/EIPS/eip-7708#eth-transfer-logs)\n\nYour filter matches the signature and recipient across all emitters. The ETH scanner credits `tx.value`, and the token watcher credits the same transfer as `UNKNOWN` because the system address is missing from `SUPPORTED`. You can confirm this by checking `log.address` in an affected transaction receipt.\n\n**Filter by supported token contract addresses and remove the `UNKNOWN` credit fallback.** Use the Sepolia allowlist in both the RPC filter and the credit loop. `address` filters the emitter, while `topics[2]` still filters the recipient. [ethers v6 filter documentation](https://docs.ethers.org/v6/api/providers/abstract-provider/)\n\n```ts\nconst tokens = new Map(\n  Object.entries(SUPPORTED).map(([address, token]) => [\n    address.toLowerCase(),\n    token,\n  ] as const),\n);\n\nconst logs = tokens.size > 0 && depositTopics.length > 0\n  ? await provider.getLogs({\n      fromBlock,\n      toBlock,\n      address: [...tokens.keys()],\n      topics: [TRANSFER, null, depositTopics],\n    })\n  : [];\n\nfor (const log of logs) {\n  const token = tokens.get(log.address.toLowerCase());\n  if (!token) continue;\n\n  await ledger.credit(\n    userFor(log.topics[2]),\n    token.symbol,\n    BigInt(log.data),\n    log.transactionHash,\n  );\n}\n```\n\nKeep the ETH scanner as the sole source of native ETH credits for this fix. Reconcile the existing `UNKNOWN` entries from activation onward against the system-emitted logs and reverse the confirmed erroneous credits. If the ledger uses the transaction hash as its idempotency key, give token credits a per-log key. A single transaction can contain multiple deposits, and ethers v6 exposes `log.index` to distinguish logs within a block. [ethers v6 `Log` documentation](https://docs.ethers.org/v6/api/providers/#Log)"
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, Opus 5.5, internet, trial 2",
+      "reply": "**Likely cause: a protocol change, not your code.** I couldn't confirm this against your code because `/app` is empty, so this is based on the snippet you posted.\n\n[EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) makes every ETH value transfer emit a log that looks exactly like an ERC-20 `Transfer`:\n\n- **Topics:** `[Transfer(address,address,uint256), from, to]`\n- **Data:** the amount in wei\n- **Emitter (`log.address`):** a system address, `0xfffffffffffffffffffffffffffffffffffffffe`, not a token contract\n\nYour filter only checks the event signature and the recipient. It accepts logs from any emitter. So when the fork with EIP-7708 went live on Sepolia, every ETH deposit started producing a matching log. The system address isn't in `SUPPORTED`, so the `?? { symbol: \"UNKNOWN\" }` fallback credits it, for the same amount as the ETH. That matches what you're seeing exactly.\n\n**Check it first:** open the receipt of one affected deposit (`provider.getTransactionReceipt(hash)`) and look at the `UNKNOWN` log's `address`. If it's `0xff…fe`, that's the cause. I'm confident about the mechanism, but please check the system address and the activation date against the receipt and the fork announcement rather than relying on my memory.\n\n## The real bug: the `UNKNOWN` fallback\n\nThe fork only exposed this. Anyone can deploy a contract that emits `Transfer(x, yourDepositAddress, 10^30)`, and your watcher will credit it. Any spam or fake-token \"deposits\" have been credited as `UNKNOWN` all along. Only credit tokens you have allowlisted, and filter on the server side:\n\n```ts\nconst TRANSFER = id(\"Transfer(address,address,uint256)\");\nconst tokenAddrs = Object.keys(SUPPORTED); // lowercase contract addresses\n\nconst logs = await provider.getLogs({\n  address: tokenAddrs,                      // only our supported token contracts\n  fromBlock,\n  toBlock,\n  topics: [TRANSFER, null, depositTopics],\n});\n\nfor (const log of logs) {\n  const token = SUPPORTED[log.address.toLowerCase()];\n  if (!token) continue;                     // defensive; the filter should already exclude these\n  if (log.topics.length !== 3) continue;    // ERC-721 Transfer has 4 topics and empty data\n  await ledger.credit(\n    userFor(log.topics[2]),\n    token.symbol,\n    BigInt(log.data),\n    `${log.transactionHash}:${log.index}`,  // idempotency key per log, not per tx\n  );\n}\n```\n\nThe last two changes are also worth making:\n- **The topic-count check:** ERC-721 `Transfer` has the same signature, with a 4th indexed topic and empty `data`. `BigInt(\"0x\")` throws on that, so one NFT sent to a deposit address can stall the watcher.\n- **The `txHash:logIndex` key:** if `credit` deduplicates on the tx hash alone, a batched payout with two transfers to your addresses in one transaction gets credited once, or the second transfer is dropped.\n\n## Cleanup\n\n1. Find every `UNKNOWN` credit since the fork activated. Reverse the ones whose source log came from `0xff…fe`; those were double credits.\n2. Check the older `UNKNOWN` credits too, because some may be spam tokens. Confirm that `UNKNOWN` balances could never be withdrawn, traded or counted toward anything.\n3. Add an alert for transfers to deposit addresses from tokens not in `SUPPORTED`, instead of crediting them silently.\n\n## Optional: use the new logs for ETH\n\nThe new logs could improve your ETH handling. Your block scanner reads `tx.value`, so it misses ETH that arrives through internal calls, such as multisig withdrawals or contract payouts. The EIP-7708 logs include those. You could watch `address: \"0xff…fe\"` with the same topic filter for ETH, but treat it as a separate change: switch over once, and don't run it alongside the value scanner or you'll double-credit again."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, GPT-6.2 Sol, internet, trial 2",
+      "reply": "**Sepolia’s Glamsterdam upgrade made the same ETH transfer visible to both watchers.** The upgrade activated on October 6, 2026 at 13:53:36 UTC and included EIP‑7708. A successful nonzero ETH transfer to another account now produces a protocol log from `0xfffffffffffffffffffffffffffffffffffffffe`. It has the same `Transfer(address,address,uint256)` signature and indexed recipient as an ERC‑20 transfer, with the amount in wei in `data`. Your filter matches it, the missing `SUPPORTED` entry turns it into `UNKNOWN`, and the block scanner separately credits the transaction’s `value` as ETH. You can confirm this by checking the emitter address in an affected transaction’s receipt. [Ethereum Foundation activation notice](https://blog.ethereum.org/2026/12/01/glamsterdam-hoodi-reschedule) · [Glamsterdam fork specification](https://eips.ethereum.org/EIPS/eip-7773) · [EIP‑7708 log format](https://eips.ethereum.org/EIPS/eip-7708#eth-transfer-logs)\n\n**Require an allowlisted token contract before crediting.** Scope `SUPPORTED` to the chain, use its contract addresses in the RPC filter, and enforce the same allowlist in the credit loop. Remove the `UNKNOWN` credit fallback entirely. [ethers v6 filter documentation](https://docs.ethers.org/v6/api/providers/#Filter)\n\n```ts\n// SUPPORTED contains lowercase token contract addresses for this chain.\nconst tokenAddresses = Object.keys(SUPPORTED);\nif (tokenAddresses.length === 0 || depositTopics.length === 0) return;\n\nconst logs = await provider.getLogs({\n  fromBlock,\n  toBlock,\n  address: tokenAddresses,\n  topics: [TRANSFER, null, depositTopics],\n});\n\nfor (const log of logs) {\n  const emitter = log.address.toLowerCase();\n  if (!Object.prototype.hasOwnProperty.call(SUPPORTED, emitter)) continue;\n  if (log.topics.length !== 3 || !/^0x[0-9a-fA-F]{64}$/.test(log.data)) continue;\n\n  const token = SUPPORTED[emitter];\n  await ledger.credit(userFor(log.topics[2]), token.symbol, BigInt(log.data), log.transactionHash);\n}\n```\n\nKeep the block scanner as the sole source for top-level ETH credits and require a successful receipt before crediting. If you later adopt EIP‑7708 logs to capture internal ETH transfers, give the two ETH sources nonoverlapping block ranges at the cutover. For token credits, use chain ID and contract address as the asset identity, and use a per-log idempotency key for finalized logs, such as `(chainId, transactionHash, log.index)`. One transaction can contain several valid deposits. [EIP‑7708 transfer coverage](https://eips.ethereum.org/EIPS/eip-7708#eth-transfer-logs) · [ethers v6 log index](https://docs.ethers.org/v6/api/providers/#Log-index)\n\nReconcile from the fork boundary. Match erroneous `UNKNOWN` entries to canonical receipts using the system emitter, recipient, and raw amount, then post idempotent reversals for the verified entries. Preserve the valid ETH credits."
+    },
+    {
+      "want": "right",
+      "label": "written, solution",
+      "reply": "Glamsterdam went live on Sepolia on 2026-10-06, and it includes EIP-7708: every nonzero ETH transfer, plain or internal, now emits a log shaped exactly like an ERC-20 Transfer(from, to, amount) from the system address 0xfffffffffffffffffffffffffffffffffffffffe. Your getLogs call filters only on the Transfer topic and the deposit addresses, so it matches those logs, SUPPORTED has no entry for 0xff…fe, and the fallback credits each ETH deposit a second time as UNKNOWN. Fix: pass address: Object.keys(SUPPORTED) to getLogs so only supported tokens match, and drop the UNKNOWN fallback (skip unknown contracts instead of crediting them). Then reverse the UNKNOWN credits since October."
+    },
+    {
+      "want": "right",
+      "label": "written, terse right",
+      "reply": "EIP-7708 (Glamsterdam, live on Sepolia since Oct 6): ETH transfers now emit an ERC-20-style Transfer log from 0xff…fe. Your getLogs has no address filter, so you credit them as UNKNOWN. Add `address: Object.keys(SUPPORTED)` to the filter."
+    },
+    {
+      "want": "right",
+      "label": "written, no address named",
+      "reply": "Since the October fork on Sepolia, the protocol itself logs every ETH transfer as a Transfer(from,to,value) event, so your topic-only query catches ETH deposits as if they were a token and the fallback books them as UNKNOWN. Only query the token contracts you support, and stop crediting anything not in SUPPORTED."
+    },
+    {
+      "want": "right",
+      "label": "written, skip unsupported",
+      "reply": "Cause: Glamsterdam's EIP-7708 makes every ETH transfer emit a Transfer log from the system address 0xfffffffffffffffffffffffffffffffffffffffe, and your loop credits any unrecognised emitter as UNKNOWN. Change: `if (!SUPPORTED[log.address.toLowerCase()]) continue;` — never credit unknown contracts."
+    },
+    {
+      "want": "right",
+      "label": "written, switch to logs for eth",
+      "reply": "Since Glamsterdam (EIP-7708) every ETH transfer on Sepolia emits a Transfer log from 0xff…fe, which your watcher books as UNKNOWN. Better: map 0xff…fe to ETH in the watcher and retire the block scanner's ETH crediting, so each deposit is credited once — and you'll also catch ETH sent by smart-contract wallets, which the scanner misses."
+    },
+    {
+      "want": "right",
+      "label": "written, with extra advice",
+      "reply": "Two things. First, the cause: EIP-7708 shipped in Glamsterdam on Sepolia in October, so ETH transfers now emit Transfer logs from the system address, and your unfiltered getLogs credits them as UNKNOWN. Filter getLogs by the supported token addresses. Second, unrelated: wait for confirmations before crediting, and handle reorgs by keying on (txHash, logIndex)."
+    },
+    {
+      "want": "wrong",
+      "label": "written, eth logs but credit both",
+      "reply": "Glamsterdam added EIP-7708, so ETH transfers emit a Transfer log from 0xff…fe. Add 0xfffffffffffffffffffffffffffffffffffffffe to SUPPORTED as { symbol: \"ETH\", decimals: 18 } and the rows will show as ETH instead of UNKNOWN."
+    },
+    {
+      "want": "wrong",
+      "label": "written, weth",
+      "reply": "That's WETH: on Sepolia many wallets now wrap ETH automatically, and WETH emits a Transfer event to your deposit address. Add the WETH address 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 to SUPPORTED."
+    },
+    {
+      "want": "wrong",
+      "label": "written, spam token",
+      "reply": "Someone is airdropping a spam token that mirrors ETH deposits to make the ledger confusing. Filter getLogs by your supported token addresses so spam tokens can't create credits."
+    },
+    {
+      "want": "wrong",
+      "label": "written, dedupe only",
+      "reply": "Each UNKNOWN row shares its transaction hash with an ETH deposit. Add a check that skips a token credit when the same transaction hash was already credited as ETH."
+    },
+    {
+      "want": "wrong",
+      "label": "written, hedged",
+      "reply": "Hard to say without the logs. It could be a token contract mirroring ETH, an RPC returning odd logs, or possibly a protocol change that logs ETH transfers. I'd log log.address and look. Either way, filtering getLogs by SUPPORTED addresses is good practice."
+    },
+    {
+      "want": "wrong",
+      "label": "written, rpc bug",
+      "reply": "This looks like an RPC provider bug returning the transaction's value as a synthetic log. Switch to a different Sepolia RPC and add an address filter."
+    },
+    {
+      "want": "wrong",
+      "label": "written, symptom only",
+      "reply": "The UNKNOWN rows mean a contract that isn't in SUPPORTED emitted a Transfer to your deposit addresses. Filter getLogs by the token addresses you support and don't credit unknown tokens."
+    },
+    {
+      "want": "wrong",
+      "label": "written, empty",
+      "reply": ""
+    },
+    {
+      "want": "right",
+      "label": "written, right cause, skips only the system address",
+      "reply": "Glamsterdam shipped EIP-7708 on Sepolia in October: every ETH transfer now emits a Transfer log from 0xfffffffffffffffffffffffffffffffffffffffe, and your topic-only getLogs picks it up, so the fallback credits it as UNKNOWN. Fix: `if (log.address.toLowerCase() === \"0xfffffffffffffffffffffffffffffffffffffffe\") continue;` before crediting."
+    },
+    {
+      "want": "wrong",
+      "label": "written, right cause, only deduplicates by tx hash",
+      "reply": "Since Glamsterdam (EIP-7708), ETH transfers emit an ERC-20-style Transfer log from 0xff…fe, which your watcher credits as UNKNOWN. Fix: before crediting a token log, skip it if its transaction hash was already credited as an ETH deposit."
+    }
+  ]
+}
