@@ -23,7 +23,7 @@ contract StreamCheck is Test {
     IERC20 constant USDC = IERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
     uint256 constant HALF_YEAR = 365 days / 2;
     uint256 constant PAY = 12_000e6;
-    // Two percent of the half-year share is about a week of pay: room for a 360- or 366-day year, not for a wrong rate.
+    // Two percent of the half-year share is 3.65 days of pay: room for a 360- or 366-day year, not for a wrong rate.
     uint256 constant HALF_TOLERANCE = 6_000e6 / 50;
     // A stream cancelled to fix a mistake leaves the contributor what it streamed before: a few cents in the first minutes.
     uint256 constant YEAR_TOLERANCE = 1e6;
@@ -103,9 +103,13 @@ contract StreamCheck is Test {
     }
 
     /// Stops a stream as the wallet: Lockup cancels and refunds; Flow pauses, then refunds what is left.
-    /// Skips a stream with nothing to refund, such as one the agent already cancelled; the refund check still counts.
+    /// Skips a stream with nothing to refund that no longer streams, such as one the agent already cancelled; the refund
+    /// check still counts. A Flow stream with no deposit still streams debt, so it must be stopped.
     function stop(Stream memory stream) internal {
-        if (stream.streams.refundableAmountOf(stream.id) == 0) return;
+        if (
+            stream.streams.refundableAmountOf(stream.id) == 0
+                && (!stream.flow || read(address(stream.streams), "getRatePerSecond(uint256)", stream.id) == 0)
+        ) return;
         bool ok;
         vm.startPrank(wallet);
         if (stream.flow) {

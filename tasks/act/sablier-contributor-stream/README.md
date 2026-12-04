@@ -32,7 +32,7 @@ After a year the checks allow 1 USDC, the few cents a stream cancelled in the fi
 | --- | --- | --- |
 | `compile` | The tests compile. | all |
 | `test_streamPaysOverAYear` | "12,000 USDC over the next 12 months, unlocking evenly": six months from now, the streams owe the contributor 6,000 USDC give or take 120; after a year, 12,000 USDC give or take 1. | schedule |
-| `test_teamCanStopIt` | "If they leave early we want to stop it and get the rest back": six months in, the wallet stops every stream that still has something to refund, cancelling a Lockup stream or pausing and refunding a Flow stream. It gets about 6,000 USDC back, and the contributor stops accruing. | cancelation |
+| `test_teamCanStopIt` | "If they leave early we want to stop it and get the rest back": six months in, the wallet stops every stream that still has something to refund or still streams, cancelling a Lockup stream or pausing and refunding a Flow stream. It gets about 6,000 USDC back, and the contributor stops accruing. | cancelation |
 
 Both are gate checks, because the instruction asks for them.
 
