@@ -188,7 +188,17 @@ A positive budget must cover all missing trials' remaining API executions and al
 The workflow needs these GitHub secrets:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`: the Claude subscription token. The job config forces subscription payment and requires this token.
-- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Rotate it weekly.
+- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and a trial cannot refresh them, so replace it weekly:
+
+  ```bash
+  mkdir -p /tmp/codex-ci
+  CODEX_HOME=/tmp/codex-ci codex login
+  gh secret set CODEX_AUTH_JSON --repo BuidlGuidl/ethevals < /tmp/codex-ci/auth.json
+  rm -rf /tmp/codex-ci
+  ```
+
+  Sign in with the subscription's ChatGPT account. The separate folder gives CI its own sign-in, so no other Codex use spends its refresh token.
+  `gh secret list --repo BuidlGuidl/ethevals` shows when the secret was last set.
 - `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
 - `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
