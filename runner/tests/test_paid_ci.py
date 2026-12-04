@@ -32,10 +32,10 @@ def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expect
     plan_context = {"github.run_id": "40826749924", "github.run_attempt": str(plan_attempt)}
     uploaded_name = expand(upload["with"]["name"], plan_context)
     # The download step names one plan output. Follow that one to the name the plan CI job gives it.
-    output = re.fullmatch(r"\$\{\{\s*needs\.plan\.outputs\.(\w+)\s*\}\}", download["with"]["name"])
-    assert output, "A trial CI job must download the artifact that an output of the plan CI job names"
+    named = re.fullmatch(r"\$\{\{\s*needs\.plan\.outputs\.(\w+)\s*\}\}", download["with"]["name"])
+    assert named, "A trial CI job must download the artifact that an output of the plan CI job names"
     matrix_context = {"github.run_id": "40826749924", "github.run_attempt": str(matrix_attempt),
-                      f"needs.plan.outputs.{output[1]}": expand(jobs["plan"]["outputs"][output[1]], plan_context)}
+                      f"needs.plan.outputs.{named[1]}": expand(jobs["plan"]["outputs"][named[1]], plan_context)}
     downloaded_name = expand(download["with"]["name"], matrix_context)
     assert uploaded_name == expected_name
     assert downloaded_name == uploaded_name

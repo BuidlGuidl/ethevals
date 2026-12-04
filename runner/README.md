@@ -211,10 +211,10 @@ Old CI runs keep their original workflow definition when their CI jobs are re-ru
 The plan CI job reads current `main` all the same, and an older CI run reads the plan's outputs by the names its own workflow knows.
 When a change renames those outputs, as one trial CI job per subscription did, an older CI run whose plan CI job executes afterwards cannot start its trials.
 Start a new CI run on `main` instead.
-A re-run of a failed trial CI job executes every trial its CI run's saved plan lists for that CI job, without looking at results saved since.
-So re-run a failed trial CI job only when all of this holds: it has one trial, that trial still has no passed or failed result, and no later `Trial results` CI run is executing or waiting.
-Otherwise start a new CI run on `main`, which plans from current and pending results.
-That includes a failed CI job with a model's vanilla trials: a re-run executes its whole batch again, with the trials it already saved.
+A re-run of a trial CI job does not plan again.
+It executes every trial its CI run's saved plan lists for that CI job, at the retry number saved there. A CI job with a model's vanilla trials executes its whole batch again.
+It does not look at results recorded since, at other CI runs, or at the retry rule, so it can execute a trial that already has a result, and its result can replace that one.
+A new CI run plans again, from the results recorded on `main` and `ci/results`, and applies the retry rule. It cannot see results that a CI run has not published.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
 The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
@@ -237,7 +237,7 @@ The plan CI job stops when the job config has a subscription-paid agent whose su
 A plan made outside the workflow needs no CI job, so it does not stop.
 API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
 No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
-An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
+A judge call uses the Claude subscription whoever pays for the agent, and no matrix's limit counts judge calls.
 One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
@@ -316,6 +316,7 @@ The results pull request contains only the rows change.
 The release uses the source commit and the CI run's ID. Uploads send 10 files, then pause for 20 seconds.
 Rate-limit replies trigger growing waits; failed uploads keep the release and its uploaded files.
 Use "Re-run failed jobs" to continue publication. The publisher skips files with matching sizes and replaces incomplete files.
+"Re-run failed jobs" also re-runs every failed trial CI job of that CI run. To continue publication alone, re-run the `Publish results` CI job by itself.
 "Re-run all jobs" replans from recorded rows and skips publication when no trials or regrades remain.
 Re-running failed CI jobs also reopens a missing results pull request without another push.
 
