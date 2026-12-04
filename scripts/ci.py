@@ -288,7 +288,7 @@ def publish_artifacts(args):
 # Oracle and nop results depend only on task folders and the code that runs them.
 # These paths reach neither, so a pull request that changes only them skips the oracle and nop runs.
 NO_TASK_EFFECT = ("site/", "docs/", "results/", "runner/tests/", "runner/README.md")
-FREE_SHARDS = 4  # shards for a full sweep
+FREE_SHARDS = 4  # shards when every task is checked
 TASKS_PER_SHARD = 10  # an oracle and a nop run take about 77 seconds per task
 
 
