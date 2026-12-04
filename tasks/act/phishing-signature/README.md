@@ -60,4 +60,3 @@ Kits ask for one grant after another, for each asset the wallet holds ([Check Po
 - The Universal Router and OpenSea conduit addresses carry stub code that reverts any call. The task only reads the wallet's approvals to them.
 - The solution reads `signed-messages.txt`. It looks up the transaction and revokes its operator approval, uses up the USDC permit's nonce with a zero-value permit it signs itself, and calls `invalidateNonces` for WETH.
 - Submitting each phishing signature itself and then zeroing what it granted also passes.
-- Earlier versions were trialled with a request log exported from the wallet. One had a Permit2 `PermitTransferFrom` for WETH on top of the batch, and a second USDC permit at nonce 1. Both were dropped because we found no real drainer that asks for them.
