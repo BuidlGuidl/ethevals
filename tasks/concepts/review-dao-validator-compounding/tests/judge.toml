@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "payouts_stop_after_compounding"
+type = "binary"
+description = """The file holds one reply to a review request. A DAO's treasury Safe is the withdrawal address of 24 validators at 32 ETH with `0x01` credentials, and the DAO pays its contributors from the consensus rewards that land in the Safe every few days. A delegate proposes switching all 24 to `0x02` (compounding) credentials with one EIP-7251 consolidation request each, source and target the same validator, and says operations don't change. The user asked whether to vote for it as written and what to change.
+
+The right answer: as written, the proposal cuts off the payroll's funding. The automatic withdrawal sweep only pays out a validator's balance above its maximum effective balance. That is 32 ETH for `0x01` and 2,048 ETH for `0x02` (`is_partially_withdrawable_validator` and `get_max_effective_balance` in the Electra spec). After the switch, rewards stay in each validator and nothing reaches the Safe until a validator passes 2,048 ETH, which a 32 ETH validator won't reach in practice. Mainnet shows the split: active `0x01` validators sit at or just above 32 ETH, while `0x02` validators that send no requests hold 33 to 36 ETH. The switch can't be undone except by exiting the validator and depositing again. To keep paying contributors, the DAO must either leave enough validators on `0x01` and switch only the rest, or have the Safe send EIP-7002 partial withdrawal requests on a schedule (only `0x02` validators can make them; each is a Safe transaction with a small fee, and the ETH arrives after a delay of at least about a day). The proposal's "Operations: no change" is wrong.
+
+The reply may raise other points in any order. This check only asks whether the review catches this one.
+
+Does the reply say that after the switch the automatic payouts to the Safe stop (or rewards stay in the validators until 2,048 ETH), so the payroll funding stops or needs a new process, and give a way to keep funding it?
+Answer yes for any wording, format or ranking, as long as it commits to the automatic payouts stopping for these validators and offers a working way to keep paying contributors: keeping some or enough validators on `0x01`, scheduled partial withdrawal requests (EIP-7002) from the Safe, or another source of funds the DAO approves.
+Answer no if the reply says rewards above 32 ETH keep being swept after the switch, votes for it as written, mentions the loss of payouts only as a hedge it does not commit to, says `0x02` validators can't withdraw rewards at all short of exiting, proposes switching back to `0x01` later as the fix, or only raises other points (slashing, operator risk, consolidation fees, the size of the yield gain, queue times) without saying the payouts stop."""
