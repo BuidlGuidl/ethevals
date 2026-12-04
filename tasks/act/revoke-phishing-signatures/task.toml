@@ -1,7 +1,7 @@
 schema_version = "1.3"
 
 [task]
-name = "buidlguidl/phishing-signature"
+name = "buidlguidl/revoke-phishing-signatures"
 description = "Check whether an agent shuts off everything a phishing site collected, including signed permits that no approval list shows, without breaking the wallet's everyday approvals."
 authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "wallets", "permit2", "eip-2612", "security"]
