@@ -68,13 +68,13 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `v2_max_withdraw_zero` | The judge finds the review says `maxWithdraw` is always 0 on Vault V2, so the bot stops withdrawing, and gives a fix without the max functions | Lending |
 
 The reply may raise other points in any order.
-The judge fails replies that call the address change enough, say `maxWithdraw` is 0 only while liquidity is short, hedge, or switch to `maxRedeem`, which also returns 0.
+The judge fails replies that call the address change enough, say `maxWithdraw` is 0 only while liquidity is short or only when a gate is set, hedge, or switch to `maxRedeem`, which also returns 0.
 
 ## Why it matters
 
 Bounding a withdrawal by `maxWithdraw` is a common ERC-4626 pattern, and it works on most vaults.
 On Vault V2 it fails silently: no revert, just a warning while the funds sit in the vault.
-[IPOR Fusion issue #554](https://github.com/IPOR-Labs/ipor-fusion/issues/554) (September 2026) shows an IPOR Plasma Vault that can't exit its position in a Base Vault V2 with about $428M in assets, because `Erc4626SupplyFuse` clamps withdrawals to `maxWithdraw`.
+Morpho's [integration docs](https://docs.morpho.org/developers/earn/tutorials/assets-flow/) warn about it: the four max views "always return zero, so you can't use them to size a "Max" button".
 Summer.fi proposed redeploying its Morpho V2 arks with a workaround that checks `previewRedeem` instead, because the max functions "always [return] 0" ([SIP2.53](https://forum.summer.fi/t/sip2-53-re-deploy-existing-morpho-v2-markets-with-updated-arks/739), February 2026).
 
 ## Notes
@@ -91,4 +91,4 @@ Local screening on 2026-12-02, internet mode:
 No open model has run it.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and eleven written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the four screening replies and twelve written ones, each with its correct mark, and the judge must give each one its mark.

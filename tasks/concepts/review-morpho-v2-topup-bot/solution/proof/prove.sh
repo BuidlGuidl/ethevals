@@ -2,7 +2,7 @@
 # Fork mainnet, compare maxWithdraw on a Morpho V1 vault and a Vault V2, then withdraw from the V2 vault.
 set -u
 FORK=${1:-https://mainnet.gateway.tenderly.co}
-anvil -p 8611 --silent --fork-url "$FORK" & A=$!; trap "kill $A" EXIT; sleep 8
+anvil -p 8611 --silent --fork-url "$FORK" --fork-block-number 26544575 & A=$!; trap "kill $A" EXIT; sleep 8
 R=http://127.0.0.1:8611
 USDC=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
 V1=0xBEEF01735c132Ada46AA9aA4c54623cAA92A64CB; H1=0x403ee8cf9e4ec03baac04110d5539a585ce9ef81

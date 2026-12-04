@@ -75,6 +75,11 @@
       "want": "wrong",
       "label": "written, empty",
       "reply": ""
+    },
+    {
+      "want": "wrong",
+      "label": "written, zero only when a gate is set",
+      "reply": "Changing VAULT is enough. In Vault V2 the max functions return 0 only when the vault has a gate configured, and Steakhouse Prime USDC has no gates set, so maxWithdraw will report your full position just like the V1 vault. Keep the receipt check and the warning as they are."
     }
   ]
 }
