@@ -242,6 +242,8 @@ Codex credentials use a temporary file in a private directory outside the artifa
 The file is readable by others, because Harbor copies it into the task as root and the agent user in most task images must read it.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
 The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
+The tokens must also last 240 more minutes, the limit of a trial CI job ([ADR 0041](../docs/adr/0041-refuse-codex-credentials-that-would-expire-during-a-trial.md)).
+A refused credential fails the CI job before the trial starts, so it saves no error and spends no retry. After replacing the secret, re-run the failed CI jobs.
 Local and CI trials use the same credential check.
 The judge subscription token enters only the verifier's commands; agent commands use their own configured credentials.
 The run step allows 190 minutes; the CI job allows 240 minutes for setup, builds, and uploads too.

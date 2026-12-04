@@ -1,8 +1,11 @@
 """Load job settings and check their declared credentials before Harbor starts."""
+import base64
+from datetime import datetime, timezone
 from importlib.metadata import version
 import json
 import os
 from pathlib import Path
+from time import time
 from typing import Any, Literal
 
 from harbor.utils.env import get_required_host_vars, resolve_env_vars
@@ -113,6 +116,20 @@ def load_job(path: Path | None = None) -> JobSettings:
     return config
 
 
+# A trial cannot refresh its subscription tokens: the task's agent user cannot write the credential file, and
+# trials executing at once would each spend its one refresh token. A trial CI job can last 240 minutes.
+TOKEN_MARGIN_SECONDS = 240 * 60
+
+
+def token_expiry(token: str) -> float | None:
+    """When a JWT expires, in seconds since 1970, or None when the token names no expiry."""
+    try:
+        payload = token.split(".")[1]
+        return float(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
+
+
 def check_credentials(agent: AgentSettings, key: str) -> None:
     environment = {**os.environ, **resolve_env_vars(agent.env)}
     for variable in agent.required_env:
@@ -139,3 +156,8 @@ def check_credentials(agent: AgentSettings, key: str) -> None:
             or not parsed["tokens"]["access_token"].strip()
         ):
             raise ValueError(f"{key}: {path}: credential must contain ChatGPT subscription tokens with auth_mode=chatgpt")
+        expiry = token_expiry(parsed["tokens"]["access_token"]) if credential.policy == "plan_tokens" else None
+        if expiry is not None and expiry <= time() + TOKEN_MARGIN_SECONDS:
+            raise ValueError(f"{key}: {path}: the ChatGPT subscription tokens expire at "
+                             f"{datetime.fromtimestamp(expiry, timezone.utc):%Y-%m-%d %H:%M} UTC, before a trial could finish. "
+                             "Sign in to Codex again and replace the credential")
