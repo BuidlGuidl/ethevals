@@ -173,10 +173,6 @@ _Avoid_: job
 A computer GitHub lends a CI job for as long as it executes. GitHub calls it a runner.
 _Avoid_: runner
 
-**Lane**:
-A single-file line that subscription-paid trials wait in during a CI run. Each lane executes one trial at a time, so a subscription's lanes limit how many of its trials execute at once. API-paid trials have no lanes and share one limit.
-_Avoid_: queue, slot
-
 **Subscription-paid, API-paid**:
 A trial whose model calls a subscription pays for, or an API key pays for.
 _Avoid_: plan-paid, key-paid

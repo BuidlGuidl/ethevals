@@ -1,5 +1,6 @@
-name: Oracle and nop sweep
+name: Free checks on every task
 # Pull requests run only the tasks they can affect, so every push to main except results-only pushes runs every task.
+# No host variable is set here, so a task that needs one, such as a fork's RPC URL, has its oracle and nop runs skipped.
 # Nothing waits on this workflow; a failure here shows drift or a merge that broke a task.
 on:
   push:
@@ -9,6 +10,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  # A newer push checks the same tasks, so its run cancels the run still executing for an older push.
+  # GitHub does not promise to take two runs in push order. If it takes two pushes the other way round, the older
+  # push's run cancels the newer one, and the newest commit goes unchecked until a later push or a run started by hand.
+  # A run started by hand and a re-run each get a group of their own: they cancel nothing and nothing cancels them.
+  group: ${{ github.event_name == 'push' && github.run_attempt == 1 && format('checks-every-task-{0}', github.ref) || format('checks-every-task-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: true
 jobs:
   free:
     name: Oracle and nop runs (${{ matrix.shard }} of ${{ strategy.job-total }})

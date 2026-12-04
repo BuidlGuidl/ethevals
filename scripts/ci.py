@@ -25,17 +25,10 @@ from ethevals.trial_rows import SCHEMA_VERSION, fold_rows, previous_rows, read_r
 
 BASE_BRANCH = "main"
 RESULTS_BRANCH = "ci/results"
-CI_MACHINES = 20  # GitHub Free executes 20 CI jobs at once across the organization
-PR_CHECK_MACHINES = 2  # left idle so pull-request checks don't wait behind trials
-MIN_API_MACHINES = 10  # API-paid trials at once when both subscriptions are busy, as many as their old lanes
-# Each lane is one GitHub concurrency group, so it executes one trial at a time.
-SUBSCRIPTION_LANES = 5  # trials at once on one subscription
-
-
-def api_max_parallel(subscription_counts):
-    """API-paid trials get the CI machines left after PR checks and this CI run's lanes, never fewer than before."""
-    lane_machines = sum(min(count, SUBSCRIPTION_LANES) for count in subscription_counts.values())
-    return max(MIN_API_MACHINES, CI_MACHINES - PR_CHECK_MACHINES - lane_machines)
+# results.yml has one trial CI job for each subscription, which limits how many of its trials execute at once.
+# A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
+# two outputs for it, and a place in publish's needs.
+SUBSCRIPTION_JOBS = ("claude-code", "codex")
 
 
 def command(*args, **kwargs):
@@ -76,6 +69,11 @@ def plan_trials(args, run_args):
     else:
         write_rows(rows, read_rows(options.rows))
     config = load_job(options.config)
+    # Only a plan for the workflow needs a trial CI job per subscription. A local plan's trials execute by index.
+    without_job = sorted({agent.name for agent in config.agents.values() if agent.paid_by == "plan"} - set(SUBSCRIPTION_JOBS))
+    if args.github_output and without_job:
+        raise ValueError(f"SUBSCRIPTION_JOBS does not name the {', '.join(without_job)} subscription. A subscription needs a trial CI job "
+                         "in results.yml like codex-trials, with the plan CI job's two outputs for it and a place in publish's needs")
     (args.output / "config.json").write_text(config.model_dump_json() + "\n")
     captured = io.StringIO()
     with redirect_stdout(captured):
@@ -95,7 +93,8 @@ def plan_trials(args, run_args):
             print(f"Deferred regrade {row['task_id']}, {row['model']}, trial {row['trial']}: {row['defer_reason']}", file=sys.stderr)
     (args.output / "plan.json").write_text(json.dumps(report, indent=2) + "\n")
     # A zero CI budget disables even subscription-paid trials whose API reserve is zero.
-    scheduled, api_matrix, subscription_matrix, subscription_counts, vanilla_jobs = [], [], [], {}, {}
+    scheduled, api_matrix, vanilla_jobs = [], [], {}
+    subscription_matrices = {name: [] for name in SUBSCRIPTION_JOBS}
     regrades, regrade_matrix, asset_count = [], [], 0
     if report["within_budget"] and options.budget and options.budget > 0:
         batches = {}
@@ -124,7 +123,6 @@ def plan_trials(args, run_args):
                                    **({"workspace": True} if kind == "workspace" else {})})
             asset_count += assets
         for row in report["missing"]:
-            group = config.agents[row["agent_key"]].name if row["paid_by"] == "plan" else ""
             item = {**row, "task_path": os.path.relpath(row["task_path"])}
             # A vanilla trial is one API call, shorter than a job's setup, so one job runs all of a model's vanilla trials.
             if row["mode"] == "vanilla" and row["agent_key"] in vanilla_jobs:
@@ -137,8 +135,7 @@ def plan_trials(args, run_args):
                 batch["worst_case_usd"] += row["worst_case_usd"]
                 asset_count += 3
                 continue
-            # GitHub accepts at most 100 pending jobs per concurrency group.
-            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000 or group and subscription_counts.get(group, 0) == 100:
+            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000:
                 continue
             index = len(scheduled)
             scheduled.append({"missing": [item], "selected": [trial_identity(row)],
@@ -149,13 +146,10 @@ def plan_trials(args, run_args):
             entry = {"index": index, "agent_key": row["agent_key"], "mode": row["mode"],
                      **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
                         else {"task_id": row["task_id"], "trial": row["trial"]})}
-            if group:
-                # Lanes span CI runs, since every trial in the group shares one subscription.
-                entry["lane"] = f"subscription-{group}-{subscription_counts.get(group, 0) % SUBSCRIPTION_LANES}"
-                subscription_counts[group] = subscription_counts.get(group, 0) + 1
-                subscription_matrix.append(entry)
+            # Models and modes on one subscription share a matrix, so they share its limit.
+            if row["paid_by"] == "plan":
+                subscription_matrices.setdefault(config.agents[row["agent_key"]].name, []).append(entry)
             else:
-                # API-paid trials have no lane: an idle CI machine takes the next one in plan order.
                 api_matrix.append(entry)
     (args.output / "trials.json").write_text(json.dumps(scheduled, indent=2) + "\n")
     (args.output / "regrades.json").write_text(json.dumps(regrades, indent=2) + "\n")
@@ -166,9 +160,10 @@ def plan_trials(args, run_args):
         with args.github_output.open("a") as output:
             output.write(f"api_matrix={json.dumps({'include': api_matrix}, separators=(',', ':'))}\n")
             output.write(f"api_trials={len(api_matrix)}\n")
-            output.write(f"api_max_parallel={api_max_parallel(subscription_counts)}\n")
-            output.write(f"subscription_matrix={json.dumps({'include': subscription_matrix}, separators=(',', ':'))}\n")
-            output.write(f"subscription_trials={len(subscription_matrix)}\n")
+            for name, matrix in subscription_matrices.items():
+                key = name.replace("-", "_")
+                output.write(f"{key}_matrix={json.dumps({'include': matrix}, separators=(',', ':'))}\n")
+                output.write(f"{key}_trials={len(matrix)}\n")
             output.write(f"scheduled_trials={len(scheduled)}\n")
             output.write(f"regrade_matrix={json.dumps({'include': regrade_matrix}, separators=(',', ':'))}\n")
             output.write(f"scheduled_regrades={len(regrades)}\n")
@@ -296,7 +291,7 @@ def publish_artifacts(args):
 # Oracle and nop results depend only on task folders and the code that runs them.
 # These paths reach neither, so a pull request that changes only them skips the oracle and nop runs.
 NO_TASK_EFFECT = ("site/", "docs/", "results/", "runner/tests/", "runner/README.md")
-FREE_SHARDS = 4  # shards for a full sweep
+FREE_SHARDS = 4  # shards when every task is checked
 TASKS_PER_SHARD = 10  # an oracle and a nop run take about 77 seconds per task
 
 

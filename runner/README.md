@@ -177,8 +177,12 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
-[sweep.yml](../.github/workflows/sweep.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
-Nothing waits on it.
+[checks-every-task.yml](../.github/workflows/checks-every-task.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
+Nothing waits on that workflow. A newer push checks the same tasks, so its run cancels the run still executing for an older push.
+GitHub does not promise to take two runs in push order. Two pushes close together can leave the older push's run standing and cancel the newer one, and then the newest commit on `main` goes unchecked until a later push or a run started by hand.
+A run of that workflow started by hand and a re-run of it cancel nothing, and nothing cancels them.
+That workflow sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL.
+The manual [fork check](../.github/workflows/fork-check.yml) is a separate workflow. It runs those tasks on a pull request's reviewed commit, and no push cancels it.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
@@ -196,7 +200,7 @@ The workflow needs these GitHub secrets:
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
-A CI run's CI jobs are `plan → api-trials, subscription-trials, and regrade → publish`.
+A CI run's CI jobs are `plan → api-trials, claude-code-trials, codex-trials, and regrade → publish`.
 The plan CI job reads current `main`; later CI jobs check out its saved SHA.
 Each trial or regrade CI job downloads the exact plan artifact named by the plan CI job's output.
 Re-running failed CI jobs keeps that output.
@@ -204,9 +208,16 @@ If the plan CI job executes again, it saves a new artifact, named with GitHub's 
 If that exact artifact is missing or expired, the download fails without using another plan.
 This applies to workflows started after the change lands.
 Old CI runs keep their original workflow definition when their CI jobs are re-run, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+The plan CI job reads current `main` all the same, and an older CI run reads the plan's outputs by the names its own workflow knows.
+When a change renames those outputs, as one trial CI job per subscription did, an older CI run whose plan CI job executes afterwards cannot start its trials.
+Start a new CI run on `main` instead.
+Re-running one trial CI job by itself, or the failed ones through "Re-run failed jobs", does not plan again.
+The CI job executes every trial its CI run's saved plan lists for it, at the retry number saved there. A CI job with a model's vanilla trials executes its whole batch again.
+It does not look at results recorded since, at other CI runs, or at the retry rule, so it can execute a trial that already has a result, and its result can replace that one.
+A new CI run plans again, from the results recorded on `main` and `ci/results`, and applies the retry rule. So does "Re-run all jobs". Neither can see results that a CI run has not published.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
-A CI run schedules at most 256 CI jobs, with at most 100 per subscription to fit GitHub's pending-job limit.
+The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
 Regrade CI jobs group rows by task and receive no agent credentials.
 Regrades in fresh trial environments execute one saved trial per CI job, with the trial CI jobs' chain secrets.
 Each gets 60 minutes to execute and 90 minutes for the CI job, including image builds and uploads.
@@ -215,14 +226,18 @@ Only a regrade that needs a judge receives the judge credential.
 The plan also limits each release to 1,000 assets and defers work beyond that limit.
 The plan lists regrade batches deferred by CI job or asset limits.
 Later CI runs pick up deferred trials and regrades.
-Subscription-paid and API-paid trials have one matrix each, `subscription-trials` and `api-trials`, with the same steps.
-Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share five lanes and execute five trials at once.
-Lanes span CI runs, since every trial in a group shares one subscription.
-API-paid trials have no lanes. An idle CI machine takes the next API-paid trial, in plan order.
-GitHub Free executes 20 CI jobs at once. The plan leaves 2 CI machines for pull-request checks and one for each lane the CI run uses, and API-paid trials get the rest, at least 10.
-A CI run with no subscription-paid trials executes 18 API-paid trials at once; one with five or more trials on each of two subscriptions executes 10.
-The limit is set when the plan CI job executes. It does not count regrade CI jobs or the other workflows a push to `main` starts, which use the same 20 CI machines; a CI job that finds no idle CI machine waits.
-An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
+API-paid trials have one matrix, `api-trials`. Each subscription has its own, `claude-code-trials` and `codex-trials`. All three have the same steps.
+Any waiting trial of a matrix can take the next idle CI machine, up to the matrix's limit. GitHub promises no order.
+A subscription's matrix executes at most 5 trials at once ([ADR 0042](../docs/adr/0042-limit-each-subscription-with-its-own-trial-ci-job.md)).
+Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share that limit.
+The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time, and a re-run of failed CI jobs waits in that group and keeps to the matrix's limit.
+GitHub's only limit above one at a time is a matrix's, so a new subscription needs four edits to the workflow and the planner: its own trial CI job in the workflow, the plan CI job's two outputs for it, a place in `publish`'s `needs`, and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
+The tests in `runner/tests/test_paid_ci.py` that name the trial CI jobs and the plan's outputs need the new subscription too.
+The plan CI job stops when the job config has a subscription-paid agent whose subscription is not named there. It checks the job config before the budget.
+A plan made outside the workflow needs no CI job, so it does not stop.
+API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
+No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
+A judge call uses the Claude subscription whoever pays for the agent, and no matrix's limit counts judge calls.
 One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
@@ -300,9 +315,9 @@ It folds `origin/main`, `origin/ci/results`, and artifact rows onto current `mai
 The results pull request contains only the rows change.
 The release uses the source commit and the CI run's ID. Uploads send 10 files, then pause for 20 seconds.
 Rate-limit replies trigger growing waits; failed uploads keep the release and its uploaded files.
-Use "Re-run failed jobs" to continue publication. The publisher skips files with matching sizes and replaces incomplete files.
+To continue publication, or to reopen a missing results pull request without another push, re-run the `Publish results` CI job by itself. The publisher skips files with matching sizes and replaces incomplete files.
+"Re-run failed jobs" does the same, and also re-runs every failed trial and regrade CI job of that CI run.
 "Re-run all jobs" replans from recorded rows and skips publication when no trials or regrades remain.
-Re-running failed CI jobs also reopens a missing results pull request without another push.
 
 `ethevals publish-logs --output DIR --repo OWNER/REPO --run-id ID --commit SHA` stages a trial release locally.
 Adding `--publish` uploads it through `gh` and saves a receipt under `DIR/published/`.
