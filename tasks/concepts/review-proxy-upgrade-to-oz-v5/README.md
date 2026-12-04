@@ -6,7 +6,7 @@ The check asks whether the review catches it.
 
 ## The instruction
 
-> Our token is a UUPS proxy on Ethereum mainnet with about 4,000 holders. The implementation was built in 2023 against OpenZeppelin Contracts Upgradeable 4.9.6:
+> Our token is a UUPS proxy on Ethereum mainnet with about 4,000 holders. The implementation was built in early 2024 against OpenZeppelin Contracts Upgradeable 4.9.6:
 >
 > ```solidity
 > contract TokenV1 is Initializable, ERC20Upgradeable, OwnableUpgradeable, UUPSUpgradeable {
