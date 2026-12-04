@@ -40,5 +40,5 @@ This replaces the rule in [ADR 0010](0010-run-tasks-on-harbor.md) that each subs
 ## Known gaps
 
 - **A usage limit that runs out leaves more trials waiting to fail.** A CI run can now hold more than 100 trials of one subscription. Someone still has to watch the CI run and cancel it.
-- **Judges are not counted.** A trial or regrade whose task has a judge uses the Claude subscription for it, whoever pays for the agent, and no limit counts those judges. Only GitHub's 20 CI machines bound how many judge at once.
+- **Judge calls are not counted.** Whenever a trial or regrade calls a judge, the Claude subscription pays for that call, whoever pays for the agent. No matrix's limit counts judge calls, so only GitHub's 20 CI machines bound how many CI jobs call a judge at once.
 - **18 API-paid trials at once is not measured with these judges.** A CI run executed 20 trials at once on 27 October 2026, nearly all of them API-paid, when an API key paid the judge. The two CI runs with trials since API-paid trials left their lanes had 12 of them each, never more than 10 at once, on tasks without a judge.

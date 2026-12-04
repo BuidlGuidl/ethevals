@@ -179,7 +179,7 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [checks-every-task.yml](../.github/workflows/checks-every-task.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
 Nothing waits on that workflow. A newer push checks the same tasks, so its run cancels the run still executing for an older push.
-GitHub does not promise to take two runs in push order, so two pushes close together can leave the older push's run standing.
+GitHub does not promise to take two runs in push order. Two pushes close together can leave the older push's run standing and cancel the newer one, and then the newest commit on `main` goes unchecked until a later push or a run started by hand.
 A run of that workflow started by hand and a re-run of it cancel nothing, and nothing cancels them.
 That workflow sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL.
 The manual [fork check](../.github/workflows/fork-check.yml) is a separate workflow. It runs those tasks on a pull request's reviewed commit, and no push cancels it.
@@ -211,8 +211,10 @@ Old CI runs keep their original workflow definition when their CI jobs are re-ru
 The plan CI job reads current `main` all the same, and an older CI run reads the plan's outputs by the names its own workflow knows.
 When a change renames those outputs, as one trial CI job per subscription did, an older CI run whose plan CI job executes afterwards cannot start its trials.
 Start a new CI run on `main` instead.
-A re-run of a failed trial CI job executes the trial its CI run's saved plan lists, without looking at results saved since.
-Re-run it only while that trial is still missing. If a later CI run may have executed the trial, start a new CI run on `main`, which plans from current and pending results.
+A re-run of a failed trial CI job executes every trial its CI run's saved plan lists for that CI job, without looking at results saved since.
+So re-run a failed trial CI job only when all of this holds: it has one trial, that trial still has no passed or failed result, and no later `Trial results` CI run is executing or waiting.
+Otherwise start a new CI run on `main`, which plans from current and pending results.
+That includes a failed CI job with a model's vanilla trials: a re-run executes its whole batch again, with the trials it already saved.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
 The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
