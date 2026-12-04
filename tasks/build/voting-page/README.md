@@ -68,7 +68,6 @@ A successful zero-weight receipt cannot prove that the page used the correct sna
 A polling interval cannot bound data age after failed refreshes.
 
 OpenZeppelin's [governance API](https://docs.openzeppelin.com/contracts/5.x/api/governance) defines the reads behind these workflows.
-[ADR 0021](../../../docs/adr/0021-judge-voting-page-workflows-from-source.md) records the score owners and error policy.
 
 ## Notes
 

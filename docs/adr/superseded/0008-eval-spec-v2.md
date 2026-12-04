@@ -6,7 +6,7 @@ status: superseded by ADR-0010
 
 An eval folder has no `type`. The files it holds decide how it runs and how it is scored, and Solidity with Foundry is the one language for setup, tests, and reference solutions.
 Authors write what Solidity developers already write, and any scorer works with any chain.
-This ADR supersedes [ADR 0003](0003-eval-folder-is-a-declaration.md) and [ADR 0007](0007-rubrics-for-any-eval.md), and amends [ADR 0004](0004-evals-bring-their-own-services.md) and [ADR 0005](0005-free-checks-on-pr-paid-runs-after-merge.md).
+This ADR supersedes [ADR 0003](0003-eval-folder-is-a-declaration.md) and [ADR 0007](0007-rubrics-for-any-eval.md), and amends [ADR 0004](0004-evals-bring-their-own-services.md) and [ADR 0005](../0005-free-checks-on-pr-paid-runs-after-merge.md).
 
 ## The folder
 

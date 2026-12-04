@@ -1,8 +1,8 @@
 ---
-status: accepted
+status: superseded by ADR-0026 and ADR-0029
 ---
 
-[ADR 0026](0026-judges-use-agents-and-the-claude-plan.md) replaces the judge program and payment rules below.
+The voting page's checks now run in the task's agent judge, under [ADR 0026](../0026-judges-use-agents-and-the-claude-plan.md) and [ADR 0029](../0029-regrade-pages-from-saved-work.md).
 
 # Check voting pages through captures, the wallet and the chain
 
