@@ -178,7 +178,8 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [checks-every-task.yml](../.github/workflows/checks-every-task.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
-Nothing waits on it. A newer push checks the same tasks, so it cancels the checks still executing for an older one.
+Nothing waits on it. A newer push checks the same tasks, so it cancels the checks still executing for an older push.
+A run started by hand and a re-run cancel nothing, and nothing cancels them.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.

@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A newer push checks the same tasks, so it cancels the checks still executing for an older one.
-  group: checks-every-task-${{ github.ref }}
+  # A newer push checks the same tasks, so it cancels the checks still executing for an older push.
+  # A run started by hand and a re-run each get a group of their own: they cancel nothing and nothing cancels them.
+  group: ${{ github.event_name == 'push' && github.run_attempt == 1 && format('checks-every-task-{0}', github.ref) || format('checks-every-task-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: true
 jobs:
   free:
