@@ -33,7 +33,7 @@ This replaces the rule in [ADR 0010](0010-run-tasks-on-harbor.md) that each subs
 ## Considered options
 
 - **Let a waiting trial move to an idle lane.** A CI job's concurrency group is fixed when the plan is made.
-- **Call one shared workflow once per subscription.** The plan would list the subscriptions, and the workflow would name none. It needs a second workflow file that each secret is passed to by name, and GitHub's documentation does not say that a called workflow's limit applies to each call. Two subscriptions fit in two CI jobs.
+- **Call one shared workflow once per subscription.** The plan would list the subscriptions, and the workflow would name none. It needs a second workflow file that each secret is passed to by name, and nobody has tested that a called workflow's limit applies to each call. Two subscriptions fit in two CI jobs.
 - **Size each limit from the plan.** The plan could give a subscription more spots when it has more trials. A subscription's limit guards its usage, which does not grow with the plan.
 - **Keep the cap of 100.** No GitHub limit asks for it now, and it would only split a new model's trials over two or more CI runs.
 
@@ -41,4 +41,4 @@ This replaces the rule in [ADR 0010](0010-run-tasks-on-harbor.md) that each subs
 
 - **A usage limit that runs out leaves more trials waiting to fail.** A CI run can now hold more than 100 trials of one subscription. Someone still has to watch the CI run and cancel it.
 - **Judges are not counted.** The judges of API-paid trials, of regrades and of Claude Code trials all use the Claude subscription, and no limit counts them. Only GitHub's 20 CI machines bound how many judge at once.
-- **18 API-paid trials at once is not measured with these judges.** A CI run executed 20 trials at once on 27 October 2026, nearly all of them API-paid, when an API key paid the judge. The two CI runs since API-paid trials left their lanes had 12 of them each and a limit of 10.
+- **18 API-paid trials at once is not measured with these judges.** A CI run executed 20 trials at once on 27 October 2026, nearly all of them API-paid, when an API key paid the judge. The two CI runs since API-paid trials left their lanes had 12 of them each and never more than 10 at once.
