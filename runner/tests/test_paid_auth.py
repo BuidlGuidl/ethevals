@@ -1,5 +1,7 @@
 """Exercise pinned Harbor auth against a stand-in container, without a CLI call."""
 import asyncio
+import base64
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 
@@ -130,14 +132,30 @@ def test_claude_agent_and_judge_accept_subscription_tokens_with_an_api_key_prese
     assert os.environ["ANTHROPIC_API_KEY"] == "offline-judge-key"
 
 
-@pytest.mark.parametrize("auth_mode,api_key,accepted", [
-    ("chatgpt", None, True), ("chatgpt", "offline-exchanged-key", True),
-    ("apikey", "offline-api-key", False), ("apikey", None, False), (None, None, False),
+NOW = datetime(2027, 1, 1, tzinfo=timezone.utc).timestamp()
+
+
+def access_token(expires_in):
+    """A token with no expiry, or a JWT like the one `codex login` saves, expiring that many seconds after NOW."""
+    if expires_in is None:
+        return "offline-plan-token"
+    header, payload = (base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
+                       for part in ({"alg": "RS256"}, {"exp": NOW + expires_in}))
+    return f"{header}.{payload}.offline-signature"
+
+
+@pytest.mark.parametrize("auth_mode,api_key,expires_in,refusal", [
+    ("chatgpt", None, None, None), ("chatgpt", "offline-exchanged-key", None, None),
+    ("apikey", "offline-api-key", None, "auth_mode=chatgpt"), ("apikey", None, None, "auth_mode=chatgpt"),
+    (None, None, None, "auth_mode=chatgpt"),
+    # A trial CI job can last 240 minutes and the trial cannot refresh the tokens.
+    ("chatgpt", None, 240 * 60 + 1, None), ("chatgpt", None, 240 * 60, "expire at 2027-01-01 04:00 UTC"),
 ])
-def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeypatch, auth_mode, api_key, accepted):
+def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeypatch, auth_mode, api_key, expires_in, refusal):
+    monkeypatch.setattr("ethevals.job_config.time", lambda: NOW)
     auth = tmp_path / "auth.json"
     auth.write_text(json.dumps({"auth_mode": auth_mode, "OPENAI_API_KEY": api_key, "tokens": {
-        "access_token": "offline-plan-token", "account_id": "offline-account",
+        "access_token": access_token(expires_in), "account_id": "offline-account",
         "id_token": "offline-id-token", "refresh_token": "offline-refresh-token"}}))
     monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(auth))
     monkeypatch.setenv("CODEX_FORCE_AUTH_JSON", "1")
@@ -157,8 +175,8 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
 
     agent = Codex(logs_dir=tmp_path, model_name="openai/gpt-6.1-sol")
     settings = load_job().agents["codex-gpt-6.1-sol"]
-    if not accepted:
-        with pytest.raises(ValueError, match="subscription tokens"):
+    if refusal:
+        with pytest.raises(ValueError, match=refusal):
             check_credentials(settings, "selected")
         return
     check_credentials(settings, "selected")
