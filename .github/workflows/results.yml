@@ -27,9 +27,10 @@ jobs:
     outputs:
       api_matrix: ${{ steps.plan.outputs.api_matrix }}
       api_trials: ${{ steps.plan.outputs.api_trials }}
-      api_max_parallel: ${{ steps.plan.outputs.api_max_parallel }}
-      subscription_matrix: ${{ steps.plan.outputs.subscription_matrix }}
-      subscription_trials: ${{ steps.plan.outputs.subscription_trials }}
+      claude_code_matrix: ${{ steps.plan.outputs.claude_code_matrix }}
+      claude_code_trials: ${{ steps.plan.outputs.claude_code_trials }}
+      codex_matrix: ${{ steps.plan.outputs.codex_matrix }}
+      codex_trials: ${{ steps.plan.outputs.codex_trials }}
       scheduled_trials: ${{ steps.plan.outputs.scheduled_trials }}
       regrade_matrix: ${{ steps.plan.outputs.regrade_matrix }}
       scheduled_regrades: ${{ steps.plan.outputs.scheduled_regrades }}
@@ -85,9 +86,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.api_matrix) }}
-      # An idle CI machine takes the next API-paid trial. The plan leaves CI machines for PR checks and this CI run's lanes.
-      max-parallel: ${{ fromJSON(needs.plan.outputs.api_max_parallel) }}
-    # The subscription-trials job runs these same steps.
+      # An idle CI machine takes the next API-paid trial. GitHub Free executes 20 CI jobs at once,
+      # so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.
+      max-parallel: 18
+    # Each subscription's trial job runs these same steps.
     steps: &trial-steps
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -142,20 +144,30 @@ jobs:
           if-no-files-found: warn
           # The publication check covers hidden files, such as an agent's .gitignore.
           include-hidden-files: true
-  subscription-trials:
+  # A subscription executes at most 5 of its trials at once. GitHub's only limit above one at a time is a matrix's
+  # max-parallel, so each subscription has its own job, named in SUBSCRIPTION_JOBS in scripts/ci.py.
+  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time.
+  claude-code-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan
-    if: needs.plan.outputs.subscription_trials != '0'
+    if: needs.plan.outputs.claude_code_trials != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.subscription_matrix) }}
-    concurrency:
-      # Lanes are shared across CI runs, since each group shares one subscription.
-      group: ethevals-${{ matrix.lane }}
-      queue: max
-      cancel-in-progress: false
+      matrix: ${{ fromJSON(needs.plan.outputs.claude_code_matrix) }}
+      max-parallel: 5
+    steps: *trial-steps
+  codex-trials:
+    name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
+    needs: plan
+    if: needs.plan.outputs.codex_trials != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.codex_matrix) }}
+      max-parallel: 5
     steps: *trial-steps
   regrade:
     name: Regrade ${{ matrix.task_id }}
@@ -213,7 +225,7 @@ jobs:
           include-hidden-files: true
   publish:
     name: Publish results
-    needs: [plan, api-trials, subscription-trials, regrade]
+    needs: [plan, api-trials, claude-code-trials, codex-trials, regrade]
     if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.plan.outputs.scheduled_trials != '0' || needs.plan.outputs.scheduled_regrades != '0')
     runs-on: ubuntu-latest
     timeout-minutes: 180

@@ -196,7 +196,7 @@ The workflow needs these GitHub secrets:
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
-A CI run's CI jobs are `plan → api-trials, subscription-trials, and regrade → publish`.
+A CI run's CI jobs are `plan → api-trials, claude-code-trials, codex-trials, and regrade → publish`.
 The plan CI job reads current `main`; later CI jobs check out its saved SHA.
 Each trial or regrade CI job downloads the exact plan artifact named by the plan CI job's output.
 Re-running failed CI jobs keeps that output.
@@ -206,7 +206,7 @@ This applies to workflows started after the change lands.
 Old CI runs keep their original workflow definition when their CI jobs are re-run, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
-A CI run schedules at most 256 CI jobs, with at most 100 per subscription to fit GitHub's pending-job limit.
+A CI run schedules at most 256 CI jobs.
 Regrade CI jobs group rows by task and receive no agent credentials.
 Regrades in fresh trial environments execute one saved trial per CI job, with the trial CI jobs' chain secrets.
 Each gets 60 minutes to execute and 90 minutes for the CI job, including image builds and uploads.
@@ -215,13 +215,15 @@ Only a regrade that needs a judge receives the judge credential.
 The plan also limits each release to 1,000 assets and defers work beyond that limit.
 The plan lists regrade batches deferred by CI job or asset limits.
 Later CI runs pick up deferred trials and regrades.
-Subscription-paid and API-paid trials have one matrix each, `subscription-trials` and `api-trials`, with the same steps.
-Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share five lanes and execute five trials at once.
-Lanes span CI runs, since every trial in a group shares one subscription.
-API-paid trials have no lanes. An idle CI machine takes the next API-paid trial, in plan order.
-GitHub Free executes 20 CI jobs at once. The plan leaves 2 CI machines for pull-request checks and one for each lane the CI run uses, and API-paid trials get the rest, at least 10.
-A CI run with no subscription-paid trials executes 18 API-paid trials at once; one with five or more trials on each of two subscriptions executes 10.
-The limit is set when the plan CI job executes. It does not count regrade CI jobs or the other workflows a push to `main` starts, which use the same 20 CI machines; a CI job that finds no idle CI machine waits.
+API-paid trials have one matrix, `api-trials`. Each subscription has its own, `claude-code-trials` and `codex-trials`. All three have the same steps.
+An idle CI machine takes a matrix's next trial, in plan order.
+A subscription's matrix executes at most 5 trials at once.
+Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share that limit.
+The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time.
+GitHub's only limit above one at a time is a matrix's, so a new subscription needs its own trial CI job in the workflow and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
+The plan stops when a subscription-paid trial has no such CI job.
+API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.
+No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
 An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
 One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
 
