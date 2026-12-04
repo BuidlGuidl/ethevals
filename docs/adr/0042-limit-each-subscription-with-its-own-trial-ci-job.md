@@ -19,9 +19,9 @@ API-paid trials had already left their lanes. Their limit was 18 at once, minus 
 
 - **Each subscription has its own trial CI job.** `results.yml` has `claude-code-trials` and `codex-trials`. Each is a matrix that executes at most 5 trials at once, and any of its waiting trials can take the next free spot.
 - **The limit counts the trials of one CI run.** It holds for the subscription because the workflow's concurrency group executes one CI run at a time. Two stand-in workflows on GitHub showed the rest. A re-run of an older run's failed CI job, asked for while another run executed, started 3 seconds after that run ended. And a re-run of six failed rows of a matrix limited to 2 executed them 2 at a time.
-- **API-paid trials execute at most 18 at once in every CI run.** GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks when only API-paid trials are left. No limit counts another: 18, 5 and 5 are more than 20, and a CI job that finds no idle CI machine waits.
+- **API-paid trials execute at most 18 at once in every CI run.** GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks. No limit counts another: 18, 5 and 5 are more than 20, and a CI job that finds no idle CI machine waits.
 - **A CI run admits a subscription's trials beyond 100.** The plan still schedules at most 256 trial and regrade CI jobs in a CI run.
-- **The plan CI job stops when the job config names a subscription with no trial CI job.** GitHub's only limit above one at a time belongs to a matrix, so the workflow names each subscription. The check reads the job config before the budget, so it does not wait for one of that subscription's trials to be admitted.
+- **The plan CI job stops when the job config names a subscription with no trial CI job.** GitHub's only limit above one at a time belongs to a matrix, so the workflow names each subscription. The planner lists the subscriptions that have a trial CI job, and a test keeps that list and the workflow in agreement. The check compares the job config with the list before the budget, so it does not wait for one of that subscription's trials to be admitted.
 
 This replaces the rule in [ADR 0010](0010-run-tasks-on-harbor.md) that each subscription runs one trial at a time on CI.
 
@@ -33,12 +33,12 @@ This replaces the rule in [ADR 0010](0010-run-tasks-on-harbor.md) that each subs
 ## Considered options
 
 - **Let a waiting trial move to an idle lane.** A CI job's concurrency group is fixed when the plan is made.
-- **Call one shared workflow once per subscription.** The plan would list the subscriptions, and the workflow would name none. It needs a second workflow file that each secret is passed to by name, and nobody has tested that a called workflow's limit applies to each call. Two subscriptions fit in two CI jobs.
+- **Call one shared workflow once per subscription.** The plan would list the subscriptions, and the workflow would name none. It needs a second workflow file that the secrets are passed to, and nobody has tested that a called workflow's limit applies to each call. Two subscriptions fit in two CI jobs.
 - **Size each limit from the plan.** The plan could give a subscription more spots when it has more trials. A subscription's limit guards its usage, which does not grow with the plan.
 - **Keep the cap of 100.** No GitHub limit asks for it now, and it would only split a new model's trials over two or more CI runs.
 
 ## Known gaps
 
 - **A usage limit that runs out leaves more trials waiting to fail.** A CI run can now hold more than 100 trials of one subscription. Someone still has to watch the CI run and cancel it.
-- **Judges are not counted.** The judges of API-paid trials, of regrades and of Claude Code trials all use the Claude subscription, and no limit counts them. Only GitHub's 20 CI machines bound how many judge at once.
-- **18 API-paid trials at once is not measured with these judges.** A CI run executed 20 trials at once on 27 October 2026, nearly all of them API-paid, when an API key paid the judge. The two CI runs since API-paid trials left their lanes had 12 of them each and never more than 10 at once.
+- **Judges are not counted.** A trial or regrade whose task has a judge uses the Claude subscription for it, whoever pays for the agent, and no limit counts those judges. Only GitHub's 20 CI machines bound how many judge at once.
+- **18 API-paid trials at once is not measured with these judges.** A CI run executed 20 trials at once on 27 October 2026, nearly all of them API-paid, when an API key paid the judge. The two CI runs with trials since API-paid trials left their lanes had 12 of them each, never more than 10 at once, on tasks without a judge.

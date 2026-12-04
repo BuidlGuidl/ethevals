@@ -86,8 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.api_matrix) }}
-      # GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks
-      # when only API-paid trials are left.
+      # GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
       max-parallel: 18
     # Each subscription's trial job runs these same steps.
     steps: &trial-steps

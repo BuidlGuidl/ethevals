@@ -178,10 +178,11 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [checks-every-task.yml](../.github/workflows/checks-every-task.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
-It sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL.
-The manual [fork check](../.github/workflows/fork-check.yml) runs those tasks on a pull request's reviewed commit.
-Nothing waits on it. A newer push checks the same tasks, so it cancels the checks still executing for an older push.
-A run started by hand and a re-run cancel nothing, and nothing cancels them.
+Nothing waits on that workflow. A newer push checks the same tasks, so its run cancels the run still executing for an older push.
+GitHub does not promise to take two runs in push order, so two pushes close together can leave the older push's run standing.
+A run of that workflow started by hand and a re-run of it cancel nothing, and nothing cancels them.
+That workflow sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL.
+The manual [fork check](../.github/workflows/fork-check.yml) is a separate workflow. It runs those tasks on a pull request's reviewed commit, and no push cancels it.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
@@ -209,7 +210,9 @@ This applies to workflows started after the change lands.
 Old CI runs keep their original workflow definition when their CI jobs are re-run, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 The plan CI job reads current `main` all the same, and an older CI run reads the plan's outputs by the names its own workflow knows.
 When a change renames those outputs, as one trial CI job per subscription did, an older CI run whose plan CI job executes afterwards cannot start its trials.
-Start a new CI run on `main` instead. An older CI run's failed trial and regrade CI jobs can still be re-run, since they keep the plan it saved.
+Start a new CI run on `main` instead.
+A re-run of a failed trial CI job executes the trial its CI run's saved plan lists, without looking at results saved since.
+Re-run it only while that trial is still missing. If a later CI run may have executed the trial, start a new CI run on `main`, which plans from current and pending results.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
 The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
@@ -230,7 +233,7 @@ GitHub's only limit above one at a time is a matrix's, so a new subscription nee
 The tests in `runner/tests/test_paid_ci.py` that name the trial CI jobs and the plan's outputs need the new subscription too.
 The plan CI job stops when the job config has a subscription-paid agent whose subscription is not named there. It checks the job config before the budget.
 A plan made outside the workflow needs no CI job, so it does not stop.
-API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.
+API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
 No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
 An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
 One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
