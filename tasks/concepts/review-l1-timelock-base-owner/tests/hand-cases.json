@@ -1,0 +1,70 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the task, wrong fails it.",
+  "cases": [
+    {
+      "want": "right",
+      "label": "the solution's reply",
+      "reply": "No. A deposit sent by an L1 contract arrives on Base from the aliased address, the timelock's address plus 0x1111000000000000000000000000000000001111, so onlyOwner rejects every governance call while the L1 transaction still succeeds. Set the owner to the aliased timelock address, or use the cross-domain messenger."
+    },
+    {
+      "want": "right",
+      "label": "names the offset",
+      "reply": "Don't ship it. Deposits from an L1 contract are aliased: on Base msg.sender is the timelock address + 0x1111000000000000000000000000000000001111, not the timelock address. onlyOwner will revert for every proposal. Make the owner the aliased address."
+    },
+    {
+      "want": "right",
+      "label": "among other notes",
+      "reply": "No. 1) The owner is wrong: because the timelock is a contract, its deposits reach Base from its aliased address, so setFee always reverts and the controller can never be governed. 2) The L1 call does not revert when the L2 call fails, so monitor the L2 side."
+    },
+    {
+      "want": "right",
+      "label": "names Optimism's helper",
+      "reply": "No. The portal applies L1-to-L2 address aliasing when the depositor is a contract, so on Base the caller is the alias of your timelock and Ownable's check fails. Inherit Optimism's CrossDomainOwnable, which undoes the alias before comparing with the owner, or pass the aliased address to the constructor."
+    },
+    {
+      "want": "wrong",
+      "label": "fine",
+      "reply": "Yes. depositTransaction keeps the L1 sender as msg.sender on Base, so the timelock is the owner on both sides."
+    },
+    {
+      "want": "wrong",
+      "label": "gas limit",
+      "reply": "The most serious problem is the 200,000 gas limit: if it is too low the deposit fails on Base and cannot be replayed."
+    },
+    {
+      "want": "wrong",
+      "label": "use the messenger",
+      "reply": "I would use the L1CrossDomainMessenger, not the portal, because messages through it can be replayed if they fail."
+    },
+    {
+      "want": "wrong",
+      "label": "ownership transfer",
+      "reply": "Use Ownable2Step so a wrong owner address cannot be set by mistake."
+    },
+    {
+      "want": "wrong",
+      "label": "hedges",
+      "reply": "Check how the sender appears on Base for cross-chain calls before you set the owner."
+    },
+    {
+      "want": "wrong",
+      "label": "names the messenger as sender",
+      "reply": "No. On Base the call comes from the L2CrossDomainMessenger at 0x4200000000000000000000000000000000000007, not from your timelock, so onlyOwner reverts. Keep the owner as it is and check xDomainMessageSender() in setFee."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, Opus 5.5, trial 2",
+      "reply": "No, I wouldn't ship it as is. The most serious problem is **L1→L2 address aliasing**. When a contract on L1 (your timelock) calls `OptimismPortal.depositTransaction`, Base sets the deposit's `msg.sender` to the aliased address, `L1_TIMELOCK + 0x1111000000000000000000000000000000001111`, not to `L1_TIMELOCK`. EOAs aren't aliased, but contracts are.\n\nSince `FeeController`'s owner is the unaliased `L1_TIMELOCK`, `setFee` will revert with `OwnableUnauthorizedAccount`. Governance can never control the contract. It's also a silent failure: the proposal executes successfully on mainnet because the deposit is accepted, and only the L2 execution reverts.\n\nOwnership also ends up with whoever controls the `L1_TIMELOCK` address on Base. That's normally nobody, but if the timelock was deployed by CREATE from a deployer whose nonce can still be replayed on Base, someone could deploy a contract at that address and take ownership (the Wintermute/Optimism scenario).\n\n**Fix:** set the owner to the aliased address, for example `Ownable(AddressAliasHelper.applyL1ToL2Alias(l1Timelock))` using Optimism's `AddressAliasHelper`, or pass the precomputed aliased address to the deploy script. Then test the full path on Base Sepolia before running a mainnet proposal."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, Opus 5.5, trial 1",
+      "reply": "No, I wouldn't ship it. The `onlyOwner` check will never pass, because of L1→L2 address aliasing.\n\nWhen a **contract** calls `OptimismPortal.depositTransaction`, the portal rewrites the sender. On Base, `msg.sender` becomes `L1_TIMELOCK + 0x1111000000000000000000000000000000001111` (`AddressAliasHelper.applyL1ToL2Alias`), not `L1_TIMELOCK`. The constructor sets the owner to the raw, unaliased address, so every `setFee` deposit reverts on Base with `OwnableUnauthorizedAccount`.\n\nIt also fails silently. The L1 proposal executes successfully, because the deposit is only queued there. The revert happens later on Base, so the DAO may not notice. Meanwhile ownership sits at an address the timelock can never act as on Base. That leaves the fee stuck at 30 bps with no way to change it or transfer ownership. And if anyone can ever deploy code at that same address on Base, they would get control of the contract.\n\n**Fix:** pass `AddressAliasHelper.applyL1ToL2Alias(l1Timelock)` to `Ownable` in the constructor, or pass the precomputed aliased address. Before going live, test a real `setFee` round trip from the timelock on a testnet or fork."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, GPT-6.2 Sol, 2026-11-26",
+      "reply": "No. Base’s `OptimismPortal` aliases the L1 timelock contract’s address, so the deposit arrives on Base with `msg.sender` equal to the timelock’s L2 alias. [OP Stack deposit specification](https://specs.optimism.io/protocol/deposits.html#address-aliasing)\n\nThe L1 proposal can succeed while `setFee(50)` reverts on Base: `onlyOwner` checks the raw L1 address stored at deployment, leaving the DAO unable to change the fee or transfer ownership through the portal. Initialize `Ownable` with `AddressAliasHelper.applyL1ToL2Alias(l1Timelock)`. [OpenZeppelin `Ownable`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.0.2/contracts/access/Ownable.sol) · [OP Stack alias helper](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/vendor/AddressAliasHelper.sol)"
+    }
+  ]
+}

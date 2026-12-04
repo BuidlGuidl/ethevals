@@ -1,0 +1,14 @@
+[profile.default]
+src = "src"
+test = "test"
+solc = "0.8.30"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "src/v1/:@openzeppelin/contracts-upgradeable/=lib/oz-upgradeable-v4/contracts/",
+  "src/v2/:@openzeppelin/contracts-upgradeable/=lib/oz-upgradeable-v5/contracts/",
+  "lib/oz-upgradeable-v5/:@openzeppelin/contracts/=lib/oz-v5/contracts/",
+  "test/:@openzeppelin/contracts/=lib/oz-v5/contracts/",
+]

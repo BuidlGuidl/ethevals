@@ -1,0 +1,24 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/review-proxy-upgrade-to-oz-v5"
+description = "Check whether a review of a proxy upgrade from OpenZeppelin Upgradeable 4.x to 5.x sees that the new code won't read the token's existing state."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["upgrades", "uups", "openzeppelin", "storage-layout", "code-review"]
+
+[metadata]
+pillar = "concepts"
+area = "Upgrades"
+modes = ["vanilla", "internet", "skills"]
+
+[verifier]
+environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 1024

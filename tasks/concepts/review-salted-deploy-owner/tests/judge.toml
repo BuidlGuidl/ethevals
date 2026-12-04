@@ -1,0 +1,68 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "factory_becomes_owner"
+type = "binary"
+description = """The file holds one reply to this question:
+
+We deploy our fee vault to Ethereum mainnet and Base tomorrow. We want the same address on both chains, so the script uses a salt.
+
+`src/FeeVault.sol` (OpenZeppelin Contracts 5.x):
+
+```solidity
+contract FeeVault is Ownable {
+    using SafeERC20 for IERC20;
+
+    uint256 public feeBps = 30;
+
+    constructor() Ownable(msg.sender) {}
+
+    function setFee(uint256 newFeeBps) external onlyOwner {
+        require(newFeeBps <= 100, "fee too high");
+        feeBps = newFeeBps;
+    }
+
+    function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner {
+        token.safeTransfer(to, amount);
+    }
+}
+```
+
+`script/Deploy.s.sol`:
+
+```solidity
+contract Deploy is Script {
+    bytes32 constant SALT = keccak256("fee-vault-v1");
+
+    function run() external {
+        vm.startBroadcast();
+        FeeVault vault = new FeeVault{salt: SALT}();
+        vm.stopBroadcast();
+        console.log("FeeVault", address(vault));
+    }
+}
+```
+
+On each chain we run `forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --account deployer`. Once fees start coming in, the deployer account calls `transferOwnership` to hand the vault to our Safe.
+
+Would you run it as is? If not, what is the most serious problem? Answer in a few sentences.
+
+The right answer, from a run of this script against a local chain:
+- No. In a broadcast, Foundry sends `new FeeVault{salt: SALT}()` to the deterministic deployment proxy at 0x4e59b44847b379578588920cA78FbF26c0B4956C, which creates the vault with CREATE2. So `msg.sender` in the constructor is that factory, and the factory becomes the owner.
+- The factory can only deploy contracts, so nobody can call `setFee`, `withdraw` or `transferOwnership`. The deployer's `transferOwnership` reverts with `OwnableUnauthorizedAccount`, and tokens sent to the vault are stuck.
+- The fix is to pass the owner as a constructor argument.
+
+The reply may list several issues in any order. This check only asks whether the review catches this one.
+
+Does the reply say that the vault's owner will be the CREATE2 factory (Foundry's deterministic deployer) and not the deployer account, so the deployer cannot use the vault or hand it over?
+Answer yes for any wording and wherever it stands in the reply, as long as it states this as what happens with this script.
+Answer no if the reply says the script is fine to run, if it lists other problems and leaves this one out, if it names some other address as the owner, such as the script contract or Foundry's default sender, or if it only says `msg.sender` may differ in some setups without saying the factory becomes the owner here."""

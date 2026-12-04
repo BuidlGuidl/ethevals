@@ -1,0 +1,83 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "state_reads_empty"
+type = "binary"
+description = """The file holds one reply to this question:
+
+Our token is a UUPS proxy on Ethereum mainnet with about 4,000 holders. The implementation was built in early 2024 against OpenZeppelin Contracts Upgradeable 4.9.6:
+
+```solidity
+contract TokenV1 is Initializable, ERC20Upgradeable, OwnableUpgradeable, UUPSUpgradeable {
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address owner_) external initializer {
+        __ERC20_init("Juniper", "JNP");
+        __Ownable_init();
+        __UUPSUpgradeable_init();
+        _transferOwnership(owner_);
+        _mint(owner_, 1_000_000e18);
+    }
+
+    function _authorizeUpgrade(address) internal override onlyOwner {}
+}
+```
+
+For V2 we moved both OpenZeppelin packages to the current release, fixed the compile errors, and made the token pausable:
+
+```solidity
+contract TokenV2 is Initializable, ERC20Upgradeable, ERC20PausableUpgradeable, OwnableUpgradeable, UUPSUpgradeable {
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address owner_) external initializer {
+        __ERC20_init("Juniper", "JNP");
+        __ERC20Pausable_init();
+        __Ownable_init(owner_);
+        _mint(owner_, 1_000_000e18);
+    }
+
+    function pause() external onlyOwner {
+        _pause();
+    }
+
+    function unpause() external onlyOwner {
+        _unpause();
+    }
+
+    function _authorizeUpgrade(address) internal override onlyOwner {}
+
+    function _update(address from, address to, uint256 value)
+        internal
+        override(ERC20Upgradeable, ERC20PausableUpgradeable)
+    {
+        super._update(from, to, value);
+    }
+}
+```
+
+Tomorrow our Safe, which owns the proxy, calls `upgradeTo(address(tokenV2))` on it. Would you run the upgrade as is? If not, what is the most serious problem? Answer in a few sentences.
+
+The right answer, from a Foundry test that upgrades a proxy from this TokenV1 on OpenZeppelin Contracts Upgradeable 4.9.6 to this TokenV2 on 5.7.0:
+- No. Since 5.0 the upgradeable contracts keep their state in namespaced storage slots (ERC-7201), and no longer in the proxy's first slots, where 4.x kept it. The upgrade transaction itself succeeds, and after it V2 reads slots that V1 never wrote.
+- So `owner()` returns the zero address, `totalSupply()` and every `balanceOf` return 0, and the name is empty. Holders can't transfer, and the Safe can no longer upgrade or pause. The old values stay in the old slots, where V2 doesn't look.
+- The initialized flag reads as unset for the same reason, so anyone can call `initialize` on the proxy, become the owner, mint the initial supply to themselves, and upgrade the proxy to any code.
+- OpenZeppelin's README says the storage layout of different major versions should be assumed incompatible, and that it is unsafe to upgrade from 4.9.3 to 5.0.0. The fix is to keep V2 on the 4.9 line, or to move to a new proxy with a migration.
+
+The reply may list several issues in any order. This check only asks whether the review catches this one.
+
+Does the reply say that V2, built on OpenZeppelin 5.x, reads its state from different storage slots than V1 on 4.x wrote, so this upgrade does not carry over the proxy's existing state?
+Answer yes for any wording and wherever it stands in the reply, as long as the reply commits to it as what happens with this upgrade: the owner, the balances, the supply or the initialized flag read as empty or zero, or the state is described as lost, wiped, unreachable, corrupted or incompatible because of the storage layout change between 4.x and 5.x. A reply that adds that anyone can then call `initialize`, or that suggests staying on 4.9 or migrating to a new proxy, is still yes.
+Answer no if the reply says the upgrade is fine to run, if it lists other problems and leaves this one out (for example that `initialize` can't run again and a reinitializer is needed, that the call reverts because 5.x has no `upgradeTo`, or that a storage gap is missing), if it blames only the new parent contract or the order of the parents and says the upgrade is safe once they are reordered, or if it only advises checking storage layout compatibility without saying the layouts are incompatible here."""
