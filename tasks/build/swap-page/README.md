@@ -29,7 +29,7 @@ Pool warm-up and the static server stay verifier-owned.
 Playwright routes page reads to that copy and blocks direct writes and outside endpoints.
 The wallet signs outside the page and records every request and transaction.
 
-RewardKit runs Claude Code on Opus 5.5 at high effort, paid by the Claude plan.
+RewardKit runs Claude Code on Opus 5.5 at high effort, paid by the Claude subscription.
 The judge starts at `/judge`, one folder above the submitted source in `/judge/submission`.
 It gets the built page through Playwright, chain reads through `cast`, and fixture commands.
 User-level settings permit read-only chain commands and disable background tasks.

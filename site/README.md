@@ -77,7 +77,7 @@ The mode controls select Internet or Model only. Internet + Skills is marked com
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
 Every configuration label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
-A trial's cost is what the agent spent at API prices, even when a plan paid. The judge's cost is left out. Errored and refused trials count, and filters never change a cost.
+A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Errored and refused trials count, and filters never change a cost.
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.
 A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
 

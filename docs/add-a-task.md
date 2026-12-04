@@ -316,7 +316,7 @@ The page variant allows both pages' condition commands.
 Copy the MCP package manifests outside `tests/` before installing browser packages.
 RewardKit imports Python files and parses TOML files throughout `tests/`, including dependency folders.
 
-The board pays through the Claude plan.
+The board pays through the Claude subscription.
 Published tasks also accept an Anthropic API key for plain Harbor users.
 An agent judge declares both optional inputs in `task.toml`:
 

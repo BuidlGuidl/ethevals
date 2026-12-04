@@ -103,7 +103,7 @@ def test_opencode_gets_the_model_effort_as_its_variant(tmp_path, monkeypatch):
         asyncio.run(run(report, config, tmp_path / "out", []))
 
 
-def test_plan_reserves_no_agent_spend_for_a_plan_but_run_requires_budget(tmp_path):
+def test_plan_reserves_no_agent_spend_for_a_subscription_but_run_requires_budget(tmp_path):
     config, task = job_config(tmp_path), task_folder(tmp_path)
     args = ["--config", config, "--tasks", task, "--output", tmp_path / "out",
             "--rows", tmp_path / "missing.jsonl"]
@@ -539,7 +539,7 @@ def test_saved_timeout_keeps_its_limit_without_the_source_task(tmp_path, phase, 
 
 @pytest.mark.docker
 @pytest.mark.parametrize("paid_by", ["api_key", "plan"])
-def test_any_configured_agent_keeps_api_price_cost_when_a_plan_or_key_pays(tmp_path, monkeypatch, paid_by):
+def test_any_configured_agent_keeps_api_price_cost_when_a_subscription_or_key_pays(tmp_path, monkeypatch, paid_by):
     import os
     import shutil
 

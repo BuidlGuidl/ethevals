@@ -11,7 +11,7 @@ This ADR supersedes [ADR 0002](superseded/0002-run-evals-on-inspect.md) and [ADR
 
 We switched for four reasons:
 
-- **Plans.** Inspect makes every model call from the host, so it can't bill a Claude or ChatGPT plan, and its maintainers have said that won't change. Harbor runs the unmodified CLI in the container with the plan's token.
+- **Subscriptions.** Inspect makes every model call from the host, so it can't bill a Claude or ChatGPT subscription, and its maintainers have said that won't change. Harbor runs the unmodified CLI in the container with the subscription's token.
 - **What we publish is what we run.** The folders on Hugging Face are the folders the board runs, so an outside run and ours use the same task.
 - **Agents write tasks.** Harbor's folder is a public format agents already know, and every task proves itself with Harbor's oracle and nop agents.
 - **Codex gets current models.** ADR 0006 held Codex on GPT-5.5 because Inspect's bridge couldn't serve GPT-6's search endpoint.
@@ -48,11 +48,11 @@ We switched for four reasons:
 
 - **One job config holds the board-wide settings:** agents, models, pinned CLI versions, the Harbor version, and the time limit. No task sets its own time limit.
 - **Billing:**
-  - Claude Code runs on BuidlGuidl's Claude plan, and Codex on BuidlGuidl's ChatGPT plan, locally and on CI. The Codex login is rotated weekly.
+  - Claude Code runs on BuidlGuidl's Claude subscription, and Codex on BuidlGuidl's ChatGPT subscription, locally and on CI. The Codex login is rotated weekly.
   - OpenCode runs Kimi and GLM on OpenRouter keys.
   - The judge and the vanilla agent use API keys.
-  - On CI, each plan runs one trial at a time.
-- **Cost.** Every trial records the API-price cost of its model calls, whether a plan or a key paid, and the result records which one paid. The board shows that cost for every trial.
+  - On CI, each subscription runs one trial at a time.
+- **Cost.** Every trial records the API-price cost of its model calls, whether a subscription or an API key paid, and the result records which one paid. The board shows that cost for every trial.
 - **The budget gate stays.** A paid run plans only the missing trials, and API-key spend has to fit the budget before anything starts.
 - **The board shows a count.** A trial passes only if every check passes, and the board shows how many trials passed, such as 3 of 5. Each trial's trajectory and verifier output go to release assets, and the run drawer links the trajectory.
 - **Old results leave the board.** The 160 results from the Inspect runner are dropped, and every task runs again on Harbor.
@@ -73,20 +73,20 @@ We switched for four reasons:
 
 We take Harbor's isolation as it ships, and come back to each gap when it causes a problem.
 
-- The plan token or API key sits in the agent's container, where the agent can read it.
+- The subscription token or API key sits in the agent's container, where the agent can read it.
 - Nothing freezes the agent before the verifier. In a chain task, a process the agent left running can still act while the tests run.
 - A chain task's verifier shares the agent's container, rather than sitting on a network the agent can't reach.
 - There's no cost cap per trial, except Claude Code's own budget flag.
 - Criteria read a trajectory that the CLI writes inside the container, not a record made on the host.
-- Anthropic's terms are unclear on running a plan from CI. OpenAI's CI guide says not to use a ChatGPT login for public repositories. We run both plans on CI anyway, and stop if a provider objects or the runs break.
+- Anthropic's terms are unclear on running a subscription from CI. OpenAI's CI guide says not to use a ChatGPT login for public repositories. We run both subscriptions on CI anyway, and stop if a provider objects or the runs break.
 - ADR 0008's cheatcode gap still applies: an agent's contract can call the cheatcode address while the tests run.
 
 ## Considered options
 
-- **Keep Inspect, and export Harbor folders for outsiders.** That keeps the host-side key, the freeze, and the separate scorer. But the board couldn't use plans, and the published folders would be a second path that the board never runs.
+- **Keep Inspect, and export Harbor folders for outsiders.** That keeps the host-side key, the freeze, and the separate scorer. But the board couldn't use subscriptions, and the published folders would be a second path that the board never runs.
 - **Compile our own folder format into Harbor tasks.** It enforces more, but agents would have to learn and debug through a translation layer.
 - **Use the separate verifier for every task.** It's Harbor's coming default, but it stops the chain before the tests can read it.
-- **Run RewardKit's judge on a plan.** That sends plan credentials through a third-party library, which Anthropic's terms rule out.
+- **Run RewardKit's judge on a subscription.** That sends subscription credentials through a third-party library, which Anthropic's terms rule out.
 
 ## Changes to earlier ADRs
 
@@ -94,5 +94,5 @@ We take Harbor's isolation as it ships, and come back to each gap when it causes
 - **ADR 0008 is superseded.** The rules this ADR lists as carrying over still hold.
 - **ADR 0004 is amended.** Tasks write their own compose files. The lint still rejects privileged containers and host mounts.
 - **ADR 0005 is amended.** The reference and untouched passes become the oracle and nop runs. Paid runs still start only after merge.
-- **ADR 0006 is amended.** Claude Code and Codex run on plans, and Codex is no longer held on GPT-5.5. Each CLI uses its own search, and OpenCode keeps Exa.
+- **ADR 0006 is amended.** Claude Code and Codex run on subscriptions, and Codex is no longer held on GPT-5.5. Each CLI uses its own search, and OpenCode keeps Exa.
 - **ADR 0001 and ADR 0009 still hold,** with this ADR's words: tasks, trials, and agents on models.

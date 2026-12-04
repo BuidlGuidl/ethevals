@@ -83,7 +83,7 @@ def test_only_the_judge_key_can_enter_verifier_env(tmp_path, variable):
         lint_task(task, load_job(job_config(tmp_path)))
 
 
-def test_judge_key_cannot_alias_a_plan_token_or_exist_without_a_judge(tmp_path):
+def test_judge_key_cannot_alias_a_subscription_token_or_exist_without_a_judge(tmp_path):
     task = task_folder(tmp_path)
     add_judge(task)
     settings = task / "task.toml"
@@ -180,7 +180,7 @@ def test_export_card_explains_the_required_judge_key(tmp_path):
     output = tmp_path / "hf"
     write_hf([task], output)
     card = (output / "README.md").read_text()
-    assert "export CLAUDE_CODE_OAUTH_TOKEN='your-claude-plan-token'" in card
+    assert "export CLAUDE_CODE_OAUTH_TOKEN='your-claude-subscription-token'" in card
     assert "`[verifier.env]` in `task.toml` names the judge credential" in card
     assert (output / "tasks/concepts--question/tests/judge.toml").read_bytes() == (task / "tests/judge.toml").read_bytes()
 
@@ -368,7 +368,7 @@ def test_real_rewardkit_failure_is_a_trial_error_without_agent_retry(tmp_path, m
 
 
 @pytest.mark.docker
-def test_claude_plan_token_does_not_reach_a_shared_verifier(tmp_path, monkeypatch):
+def test_claude_subscription_token_does_not_reach_a_shared_verifier(tmp_path, monkeypatch):
     import shlex
     from harbor.agents.installed.claude_code import ClaudeCode
     from harbor.job import Job

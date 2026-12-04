@@ -32,7 +32,7 @@ The page must follow approval, deposit, delegation, receipts, and refreshed read
 | `free_submission_changed` | Free mode only: application source differs from the untouched starter | free check |
 
 RewardKit 0.2.3 owns judgment, guard, named checks, aggregation, usage records, and both reward files.
-One Claude Code agent on Opus 5.5 at high effort decides the eight workflows, paid by the Claude plan.
+One Claude Code agent on Opus 5.5 at high effort decides the eight workflows, paid by the Claude subscription.
 It reads the source bundle inside `/judge/submission` and starts one folder above it.
 Each decision includes a causal trace and file/line citations.
 It follows reachable controls through reads, UI state, handlers, transaction targets and arguments, receipts, and refresh.

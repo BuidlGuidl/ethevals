@@ -69,7 +69,7 @@ class AgentSettings(Declaration):
     @model_validator(mode="after")
     def require_plan_credential(self):
         if self.paid_by == "plan" and not (self.required_env or self.required_files):
-            raise ValueError("A plan entry must declare a credential requirement")
+            raise ValueError("A subscription-paid entry must declare a credential requirement")
         return self
 
 
@@ -131,11 +131,11 @@ def check_credentials(agent: AgentSettings, key: str) -> None:
         try:
             parsed = json.loads(path.read_text())
         except (ValueError, OSError) as error:
-            raise ValueError(f"{key}: {path}: credential must contain plan tokens") from error
+            raise ValueError(f"{key}: {path}: credential must contain subscription tokens") from error
         if credential.policy == "plan_tokens" and (
             not isinstance(parsed, dict) or parsed.get("auth_mode") != "chatgpt"
             or not isinstance(parsed.get("tokens"), dict)
             or not isinstance(parsed["tokens"].get("access_token"), str)
             or not parsed["tokens"]["access_token"].strip()
         ):
-            raise ValueError(f"{key}: {path}: credential must contain ChatGPT plan tokens with auth_mode=chatgpt")
+            raise ValueError(f"{key}: {path}: credential must contain ChatGPT subscription tokens with auth_mode=chatgpt")

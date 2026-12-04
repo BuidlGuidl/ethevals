@@ -33,13 +33,13 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
 
 `oracle` applies the solution and runs the checks.
 It checks that the task works; it does not measure a real agent.
-A real agent needs a model API key or plan authentication.
+A real agent needs a model API key or subscription authentication.
 
 ## Tasks that need a chain or an agent judge
 
 Some tasks need an RPC URL to fork a chain.
 Tasks with an agent judge need either `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` for judging.
-The plan token wins when both are set.
+The subscription token wins when both are set.
 Plain Harbor runs the criteria as well as the code checks, with no ETH Evals install.
 Judge tools install from the task's own tests.
 
@@ -51,13 +51,13 @@ Set these variables in your shell:
 
 ```sh
 export MAINNET_RPC_URL='your-mainnet-rpc-url'
-export CLAUDE_CODE_OAUTH_TOKEN='your-claude-plan-token'
+export CLAUDE_CODE_OAUTH_TOKEN='your-claude-subscription-token'
 export OPENROUTER_API_KEY='your-agent-api-key'
 ```
 
 The RPC provider must serve historical state at the pinned block.
-The Claude plan pays for the judge in this example.
-To use API billing for the judge, unset the plan token and set `ANTHROPIC_API_KEY` instead.
+The Claude subscription pays for the judge in this example.
+To use API billing for the judge, unset the subscription token and set `ANTHROPIC_API_KEY` instead.
 The OpenRouter key pays for the agent's model calls.
 
 Run the task:
@@ -79,14 +79,14 @@ A trial passes when its reward is 1.
 Each example below runs the agent registries task, which needs no RPC URL or judge key.
 Choose one agent and set up its credentials.
 
-A ChatGPT or Claude plan can pay for the agent.
+A ChatGPT or Claude subscription can pay for the agent.
 For the treasury task, keep the RPC URL and judge key from the earlier example.
 Either judge credential works with plain Harbor.
 
 <details>
-<summary>Codex with a ChatGPT plan or OpenAI API key</summary>
+<summary>Codex with a ChatGPT subscription or OpenAI API key</summary>
 
-### With a ChatGPT plan
+### With a ChatGPT subscription
 
 Install [Codex](https://developers.openai.com/codex/cli/), then sign in and run the task:
 
@@ -108,7 +108,7 @@ See [Codex authentication](https://developers.openai.com/codex/auth) for login a
 
 ### With an OpenAI API key
 
-Clear the plan settings, set your key, and run the task:
+Clear the subscription settings, set your key, and run the task:
 
 ```sh
 unset CODEX_FORCE_AUTH_JSON CODEX_AUTH_JSON_PATH
@@ -124,9 +124,9 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
 </details>
 
 <details>
-<summary>Claude Code with a Claude plan or Anthropic API key</summary>
+<summary>Claude Code with a Claude subscription or Anthropic API key</summary>
 
-### With a Claude plan
+### With a Claude subscription
 
 Install [Claude Code](https://code.claude.com/docs/en/setup), then create a token:
 
@@ -137,7 +137,7 @@ claude setup-token
 Copy the returned token into `CLAUDE_CODE_OAUTH_TOKEN`, then run the task:
 
 ```sh
-export CLAUDE_CODE_OAUTH_TOKEN='your-plan-token'
+export CLAUDE_CODE_OAUTH_TOKEN='your-subscription-token'
 export CLAUDE_FORCE_OAUTH=YES
 
 harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
@@ -147,11 +147,11 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
   --n-concurrent 1
 ```
 
-`CLAUDE_FORCE_OAUTH` tells Harbor to use the plan for the agent.
+`CLAUDE_FORCE_OAUTH` tells Harbor to use the subscription for the agent.
 
 ### With an Anthropic API key
 
-Clear the plan settings, set your key, and run the task:
+Clear the subscription settings, set your key, and run the task:
 
 ```sh
 unset CLAUDE_CODE_OAUTH_TOKEN CLAUDE_FORCE_OAUTH
@@ -165,7 +165,7 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
 ```
 
 For a judged task, the same Anthropic API key can pay for its judge.
-If the plan token is also set, the judge uses the plan instead.
+If the subscription token is also set, the judge uses the subscription instead.
 
 </details>
 

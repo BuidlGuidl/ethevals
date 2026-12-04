@@ -31,7 +31,7 @@ Whole-file checks hashes cannot express that code records still stand.
   `ETHEVALS_REGRADE_ITEM` tells the tests to preserve saved evidence and skip live-trial steps.
   Treasury keeps exactly the code records it still defines and rejects a missing record.
   Voting keeps its compile record, source bundle, and source manifest without building or bundling again.
-  Every current judge runs through the task's helper with the plan credential.
+  Every current judge runs through the task's helper with the subscription credential.
   The regrade never reuses saved judge answers.
 - Recovery keeps trial identity, agent, model, model cost, and trajectory.
   It replaces checks, status, check output, checks hash, checks generation, regrade time, and judge fields.

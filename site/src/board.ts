@@ -87,8 +87,8 @@ export interface ConfigurationSummary {
   missing: number;
   cost: number | null;
   tokens: number | null;
-  // Some trial ran on a plan, so its cost is what the API would have charged.
-  plan: boolean;
+  // A subscription paid for some trial, so its cost is what the API would have charged.
+  subscription: boolean;
 }
 export interface BoardData {
   demo: boolean;
@@ -205,7 +205,7 @@ export function configurationSummary(rows: Table["pillars"], key: string): Confi
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
     passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
-    cost: summary.cost, tokens: summary.tokens, plan: trials.some((trial) => trial.paid_by === "plan"),
+    cost: summary.cost, tokens: summary.tokens, subscription: trials.some((trial) => trial.paid_by === "plan"),
   };
 }
 

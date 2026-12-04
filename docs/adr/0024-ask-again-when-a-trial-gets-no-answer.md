@@ -16,7 +16,7 @@ An agent's refusal was an error that never got a retry and stayed out of the sco
 - **No answer twice is a fail.** It counts in the score like any other fail.
 - **The row says what happened.** It records that the trial got no answer and the stop reason the provider gave, so the board can label the trial.
 - **One rule covers agents and bare models.**
-- **Other errors keep their rule.** A crash or a plan limit still gets one retry on the next CI run.
+- **Other errors keep their rule.** A crash or a subscription limit still gets one retry on the next CI run.
 - **The second ask reserves no extra budget.** A try that ends in no answer has spent little, and the budget gate stays as it was.
 - **The fourteen saved rows become errors,** so the next CI run gives each one a fresh trial.
 

@@ -2,7 +2,7 @@
 status: superseded by ADR-0026 and ADR-0029
 ---
 
-The voting page's checks now run in the task's agent judge, under [ADR 0026](../0026-judges-use-agents-and-the-claude-plan.md) and [ADR 0029](../0029-regrade-pages-from-saved-work.md).
+The voting page's checks now run in the task's agent judge, under [ADR 0026](../0026-judges-use-agents-and-the-claude-subscription.md) and [ADR 0029](../0029-regrade-pages-from-saved-work.md).
 
 # Fail voting pages that claim no proposals
 
