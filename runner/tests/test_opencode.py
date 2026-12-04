@@ -69,8 +69,8 @@ except urllib.error.HTTPError:
 @pytest.mark.docker
 def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeypatch):
     # With a plugin configured, OpenCode's start installs @opencode-ai/plugin unless it is already in place.
-    # In CI that install took minutes of each trial's time limit, and the container's memory cap killed
-    # OpenCode in about one trial in ten (ADR 0040). The agent install now puts the package in place.
+    # In CI that install took minutes of each trial's time limit, and the environment's memory cap killed
+    # OpenCode in about one trial in ten (ADR 0040). Installing the harness now puts the package in place.
     import asyncio
     from harbor.environments.factory import EnvironmentFactory
     from harbor.models.task.task import Task

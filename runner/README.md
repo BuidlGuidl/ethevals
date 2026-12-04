@@ -192,11 +192,11 @@ The workflow needs these GitHub secrets:
 - `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
 - `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
-  Its agent install also installs the plugin's npm package, so OpenCode's start installs nothing ([ADR 0040](../docs/adr/0040-install-opencode-plugin-package-during-agent-install.md)).
+  Installing the harness also installs the plugin's npm package, so OpenCode's start installs nothing ([ADR 0040](../docs/adr/0040-install-opencode-plugin-package-with-the-harness.md)).
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
-The job graph is `plan → key-trials, plan-trials, and regrade → publish`.
+The job graph is `plan → key-trials, subscription-trials, and regrade → publish`.
 The plan reads current `main`; later jobs check out its saved SHA.
 Each trial or regrade CI job downloads the exact plan artifact named by its plan job's output.
 Resuming only failed jobs keeps that output.
@@ -214,14 +214,14 @@ Only a regrade that needs a judge receives the judge credential.
 The plan also limits each release to 1,000 assets and defers work beyond that limit.
 The plan lists regrade batches deferred by job or asset limits.
 Later runs pick up deferred trials and regrades.
-Plan-paid and key-paid trials run in two matrices of CI jobs, `plan-trials` and `key-trials`, with the same steps.
-Plan groups use the configured agent name, so models and modes using the same plan share five lanes and run five trials at once.
-Plan lanes span CI runs, since every trial in a group shares one credential.
+Subscription-paid and key-paid trials run in two matrices of CI jobs, `subscription-trials` and `key-trials`, with the same steps.
+Trials group by the harness their agent config names, so models and modes on the same subscription share five lanes and run five trials at once.
+Subscription lanes span CI runs, since every trial in a group shares one subscription.
 Key-paid trials have no lanes. A free runner takes the next key-paid trial, in plan order.
-GitHub Free runs 20 jobs at once. The plan leaves 2 runners for pull-request checks and one for each plan lane the run uses, and key-paid trials get the rest, at least 10.
-A run with no plan-paid trials runs 18 key-paid trials at once; one with five or more trials on each of two plans runs 10.
+GitHub Free runs 20 jobs at once. The plan leaves 2 runners for pull-request checks and one for each subscription lane the CI run uses, and key-paid trials get the rest, at least 10.
+A CI run with no subscription-paid trials runs 18 key-paid trials at once; one with five or more trials on each of two subscriptions runs 10.
 The limit is set when the plan job runs. It does not count regrade jobs or the other workflows a push to `main` starts, which use the same 20 runners; a job that finds no free runner waits.
-A key-paid trial's judge still uses the judge's plan credential, so as many judges as key-paid trials can run at once.
+A key-paid trial's judge still uses the judge's subscription, so as many judges as key-paid trials can run at once.
 One job runs all of a model's vanilla trials, since each is one API call and shorter than the job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
@@ -234,7 +234,7 @@ The job config forces Codex plan payment and requires plan tokens in its credent
 Local and CI trials use the same credential check.
 The judge plan token enters only the verifier's commands; agent commands use their own configured credentials.
 The run step allows 190 minutes; the job allows 240 minutes for setup, builds, and uploads too.
-A step after it prints any out-of-memory kill in the runner's kernel log, since Harbor removes the trial's container. It never fails the job.
+A step after it prints any out-of-memory kill in the runner's kernel log, since Harbor removes the trial's environment. It never fails the job.
 Each trial or regrade job uploads only `results/ci-run/public/` after success or failure.
 CI artifacts remain available for 14 days.
 Before the artifact upload, a separate step uploads checked Harbor jobs publicly to the configured Hub org.

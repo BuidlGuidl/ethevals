@@ -32,8 +32,8 @@ def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expect
     plan_context = {
         "github.run_id": "40826749924", "github.run_attempt": str(plan_attempt),
         "steps.plan.outputs.key_matrix": '{"include":[]}', "steps.plan.outputs.key_trials": "1",
-        "steps.plan.outputs.key_max_parallel": "18", "steps.plan.outputs.plan_matrix": '{"include":[]}',
-        "steps.plan.outputs.plan_trials": "0",
+        "steps.plan.outputs.key_max_parallel": "18", "steps.plan.outputs.subscription_matrix": '{"include":[]}',
+        "steps.plan.outputs.subscription_trials": "0",
         "steps.plan.outputs.scheduled_trials": "1", "steps.plan.outputs.sha": "a" * 40,
         "steps.plan.outputs.regrade_matrix": '{"include":[]}', "steps.plan.outputs.scheduled_regrades": "0", "steps.plan.outputs.deferred_regrades": "0",
     }
@@ -64,9 +64,9 @@ def test_paid_workflow_limits_secrets_to_the_steps_that_use_them():
     assert exposed == {
         ("plan", "Check the budget and emit the matrix"): {name: "${{ secrets." + name + " }}" for name in rpc_names},
         **{(job, "Run one planned trial"): {name: "${{ secrets." + name + " }}" for name in trial_names}
-           for job in ("key-trials", "plan-trials")},
+           for job in ("key-trials", "subscription-trials")},
         **{(job, "Upload checked trials to Harbor Hub"): {"HARBOR_API_KEY": "${{ secrets.HARBOR_API_KEY }}"}
-           for job in ("key-trials", "plan-trials")},
+           for job in ("key-trials", "subscription-trials")},
         ("regrade", "Regrade saved trials with the judge"): {"CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"},
         ("regrade", "Regrade saved work in a fresh trial environment"): {
             name: "${{ secrets." + name + " }}" for name in ["CLAUDE_CODE_OAUTH_TOKEN", *rpc_names]},
@@ -163,7 +163,7 @@ def test_ci_plan_defers_tasks_with_missing_compose_host_variable(tmp_path, monke
     assert "deferred trials because ARCHIVE_RPC_URL is unset" in result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert emitted == {"key_matrix": '{"include":[]}', "key_trials": "0", "key_max_parallel": "18",
-                       "plan_matrix": '{"include":[]}', "plan_trials": "0", "scheduled_trials": "0",
+                       "subscription_matrix": '{"include":[]}', "subscription_trials": "0", "scheduled_trials": "0",
                        "regrade_matrix": '{"include":[]}', "scheduled_regrades": "0", "deferred_regrades": "0"}
     assert json.loads((output / "trials.json").read_text()) == []
     # The same task becomes eligible as soon as its declared input exists.
@@ -199,58 +199,59 @@ def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
     assert (report["missing_trials"], report["worst_case_usd"]) == (2, 0)
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert emitted == {"key_matrix": '{"include":[]}', "key_trials": "0", "key_max_parallel": "18",
-                       "plan_matrix": '{"include":[]}', "plan_trials": "0", "scheduled_trials": "0",
+                       "subscription_matrix": '{"include":[]}', "subscription_trials": "0", "scheduled_trials": "0",
                        "regrade_matrix": '{"include":[]}', "scheduled_regrades": "0", "deferred_regrades": "0"}
     assert not (output / "jobs").exists()
 
 
-# GitHub Free runs 20 jobs at once. Two stay free for PR checks, and each plan group keeps a runner per lane it uses, up to 5.
+# GitHub Free runs 20 jobs at once. Two stay free for PR checks, and each subscription keeps a runner per lane it uses, up to 5.
 # Key-paid trials never get fewer than the 10 they had as lanes.
-@pytest.mark.parametrize(("plan_agents", "attempts", "plan_jobs", "key_max_parallel"), [
+@pytest.mark.parametrize(("subscription_agents", "trials", "subscription_jobs", "key_max_parallel"), [
     ({}, 2, [], "18"),
-    ({"local": "nop"}, 3, [("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"), ("local", 3, "plan-nop-2")], "15"),
-    ({"local": "nop"}, 7, [("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"), ("local", 3, "plan-nop-2"),
-                           ("local", 4, "plan-nop-3"), ("local", 5, "plan-nop-4"), ("local", 6, "plan-nop-0"),
-                           ("local", 7, "plan-nop-1")], "13"),
-    ({"local": "nop", "other-plan": "other"}, 5, [
-        ("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"), ("local", 3, "plan-nop-2"), ("local", 4, "plan-nop-3"),
-        ("local", 5, "plan-nop-4"), ("other-plan", 1, "plan-other-0"), ("other-plan", 2, "plan-other-1"),
-        ("other-plan", 3, "plan-other-2"), ("other-plan", 4, "plan-other-3"), ("other-plan", 5, "plan-other-4")], "10"),
-    # Two models on one plan share its lanes and its credential.
-    ({"local": "nop", "other-model": "nop"}, 2, [("local", 1, "plan-nop-0"), ("local", 2, "plan-nop-1"),
-                                                 ("other-model", 1, "plan-nop-2"), ("other-model", 2, "plan-nop-3")], "14"),
-], ids=["no plan-paid jobs", "fewer than the lanes", "more than the lanes", "two plan groups", "two models on one plan"])
-def test_ci_plan_keeps_plan_lanes_and_lets_key_trials_share_the_runners_left(tmp_path, plan_agents, attempts, plan_jobs,
-                                                                             key_max_parallel):
+    ({"local": "nop"}, 3, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2")], "15"),
+    ({"local": "nop"}, 7, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2"),
+                           ("local", 4, "subscription-nop-3"), ("local", 5, "subscription-nop-4"), ("local", 6, "subscription-nop-0"),
+                           ("local", 7, "subscription-nop-1")], "13"),
+    ({"local": "nop", "other-subscription": "other"}, 5, [
+        ("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2"), ("local", 4, "subscription-nop-3"),
+        ("local", 5, "subscription-nop-4"), ("other-subscription", 1, "subscription-other-0"), ("other-subscription", 2, "subscription-other-1"),
+        ("other-subscription", 3, "subscription-other-2"), ("other-subscription", 4, "subscription-other-3"), ("other-subscription", 5, "subscription-other-4")], "10"),
+    # Two models on one subscription share its lanes.
+    ({"local": "nop", "other-model": "nop"}, 2, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"),
+                                                 ("other-model", 1, "subscription-nop-2"), ("other-model", 2, "subscription-nop-3")], "14"),
+], ids=["no subscription-paid trials", "fewer than the lanes", "more than the lanes", "two subscriptions",
+        "two models on one subscription"])
+def test_ci_plan_keeps_subscription_lanes_and_lets_key_trials_share_the_runners_left(
+        tmp_path, subscription_agents, trials, subscription_jobs, key_max_parallel):
     config = job_config(tmp_path)
     data = json.loads(config.read_text())
-    plan_agent = data["agents"].pop("local")
-    data["models"] = {key: {"name": f"local/{key}"} for key in [*plan_agents, "key"]}
-    data["agents"] = {key: {**plan_agent, "name": name, "model": key} for key, name in plan_agents.items()}
-    data["agents"]["key"] = {**plan_agent, "name": "key-agent", "model": "key", "paid_by": "api_key"}
+    paid_agent = data["agents"].pop("local")
+    data["models"] = {key: {"name": f"local/{key}"} for key in [*subscription_agents, "key"]}
+    data["agents"] = {key: {**paid_agent, "name": name, "model": key} for key, name in subscription_agents.items()}
+    data["agents"]["key"] = {**paid_agent, "name": "key-agent", "model": "key", "paid_by": "api_key"}
     config.write_text(json.dumps(data))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
-                 "--tasks", task_folder(tmp_path), "--budget", 100, "--n-attempts", attempts,
+                 "--tasks", task_folder(tmp_path), "--budget", 100, "--n-attempts", trials,
                  "--rows", tmp_path / "none", "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    plan_matrix = json.loads(emitted["plan_matrix"])["include"]
-    assert [(row["agent_key"], row["trial"], row["lane"]) for row in plan_matrix] == plan_jobs
+    subscription_matrix = json.loads(emitted["subscription_matrix"])["include"]
+    assert [(row["agent_key"], row["trial"], row["lane"]) for row in subscription_matrix] == subscription_jobs
     key_matrix = json.loads(emitted["key_matrix"])["include"]
     # Key-paid trials carry no lane, and stay in plan order.
     assert [{key: row[key] for key in row if key != "index"} for row in key_matrix] == [
         {"agent_key": "key", "mode": "internet", "task_id": "concepts/question", "trial": trial}
-        for trial in range(1, attempts + 1)]
-    assert (emitted["key_trials"], emitted["plan_trials"]) == (str(attempts), str(len(plan_jobs)))
+        for trial in range(1, trials + 1)]
+    assert (emitted["key_trials"], emitted["subscription_trials"]) == (str(trials), str(len(subscription_jobs)))
     assert emitted["key_max_parallel"] == key_max_parallel
-    assert emitted["scheduled_trials"] == str(attempts + len(plan_jobs))
-    trials = json.loads((output / "trials.json").read_text())
+    assert emitted["scheduled_trials"] == str(trials + len(subscription_jobs))
+    planned = json.loads((output / "trials.json").read_text())
     # Both matrices index one saved plan, so each job runs its own trial.
-    assert [trials[row["index"]]["missing"][0]["agent_key"] for row in plan_matrix + key_matrix] == (
-        [agent for agent, _, _ in plan_jobs] + ["key"] * attempts)
-    assert sorted(row["index"] for row in plan_matrix + key_matrix) == list(range(len(trials)))
-    assert all(not Path(row["task_path"]).is_absolute() for report in trials for row in report["missing"])
+    assert [planned[row["index"]]["missing"][0]["agent_key"] for row in subscription_matrix + key_matrix] == (
+        [agent for agent, _, _ in subscription_jobs] + ["key"] * trials)
+    assert sorted(row["index"] for row in subscription_matrix + key_matrix) == list(range(len(planned)))
+    assert all(not Path(row["task_path"]).is_absolute() for report in planned for row in report["missing"])
 
 
 def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
@@ -286,7 +287,7 @@ def test_ci_defers_plan_trials_beyond_github_queue_capacity(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert emitted["scheduled_trials"] == "100"
-    assert len(json.loads(emitted["plan_matrix"])["include"]) == 100
+    assert len(json.loads(emitted["subscription_matrix"])["include"]) == 100
     assert "Deferred 5 trials" in result.stderr
 
 

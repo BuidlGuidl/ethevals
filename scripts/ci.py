@@ -27,15 +27,15 @@ BASE_BRANCH = "main"
 RESULTS_BRANCH = "ci/results"
 GITHUB_RUNNERS = 20  # GitHub Free runs 20 jobs at once across the organization
 PR_CHECK_RUNNERS = 2  # left free so pull-request checks don't wait behind trials
-MIN_KEY_RUNNERS = 10  # key-paid trials at once when both plans are busy, as many as the old key lanes
-# Each plan lane is one GitHub concurrency group, so it runs one trial at a time.
-PLAN_LANES = 5  # trials at once on one plan credential
+MIN_KEY_RUNNERS = 10  # key-paid trials at once when both subscriptions are busy, as many as the old key lanes
+# Each subscription lane is one GitHub concurrency group, so it runs one trial at a time.
+SUBSCRIPTION_LANES = 5  # trials at once on one subscription
 
 
-def key_max_parallel(plan_counts):
-    """Key-paid trials get the runners left after PR checks and this run's plan lanes, and never fewer than before."""
-    plan_runners = sum(min(count, PLAN_LANES) for count in plan_counts.values())
-    return max(MIN_KEY_RUNNERS, GITHUB_RUNNERS - PR_CHECK_RUNNERS - plan_runners)
+def key_max_parallel(subscription_counts):
+    """Key-paid trials get the runners left after PR checks and this CI run's subscription lanes, never fewer than before."""
+    subscription_runners = sum(min(count, SUBSCRIPTION_LANES) for count in subscription_counts.values())
+    return max(MIN_KEY_RUNNERS, GITHUB_RUNNERS - PR_CHECK_RUNNERS - subscription_runners)
 
 
 def command(*args, **kwargs):
@@ -94,8 +94,8 @@ def plan_trials(args, run_args):
             deferred_regrades += 1
             print(f"Deferred regrade {row['task_id']}, {row['model']}, trial {row['trial']}: {row['defer_reason']}", file=sys.stderr)
     (args.output / "plan.json").write_text(json.dumps(report, indent=2) + "\n")
-    # A zero CI budget disables even plan-paid trials whose API reserve is zero.
-    scheduled, key_matrix, plan_matrix, plan_counts, vanilla_jobs = [], [], [], {}, {}
+    # A zero CI budget disables even subscription-paid trials whose API reserve is zero.
+    scheduled, key_matrix, subscription_matrix, subscription_counts, vanilla_jobs = [], [], [], {}, {}
     regrades, regrade_matrix, asset_count = [], [], 0
     if report["within_budget"] and options.budget and options.budget > 0:
         batches = {}
@@ -138,7 +138,7 @@ def plan_trials(args, run_args):
                 asset_count += 3
                 continue
             # GitHub accepts at most 100 pending jobs per concurrency group.
-            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000 or group and plan_counts.get(group, 0) == 100:
+            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000 or group and subscription_counts.get(group, 0) == 100:
                 continue
             index = len(scheduled)
             scheduled.append({"missing": [item], "selected": [trial_identity(row)],
@@ -150,10 +150,10 @@ def plan_trials(args, run_args):
                      **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
                         else {"task_id": row["task_id"], "trial": row["trial"]})}
             if group:
-                # Plan lanes span CI runs, since every trial in the group shares one credential.
-                entry["lane"] = f"plan-{group}-{plan_counts.get(group, 0) % PLAN_LANES}"
-                plan_counts[group] = plan_counts.get(group, 0) + 1
-                plan_matrix.append(entry)
+                # Subscription lanes span CI runs, since every trial in the group shares one subscription.
+                entry["lane"] = f"subscription-{group}-{subscription_counts.get(group, 0) % SUBSCRIPTION_LANES}"
+                subscription_counts[group] = subscription_counts.get(group, 0) + 1
+                subscription_matrix.append(entry)
             else:
                 # Key-paid trials have no lane: a free runner takes the next one in plan order.
                 key_matrix.append(entry)
@@ -166,9 +166,9 @@ def plan_trials(args, run_args):
         with args.github_output.open("a") as output:
             output.write(f"key_matrix={json.dumps({'include': key_matrix}, separators=(',', ':'))}\n")
             output.write(f"key_trials={len(key_matrix)}\n")
-            output.write(f"key_max_parallel={key_max_parallel(plan_counts)}\n")
-            output.write(f"plan_matrix={json.dumps({'include': plan_matrix}, separators=(',', ':'))}\n")
-            output.write(f"plan_trials={len(plan_matrix)}\n")
+            output.write(f"key_max_parallel={key_max_parallel(subscription_counts)}\n")
+            output.write(f"subscription_matrix={json.dumps({'include': subscription_matrix}, separators=(',', ':'))}\n")
+            output.write(f"subscription_trials={len(subscription_matrix)}\n")
             output.write(f"scheduled_trials={len(scheduled)}\n")
             output.write(f"regrade_matrix={json.dumps({'include': regrade_matrix}, separators=(',', ':'))}\n")
             output.write(f"scheduled_regrades={len(regrades)}\n")

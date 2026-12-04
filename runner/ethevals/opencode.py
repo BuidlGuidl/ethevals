@@ -24,7 +24,7 @@ class OpenCode(HarborOpenCode):
         """Install OpenCode, then the plugin package OpenCode would otherwise install when it starts.
 
         With a plugin configured, OpenCode's start installs `@opencode-ai/plugin` into its config folder,
-        which takes minutes and gigabytes of memory inside the trial's time limit (ADR 0040).
+        which can take minutes and about a gigabyte of memory inside the trial's time limit (ADR 0040).
         OpenCode skips that install when the folder has `node_modules` and a lockfile listing the package,
         which is what plain npm leaves here.
         """

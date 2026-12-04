@@ -36,8 +36,8 @@ def _release_files(repo: str, tag: str) -> dict[str, int]:
 def _stable_archive(path: Path) -> Iterator[tarfile.TarFile]:
     """Write a .tar.gz whose bytes depend only on file names, contents, and modes.
 
-    Each attempt downloads the trial files again, so their times and owners change. Leaving those
-    out keeps the size equal and lets a rerun skip files already on the release.
+    Each time the publish job runs again it downloads the trial files again, so their times and owners
+    change. Leaving those out keeps the size equal, so files already on the release are skipped.
     """
     with (path.open("wb") as raw,
           gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as packed,

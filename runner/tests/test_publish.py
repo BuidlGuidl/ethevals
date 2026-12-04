@@ -82,7 +82,7 @@ def test_continue_sends_again_a_file_github_never_finished(tmp_path, release_git
     assert_uploaded(report, release_github)
 
 
-def test_rerun_with_freshly_downloaded_trial_files_uploads_nothing(tmp_path, release_github, monkeypatch):
+def test_publishing_again_with_freshly_downloaded_trial_files_uploads_nothing(tmp_path, release_github, monkeypatch):
     row = recorded_row(tmp_path)
     trial = Path(row["verifier_files"]).parent
     (trial / "artifacts/workspace/src").mkdir(parents=True)
@@ -107,7 +107,7 @@ def test_rerun_with_freshly_downloaded_trial_files_uploads_nothing(tmp_path, rel
     built = archives()
     assert len(built) == 2
     download_again(1_764_899_999_987_654_321)
-    # The later attempt also runs at a later time.
+    # Publishing again also happens at a later time.
     monkeypatch.setattr(time, "time", lambda: 1_764_900_000.0)
     second = publish_logs(tmp_path / "release", "owner/repo", "12", "a" * 40, publish=True, rows=[row])
     assert release_github.sent == []

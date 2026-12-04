@@ -28,8 +28,8 @@ jobs:
       key_matrix: ${{ steps.plan.outputs.key_matrix }}
       key_trials: ${{ steps.plan.outputs.key_trials }}
       key_max_parallel: ${{ steps.plan.outputs.key_max_parallel }}
-      plan_matrix: ${{ steps.plan.outputs.plan_matrix }}
-      plan_trials: ${{ steps.plan.outputs.plan_trials }}
+      subscription_matrix: ${{ steps.plan.outputs.subscription_matrix }}
+      subscription_trials: ${{ steps.plan.outputs.subscription_trials }}
       scheduled_trials: ${{ steps.plan.outputs.scheduled_trials }}
       regrade_matrix: ${{ steps.plan.outputs.regrade_matrix }}
       scheduled_regrades: ${{ steps.plan.outputs.scheduled_regrades }}
@@ -85,9 +85,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.key_matrix) }}
-      # A free runner takes the next key-paid trial. The plan leaves runners for PR checks and this run's plan lanes.
+      # A free runner takes the next key-paid trial. The plan leaves runners for PR checks and this CI run's subscription lanes.
       max-parallel: ${{ fromJSON(needs.plan.outputs.key_max_parallel) }}
-    # The plan-trials job runs these same steps.
+    # The subscription-trials job runs these same steps.
     steps: &trial-steps
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -118,7 +118,7 @@ jobs:
         run: >-
           uv run python scripts/ci.py run-trial --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
-      # Harbor removes the trial's container, but the runner's kernel log keeps any out-of-memory kill.
+      # Harbor removes the trial's environment, but the runner's kernel log keeps any out-of-memory kill.
       - name: Show out-of-memory kills
         if: always()
         continue-on-error: true
@@ -142,17 +142,17 @@ jobs:
           if-no-files-found: warn
           # The publication check covers hidden files, such as an agent's .gitignore.
           include-hidden-files: true
-  plan-trials:
+  subscription-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan
-    if: needs.plan.outputs.plan_trials != '0'
+    if: needs.plan.outputs.subscription_trials != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.plan_matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.subscription_matrix) }}
     concurrency:
-      # Plan lanes are shared across runs, since each plan group shares one credential.
+      # Subscription lanes are shared across CI runs, since each group shares one subscription.
       group: ethevals-${{ matrix.lane }}
       queue: max
       cancel-in-progress: false
@@ -213,7 +213,7 @@ jobs:
           include-hidden-files: true
   publish:
     name: Publish results
-    needs: [plan, key-trials, plan-trials, regrade]
+    needs: [plan, key-trials, subscription-trials, regrade]
     if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.plan.outputs.scheduled_trials != '0' || needs.plan.outputs.scheduled_regrades != '0')
     runs-on: ubuntu-latest
     timeout-minutes: 180
