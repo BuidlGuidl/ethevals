@@ -155,6 +155,36 @@ _Avoid_: log, transcript, trace
 **Free check**:
 The checks a pull request runs with no model calls: lint, an oracle check where the solution passes every check, and a nop check where untouched work fails.
 
+## How CI executes trials
+
+**Runner**:
+The program in this repo that works out the plan, executes jobs, and saves trials.
+_Avoid_: runner for a CI machine
+
+**CI run**:
+One run of the trial results workflow on GitHub. It plans the missing trials, executes them in CI jobs, and publishes the results.
+_Avoid_: run
+
+**CI job**:
+One unit of a CI run, executed on its own CI machine: the plan, a trial, a regrade, or the publish.
+_Avoid_: job
+
+**CI machine**:
+A computer GitHub lends a CI job for as long as it executes. GitHub calls it a runner.
+_Avoid_: runner
+
+**Lane**:
+A single-file line that subscription-paid trials wait in during a CI run. Each lane executes one trial at a time, so a subscription's lanes limit how many of its trials execute at once. API-paid trials have no lanes and share one limit.
+_Avoid_: queue, slot
+
+**Subscription-paid, API-paid**:
+A trial whose model calls a subscription pays for, or an API key pays for.
+_Avoid_: plan-paid, key-paid
+
+**Re-run failed CI jobs**:
+Executing again only the CI jobs that failed in a CI run. Trials that finished are kept.
+_Avoid_: rerun, resume, attempt
+
 ## How tasks are grouped
 
 **Domain**:
