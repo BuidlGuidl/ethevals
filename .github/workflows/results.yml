@@ -146,8 +146,8 @@ jobs:
           include-hidden-files: true
   # A subscription executes at most 5 of its trials at once. GitHub's only limit above one at a time is a matrix's
   # max-parallel, so each subscription has its own job, named in SUBSCRIPTION_JOBS in scripts/ci.py.
-  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time,
-  # re-runs of failed CI jobs included.
+  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time.
+  # A re-run of failed CI jobs waits in that group and keeps to max-parallel.
   claude-code-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan

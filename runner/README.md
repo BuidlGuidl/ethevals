@@ -178,6 +178,7 @@ Paid judge calls still require explicit spending intent and a reviewed budget.
 [checks.yml](../.github/workflows/checks.yml) runs free checks on pull requests without provider secrets.
 It runs the [Harbor free check](../docs/harbor.md) on the tasks a pull request can affect.
 [checks-every-task.yml](../.github/workflows/checks-every-task.yml) runs it on every task after every push to `main` except results-only pushes, and a maintainer can start it by hand.
+It sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL. The manual [fork check](../docs/harbor.md) runs those.
 Nothing waits on it. A newer push checks the same tasks, so it cancels the checks still executing for an older push.
 A run started by hand and a re-run cancel nothing, and nothing cancels them.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
@@ -223,8 +224,9 @@ API-paid trials have one matrix, `api-trials`. Each subscription has its own, `c
 Any waiting trial of a matrix can take the next idle CI machine, up to the matrix's limit. GitHub promises no order.
 A subscription's matrix executes at most 5 trials at once ([ADR 0042](../docs/adr/0042-limit-each-subscription-with-its-own-trial-ci-job.md)).
 Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share that limit.
-The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time, re-runs of failed CI jobs included.
-GitHub's only limit above one at a time is a matrix's, so a new subscription needs four edits: its own trial CI job in the workflow, the plan CI job's two outputs for it, a place in `publish`'s `needs`, and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
+The limit counts the trials of one CI run. It holds for the subscription because the workflow's concurrency group executes one CI run at a time, and a re-run of failed CI jobs waits in that group and keeps to the matrix's limit.
+GitHub's only limit above one at a time is a matrix's, so a new subscription needs four edits to the workflow and the planner: its own trial CI job in the workflow, the plan CI job's two outputs for it, a place in `publish`'s `needs`, and its name in `SUBSCRIPTION_JOBS` in `scripts/ci.py`.
+The tests in `runner/tests/test_paid_ci.py` that name the trial CI jobs and the plan's outputs need the new subscription too.
 The plan CI job stops when the job config has a subscription-paid agent whose subscription is not named there. It checks the job config before the budget.
 A plan made outside the workflow needs no CI job, so it does not stop.
 API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so 2 CI machines stay idle for pull-request checks when only API-paid trials are left.

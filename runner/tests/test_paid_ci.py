@@ -29,18 +29,10 @@ def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expect
     def expand(value, context):
         return re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda match: context[match[1]], value)
 
-    plan_context = {
-        "github.run_id": "40826749924", "github.run_attempt": str(plan_attempt),
-        "steps.plan.outputs.api_matrix": '{"include":[]}', "steps.plan.outputs.api_trials": "1",
-        "steps.plan.outputs.claude_code_matrix": '{"include":[]}', "steps.plan.outputs.claude_code_trials": "0",
-        "steps.plan.outputs.codex_matrix": '{"include":[]}', "steps.plan.outputs.codex_trials": "0",
-        "steps.plan.outputs.scheduled_trials": "1", "steps.plan.outputs.sha": "a" * 40,
-        "steps.plan.outputs.regrade_matrix": '{"include":[]}', "steps.plan.outputs.scheduled_regrades": "0", "steps.plan.outputs.deferred_regrades": "0",
-    }
+    plan_context = {"github.run_id": "40826749924", "github.run_attempt": str(plan_attempt)}
     uploaded_name = expand(upload["with"]["name"], plan_context)
-    matrix_context = {"github.run_id": "40826749924", "github.run_attempt": str(matrix_attempt)}
-    matrix_context.update({f"needs.plan.outputs.{key}": expand(value, plan_context)
-                           for key, value in jobs["plan"]["outputs"].items()})
+    matrix_context = {"github.run_id": "40826749924", "github.run_attempt": str(matrix_attempt),
+                      "needs.plan.outputs.artifact_name": expand(jobs["plan"]["outputs"]["artifact_name"], plan_context)}
     downloaded_name = expand(download["with"]["name"], matrix_context)
     assert uploaded_name == expected_name
     assert downloaded_name == uploaded_name
@@ -225,7 +217,9 @@ def trial_jobs(emitted):
         expression = re.fullmatch(r"(?:\$\{\{\s*)?(.*?)(?:\s*\}\})?", str(key))[1]
         match = re.fullmatch(pattern.replace("NAME", r"needs\.plan\.outputs\.(\w+)"), expression)
         assert match, f"{job}: this test cannot follow `{key}` to a plan output"
-        return re.fullmatch(r"\$\{\{ steps\.plan\.outputs\.(\w+) \}\}", jobs["plan"]["outputs"][match[1]])[1]
+        forwarded = re.fullmatch(r"\$\{\{\s*steps\.plan\.outputs\.(\w+)\s*\}\}", jobs["plan"]["outputs"][match[1]])
+        assert forwarded, f"plan: this test cannot follow its output {match[1]} to the plan step"
+        return forwarded[1]
 
     trials = {}
     for name, job in jobs.items():
@@ -238,28 +232,36 @@ def trial_jobs(emitted):
 
 
 # results.yml has one trial CI job for each subscription and one for API-paid trials. GitHub limits how many of a CI job's
-# matrix rows execute at once, so a subscription's trials must all reach its own CI job. A subscription executes at most
-# 5 of its trials at once, and API-paid trials at most 18, which leaves 2 of GitHub Free's 20 CI machines.
-@pytest.mark.parametrize(("subscription_agents", "trials", "subscription_jobs", "at_once"), [
-    ({}, 2, {"claude-code-trials": [], "codex-trials": []}, {"api-trials": 2, "claude-code-trials": 0, "codex-trials": 0}),
-    ({"opus": "claude-code", "sol": "codex"}, 2, {"claude-code-trials": [("opus", 1), ("opus", 2)],
-                                                   "codex-trials": [("sol", 1), ("sol", 2)]},
+# matrix rows execute at once, so a subscription's trials must all reach its own CI job. `at_once` pins the two limits the
+# workflow must keep: a subscription executes at most 5 of its trials at once, and API-paid trials at most 18, which leaves
+# 2 of GitHub Free's 20 CI machines.
+@pytest.mark.parametrize(("agents", "trials", "jobs", "at_once"), [
+    ({"kimi": None}, 2, {"api-trials": [("kimi", 1), ("kimi", 2)], "claude-code-trials": [], "codex-trials": []},
+     {"api-trials": 2, "claude-code-trials": 0, "codex-trials": 0}),
+    ({"sol": "codex"}, 2, {"api-trials": [], "claude-code-trials": [], "codex-trials": [("sol", 1), ("sol", 2)]},
+     {"api-trials": 0, "claude-code-trials": 0, "codex-trials": 2}),
+    ({"opus": "claude-code", "sol": "codex", "kimi": None}, 2,
+     {"api-trials": [("kimi", 1), ("kimi", 2)], "claude-code-trials": [("opus", 1), ("opus", 2)], "codex-trials": [("sol", 1), ("sol", 2)]},
      {"api-trials": 2, "claude-code-trials": 2, "codex-trials": 2}),
     # Two models on one subscription share its limit: 6 trials wait for 5 spots.
-    ({"sol": "codex", "astra": "codex"}, 3, {"claude-code-trials": [], "codex-trials": [
-        ("sol", 1), ("sol", 2), ("sol", 3), ("astra", 1), ("astra", 2), ("astra", 3)]},
-     {"api-trials": 3, "claude-code-trials": 0, "codex-trials": 5}),
-    # GitHub's limit of 100 pending CI jobs was for a concurrency group, which the subscriptions no longer use.
-    ({"opus": "claude-code"}, 101, {"claude-code-trials": [("opus", trial) for trial in range(1, 102)], "codex-trials": []},
+    ({"sol": "codex", "astra": "codex"}, 3,
+     {"api-trials": [], "claude-code-trials": [], "codex-trials": [("sol", 1), ("sol", 2), ("sol", 3), ("astra", 1), ("astra", 2), ("astra", 3)]},
+     {"api-trials": 0, "claude-code-trials": 0, "codex-trials": 5}),
+    # The plan used to defer a subscription's trials beyond 100 to a later CI run.
+    ({"opus": "claude-code", "kimi": None}, 101,
+     {"api-trials": [("kimi", trial) for trial in range(1, 102)], "claude-code-trials": [("opus", trial) for trial in range(1, 102)],
+      "codex-trials": []},
      {"api-trials": 18, "claude-code-trials": 5, "codex-trials": 0}),
-], ids=["no subscription-paid trials", "two subscriptions", "two models on one subscription", "more than 100 trials on one subscription"])
-def test_ci_plan_sends_each_subscriptions_trials_to_its_own_trial_job(tmp_path, subscription_agents, trials, subscription_jobs, at_once):
+], ids=["only API-paid trials", "only subscription-paid trials", "two subscriptions", "two models on one subscription",
+        "more than 100 trials on one subscription"])
+def test_ci_plan_sends_each_subscriptions_trials_to_its_own_trial_job(tmp_path, agents, trials, jobs, at_once):
     config = job_config(tmp_path)
     data = json.loads(config.read_text())
-    paid_agent = data["agents"].pop("local")
-    data["models"] = {key: {"name": f"local/{key}"} for key in [*subscription_agents, "api"]}
-    data["agents"] = {key: {**paid_agent, "name": name, "model": key} for key, name in subscription_agents.items()}
-    data["agents"]["api"] = {**paid_agent, "name": "api-agent", "model": "api", "paid_by": "api_key"}
+    stand_in = data["agents"].pop("local")
+    data["models"] = {key: {"name": f"local/{key}"} for key in agents}
+    # An agent that names a subscription is paid by it. The others are API-paid.
+    data["agents"] = {key: {**stand_in, "name": subscription or "api-agent", "model": key,
+                            "paid_by": "plan" if subscription else "api_key"} for key, subscription in agents.items()}
     config.write_text(json.dumps(data))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
@@ -267,37 +269,33 @@ def test_ci_plan_sends_each_subscriptions_trials_to_its_own_trial_job(tmp_path, 
                  "--rows", tmp_path / "none", "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    jobs, publish_needs = trial_jobs(emitted)
+    workflow_jobs, publish_needs = trial_jobs(emitted)
     # A trial matrix that no CI job reads would leave its trials planned and never executed.
-    assert {key for key in emitted if key.endswith("_matrix")} == {key for key, _, _, _ in jobs.values()} | {"regrade_matrix"}
-    assert {job: limit for job, (_, _, limit, _) in jobs.items()} == at_once
-    _, api_matrix, _, api_starts = jobs.pop("api-trials")
-    assert {job: [(row["agent_key"], row["trial"]) for row in matrix] for job, (_, matrix, _, _) in jobs.items()} == subscription_jobs
-    # The matrix lists API-paid trials in plan order.
-    assert [{key: row[key] for key in row if key != "index"} for row in api_matrix] == [
-        {"agent_key": "api", "mode": "internet", "task_id": "concepts/question", "trial": trial}
-        for trial in range(1, trials + 1)]
+    assert {key for key in emitted if key.endswith("_matrix")} == {key for key, _, _, _ in workflow_jobs.values()} | {"regrade_matrix"}
+    assert {job: [(row["agent_key"], row["trial"]) for row in matrix] for job, (_, matrix, _, _) in workflow_jobs.items()} == jobs
+    assert {job: limit for job, (_, _, limit, _) in workflow_jobs.items()} == at_once
     # A CI job with no trials must not start, since GitHub refuses an empty matrix.
-    assert api_starts and {job: starts for job, (_, _, _, starts) in jobs.items()} == {job: bool(rows) for job, rows in subscription_jobs.items()}
-    assert set(publish_needs) >= {"api-trials", *subscription_jobs}
+    assert {job: starts for job, (_, _, _, starts) in workflow_jobs.items()} == {job: bool(rows) for job, rows in jobs.items()}
+    assert set(publish_needs) >= set(jobs)
     planned = json.loads((output / "trials.json").read_text())
-    assert emitted["scheduled_trials"] == str(len(planned)) == str(trials * (len(subscription_agents) + 1))
-    # Every matrix indexes one saved plan, so each job runs its own trial.
-    rows = [row for _, matrix, _, _ in jobs.values() for row in matrix] + api_matrix
+    assert emitted["scheduled_trials"] == str(len(planned)) == str(trials * len(agents))
+    rows = [row for _, matrix, _, _ in workflow_jobs.values() for row in matrix]
+    # A row carries what the CI job's name shows, and the index of its trial in the saved plan.
+    assert all(set(row) == {"index", "agent_key", "mode", "task_id", "trial"} for row in rows)
     assert all(planned[row["index"]]["missing"][0]["agent_key"] == row["agent_key"] for row in rows)
     assert sorted(row["index"] for row in rows) == list(range(len(planned)))
     assert all(not Path(row["task_path"]).is_absolute() for report in planned for row in report["missing"])
 
 
 def test_ci_plan_stops_when_a_subscription_has_no_trial_job(tmp_path):
-    # The stand-in config's agent is paid by a subscription named nop, and results.yml has no trial CI job for it.
+    # The stand-in config's agent is paid by a subscription named nop, which has no trial CI job in results.yml.
     # The plan stops even when it would admit none of that subscription's trials, here because the budget is zero.
     github_output = tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--budget", 0, "--rows", tmp_path / "none",
                  "--output", tmp_path / "plan", "--github-output", github_output)
     assert result.returncode == 2
-    assert "ci: results.yml has no trial CI job for the nop subscription" in result.stderr
+    assert "ci: SUBSCRIPTION_JOBS does not name the nop subscription" in result.stderr
     assert not github_output.exists()
 
 

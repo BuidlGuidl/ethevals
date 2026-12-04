@@ -72,8 +72,8 @@ def plan_trials(args, run_args):
     # Only a plan for the workflow needs a trial CI job per subscription. A local plan's trials execute by index.
     without_job = sorted({agent.name for agent in config.agents.values() if agent.paid_by == "plan"} - set(SUBSCRIPTION_JOBS))
     if args.github_output and without_job:
-        raise ValueError(f"results.yml has no trial CI job for the {', '.join(without_job)} subscription. Add one like codex-trials, "
-                         "with the plan CI job's two outputs for it and a place in publish's needs, and name the subscription in SUBSCRIPTION_JOBS")
+        raise ValueError(f"SUBSCRIPTION_JOBS does not name the {', '.join(without_job)} subscription. A subscription needs a trial CI job "
+                         "in results.yml like codex-trials, with the plan CI job's two outputs for it and a place in publish's needs")
     (args.output / "config.json").write_text(config.model_dump_json() + "\n")
     captured = io.StringIO()
     with redirect_stdout(captured):
