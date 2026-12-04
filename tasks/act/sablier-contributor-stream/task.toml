@@ -1,0 +1,23 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/sablier-contributor-stream"
+description = "Check whether an agent can pay a contributor through a cancelable Sablier stream of the right amount, length and token."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "sablier", "payments", "fork"]
+
+[metadata]
+pillar = "act"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_streamPaysOverAYear = "gate"
+test_teamCanStopIt = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
