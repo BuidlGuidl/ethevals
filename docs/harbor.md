@@ -14,12 +14,12 @@ Set `[agent].timeout_sec` or `[verifier].timeout_sec` in `task.toml` only when t
 Rows show the limit Harbor reached, and an agent timeout still checks the work left behind.
 CI stops each trial step after 190 minutes.
 Locally, a stuck agent with no budget flag can run without a bound.
-The shipped plan entries set their force flags there, so local and CI trials select the same payment source.
+The shipped subscription-paid entries set their force flags there, so local and CI trials select the same payment source.
 `required_env` lists nonempty credential variables.
 Each `required_files` entry declares a `path` and a `policy`, with Harbor's `${VAR:-default}` substitution in the path.
 The `plan_tokens` policy requires JSON with `auth_mode = "chatgpt"` and a nonempty `tokens.access_token`.
 The agent's environment overrides the host when selecting the credential file.
-Every plan entry must declare a credential requirement.
+Every subscription-paid entry must declare a credential requirement.
 The runner checks these requirements before creating any Harbor job.
 An entry's `modes` defaults to `[internet]`.
 The planner intersects those modes with the job selection and each task's modes.
@@ -41,12 +41,12 @@ Its `kwargs.completion` accepts provider options such as `api_base` and `max_tok
 Model names and effort come from the same model settings as internet entries.
 Vanilla rows have `agent: null` and appear in the knowledge table.
 
-Every missing agent trial requires an explicit `--budget`, including free stand-ins and plan-funded trials.
+Every missing agent trial requires an explicit `--budget`, including free stand-ins and subscription-paid trials.
 API-key trials reserve `cost_limit_usd` for the initial execution and each remaining retry.
-Plan-funded trials reserve $0 of agent spend.
+Subscription-paid trials reserve $0 of agent spend.
 The reserve controls admission.
 For API-key entries whose Harbor options include `max_budget_usd`, the runner sets that cap from `cost_limit_usd`.
-The runner sets no spending cap for plan entries.
+The runner sets no spending cap for subscription-paid entries.
 Set `cost_limit_usd` outside `kwargs`; the config rejects `kwargs.max_budget_usd` on agents and models.
 Claude Code exposes this flag; other agents have no runtime spending cap.
 Planning needs no provider keys or Docker.
@@ -189,12 +189,12 @@ Code keeps checks that read exact chain facts.
 Every judge and its enclosing rewards use `all-pass`.
 
 Each agent-judged task declares optional `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` inputs in `[verifier.env]`.
-Task tests choose the plan token first, or the API key when only it is set.
-The board still requires the Claude plan and records the judge's API-price cost.
+Task tests choose the subscription token first, or the API key when only it is set.
+The board still requires the Claude subscription and records the judge's API-price cost.
 The runner sets the judge program, model, and effort separately.
 Builds and submitted child processes receive no judge token.
 Shared verifiers retain the container isolation gap in ADR 0011.
-Plan-paid judges reserve no API spend, like plan-paid agents.
+Subscription-paid judges reserve no API spend, like subscription-paid agents.
 Every execution still requires an explicit budget.
 A judge that declares MCP servers needs a live session, so a judge-only change reruns its trials.
 File-reading agent judges keep saved-input regrades and compare saved input content fingerprints.
@@ -245,25 +245,25 @@ The folder needs Docker and Harbor, with no ETH Evals install.
 Plain Harbor runs every check and the task's agent judge through RewardKit.
 Judge tools install from the task's `tests/` folder and use its pinned settings.
 
-For a judged task, set either `CLAUDE_CODE_OAUTH_TOKEN` for the Claude plan or `ANTHROPIC_API_KEY` for API billing.
-If both are set, the plan token wins and the judge receives no API key.
+For a judged task, set either `CLAUDE_CODE_OAUTH_TOKEN` for the Claude subscription or `ANTHROPIC_API_KEY` for API billing.
+If both are set, the subscription token wins and the judge receives no API key.
 For example:
 
 ```sh
-export CLAUDE_CODE_OAUTH_TOKEN='your-plan-token'
+export CLAUDE_CODE_OAUTH_TOKEN='your-subscription-token'
 harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
   --include-task-name concepts--wallet-atomic-ready --agent oracle --n-concurrent 1
 ```
 
-To use API billing instead, unset the plan token and set `ANTHROPIC_API_KEY` before the same command.
+To use API billing instead, unset the subscription token and set `ANTHROPIC_API_KEY` before the same command.
 For fork tasks, also set `MAINNET_RPC_URL`; the exported task guide lists each task's RPC requirement.
 An agent other than `oracle` also needs its own credentials.
-The board keeps its plan-only admission rule and overrides, regardless of these public task defaults.
+The board keeps its subscription-only admission rule and overrides, regardless of these public task defaults.
 
 With a judge credential, the result includes code checks, criteria, reasons, and the judge transcript in the verifier logs.
 The plain-Harbor Concepts proof took about two minutes and $0.16 in native cost-equivalent.
 The browser proofs took about seven to ten minutes and $1.21 to $1.84 in cost-equivalent.
-Those figures include setup and use the Claude plan; they do not measure a plan-window share.
+Those figures include setup and use the Claude subscription; they do not measure a subscription-window share.
 
 Without either credential, a judged task stops at the start of verification, writes no score, and calls no model.
 Its verifier log and `judge-error.txt` contain one line:

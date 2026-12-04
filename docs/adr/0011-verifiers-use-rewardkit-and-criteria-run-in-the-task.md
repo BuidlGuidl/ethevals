@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-[ADR 0026](0026-judges-use-agents-and-the-claude-plan.md) replaces the judge program and payment rules below.
+[ADR 0026](0026-judges-use-agents-and-the-claude-subscription.md) replaces the judge program and payment rules below.
 
 # Verifiers use RewardKit, and criteria run in the task
 
@@ -31,7 +31,7 @@ It amends ADR 0010.
   - the judge's guard is on
   - criteria count toward the `all-pass` reward like any other check
 - **The judge runs in the verifier.** Anyone who runs the task gets the criteria, with the file's judge as the default. The board sets the judge's model and effort from the job config, so every task gets the same judge.
-- **The judge's key comes through `[verifier.env]`.** A task with a judge file may name exactly the judge key there and no other credential. A plan token never reaches the judge, because ADR 0010 rules out a plan for RewardKit.
+- **The judge's key comes through `[verifier.env]`.** A task with a judge file may name exactly the judge key there and no other credential. A subscription token never reaches the judge, because ADR 0010 rules out a subscription for RewardKit.
 - **Without the key, the user is told so.** It's a clear message, not a silent 0. The free check still needs no secrets and no model, and it still proves the tests.
 - **A judge error is a trial error,** not a failed check. Retrying it never quietly reruns the agent's work. Harbor's `trial regrade`, which reruns only the verifier on a saved trial, is the starting point.
 - **The judge's cost** comes from its usage in `reward-details.json`. It joins the trial's cost, and the budget still reserves it.

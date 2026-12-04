@@ -101,7 +101,7 @@ The verifier builds the project as the agent's user and serves the build with it
 It runs its own copy of the task chain and funds a fresh wallet with 10 ETH, 10,000 USDC and 10,000 USDT.
 
 A judge then uses the page.
-RewardKit runs Claude Code on Opus 5.5 at high effort, paid by the Claude plan.
+RewardKit runs Claude Code on Opus 5.5 at high effort, paid by the Claude subscription.
 The judge starts at `/judge`, one folder above the submitted source in `/judge/submission`.
 It gets the built page through Playwright, chain reads through `cast`, and four commands:
 

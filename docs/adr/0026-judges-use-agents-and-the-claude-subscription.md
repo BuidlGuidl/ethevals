@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# Judges use agents and the Claude plan
+# Judges use agents and the Claude subscription
 
 Code that reads page wording or known transaction shapes has failed correct work.
 A saved swap page failed three checks when the clicking script could not follow its controls or read its amounts.
@@ -11,12 +11,12 @@ A saved treasury sale put its minimum on the last sale step, which the calldata 
 ## The decision
 
 - Every judge uses RewardKit's `claude-code` agent judge, Opus 5.5, high effort, and `guard = "flag"`.
-- The Claude plan pays through `CLAUDE_CODE_OAUTH_TOKEN`.
+- The Claude subscription pays through `CLAUDE_CODE_OAUTH_TOKEN`.
   Results still record the API price of the judge's calls.
-  Plan-paid judges reserve no API spend, like plan-paid agents.
+  Subscription-paid judges reserve no API spend, like subscription-paid agents.
   This remains the board's admission rule.
   Public task folders also accept `ANTHROPIC_API_KEY` without the runner.
-  If both are set, the plan token wins and the API key stays out of the judge environment.
+  If both are set, the subscription token wins and the API key stays out of the judge environment.
   With neither, verification stops with a credential error and no score before starting a judge.
 - Browser judges use pinned Playwright MCP tools and the built page.
   They also get source, a funded wallet, chain reads through `cast`, and small commands for test conditions.
@@ -48,7 +48,7 @@ Harbor 0.24.0 and RewardKit 0.2.3 remain pinned.
 The version upgrade waits for a separate change because it would change shared image pins.
 
 Build commands and submitted processes receive no judge credentials.
-The verifier receives the plan token only after the agent stops.
+The verifier receives the subscription token only after the agent stops.
 Publication checks scan for that token, like every other declared secret.
 Shared verifiers retain the container isolation gap documented in ADR 0011.
 

@@ -8,7 +8,7 @@ Audit agents work with the web.
 On the 16 audit tasks, 16 of DeepSeek V4.1 Flash's 17 passes came from the published audit report or the upstream fix commits.
 On `audit-the-compact`, both of its trials downloaded the OpenZeppelin and Spearbit reports from the project's upstream `audits/` folder.
 The instruction never said not to, and no check looked.
-Rerunning all 384 saved audit trials costs money the board does not have, and re-checking them all on CI costs Claude plan time.
+Rerunning all 384 saved audit trials costs money the board does not have, and re-checking them all on CI costs Claude subscription time.
 
 ## The decision
 

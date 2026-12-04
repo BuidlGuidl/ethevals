@@ -72,7 +72,7 @@ def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_p
 
     monkeypatch.setattr(Job, "run", interrupted)
     workflow = yaml.safe_load((Path(ci.__file__).parents[1] / ".github/workflows/results.yml").read_text())
-    uploads = [step for step in workflow["jobs"]["matrix"]["steps"]
+    uploads = [step for step in workflow["jobs"]["api-trials"]["steps"]
                if step.get("uses", "").startswith("actions/upload-artifact@")]
     assert len(uploads) == 1
     output = tmp_path / "results/ci-run"

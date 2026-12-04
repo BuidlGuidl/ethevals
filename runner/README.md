@@ -31,7 +31,7 @@ Judge tools install from `tests/` after the agent finishes, without changing the
 List shared image build inputs in [images/tag.py](ethevals/images/tag.py).
 
 Judges use RewardKit's `claude-code` agent on Opus 5.5 at high effort, with `guard = "flag"`.
-`CLAUDE_CODE_OAUTH_TOKEN` pays through the Claude plan. Results retain the API-price cost.
+`CLAUDE_CODE_OAUTH_TOKEN` pays through the Claude subscription. Results retain the API-price cost.
 File-reading judges receive saved inputs inside their working directory.
 Browser judges get source, the built page, a wallet, chain reads, and task fixture commands.
 The judge starts one folder above submitted code with fresh user settings.
@@ -57,7 +57,7 @@ uv run ethevals run --modes internet --n-attempts 1 --budget 100 --output result
 
 Every execution requires an explicit budget.
 The reserve covers remaining API-key executions and paid criteria.
-Plan-paid agents and judges reserve no API spend. Both still require an explicit execution budget.
+Subscription-paid agents and judges reserve no API spend. Both still require an explicit execution budget.
 Read [Board jobs](../docs/harbor.md#board-jobs) for payment sources, recovery, and trajectory links.
 
 Use `uv run harbor view results/local/jobs` to browse saved jobs locally.
@@ -170,7 +170,7 @@ The command writes new rows and prints status changes after successful regrades.
 It skips missing agent trials.
 A regrade preserves the original trajectory link and model cost, and replaces the checks and verifier output.
 A regrade without a judge reserves zero.
-A plan-paid judge regrade reserves no API spend. API-paid judges keep the same budget rule as trials.
+A subscription-paid judge regrade reserves no API spend. API-paid judges keep the same budget rule as trials.
 Paid judge calls still require explicit spending intent and a reviewed budget.
 
 ## CI and publication
@@ -182,40 +182,48 @@ Nothing waits on it.
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
-A zero budget saves the plan and schedules no jobs, including free regrades and plan-paid trials.
+A zero budget saves the plan and schedules no CI jobs, including free regrades and subscription-paid trials.
 A positive budget must cover all missing trials' remaining API executions and all planned judge regrades.
 
 The workflow needs these GitHub secrets:
 
-- `CLAUDE_CODE_OAUTH_TOKEN`: the Claude plan token. The job config forces plan payment and requires this token.
+- `CLAUDE_CODE_OAUTH_TOKEN`: the Claude subscription token. The job config forces subscription payment and requires this token.
 - `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Rotate it weekly.
 - `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
 - `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
+  Installing the harness also installs the plugin's npm package, so OpenCode's start installs nothing ([ADR 0040](../docs/adr/0040-install-opencode-plugin-package-with-the-harness.md)).
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
 - `HARBOR_API_KEY`: Harbor Hub API key, available only to the upload step.
 
-The job graph is `plan → matrix and regrade → publish`.
-The plan reads current `main`; later jobs check out its saved SHA.
-Each trial or regrade CI job downloads the exact plan artifact named by its plan job's output.
-Resuming only failed jobs keeps that output.
-If the plan job runs again, it saves a new artifact for the workflow attempt.
+A CI run's CI jobs are `plan → api-trials, subscription-trials, and regrade → publish`.
+The plan CI job reads current `main`; later CI jobs check out its saved SHA.
+Each trial or regrade CI job downloads the exact plan artifact named by the plan CI job's output.
+Re-running failed CI jobs keeps that output.
+If the plan CI job executes again, it saves a new artifact, named with GitHub's `run_attempt`.
 If that exact artifact is missing or expired, the download fails without using another plan.
 This applies to workflows started after the change lands.
-Old runs keep their original workflow definition when rerun, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
-`scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrix.
-CI schedules at most 256 jobs, with at most 100 per plan group to fit GitHub's pending-job limit.
-Regrade jobs group rows by task and receive no agent credentials.
-Regrades in fresh trial environments run one saved trial per job, with the trial jobs' chain secrets.
-Each gets 60 minutes to execute and 90 minutes for the job, including image builds and uploads.
-Eighteen saved trials therefore use eighteen jobs, with at most ten running at once.
+Old CI runs keep their original workflow definition when their CI jobs are re-run, because [GitHub retains the original commit](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+`scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
+A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
+A CI run schedules at most 256 CI jobs, with at most 100 per subscription to fit GitHub's pending-job limit.
+Regrade CI jobs group rows by task and receive no agent credentials.
+Regrades in fresh trial environments execute one saved trial per CI job, with the trial CI jobs' chain secrets.
+Each gets 60 minutes to execute and 90 minutes for the CI job, including image builds and uploads.
+Eighteen saved trials therefore use eighteen CI jobs, with at most ten executing at once.
 Only a regrade that needs a judge receives the judge credential.
 The plan also limits each release to 1,000 assets and defers work beyond that limit.
-The plan lists regrade batches deferred by job or asset limits.
-Later runs pick up deferred trials and regrades.
-Plan groups use the configured agent name, so models and modes using the same plan share five lanes and run five trials at once.
-Key-paid trials share 10 lanes. GitHub Free runs 20 jobs at once, so 10 runners stay free for the plan lanes and plan trials never wait behind key-paid ones.
-One job runs all of a model's vanilla trials, since each is one API call and shorter than the job's setup.
+The plan lists regrade batches deferred by CI job or asset limits.
+Later CI runs pick up deferred trials and regrades.
+Subscription-paid and API-paid trials have one matrix each, `subscription-trials` and `api-trials`, with the same steps.
+Subscription-paid trials group by the harness their agent config names, so models and modes on the same subscription share five lanes and execute five trials at once.
+Lanes span CI runs, since every trial in a group shares one subscription.
+API-paid trials have no lanes. An idle CI machine takes the next API-paid trial, in plan order.
+GitHub Free executes 20 CI jobs at once. The plan leaves 2 CI machines for pull-request checks and one for each lane the CI run uses, and API-paid trials get the rest, at least 10.
+A CI run with no subscription-paid trials executes 18 API-paid trials at once; one with five or more trials on each of two subscriptions executes 10.
+The limit is set when the plan CI job executes. It does not count regrade CI jobs or the other workflows a push to `main` starts, which use the same 20 CI machines; a CI job that finds no idle CI machine waits.
+An API-paid trial's judge still uses the judge's subscription, so as many judges as API-paid trials can execute at once.
+One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
 It checks task, instruction, environment, checks, and skills hashes before Harbor starts.
@@ -223,11 +231,12 @@ Harbor builds each task's environment and starts its declared sidecars.
 Codex credentials use a temporary file in a private directory outside the artifact directory; the step removes it afterward.
 The file is readable by others, because Harbor copies it into the task as root and the agent user in most task images must read it.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
-The job config forces Codex plan payment and requires plan tokens in its credential file before Harbor starts.
+The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
 Local and CI trials use the same credential check.
-The judge plan token enters only the verifier's commands; agent commands use their own configured credentials.
-The run step allows 190 minutes; the job allows 240 minutes for setup, builds, and uploads too.
-Each trial or regrade job uploads only `results/ci-run/public/` after success or failure.
+The judge subscription token enters only the verifier's commands; agent commands use their own configured credentials.
+The run step allows 190 minutes; the CI job allows 240 minutes for setup, builds, and uploads too.
+A step after it prints any out-of-memory kill in the CI machine's kernel log, since Harbor removes the trial's environment. It never fails the CI job.
+Each trial or regrade CI job uploads only `results/ci-run/public/` after success or failure.
 CI artifacts remain available for 14 days.
 Before the artifact upload, a separate step uploads checked Harbor jobs publicly to the configured Hub org.
 That step checks its Hub key too and rebuilds the artifact if the check withholds a folder.
@@ -238,7 +247,7 @@ Missing keys and failed uploads keep the trial result and schedule no extra paid
 The trajectory JSON remains a release asset and supplies the board link when the Hub upload fails or skips.
 The trial step checks every file in each Harbor job folder while its credentials remain available.
 Local runs use the same check before writing results rows.
-The check matches exact credential values from job settings, including the judge plan token.
+The check matches exact credential values from job settings, including the judge subscription token.
 It also checks each task's declared host variables and the token values inside Codex `auth.json`.
 The check ignores values shorter than eight bytes. Force flags such as `"1"` never match trial files.
 A literal agent setting, such as a base URL, counts only when its name looks like a credential by Harbor's sensitive-key rule.
@@ -249,7 +258,7 @@ Their raw files stay local and never enter the public artifact or release assets
 CI emits a warning and the trial reports an error.
 Unreadable files and symlinks also withhold the job.
 If the check withholds a trial, rotate the named credential.
-Inspect its raw files on the machine that ran it. A CI runner is gone after the job, so the row's file names are what's left.
+Inspect its raw files on the machine that ran it. A CI machine is gone after its CI job, so the row's file names are what's left.
 Keep those raw files private. Run a new trial with the replacement credential.
 The planning step gets only RPC secrets; the trial step gets model credentials too.
 Each secret has one declaration; YAML aliases share the RPC secrets between those steps.
@@ -271,8 +280,8 @@ The option also admits missing or broken reward output on a judged trial.
 Malformed judge replies can cause this.
 Other errors retain the configured retry policy.
 
-The publisher has no model keys and runs after failed matrix jobs on `main`.
-It downloads every workflow retry's artifacts and rebuilds rows from saved Harbor trials at their downloaded paths.
+The publisher has no model keys and executes on `main` even when trial CI jobs failed.
+It downloads the artifacts of the CI run and of every re-run of its failed CI jobs, and rebuilds rows from saved Harbor trials at their downloaded paths.
 It folds retries before staging each trial's trajectory JSON and verifier archive.
 Regrades retain their original trajectory link and stage their new verifier archive.
 The archive includes check records and RewardKit's criterion reasons and usage.
@@ -289,11 +298,11 @@ Without `--publish`, it performs no remote writes.
 With `--publish`, it records rows and release URLs on `ci/results` before uploading assets.
 It folds `origin/main`, `origin/ci/results`, and artifact rows onto current `main`, without a force push.
 The results pull request contains only the rows change.
-The release uses the source commit and workflow run ID. Uploads send 10 files, then pause for 20 seconds.
+The release uses the source commit and the CI run's ID. Uploads send 10 files, then pause for 20 seconds.
 Rate-limit replies trigger growing waits; failed uploads keep the release and its uploaded files.
 Use "Re-run failed jobs" to continue publication. The publisher skips files with matching sizes and replaces incomplete files.
 "Re-run all jobs" replans from recorded rows and skips publication when no trials or regrades remain.
-A retry also reopens a missing results pull request without another push.
+Re-running failed CI jobs also reopens a missing results pull request without another push.
 
 `ethevals publish-logs --output DIR --repo OWNER/REPO --run-id ID --commit SHA` stages a trial release locally.
 Adding `--publish` uploads it through `gh` and saves a receipt under `DIR/published/`.
@@ -307,20 +316,20 @@ Registry entries use each task's `[task].name`.
 The upload removes obsolete task files and the old Concepts task `data/` exports in the same HF commit.
 [release.yml](../.github/workflows/release.yml) pushes shared images to GHCR before uploading every task to `buidlguidl/ethevals-test`.
 It runs on pushes to `main`, except results-only changes, with `HF_TOKEN` and the workflow's GHCR token.
-It tags dataset changes `gh-<short sha>` and supports manual reruns without inputs.
+It tags dataset changes `gh-<short sha>` and can be started again by hand without inputs.
 `scripts/ci.py images` builds shared images locally with the same pinned GHCR tags used by the source tasks.
 Its `--publish` flag pushes Linux amd64 and arm64 images for tags that are not published yet and leaves a published tag as it is.
 It stops without building when GHCR does not say whether a tag is published.
 To replace a broken published image, delete that tag's version on GHCR, then run `release.yml` again.
-Pull-request and fork jobs build locally.
-Trial and regrade jobs pull only the shared images their tasks name, and build any tag that is not published yet.
+Pull-request and fork CI jobs build locally.
+Trial and regrade CI jobs pull only the shared images their tasks name, and build any tag that is not published yet.
 None of them needs a prior image release.
 See [Dataset publication](../docs/harbor.md#dataset-publication) for standalone Harbor commands.
 
 ## Maintainer checks
 
 Use Python 3.13, uv, Node.js 22 or later, pnpm 9.14.2, and Docker with Compose.
-Keep provider keys and the Claude plan token unset for free work.
+Keep provider keys and the Claude subscription token unset for free work.
 From the repository root, run these commands in one shell:
 
 ```sh
@@ -340,6 +349,7 @@ The default concurrency is one.
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.
 Pull-request CI runs it as parallel parts: `--part unit`, `--part free --shard I/N`, and `--part docker --shard I/3`.
+A shard is one slice of a part. Each shard is its own CI job, so the slices execute at once on separate CI machines.
 With `--part all`, `--shard` splits only the Docker proofs.
 `uv run python scripts/ci.py scope --base main` prints which parts the changes since `main` need:
 

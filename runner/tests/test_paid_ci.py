@@ -22,7 +22,7 @@ def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expect
     jobs = yaml.safe_load((ROOT / ".github/workflows/results.yml").read_text())["jobs"]
     upload = next(step for step in jobs["plan"]["steps"]
                   if step.get("uses", "").startswith("actions/upload-artifact@"))
-    download = next(step for step in jobs["matrix"]["steps"]
+    download = next(step for step in jobs["api-trials"]["steps"]
                     if step.get("uses", "").startswith("actions/download-artifact@"))
 
     # Resolve only dotted context references in artifact names and job outputs.
@@ -31,7 +31,9 @@ def test_matrix_downloads_its_plan_artifact(plan_attempt, matrix_attempt, expect
 
     plan_context = {
         "github.run_id": "40826749924", "github.run_attempt": str(plan_attempt),
-        "steps.plan.outputs.matrix": '{"include":[]}',
+        "steps.plan.outputs.api_matrix": '{"include":[]}', "steps.plan.outputs.api_trials": "1",
+        "steps.plan.outputs.api_max_parallel": "18", "steps.plan.outputs.subscription_matrix": '{"include":[]}',
+        "steps.plan.outputs.subscription_trials": "0",
         "steps.plan.outputs.scheduled_trials": "1", "steps.plan.outputs.sha": "a" * 40,
         "steps.plan.outputs.regrade_matrix": '{"include":[]}', "steps.plan.outputs.scheduled_regrades": "0", "steps.plan.outputs.deferred_regrades": "0",
     }
@@ -61,8 +63,10 @@ def test_paid_workflow_limits_secrets_to_the_steps_that_use_them():
                    "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "EXA_API_KEY", *rpc_names]
     assert exposed == {
         ("plan", "Check the budget and emit the matrix"): {name: "${{ secrets." + name + " }}" for name in rpc_names},
-        ("matrix", "Run one planned trial"): {name: "${{ secrets." + name + " }}" for name in trial_names},
-        ("matrix", "Upload checked trials to Harbor Hub"): {"HARBOR_API_KEY": "${{ secrets.HARBOR_API_KEY }}"},
+        **{(job, "Run one planned trial"): {name: "${{ secrets." + name + " }}" for name in trial_names}
+           for job in ("api-trials", "subscription-trials")},
+        **{(job, "Upload checked trials to Harbor Hub"): {"HARBOR_API_KEY": "${{ secrets.HARBOR_API_KEY }}"}
+           for job in ("api-trials", "subscription-trials")},
         ("regrade", "Regrade saved trials with the judge"): {"CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"},
         ("regrade", "Regrade saved work in a fresh trial environment"): {
             name: "${{ secrets." + name + " }}" for name in ["CLAUDE_CODE_OAUTH_TOKEN", *rpc_names]},
@@ -158,7 +162,8 @@ def test_ci_plan_defers_tasks_with_missing_compose_host_variable(tmp_path, monke
         ("concepts/question", 1, ["ARCHIVE_RPC_URL"]), ("concepts/question", 2, ["ARCHIVE_RPC_URL"])]
     assert "deferred trials because ARCHIVE_RPC_URL is unset" in result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    assert emitted == {"matrix": '{"include":[]}', "scheduled_trials": "0",
+    assert emitted == {"api_matrix": '{"include":[]}', "api_trials": "0", "api_max_parallel": "18",
+                       "subscription_matrix": '{"include":[]}', "subscription_trials": "0", "scheduled_trials": "0",
                        "regrade_matrix": '{"include":[]}', "scheduled_regrades": "0", "deferred_regrades": "0"}
     assert json.loads((output / "trials.json").read_text()) == []
     # The same task becomes eligible as soon as its declared input exists.
@@ -184,7 +189,7 @@ def test_local_run_defers_unavailable_task_and_succeeds_without_harbor(tmp_path,
     assert not (tmp_path / "out/jobs").exists()
 
 
-def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
+def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_subscription(tmp_path):
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--budget", 0, "--rows", tmp_path / "none",
@@ -193,32 +198,60 @@ def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_plan(tmp_path):
     report = json.loads((output / "plan.json").read_text())
     assert (report["missing_trials"], report["worst_case_usd"]) == (2, 0)
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    assert emitted == {"matrix": '{"include":[]}', "scheduled_trials": "0",
+    assert emitted == {"api_matrix": '{"include":[]}', "api_trials": "0", "api_max_parallel": "18",
+                       "subscription_matrix": '{"include":[]}', "subscription_trials": "0", "scheduled_trials": "0",
                        "regrade_matrix": '{"include":[]}', "scheduled_regrades": "0", "deferred_regrades": "0"}
     assert not (output / "jobs").exists()
 
 
-def test_ci_plan_groups_plan_trials_and_keeps_key_trials_independent(tmp_path):
+# GitHub Free executes 20 CI jobs at once. Two CI machines stay idle for PR checks, and each subscription keeps one per lane
+# it uses, up to 5. API-paid trials never get fewer than the 10 they had as lanes.
+@pytest.mark.parametrize(("subscription_agents", "trials", "subscription_jobs", "api_max_parallel"), [
+    ({}, 2, [], "18"),
+    ({"local": "nop"}, 3, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2")], "15"),
+    ({"local": "nop"}, 7, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2"),
+                           ("local", 4, "subscription-nop-3"), ("local", 5, "subscription-nop-4"), ("local", 6, "subscription-nop-0"),
+                           ("local", 7, "subscription-nop-1")], "13"),
+    ({"local": "nop", "other-subscription": "other"}, 5, [
+        ("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"), ("local", 3, "subscription-nop-2"), ("local", 4, "subscription-nop-3"),
+        ("local", 5, "subscription-nop-4"), ("other-subscription", 1, "subscription-other-0"), ("other-subscription", 2, "subscription-other-1"),
+        ("other-subscription", 3, "subscription-other-2"), ("other-subscription", 4, "subscription-other-3"), ("other-subscription", 5, "subscription-other-4")], "10"),
+    # Two models on one subscription share its lanes.
+    ({"local": "nop", "other-model": "nop"}, 2, [("local", 1, "subscription-nop-0"), ("local", 2, "subscription-nop-1"),
+                                                 ("other-model", 1, "subscription-nop-2"), ("other-model", 2, "subscription-nop-3")], "14"),
+], ids=["no subscription-paid trials", "fewer than the lanes", "more than the lanes", "two subscriptions",
+        "two models on one subscription"])
+def test_ci_plan_keeps_subscription_lanes_and_lets_api_paid_trials_share_the_ci_machines_left(
+        tmp_path, subscription_agents, trials, subscription_jobs, api_max_parallel):
     config = job_config(tmp_path)
     data = json.loads(config.read_text())
-    data["agents"]["other-model"] = {**data["agents"]["local"], "model": "other"}
-    data["models"]["other"] = {"name": "local/other"}
-    data["agents"]["key"] = {**data["agents"]["local"], "name": "key-agent", "paid_by": "api_key"}
+    paid_agent = data["agents"].pop("local")
+    data["models"] = {key: {"name": f"local/{key}"} for key in [*subscription_agents, "api"]}
+    data["agents"] = {key: {**paid_agent, "name": name, "model": key} for key, name in subscription_agents.items()}
+    data["agents"]["api"] = {**paid_agent, "name": "api-agent", "model": "api", "paid_by": "api_key"}
     config.write_text(json.dumps(data))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
-                 "--tasks", task_folder(tmp_path), "--budget", 12, "--rows", tmp_path / "none",
-                 "--output", output, "--github-output", github_output)
+                 "--tasks", task_folder(tmp_path), "--budget", 100, "--n-attempts", trials,
+                 "--rows", tmp_path / "none", "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    matrix = json.loads(emitted["matrix"])["include"]
-    assert [(row["agent_key"], row["trial"], row["plan_group"], row["lane"]) for row in matrix] == [
-        ("local", 1, "nop", "plan-nop-0"), ("local", 2, "nop", "plan-nop-1"),
-        ("other-model", 1, "nop", "plan-nop-2"), ("other-model", 2, "nop", "plan-nop-3"),
-        ("key", 1, "", "key-0"), ("key", 2, "", "key-1")]
-    assert emitted["scheduled_trials"] == "6"
-    assert all(not Path(row["task_path"]).is_absolute()
-               for report in json.loads((output / "trials.json").read_text()) for row in report["missing"])
+    subscription_matrix = json.loads(emitted["subscription_matrix"])["include"]
+    assert [(row["agent_key"], row["trial"], row["lane"]) for row in subscription_matrix] == subscription_jobs
+    api_matrix = json.loads(emitted["api_matrix"])["include"]
+    # API-paid trials carry no lane, and stay in plan order.
+    assert [{key: row[key] for key in row if key != "index"} for row in api_matrix] == [
+        {"agent_key": "api", "mode": "internet", "task_id": "concepts/question", "trial": trial}
+        for trial in range(1, trials + 1)]
+    assert (emitted["api_trials"], emitted["subscription_trials"]) == (str(trials), str(len(subscription_jobs)))
+    assert emitted["api_max_parallel"] == api_max_parallel
+    assert emitted["scheduled_trials"] == str(trials + len(subscription_jobs))
+    planned = json.loads((output / "trials.json").read_text())
+    # Both matrices index one saved plan, so each job runs its own trial.
+    assert [planned[row["index"]]["missing"][0]["agent_key"] for row in subscription_matrix + api_matrix] == (
+        [agent for agent, _, _ in subscription_jobs] + ["api"] * trials)
+    assert sorted(row["index"] for row in subscription_matrix + api_matrix) == list(range(len(planned)))
+    assert all(not Path(row["task_path"]).is_absolute() for report in planned for row in report["missing"])
 
 
 def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
@@ -237,7 +270,7 @@ def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
                  "--output", output, "--github-output", github_output)
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
-    matrix = json.loads(emitted["matrix"])["include"]
+    matrix = json.loads(emitted["api_matrix"])["include"]
     assert [(row["agent_key"], row["mode"], row["trial"]) for row in matrix] == [
         ("local", "internet", 1), ("local", "internet", 2), ("bare", "vanilla", "all")]
     trials = json.loads((output / "trials.json").read_text())
@@ -246,7 +279,7 @@ def test_ci_plan_runs_each_models_vanilla_trials_in_one_job(tmp_path):
     assert "Deferred" not in result.stderr
 
 
-def test_ci_defers_plan_trials_beyond_github_queue_capacity(tmp_path):
+def test_ci_defers_subscription_trials_beyond_github_queue_capacity(tmp_path):
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", job_config(tmp_path),
                  "--tasks", task_folder(tmp_path), "--budget", 1, "--n-attempts", 105,
@@ -254,7 +287,7 @@ def test_ci_defers_plan_trials_beyond_github_queue_capacity(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert emitted["scheduled_trials"] == "100"
-    assert len(json.loads(emitted["matrix"])["include"]) == 100
+    assert len(json.loads(emitted["subscription_matrix"])["include"]) == 100
     assert "Deferred 5 trials" in result.stderr
 
 

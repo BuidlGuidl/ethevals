@@ -23,7 +23,7 @@ def test_saved_input_judge_change_regrades_without_a_live_session(tmp_path):
     assert decide_saved_row(row, current, config.retry) == {"action": "regrade", "kind": "judge", "judge_required": True}
 
 
-def test_plan_judge_reserves_no_api_spend_and_sends_only_verifier_credentials(tmp_path, monkeypatch):
+def test_subscription_paid_judge_reserves_no_api_spend_and_sends_only_verifier_credentials(tmp_path, monkeypatch):
     from harbor.job import Job
 
     task, config = agent_task(tmp_path)

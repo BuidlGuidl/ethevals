@@ -20,6 +20,22 @@ class OpenCode(HarborOpenCode):
         config["plugin"] = [*config.get("plugin", []), f"./{PLUGIN}"]
         super().__init__(*args, opencode_config=config, **kwargs)
 
+    async def install(self, environment) -> None:
+        """Install OpenCode, then the plugin package OpenCode would otherwise install when it starts.
+
+        With a plugin configured, OpenCode's start installs `@opencode-ai/plugin` into its config folder,
+        which can take minutes and about a gigabyte of memory inside the trial's time limit (ADR 0040).
+        OpenCode skips that install when the folder has `node_modules` and a lockfile listing the package,
+        which is what plain npm leaves here.
+        """
+        await super().install(environment)
+        await self.exec_as_agent(environment, command=(
+            "set -euo pipefail; "
+            "if [ -f ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; "
+            "version=$(opencode --version); "
+            "mkdir -p ~/.config/opencode && cd ~/.config/opencode && "
+            'npm install --save-exact --ignore-scripts --no-audit --no-fund "@opencode-ai/plugin@$version"'))
+
     def _hidden_names(self) -> list[str]:
         names = {*self.model_connection.env, *self.extra_env}
         return sorted(name for name in names if is_sensitive_env_key(name))

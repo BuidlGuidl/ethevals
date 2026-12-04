@@ -25,7 +25,7 @@ class Captured(Exception):
     ("claude-code-opus-5.5", False, "plan"), ("claude-code-opus-5.5", False, "api_key"),
     ("codex-gpt-6.1-sol", False, "plan"), ("codex-gpt-6.1-sol", True, "plan"),
 ])
-def test_job_config_selects_plan_and_budget_without_shell_force_flags(tmp_path, monkeypatch, key, default_auth, paid_by):
+def test_job_config_selects_subscription_and_budget_without_shell_force_flags(tmp_path, monkeypatch, key, default_auth, paid_by):
     config, task = load_job(), task_folder(tmp_path)
     monkeypatch.delenv("CLAUDE_FORCE_OAUTH", raising=False)
     monkeypatch.delenv("CODEX_FORCE_AUTH_JSON", raising=False)
@@ -84,7 +84,7 @@ def test_job_config_selects_plan_and_budget_without_shell_force_flags(tmp_path, 
     ("claude-code-opus-5.5", False), ("claude-code-opus-5.5", True),
     ("codex-gpt-6.1-sol", False), ("codex-gpt-6.1-sol", True),
 ])
-def test_missing_plan_credential_refuses_before_harbor(tmp_path, monkeypatch, key, empty):
+def test_missing_subscription_credential_refuses_before_harbor(tmp_path, monkeypatch, key, empty):
     config, task = load_job(), task_folder(tmp_path)
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     monkeypatch.delenv("CODEX_AUTH_JSON_PATH", raising=False)
@@ -96,7 +96,7 @@ def test_missing_plan_credential_refuses_before_harbor(tmp_path, monkeypatch, ke
         monkeypatch.setenv(variable, "")
 
     async def refuse(*args, **kwargs):
-        raise AssertionError("Harbor cannot start without the plan credential.")
+        raise AssertionError("Harbor cannot start without the subscription credential.")
 
     monkeypatch.setattr(Job, "create", refuse)
     config.agents = {"selected": config.agents[key]}
@@ -106,7 +106,7 @@ def test_missing_plan_credential_refuses_before_harbor(tmp_path, monkeypatch, ke
     assert not (tmp_path / "out/jobs").exists()
 
 
-def test_claude_agent_and_judge_accept_plan_tokens_with_an_api_key_present(tmp_path, monkeypatch):
+def test_claude_agent_and_judge_accept_subscription_tokens_with_an_api_key_present(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "offline-plan-token")
     monkeypatch.setenv("CLAUDE_FORCE_OAUTH", "1")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-judge-key")
@@ -158,7 +158,7 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
     agent = Codex(logs_dir=tmp_path, model_name="openai/gpt-6.1-sol")
     settings = load_job().agents["codex-gpt-6.1-sol"]
     if not accepted:
-        with pytest.raises(ValueError, match="plan tokens"):
+        with pytest.raises(ValueError, match="subscription tokens"):
             check_credentials(settings, "selected")
         return
     check_credentials(settings, "selected")
@@ -169,7 +169,7 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("through_ci", [False, True, "json"])
-def test_api_key_only_auth_file_is_refused_for_a_codex_plan(tmp_path, monkeypatch, through_ci):
+def test_api_key_only_auth_file_is_refused_for_a_codex_subscription(tmp_path, monkeypatch, through_ci):
     import argparse
     ci = ci_script()
 
@@ -185,11 +185,11 @@ def test_api_key_only_auth_file_is_refused_for_a_codex_plan(tmp_path, monkeypatc
     assert (item["paid_by"], item["worst_case_usd"]) == ("plan", 0)
 
     async def refuse(*args, **kwargs):
-        raise AssertionError("An API key cannot start a plan-funded trial.")
+        raise AssertionError("An API key cannot start a subscription-paid trial.")
 
     monkeypatch.setattr(Job, "create", refuse)
     output = tmp_path / "out"
-    with pytest.raises(ValueError, match="plan tokens"):
+    with pytest.raises(ValueError, match="subscription tokens"):
         if through_ci:
             saved = tmp_path / "plan"
             saved.mkdir()
@@ -203,16 +203,16 @@ def test_api_key_only_auth_file_is_refused_for_a_codex_plan(tmp_path, monkeypatc
     assert not (output / "jobs").exists()
 
 
-@pytest.mark.parametrize("agent_has_plan", [False, True])
+@pytest.mark.parametrize("agent_has_subscription", [False, True])
 @pytest.mark.parametrize("templated", [False, True])
-def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_has_plan, templated):
+def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_has_subscription, templated):
     config, task = load_job(), task_folder(tmp_path)
     config.agents = {"selected": config.agents["codex-gpt-6.1-sol"]}
     plan_auth, key_auth = tmp_path / "plan.json", tmp_path / "key.json"
     plan_auth.write_text('{"auth_mode":"chatgpt","tokens":{"access_token":"offline-plan-token"}}')
     key_auth.write_text('{"auth_mode":"apikey","OPENAI_API_KEY":"offline-key-only"}')
-    selected = plan_auth if agent_has_plan else key_auth
-    monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(key_auth if agent_has_plan else plan_auth))
+    selected = plan_auth if agent_has_subscription else key_auth
+    monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(key_auth if agent_has_subscription else plan_auth))
     monkeypatch.setenv("SELECTED_AUTH_PATH", str(selected))
     config.agents["selected"].env["CODEX_AUTH_JSON_PATH"] = "${SELECTED_AUTH_PATH}" if templated else str(selected)
     uploads = []
@@ -234,22 +234,22 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
     monkeypatch.setattr(Job, "create", capture)
     report = budget_check(plan([task], config, [], modes=["internet"], n_attempts=1), 0)
     assert report["worst_case_usd"] == 0
-    with pytest.raises(Captured if agent_has_plan else ValueError, match=None if agent_has_plan else "plan tokens"):
+    with pytest.raises(Captured if agent_has_subscription else ValueError, match=None if agent_has_subscription else "subscription tokens"):
         asyncio.run(run(report, config, tmp_path / "out", []))
-    if agent_has_plan:
+    if agent_has_subscription:
         assert uploads == [(plan_auth.read_text(), "/tmp/codex-secrets/auth.json")]
     else:
         assert not (tmp_path / "out/jobs").exists()
 
 
 @pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget"])
-def test_job_load_rejects_missing_plan_credentials_and_duplicate_budget_settings(tmp_path, field):
+def test_job_load_rejects_missing_subscription_credentials_and_duplicate_budget_settings(tmp_path, field):
 
     path = job_config(tmp_path, "api_key")
     data = json.loads(path.read_text())
     if field == "missing_credential":
         data["agents"]["local"]["paid_by"] = "plan"
-        message = "plan.*credential requirement"
+        message = "subscription-paid.*credential requirement"
     else:
         owner = data["agents"]["local"] if field == "agent_budget" else data["models"]["local"]
         owner["kwargs"] = {"max_budget_usd": "999"}

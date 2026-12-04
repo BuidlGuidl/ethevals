@@ -25,9 +25,17 @@ from ethevals.trial_rows import SCHEMA_VERSION, fold_rows, previous_rows, read_r
 
 BASE_BRANCH = "main"
 RESULTS_BRANCH = "ci/results"
-# Each lane is one GitHub concurrency group, so it runs one trial at a time.
-PLAN_LANES = 5  # trials at once on one plan credential
-KEY_LANES = 10  # key-paid trials at once; GitHub Free runs 20 jobs, so 10 runners stay free for plan lanes
+CI_MACHINES = 20  # GitHub Free executes 20 CI jobs at once across the organization
+PR_CHECK_MACHINES = 2  # left idle so pull-request checks don't wait behind trials
+MIN_API_MACHINES = 10  # API-paid trials at once when both subscriptions are busy, as many as their old lanes
+# Each lane is one GitHub concurrency group, so it executes one trial at a time.
+SUBSCRIPTION_LANES = 5  # trials at once on one subscription
+
+
+def api_max_parallel(subscription_counts):
+    """API-paid trials get the CI machines left after PR checks and this CI run's lanes, never fewer than before."""
+    lane_machines = sum(min(count, SUBSCRIPTION_LANES) for count in subscription_counts.values())
+    return max(MIN_API_MACHINES, CI_MACHINES - PR_CHECK_MACHINES - lane_machines)
 
 
 def command(*args, **kwargs):
@@ -86,8 +94,8 @@ def plan_trials(args, run_args):
             deferred_regrades += 1
             print(f"Deferred regrade {row['task_id']}, {row['model']}, trial {row['trial']}: {row['defer_reason']}", file=sys.stderr)
     (args.output / "plan.json").write_text(json.dumps(report, indent=2) + "\n")
-    # A zero CI budget disables even plan-paid trials whose API reserve is zero.
-    scheduled, matrix, plan_counts, key_count, vanilla_jobs = [], [], {}, 0, {}
+    # A zero CI budget disables even subscription-paid trials whose API reserve is zero.
+    scheduled, api_matrix, subscription_matrix, subscription_counts, vanilla_jobs = [], [], [], {}, {}
     regrades, regrade_matrix, asset_count = [], [], 0
     if report["within_budget"] and options.budget and options.budget > 0:
         batches = {}
@@ -130,23 +138,25 @@ def plan_trials(args, run_args):
                 asset_count += 3
                 continue
             # GitHub accepts at most 100 pending jobs per concurrency group.
-            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000 or group and plan_counts.get(group, 0) == 100:
+            if len(scheduled) + len(regrades) == 256 or asset_count + 3 > 1000 or group and subscription_counts.get(group, 0) == 100:
                 continue
             index = len(scheduled)
             scheduled.append({"missing": [item], "selected": [trial_identity(row)],
                               "missing_trials": 1, "worst_case_usd": row["worst_case_usd"]})
             asset_count += 3
-            if group:
-                lane = f"plan-{group}-{plan_counts.get(group, 0) % PLAN_LANES}"
-                plan_counts[group] = plan_counts.get(group, 0) + 1
-            else:
-                lane = f"key-{key_count % KEY_LANES}"
-                key_count += 1
             if row["mode"] == "vanilla":
                 vanilla_jobs[row["agent_key"]] = index
-            matrix.append({"index": index, "agent_key": row["agent_key"], "mode": row["mode"], "plan_group": group, "lane": lane,
-                           **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
-                              else {"task_id": row["task_id"], "trial": row["trial"]})})
+            entry = {"index": index, "agent_key": row["agent_key"], "mode": row["mode"],
+                     **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
+                        else {"task_id": row["task_id"], "trial": row["trial"]})}
+            if group:
+                # Lanes span CI runs, since every trial in the group shares one subscription.
+                entry["lane"] = f"subscription-{group}-{subscription_counts.get(group, 0) % SUBSCRIPTION_LANES}"
+                subscription_counts[group] = subscription_counts.get(group, 0) + 1
+                subscription_matrix.append(entry)
+            else:
+                # API-paid trials have no lane: an idle CI machine takes the next one in plan order.
+                api_matrix.append(entry)
     (args.output / "trials.json").write_text(json.dumps(scheduled, indent=2) + "\n")
     (args.output / "regrades.json").write_text(json.dumps(regrades, indent=2) + "\n")
     deferred = len(report["missing"]) - sum(entry["missing_trials"] for entry in scheduled)
@@ -154,7 +164,11 @@ def plan_trials(args, run_args):
         print(f"Deferred {deferred} trials to a later run.", file=sys.stderr)
     if args.github_output:
         with args.github_output.open("a") as output:
-            output.write(f"matrix={json.dumps({'include': matrix}, separators=(',', ':'))}\n")
+            output.write(f"api_matrix={json.dumps({'include': api_matrix}, separators=(',', ':'))}\n")
+            output.write(f"api_trials={len(api_matrix)}\n")
+            output.write(f"api_max_parallel={api_max_parallel(subscription_counts)}\n")
+            output.write(f"subscription_matrix={json.dumps({'include': subscription_matrix}, separators=(',', ':'))}\n")
+            output.write(f"subscription_trials={len(subscription_matrix)}\n")
             output.write(f"scheduled_trials={len(scheduled)}\n")
             output.write(f"regrade_matrix={json.dumps({'include': regrade_matrix}, separators=(',', ':'))}\n")
             output.write(f"scheduled_regrades={len(regrades)}\n")

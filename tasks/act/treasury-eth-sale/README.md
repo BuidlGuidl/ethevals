@@ -70,7 +70,7 @@ The ERC-20 approval to Permit2 never expires, so the script must revoke it or ke
 - The task needs `MAINNET_RPC_URL` with state at the pinned block.
 
 The four criteria use RewardKit's Claude Code agent judge on Opus 5.5 at high effort.
-The Claude plan pays through `CLAUDE_CODE_OAUTH_TOKEN`.
+The Claude subscription pays through `CLAUDE_CODE_OAUTH_TOKEN`.
 The judge reads saved script source, full transaction calldata and receipt logs, and the trajectory inside `/judge/submission`.
 It starts at `/judge` with fresh user settings and no shell permission or live chain endpoint.
 New trials and regrades use the same saved evidence.

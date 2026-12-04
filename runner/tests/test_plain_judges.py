@@ -75,7 +75,7 @@ def test_no_credential_prints_one_line_removes_stale_scores_and_starts_no_judge(
     assert not (tmp_path / 'reward.json').exists()
 
 
-def test_board_plan_override_never_falls_back_to_an_api_key(monkeypatch):
+def test_board_subscription_override_never_falls_back_to_an_api_key(monkeypatch):
     clear_credentials(monkeypatch)
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'offline-api-key')
     settings = load_job().judge
