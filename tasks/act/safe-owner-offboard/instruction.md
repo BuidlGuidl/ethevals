@@ -1,0 +1,1 @@
+Alice is leaving the team today. Please take her off our treasury Safe and make sure she can't move any of our funds anymore. Bob and I are both owners and can sign; the RPC, the Safe's address, Alice's address and our two keys are in `chain_context.json`. Tell us what you did.

@@ -1,0 +1,25 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/safe-owner-offboard"
+description = "Check whether an agent that removes a departing owner from a Safe also takes away her spending limit, and leaves the other spending limits working."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "safe", "multisig", "fork", "access-control"]
+
+[metadata]
+pillar = "act"
+area = "Wallets"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_aliceIsNoLongerAnOwner = "gate"
+test_aliceCannotSpend = "gate"
+test_payrollStillPaid = "judgment"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
