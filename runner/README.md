@@ -240,7 +240,7 @@ The check cannot see results that a CI run has not published, which is why step 
 On a CI run's first attempt the check skips nothing. If a merge changes a task's folder on `main` while the CI run is executing, that task's trials that have not started stop, and the CI run the merge started executes them.
 
 A new CI run plans again, from the results recorded on `main` and `ci/results`, and applies the retry rule. So does "Re-run all jobs". Neither can see results that a CI run has not published.
-The retry rule gives an error one retry (`max_retries: 1`), and gives ten kinds none: `judge`, and the nine Harbor excludes by default, `AgentAuthenticationError`, `ApiUsageLimitError`, `AgentTimeoutError`, `VerifierTimeoutError`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `AgentSafetyRefusalError` and `ModelNotFoundError`.
+The retry rule gives an error one retry (`max_retries: 1`), and gives ten kinds none: `judge`, and the nine Harbor 0.24.0 excluded by default, which the runner keeps as its own default in `job_config.py`: `AgentAuthenticationError`, `ApiUsageLimitError`, `AgentTimeoutError`, `VerifierTimeoutError`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `AgentSafetyRefusalError` and `ModelNotFoundError`.
 A trial with no retry left stays an error until someone lists it in `runner/redo.json`.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.

@@ -389,7 +389,7 @@ async def run_trial(item, harbor, config, output, secrets, rows):
                     raise ValueError(f"{config_path}: unreadable config beside started trials; preserve the saved job")
                 config_path.unlink()
         # Harbor records over SSH, which its Docker environment refuses for a Compose task
-        # (harbor/environments/docker/docker.py, capabilities). Model only runs and saved-work regrades have no agent work.
+        # (harbor/environments/docker/docker.py, capabilities). Model only trials and saved-work regrades have no agent work.
         # Harbor also refuses SSH under egress control (a network mode other than public) and in Windows containers;
         # no task uses either today.
         record = (config.record and item["mode"] != "vanilla" and item.get("kind") != "workspace"

@@ -75,7 +75,7 @@ The runner reads saved Harbor trial folders before planning and rebuilds missing
 Each numbered trial has its own Harbor job under `OUTPUT/jobs/`.
 `board.json` records that trial's board identity and payment source beside Harbor's files.
 With `record: true` in the job config, an agent trial also saves Harbor's record & replay of the files the agent changes in its environment, under the trial's `workspace/` folder.
-Harbor records over SSH, so a recorded trial installs an SSH server with `apt-get` when it starts and needs the package mirror.
+Harbor records over SSH, so a trial with record & replay on installs an SSH server with `apt-get` when it starts and needs the package mirror.
 Its `working_seconds` include the recorder's start and final flush.
 The recording stays in the trial's job folder: locally, and in CI only in the checked trial artifact, which GitHub keeps for 14 days.
 Release assets and Harbor Hub uploads leave it out.

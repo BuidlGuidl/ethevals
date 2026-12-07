@@ -4,6 +4,8 @@ status: accepted
 
 [ADR 0026](0026-judges-use-agents-and-the-claude-subscription.md) replaces the judge program and payment rules below.
 
+Since Harbor 0.28.0 the runner, not Harbor, holds the exclusion list below: `RETRY_EXCLUSIONS` in `runner/ethevals/job_config.py` keeps Harbor 0.24.0's nine kinds, so a Harbor upgrade does not change which errors get a retry.
+
 # Verifiers use RewardKit, and criteria run in the task
 
 [ADR 0010](0010-run-tasks-on-harbor.md) moved the board to Harbor, but two older shapes came along.
