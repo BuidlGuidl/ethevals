@@ -134,7 +134,7 @@ def load_job(path: Path | None = None) -> JobSettings:
     return config
 
 
-# A trial cannot refresh its subscription tokens: the task's agent user cannot write the credential file, and
+# A trial's refreshed subscription tokens never reach the CI secret, because Harbor deletes the task's copy, and
 # trials executing at once would each spend its one refresh token. A trial CI job can last 240 minutes.
 TOKEN_MARGIN_SECONDS = 240 * 60
 
