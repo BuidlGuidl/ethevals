@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from harbor.utils.env import get_required_host_vars, resolve_env_vars
 from harbor.models.job.config import RetryConfig
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .config import Declaration, parse_file
 
@@ -81,15 +81,33 @@ class HubSettings(Declaration):
     key_env: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+# Harbor 0.24.0's default retry.exclude_exceptions. Later Harbor defaults exclude more kinds, such as
+# NonZeroAgentExitCodeError, which would stop those new errors from getting their retry.
+RETRY_EXCLUSIONS = frozenset({
+    "AgentTimeoutError", "VerifierTimeoutError", "RewardFileNotFoundError", "RewardFileEmptyError",
+    "VerifierOutputParseError", "ApiUsageLimitError", "AgentSafetyRefusalError", "AgentAuthenticationError",
+    "ModelNotFoundError"})
+
+
 class JobSettings(Declaration):
     harbor_version: str
     n_attempts: int = Field(default=3, gt=0)
-    retry: RetryConfig = Field(default_factory=lambda: RetryConfig(max_retries=1))
+    retry: RetryConfig = Field(default_factory=lambda: RetryConfig(max_retries=1), validate_default=True)
+    # Harbor's environment.record: new agent trials save the agent's file changes for the viewer.
+    record: bool = False
     modes: list[Literal["vanilla", "internet", "skills"]]
     models: dict[str, ModelSettings]
     agents: dict[str, AgentSettings]
     judge: JudgeSettings = Field(default_factory=JudgeSettings)
     hub: HubSettings | None = None
+
+    @field_validator("retry")
+    @classmethod
+    def keep_retry_exclusions(cls, retry: RetryConfig) -> RetryConfig:
+        # Harbor's JobConfig asks the same question: was the list set, or did it come from the default?
+        if "exclude_exceptions" in retry.model_fields_set:
+            return retry
+        return retry.model_copy(update={"exclude_exceptions": set(RETRY_EXCLUSIONS)})
 
     @model_validator(mode="after")
     def check_references(self):
@@ -116,7 +134,7 @@ def load_job(path: Path | None = None) -> JobSettings:
     return config
 
 
-# A trial cannot refresh its subscription tokens: the task's agent user cannot write the credential file, and
+# A trial's refreshed subscription tokens never reach the CI secret, because Harbor deletes the task's copy, and
 # trials executing at once would each spend its one refresh token. A trial CI job can last 240 minutes.
 TOKEN_MARGIN_SECONDS = 240 * 60
 

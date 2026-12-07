@@ -339,9 +339,8 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         options = AgentFactory.get_agent_class_from_config(harbor).options_model
         fields = options.model_fields if options is not None else {}
         if model.effort is not None:
-            # OpenCode has no effort option; its model variant sets the provider's effort.
-            effort = "variant" if "variant" in fields and "reasoning_effort" not in fields else "reasoning_effort"
-            harbor.kwargs[effort] = model.effort
+            # A row records this effort, so an agent that cannot take it must fail: Harbor raises ValueError.
+            harbor.kwargs["reasoning_effort"] = model.effort
         if agent.paid_by == "api_key" and "max_budget_usd" in fields:
             harbor.kwargs["max_budget_usd"] = str(agent.cost_limit_usd)
         if item["mode"] == "skills":
@@ -389,10 +388,17 @@ async def run_trial(item, harbor, config, output, secrets, rows):
                         or (destination / "lock.json").exists() or (destination / "result.json").exists()):
                     raise ValueError(f"{config_path}: unreadable config beside started trials; preserve the saved job")
                 config_path.unlink()
+        # Harbor records over SSH, which its Docker environment refuses for a Compose task
+        # (harbor/environments/docker/docker.py, capabilities). Model only trials and saved-work regrades have no agent work.
+        # Harbor also refuses SSH under egress control (a network mode other than public) and in Windows containers;
+        # no task uses either today.
+        record = (config.record and item["mode"] != "vanilla" and item.get("kind") != "workspace"
+                  and not (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists())
         job = await Job.create(JobConfig(
             job_name=name, jobs_dir=output / "jobs", n_concurrent_trials=1, quiet=True,
             agents=[harbor], tasks=[{"path": item["task_path"]}],
-            verifier={"env": config.judge.environment() if item["judge"] else {}}, environment={"type": "docker"},
+            verifier={"env": config.judge.environment() if item["judge"] else {}},
+            environment={"type": "docker", "record": record},
         ))
         await job.run()
     finally:

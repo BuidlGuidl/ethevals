@@ -192,7 +192,7 @@ A positive budget must cover all missing trials' remaining API executions and al
 The workflow needs these GitHub secrets:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`: the Claude subscription token. The job config forces subscription payment and requires this token.
-- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and a trial cannot refresh them, so replace it weekly:
+- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and no trial's refresh reaches the secret, so replace it weekly:
 
   ```bash
   mkdir -p /tmp/codex-ci
@@ -240,7 +240,7 @@ The check cannot see results that a CI run has not published, which is why step 
 On a CI run's first attempt the check skips nothing. If a merge changes a task's folder on `main` while the CI run is executing, that task's trials that have not started stop, and the CI run the merge started executes them.
 
 A new CI run plans again, from the results recorded on `main` and `ci/results`, and applies the retry rule. So does "Re-run all jobs". Neither can see results that a CI run has not published.
-The retry rule gives an error one retry (`max_retries: 1`), and gives ten kinds none: `judge`, and the nine Harbor excludes by default, `AgentAuthenticationError`, `ApiUsageLimitError`, `AgentTimeoutError`, `VerifierTimeoutError`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `AgentSafetyRefusalError` and `ModelNotFoundError`.
+The retry rule gives an error one retry (`max_retries: 1`), and gives ten kinds none: `judge`, and the nine Harbor 0.24.0 excluded by default, which the runner keeps as its own default in `job_config.py`: `AgentAuthenticationError`, `ApiUsageLimitError`, `AgentTimeoutError`, `VerifierTimeoutError`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `AgentSafetyRefusalError` and `ModelNotFoundError`.
 A trial with no retry left stays an error until someone lists it in `runner/redo.json`.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
@@ -271,7 +271,7 @@ One CI job executes all of a model's vanilla trials, since each is one API call 
 It checks task, instruction, environment, checks, and skills hashes before Harbor starts.
 Harbor builds each task's environment and starts its declared sidecars.
 Codex credentials use a temporary file in a private directory outside the artifact directory; the step removes it afterward.
-The file is readable by others, because Harbor copies it into the task as root and the agent user in most task images must read it.
+Harbor 0.28.0 gives the task's copy to the agent user with mode 600, so Codex can save refreshed tokens there, but Harbor deletes that copy after the trial and new tokens never reach the secret.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
 The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
 The tokens must also last 240 more minutes, the limit of a trial CI job ([ADR 0041](../docs/adr/0041-refuse-codex-credentials-that-would-expire-during-a-trial.md)).

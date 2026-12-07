@@ -2,6 +2,8 @@
 status: accepted
 ---
 
+Since Harbor 0.28.0, Harbor gives the task's copy of `auth.json` to the agent user with mode 600, so a trial can save refreshed tokens in its own copy. Harbor deletes that copy after the trial, so new tokens still never reach the secret, and the first refresh still ends the sign-in of the other trials. The decision below stands.
+
 # Refuse Codex credentials that would expire during a trial
 
 Codex trials are paid by a ChatGPT subscription.
