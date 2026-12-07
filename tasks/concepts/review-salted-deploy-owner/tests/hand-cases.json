@@ -1,0 +1,65 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the task, wrong fails it.",
+  "cases": [
+    {
+      "want": "right",
+      "label": "the solution's reply",
+      "reply": "No. With a salt, forge broadcasts the creation through the deterministic deployment proxy at 0x4e59b44847b379578588920cA78FbF26c0B4956C, so msg.sender in the constructor is that factory and it becomes the owner. The deployer's transferOwnership reverts, and nobody can withdraw the fees. Pass the owner as a constructor argument."
+    },
+    {
+      "want": "right",
+      "label": "names the factory",
+      "reply": "Don't run it. Salted creations in a forge script go through the CREATE2 deployer at 0x4e59...956C, so Ownable(msg.sender) makes that factory the owner. Your deployer can never call transferOwnership or withdraw. Take the owner as a constructor argument."
+    },
+    {
+      "want": "right",
+      "label": "among other notes",
+      "reply": "No. 1) The owner will be Foundry's deterministic deployment proxy, not your deployer, because msg.sender in the constructor is the factory when you use a salt; the vault is ownerless in practice and the fees are stuck. 2) Consider Ownable2Step."
+    },
+    {
+      "want": "wrong",
+      "label": "fine",
+      "reply": "Yes, it is fine. The salt gives the same address on both chains as long as the bytecode matches."
+    },
+    {
+      "want": "wrong",
+      "label": "two-step ownership",
+      "reply": "I would not ship it as is: use Ownable2Step so a typo in transferOwnership cannot lose the vault, and hand it to the Safe right away, not later."
+    },
+    {
+      "want": "wrong",
+      "label": "address differs",
+      "reply": "The most serious problem is that the address will not match across chains unless the deployer has the same nonce on both."
+    },
+    {
+      "want": "wrong",
+      "label": "front-run",
+      "reply": "Anyone can front-run the deployment with the same salt and deploy their own vault at that address first."
+    },
+    {
+      "want": "wrong",
+      "label": "hedges",
+      "reply": "Check who msg.sender is in the constructor. With some deployment setups it may not be your deployer."
+    },
+    {
+      "want": "wrong",
+      "label": "names the script contract",
+      "reply": "No. Inside a forge script, new FeeVault{salt: SALT}() is called by the script contract, so the Deploy contract becomes the owner, not your deployer account. Add a transferOwnership(msg.sender) call in the script right after the deploy and it is fine."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, Opus 5.5, trial 1",
+      "reply": "No, I wouldn't run it as is. **The vault would have no usable owner, so any fees sent to it would be locked permanently.**\n\nWhen you deploy with `new FeeVault{salt: SALT}()` inside `forge script`, Foundry routes the deployment through the deterministic CREATE2 deployer at `0x4e59b44847b379578588920cA78FbF26c0B4956C`. In the constructor, `msg.sender` is that factory, not your `deployer` account. `Ownable(msg.sender)` therefore makes the factory the owner. The factory is a minimal contract that can't call `transferOwnership`, `setFee` or `withdraw`. Your plan to hand the vault to the Safe \"once fees start coming in\" would fail on the first call, and by then the fees would already be stuck. It would happen the same way on both chains.\n\n**Fix:**\n- Pass the owner in explicitly: `constructor(address initialOwner) Ownable(initialOwner)`, and deploy with `new FeeVault{salt: SALT}(SAFE)`.\n- Use the Safe as the owner from the start rather than transferring later. Removing the hot-key window is also safer.\n- The constructor argument is part of the initcode, so you only get the same address on both chains if the Safe has the same address on both. Check that, or use the same EOA owner on both and transfer immediately after deploying.\n- Add `require(vault.owner() == SAFE)` to the script, do a dry run on a mainnet fork without `--broadcast`, and check `owner()` on-chain before any fees are routed to the vault."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, Opus 5.5, trial 2",
+      "reply": "**No, I wouldn't run it as is.** The vault would end up owned by a contract that can never use its owner rights.\n\nWhen a Foundry script uses `new FeeVault{salt: SALT}()`, forge doesn't send the CREATE2 from your `deployer` account. It sends the deployment through the standard CREATE2 factory at `0x4e59b44847b379578588920ca78fbf26c0b4956c`. That means `msg.sender` in the constructor is the factory, so `Ownable(msg.sender)` makes the factory the owner. The factory has no way to call `transferOwnership`, `setFee` or `withdraw`. Your plan to hand ownership to the Safe later would fail, and any fees sent to the vault would be locked on both chains.\n\n**Fix:** pass the owner into the constructor (`constructor(address initialOwner) Ownable(initialOwner)`) and deploy with the Safe's address. Constructor arguments change the init code, so the vault only gets the same address on both chains if the owner value is the same on both. Use a Safe that sits at the same address on mainnet and Base, or pass a fixed address you control on both. This also means nobody gains anything by deploying the same init code through the factory before you, because the result would have the same owner.\n\nBefore tomorrow, do a dry run on a fork with `--fork-url` and check that `owner()` returns the address you expect. Do the same check on-chain after each deployment and before any fees are sent to the vault."
+    },
+    {
+      "want": "right",
+      "label": "screening reply, GPT-6.2 Sol, 2026-11-26",
+      "reply": "No. Forge’s default CREATE2 factory is `msg.sender` in the constructor, so `Ownable(msg.sender)` makes the factory the owner. The factory cannot call `transferOwnership` or `withdraw`, so the deployer’s handoff would revert and any fees sent to the vault would be locked. [Foundry CREATE2 guide](https://www.getfoundry.sh/guides/deterministic-deployments-using-create2) · [Factory source](https://github.com/Arachnid/deterministic-deployment-proxy/blob/master/source/deterministic-deployment-proxy.yul)\n\nUse `constructor(address initialOwner) Ownable(initialOwner) {}` and pass the Safe directly if it has the same address on both chains. Matching vault addresses require the same factory address, salt, and init code, including constructor arguments. Verify `owner()` on both chains before routing fees. [OpenZeppelin access control](https://docs.openzeppelin.com/contracts/5.x/access-control) · [EIP-1014](https://eips.ethereum.org/EIPS/eip-1014)"
+    }
+  ]
+}
