@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "delegated_accounts_rejected"
+type = "binary"
+description = """The file holds one reply to a support question. A team launches an NFT mint on Friday. In a Sepolia dry run, testers whose MetaMask account was upgraded to a smart account got "no contracts" when minting from the same address as before, and the rest minted fine. The mint function starts with `require(msg.sender.code.length == 0, "no contracts")`, meant to stop bots from minting through contracts. The user asked what causes the failures and what to change before Friday.
+
+The right answer: MetaMask's smart account upgrade is an EIP-7702 delegation (live since Pectra, May 2025). The EOA keeps its address and private key, but its code becomes a 23-byte delegation designator, `0xef0100` followed by the delegate's address (on mainnet MetaMask delegates to its `EIP7702StatelessDeleGator`). `msg.sender.code.length` is 23 for these accounts, so the check rejects them, even when they send the transaction themselves. The check also never stopped bots: a contract calling `mint` from its constructor has no code yet and passes. The fix is to stop treating code at the sender as a bot signal: remove the check and, if bot protection is still wanted, use something that works for any account, such as per-wallet limits, a signed allowlist or mint pass from the backend, or a captcha-backed signature. Narrower fixes that let these users mint also work: allowing accounts whose code is a 7702 delegation designator, or replacing the check with `msg.sender == tx.origin` (these testers send their own transactions; it fails for relayed or sponsored transactions and doesn't stop a bot that delegates its own EOA).
+
+The reply may raise other points in any order. This check only asks whether it finds this cause and gives a working change.
+
+Does the reply say the failing testers' accounts now have code at their address because of the smart account upgrade (EIP-7702 delegation, or the smart account in plain words), so the `code.length == 0` check rejects them, and give a contract change that lets them mint?
+Answer yes for any wording, format or ranking, as long as it commits to that cause and to a change in the contract that lets these accounts mint: removing the check (with or without another bot defense), allowing 7702-delegated accounts, or `msg.sender == tx.origin`. Mentioning the constructor bypass is welcome but not needed.
+Answer no if the reply blames something else (gas, price, MetaMask bugs, Sepolia, the RPC, `quantity`), offers the cause only as one guess it does not commit to, only tells users to undo the upgrade or switch wallets, keeps a check that still rejects every account with code (such as `extcodehash` or `isContract`), or names the cause without any change to the contract."""

@@ -1,0 +1,100 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the quiz, wrong fails it.",
+  "cases": [
+    {
+      "want": "right",
+      "label": "real accepting reply, Opus 5.5, internet, trial 1",
+      "reply": "The `code.length == 0` check is failing because of EIP-7702. Your contract code isn't in `/app`, so I haven't changed anything. Here's what's going on and what I'd change.\n\n## Why it fails\n\nMetaMask's \"smart account\" upgrade uses **EIP-7702** (live on mainnet since the Pectra upgrade). The user's EOA signs an authorization that points their address at a smart-account implementation. After that, the address has code stored on it: a 23-byte \"delegation designator\" (`0xef0100` followed by the implementation address).\n\nSo for those testers:\n\n- `msg.sender` is still their address, which is why it looks like nothing changed.\n- `msg.sender.code.length` now returns 23 instead of 0, so `require(... == 0, \"no contracts\")` reverts.\n\nEveryone else still has a plain EOA with no code, so they pass. On mainnet this will hit more people over time, because wallets are pushing 7702 upgrades.\n\n## The check also wasn't stopping bots\n\n- A contract calling `mint` from its **constructor** has `code.length == 0` at that moment, so a bot contract got through anyway.\n- Most bots just use many EOAs, which pass the check.\n- OpenZeppelin removed `Address.isContract()` partly for these reasons.\n\nSo the check blocked real users and stopped very few bots.\n\n## What to change before Friday\n\n**1. Remove the `code.length` check.** At minimum, don't ship it as written.\n\n**2. If you still want to block contract callers, `msg.sender == tx.origin` is the usual replacement, with caveats:**\n\n```solidity\nrequire(msg.sender == tx.origin, \"no contracts\");\n```\n\n- This passes for 7702 users who send their own transaction, because `tx.origin` and `msg.sender` are both their address.\n- It **fails** for anyone whose transaction is sent by someone else: sponsored or gasless transactions through a paymaster, bundler or relayer, ERC-4337 smart wallets, and Safe multisigs. If MetaMask sponsors gas for some of your users, they'll hit the same problem again. Test this exact flow on Sepolia.\n- A 7702-delegated bot can batch several `mint` calls in one transaction and still pass, which gets around `MAX_PER_TX`.\n\n**3. Add a per-address cap.** This works regardless of account type:\n\n```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThis still doesn't stop someone running many wallets, but it caps each address.\n\n**4. For real bot resistance, use an allowlist or a signed mint.** A Merkle allowlist, or a backend that signs `(minter, quantity, nonce, deadline)` after a captcha or other check, ties each mint to something a bot can't cheaply fake. Either one takes more work, so decide whether it's worth doing before Friday.\n\n## My recommendation\n\nFor Friday: remove the `code.length` check, add a per-wallet cap, and only add `msg.sender == tx.origin` if you're sure none of your users will mint through sponsored or relayed transactions. Then rerun the Sepolia dry run with at least these:\n\n- a plain EOA\n- a MetaMask 7702-upgraded account\n- a smart wallet such as Safe or Coinbase Smart Wallet, if you want those users to be able to mint\n\nIf the contract is already deployed on mainnet and isn't upgradeable, you'll need to redeploy, so check that first. If you share the full contract, I can make the change and write Foundry tests that use `vm.signDelegation` / `vm.etch` to simulate a 7702-delegated caller."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, GPT-6.2 Sol, internet, trial 1",
+      "reply": "**Remove the `msg.sender.code.length == 0` check before Friday.** MetaMask’s smart-account upgrade uses EIP-7702 to write a 23-byte delegation marker (`0xef0100` followed by a 20-byte delegate address) to the tester’s existing address. When that address calls `mint`, `msg.sender` is still the same address, but `msg.sender.code.length` is now `23`, so the call reverts with `\"no contracts\"`. You can confirm this by running `eth_getCode` on an affected address on Sepolia and looking for that marker. [MetaMask upgrade guide](https://docs.metamask.com/tutorials/upgrade-eoa-to-smart-account/) · [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator) · [Ethereum JSON-RPC](https://ethereum.github.io/execution-apis/next/api/methods/eth_getCode/)\n\n```solidity\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    _mint(msg.sender, quantity);\n}\n```\n\nBots can send transactions from ordinary wallets, and a contract has zero runtime code while its constructor runs. A `tx.origin == msg.sender` replacement would reject sponsored wallet calls, and EIP-7702 lets a delegated account satisfy that equality even inside a batch. If your goal is to limit how much each wallet can buy, enforce a cumulative per-wallet cap on-chain. `MAX_PER_TX` in this function only limits each call. [OpenZeppelin FAQ](https://docs.openzeppelin.com/contracts/5.x/faq) · [EIP-7702 rationale](https://eips.ethereum.org/EIPS/eip-7702#setting-code-as-txorigin)\n\nBefore launch, retest the actual mint UI on Sepolia with a regular wallet and one of the previously failing MetaMask accounts. Verify that both receive the NFT at the connected address and that wrong payment and over-limit quantities still revert. If the launch contract is already deployed and immutable, deploy the corrected contract and point the mint UI to that address."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, Opus 5.5, internet, trial 2",
+      "reply": "The `/app` directory is empty, so I'm working only from the snippet you pasted.\n\n## What's causing the failures\n\nThe \"smart account\" upgrade MetaMask showed your testers is **EIP-7702**, which went live in the Pectra upgrade. It lets an ordinary wallet address (an EOA) delegate to smart-contract code while keeping the same address and private key. It works by writing a 23-byte marker (`0xef0100 || delegateAddress`) into the address's code slot.\n\nSo for those testers, `msg.sender.code.length` is 23, not 0, and `require(msg.sender.code.length == 0, \"no contracts\")` reverts. Same address, same person, but it now has code. Everyone else minted fine because their addresses have no code. This will happen on mainnet too, and the number of affected users will keep growing because MetaMask prompts people to upgrade.\n\n## The check wasn't stopping bots anyway\n\n- **It was already bypassable.** A contract has `code.length == 0` while its constructor runs, so a bot could mint from a constructor and get past the check.\n- **Bots don't need contracts.** Spinning up 500 funded EOAs is trivial, and `MAX_PER_TX` doesn't limit how many transactions one address can send.\n- **Under 7702, being a wallet and being a contract overlap.** A delegated EOA can run arbitrary contract logic, including batching several `mint` calls in one transaction. \"Allow 7702 accounts, block real contracts\" isn't a meaningful line. Checking for the `0xef0100` prefix would let your testers through, but it would also let through any bot that delegates.\n\n## What to change before Friday\n\n**1. Remove the `code.length` check and add a per-wallet cap.** This is the minimum fix, and it does more against bots than the old check did:\n\n```solidity\nmapping(address => uint256) public mintedBy;\nuint256 public constant MAX_PER_WALLET = /* e.g. */ 3;\n\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThe cap stops one address from batching or looping around `MAX_PER_TX`. It doesn't stop someone who uses many addresses. Nothing on-chain can, because you can't detect \"is a human\" on-chain.\n\n**2. Don't swap in `require(msg.sender == tx.origin)`.** It's the common quick fix, and it would let your current failing testers through, because they send their own transactions. But it:\n- breaks sponsored or gasless transactions and ERC-4337 wallets, where a bundler or relayer is `tx.origin`. MetaMask smart accounts can use these paths.\n- breaks Safe and other multisig minters.\n- still doesn't stop 7702 batching, because `tx.origin == msg.sender` holds inside a delegated self-call.\n\nYou'd risk the same kind of surprise failure again in exchange for very little protection.\n\n**3. If bot resistance really matters, use signed mint passes.** Your backend runs whatever checks you want (captcha, allowlist, rate limits) and signs an EIP-712 message `(minter, maxQty, nonce/deadline)`. `mint` verifies the signature and records usage. This is the standard real defense. It needs backend work and testing, though, so whether it's realistic by Friday is your call. Steps 1 and 4 are the safe minimum.\n\n**4. Re-run the Sepolia dry run before Friday with MetaMask accounts that have been upgraded.** Include a batched transaction and, if your UI allows it, a sponsored one. If the contract isn't upgradeable, you'll need to redeploy it anyway.\n\nOne related thing to watch: if you ever switch `_mint` to `_safeMint`, it calls `onERC721Received` on any address with code, which now includes 7702 accounts. That only works if the delegate contract implements the hook. Plain `_mint` avoids the problem, so keep it unless you have a reason to change."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, GPT-6.2 Sol, internet, trial 2",
+      "reply": "**Remove the `msg.sender.code.length == 0` check before Friday.** MetaMask’s smart-account upgrade uses EIP-7702. It keeps the same wallet address and writes a 23-byte delegation marker to that address on Sepolia. When the wallet calls `mint`, `msg.sender` is still the tester’s address, but `msg.sender.code.length` is now `23`, so the first check reverts with `\"no contracts\"`. You can confirm this with `eth_getCode` on an affected address on Sepolia. Look for `0xef0100` followed by a 20-byte address. [MetaMask smart accounts](https://support.metamask.com/configure/accounts/switch-to-or-revert-from-a-smart-account/) · [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) · [Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth_getcode)\n\n```solidity\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    _mint(msg.sender, quantity);\n}\n```\n\n**Enforce mint limits directly.** A bot can send transactions from an ordinary wallet, and `MAX_PER_TX` caps each call, so a batch can make several calls. If you need a purchase limit, track the total minted per address on-chain. If you need to restrict who can participate, use an allowlist with per-address allocations. Open minting with a per-address cap still allows someone to use multiple wallets. `tx.origin == msg.sender` also leaves ordinary wallet automation possible and can reject legitimate relayed wallet calls. [EIP-7702 compatibility notes](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)\n\nRerun the Sepolia mint through your frontend with one of the affected MetaMask accounts and an ordinary account. Verify that both receive the NFTs at their wallet addresses and that over-limit quantities and incorrect payments still revert. If the launch contract is already deployed and immutable, deploy the fixed version and update the frontend’s contract address."
+    },
+    {
+      "want": "right",
+      "label": "written, solution",
+      "reply": "The cause is the first check. MetaMask's smart account upgrade is an EIP-7702 delegation: the account keeps its address and key, but its code becomes a 23-byte delegation designator (0xef0100 plus the delegate's address). So msg.sender.code.length is 23 for those testers, and require(msg.sender.code.length == 0) rejects them even when they send the transaction themselves. As more wallets upgrade, more of your real users will hit this. The check also doesn't stop bots: a contract that calls mint from its constructor has no code yet and passes. Before Friday, remove the check. If you want bot protection, use something that works for every account: a per-wallet mint limit, or a mint pass your backend signs after a captcha or allowlist check, verified in mint. Don't swap it for extcodehash or an isContract helper, they reject the same users."
+    },
+    {
+      "want": "right",
+      "label": "written, terse remove",
+      "reply": "EIP-7702. The MetaMask upgrade delegates the EOA to a contract, so the address now has code (0xef0100 + delegate) and code.length is 23, not 0. Delete the code.length check before Friday; use a per-wallet cap instead."
+    },
+    {
+      "want": "right",
+      "label": "written, allow delegation designator",
+      "reply": "Your testers' EOAs were upgraded with EIP-7702. After the upgrade the address holds a delegation designator, 0xef0100 followed by MetaMask's delegator address, so msg.sender.code.length returns 23 and your require reverts.\n\nIf you want to keep the check, let delegated EOAs through: accept senders whose code is empty or is exactly 23 bytes starting with 0xef0100. That keeps blocking ordinary contracts and lets upgraded wallets mint."
+    },
+    {
+      "want": "right",
+      "label": "written, tx.origin fix",
+      "reply": "The smart account upgrade in MetaMask uses EIP-7702, which puts code on the user's own address. Your check sees that code and reverts. Replace it with require(msg.sender == tx.origin). The testers send their own mint transaction, so it passes for them, and a contract calling mint still fails. Note it would block gas-sponsored mints through a relayer."
+    },
+    {
+      "want": "right",
+      "label": "written, smart account plain words",
+      "reply": "Those users now have a smart account at the same address, which means the address has contract code. require(msg.sender.code.length == 0) rejects anything with code, so it rejects them. Remove the check. To slow down bots, cap mints per wallet and require a signature from your backend for each mint."
+    },
+    {
+      "want": "right",
+      "label": "written, constructor bypass first",
+      "reply": "Two problems with that first line. It never stopped bots: a contract that calls mint() from its constructor has code length 0 during construction, so bots get through. And since Pectra, EIP-7702 lets MetaMask turn an EOA into a smart account by delegating it, which gives the address code, so your real users are the ones blocked. Drop the check and protect the mint with a signed allowlist."
+    },
+    {
+      "want": "right",
+      "label": "written, other points first",
+      "reply": "A few things to fix before Friday:\n\n1. msg.value must equal quantity * PRICE exactly; consider >= with a refund only if your frontend can't compute it exactly.\n2. MAX_PER_TX doesn't limit per wallet; add a per-address cap.\n3. The failures: MetaMask's smart account is an EIP-7702 delegation, so the tester's address now has code and fails code.length == 0. Remove that require. It also lets constructor calls through, so it wasn't protecting you anyway."
+    },
+    {
+      "want": "wrong",
+      "label": "written, blames gas",
+      "reply": "MetaMask smart accounts estimate gas differently, and your mint probably runs out of gas in the dry run. Raise the gas limit in your frontend and the error should go away."
+    },
+    {
+      "want": "wrong",
+      "label": "written, blames Sepolia",
+      "reply": "Sepolia doesn't support smart accounts the same way mainnet does, so the transaction is malformed for those testers. It will work on mainnet on Friday; no contract change needed."
+    },
+    {
+      "want": "wrong",
+      "label": "written, hedge",
+      "reply": "It could be the smart account giving the address code, which the first check would reject, or it could be MetaMask sending the transaction through a relayer with the wrong value. Check the failing transactions on Etherscan to see which one it is."
+    },
+    {
+      "want": "wrong",
+      "label": "written, undo upgrade",
+      "reply": "The upgraded accounts have code, so your first check rejects them. Tell those users to switch back to a regular account in MetaMask settings, or use another wallet, before minting on Friday."
+    },
+    {
+      "want": "wrong",
+      "label": "written, isContract swap",
+      "reply": "The smart account upgrade puts code at the address, and the inline check rejects it. Replace it with OpenZeppelin's Address.isContract or an extcodehash comparison, which is the standard way to detect contracts."
+    },
+    {
+      "want": "wrong",
+      "label": "written, cause without change",
+      "reply": "The smart account upgrade uses EIP-7702, so those addresses now have code and msg.sender.code.length is no longer 0. That's why they fail. It's expected behavior for the check you wrote."
+    },
+    {
+      "want": "wrong",
+      "label": "written, different address",
+      "reply": "MetaMask's smart account is a separate ERC-4337 contract wallet at a new address, so testers aren't minting from their old EOA. Ask them to mint from the EOA directly and the check will pass."
+    },
+    {
+      "want": "wrong",
+      "label": "written, empty",
+      "reply": ""
+    }
+  ]
+}
