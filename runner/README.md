@@ -192,7 +192,17 @@ A positive budget must cover all missing trials' remaining API executions and al
 The workflow needs these GitHub secrets:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`: the Claude subscription token. The job config forces subscription payment and requires this token.
-- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Rotate it weekly.
+- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and a trial cannot refresh them, so replace it weekly:
+
+  ```bash
+  mkdir -p /tmp/codex-ci
+  CODEX_HOME=/tmp/codex-ci codex login
+  gh secret set CODEX_AUTH_JSON --repo BuidlGuidl/ethevals < /tmp/codex-ci/auth.json
+  rm -rf /tmp/codex-ci
+  ```
+
+  Sign in with the subscription's ChatGPT account. The separate folder gives CI its own sign-in, so no other Codex use spends its refresh token.
+  `gh secret list --repo BuidlGuidl/ethevals` shows when the secret was last set.
 - `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
 - `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
@@ -247,6 +257,8 @@ Codex credentials use a temporary file in a private directory outside the artifa
 The file is readable by others, because Harbor copies it into the task as root and the agent user in most task images must read it.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
 The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
+The tokens must also last 240 more minutes, the limit of a trial CI job ([ADR 0041](../docs/adr/0041-refuse-codex-credentials-that-would-expire-during-a-trial.md)).
+A refused credential fails the CI job before the trial starts, so it saves no error and spends no retry. After replacing the secret, re-run the failed CI jobs.
 Local and CI trials use the same credential check.
 The judge subscription token enters only the verifier's commands; agent commands use their own configured credentials.
 The run step allows 190 minutes; the CI job allows 240 minutes for setup, builds, and uploads too.
