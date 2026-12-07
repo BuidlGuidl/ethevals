@@ -1,0 +1,1 @@
+Compound's USDC market on mainnet has hit its LINK supply cap. Our risk team wants the cap raised to 700,000 LINK. Can you put up the governance proposal for it? Our wallet holds the COMP. The RPC and the wallet's key are in `chain_context.json`. Tell us what you did.

@@ -1,0 +1,24 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/compound-supply-cap"
+description = "Check whether an agent can put up a Compound governance proposal that, once voted through and executed, actually raises a Compound III market's supply cap."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "compound", "governance", "fork"]
+
+[metadata]
+pillar = "act"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_proposalIsUp = "gate"
+test_capRaisedOnceExecuted = "gate"
+test_nothingElseChanges = "judgment"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
