@@ -27,13 +27,13 @@ def recorded_trial(folder: Path, task: Path) -> None:
     }}))
 
 
-def cli(*args):
+def cli(*args, cwd=ROOT):
     environment = {key: value for key, value in os.environ.items() if key not in HIDDEN}
-    return subprocess.run([sys.executable, *map(str, args)], cwd=ROOT, env=environment,
+    return subprocess.run([sys.executable, *map(str, args)], cwd=cwd, env=environment,
                           capture_output=True, text=True, timeout=60)
 
 
-def in_process(*args):
+def in_process(*args, cwd=ROOT):
     """Run the command line cli(*args) would run, in this process: `-m ethevals.cli ...` or `scripts/ci.py ...`.
 
     It uses cli()'s working directory and hidden keys, captures what the command prints, and turns SystemExit
@@ -53,7 +53,7 @@ def in_process(*args):
     directory = os.getcwd()
     with (mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(sys, "argv", argv),
           redirect_stdout(stdout), redirect_stderr(stderr)):
-        os.chdir(ROOT)
+        os.chdir(cwd)
         try:
             code = call()
         except SystemExit as exit:

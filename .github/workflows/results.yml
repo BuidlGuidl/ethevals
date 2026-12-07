@@ -102,10 +102,21 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.artifact_name }}
           path: results/ci-plan
+      # A re-run keeps the saved plan, so drop the trials that got a result on main or ci/results since.
+      # This step has no agent or judge credential, and the steps below execute only when a trial is left (ADR 0043).
+      - name: Check recorded results
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run python scripts/ci.py filter-trial --plan results/ci-plan
+          --index ${{ matrix.index }} --fetch --github-output "$GITHUB_OUTPUT"
       # Keep Docker's default builder. A buildx container builder can't see local images and pulls from GHCR.
       # Pull this job's published shared images, and build any that release.yml has not pushed yet.
-      - run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }}
+      - if: steps.check.outputs.run == 'true'
+        run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }}
       - name: Run one planned trial
+        if: steps.check.outputs.run == 'true'
         timeout-minutes: 190
         env:
           CLAUDE_CODE_OAUTH_TOKEN: &judge-key ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -121,12 +132,12 @@ jobs:
           --index ${{ matrix.index }} --output results/ci-run
       # Harbor removes the trial's environment, but the CI machine's kernel log keeps any out-of-memory kill.
       - name: Show out-of-memory kills
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 1
         run: sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' || true
       - name: Upload checked trials to Harbor Hub
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -135,7 +146,7 @@ jobs:
           uv run ethevals upload-hub --output results/ci-run
           --config results/ci-plan/config.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         with:
           name: trial-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.index }}
           path: results/ci-run/public/
@@ -192,21 +203,29 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.artifact_name }}
           path: results/ci-plan
-      - run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }} --regrade
+      - name: Check recorded results
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run python scripts/ci.py filter-trial --regrade --plan results/ci-plan
+          --index ${{ matrix.index }} --fetch --github-output "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.run == 'true'
+        run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }} --regrade
       - name: Regrade saved trials
-        if: ${{ !matrix.judge && !matrix.workspace }}
+        if: steps.check.outputs.run == 'true' && !matrix.judge && !matrix.workspace
         run: >-
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - name: Regrade saved trials with the judge
-        if: matrix.judge && !matrix.workspace
+        if: steps.check.outputs.run == 'true' && matrix.judge && !matrix.workspace
         env:
           CLAUDE_CODE_OAUTH_TOKEN: *judge-key
         run: >-
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - name: Regrade saved work in a fresh trial environment
-        if: matrix.workspace
+        if: steps.check.outputs.run == 'true' && matrix.workspace
         timeout-minutes: 60
         env:
           CLAUDE_CODE_OAUTH_TOKEN: *judge-key
@@ -216,7 +235,7 @@ jobs:
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         with:
           name: trial-run-${{ github.run_id }}-${{ github.run_attempt }}-regrade-${{ matrix.index }}
           path: results/ci-run/public/

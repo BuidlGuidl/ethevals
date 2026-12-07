@@ -29,6 +29,17 @@ RESULTS_BRANCH = "ci/results"
 # A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
 # two outputs for it, and a place in publish's needs.
 SUBSCRIPTION_JOBS = ("claude-code", "codex")
+# A re-run of a trial CI job executes a recorded error again only when its kind is listed here. In each, the trial
+# was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be
+# set up, a cancelled trial, or a trial that did not finish (ADR 0043). Every other recorded error stays as recorded.
+RERUNNABLE_ERRORS = (
+    "AgentAuthenticationError",
+    "ApiUsageLimitError",
+    "NonZeroAgentExitCodeError",
+    "AgentSetupTimeoutError",
+    "CancelledError",
+    "execution",
+)
 
 
 def command(*args, **kwargs):
@@ -169,6 +180,158 @@ def plan_trials(args, run_args):
             output.write(f"scheduled_regrades={len(regrades)}\n")
             output.write(f"deferred_regrades={deferred_regrades}\n")
     return status if options.budget else 0
+
+
+def git_auth_env(environment=None):
+    base = os.environ if environment is None else environment
+    token = base.get("GH_TOKEN")
+    if not token:
+        return base
+    auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {**base, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {auth}"}
+
+
+def fetch_recorded_refs():
+    env = git_auth_env()
+    try:
+        listed = command("git", "ls-remote", "--heads", "origin", BASE_BRANCH, RESULTS_BRANCH,
+                         capture_output=True, env=env).stdout
+        heads = {line.split("\t", 1)[1].removeprefix("refs/heads/")
+                 for line in listed.splitlines() if "\t" in line}
+        if BASE_BRANCH not in heads:
+            raise ValueError(f"Cannot fetch recorded results from origin: origin has no {BASE_BRANCH} branch.")
+        refs = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+                for branch in (BASE_BRANCH, RESULTS_BRANCH) if branch in heads]
+        # A trial CI job's checkout has one commit, and one more of each branch is enough to read its files.
+        # A full clone fetches as usual, because a depth would cut its history.
+        shallow = command("git", "rev-parse", "--is-shallow-repository", capture_output=True).stdout.strip() == "true"
+        command("git", "fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", *refs,
+                capture_output=True, env=env)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise ValueError(f"Cannot fetch recorded results from origin: {detail}") from error
+    if RESULTS_BRANCH not in heads:
+        subprocess.run(["git", "update-ref", "-d", f"refs/remotes/origin/{RESULTS_BRANCH}"], capture_output=True)
+
+
+def read_recorded_rows():
+    """Read and fold recorded rows from origin/main and origin/ci/results, failing if they cannot be read."""
+    base_ref = f"refs/remotes/origin/{BASE_BRANCH}"
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}"],
+                      capture_output=True).returncode != 0:
+        raise ValueError(f"Cannot read recorded results: {base_ref} is unavailable.")
+    refs = [base_ref]
+    results_ref = f"refs/remotes/origin/{RESULTS_BRANCH}"
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{results_ref}^{{commit}}"],
+                      capture_output=True).returncode == 0:
+        refs.append(results_ref)
+    rows = []
+    for ref in refs:
+        shown = subprocess.run(["git", "show", f"{ref}:results/rows.jsonl"], capture_output=True, text=True)
+        if shown.returncode != 0:
+            listed = subprocess.run(["git", "ls-tree", ref, "--", "results/rows.jsonl"], capture_output=True, text=True)
+            if listed.returncode != 0 or listed.stdout.strip():
+                detail = (shown.stderr or listed.stderr or "git show failed").strip()
+                raise ValueError(f"Cannot read recorded results from {ref}:results/rows.jsonl: {detail}")
+            continue
+        try:
+            parsed = [json.loads(line) for line in shown.stdout.splitlines() if line.strip()]
+        except json.JSONDecodeError as error:
+            raise ValueError(f"Cannot read recorded results from {ref}:results/rows.jsonl: {error}") from error
+        # A trial CI job has no git history, so rows are read as recorded. A row older than the current schema
+        # has no hashes and matches no planned trial.
+        rows = fold_rows(rows, [row for row in parsed if row.get("schema_version") == SCHEMA_VERSION])
+    return rows
+
+
+def git_differs(base_ref, *paths):
+    result = subprocess.run(["git", "diff", "--quiet", "HEAD", base_ref, "--", *paths], capture_output=True, text=True)
+    if result.returncode == 0:
+        return False
+    if result.returncode == 1:
+        return True
+    detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
+    raise ValueError(f"Cannot compare {', '.join(paths)} against {base_ref}: {detail}")
+
+
+def trial_label(item):
+    return f"{item['task_id']}, {item['model']}, {item['mode']}, trial {item['trial']}"
+
+
+def filter_trial(args):
+    """Filter one planned trial or regrade entry against results on main and ci/results."""
+    if args.fetch:
+        fetch_recorded_refs()
+    plan_file = args.plan / ("regrades.json" if args.regrade else "trials.json")
+    scheduled = json.loads(plan_file.read_text())
+    if not 0 <= args.index < len(scheduled):
+        raise ValueError("Trial index is outside the admitted plan")
+    report = scheduled[args.index]
+    recorded = {trial_identity(row): row for row in read_recorded_rows()}
+    base_ref = f"refs/remotes/origin/{BASE_BRANCH}"
+    items = report.get("regrades", []) if args.regrade else report["missing"]
+    kept, changed, stays = [], [], False
+    for item in items:
+        label = trial_label(item)
+        saved = recorded.get(trial_identity(item))
+        item_gen = item.get("checks_generation", 0)
+        item_retry = item["retry"]
+        if saved is not None:
+            saved_gen = saved.get("checks_generation", 0)
+            saved_retry = saved["retry"]
+            if (saved_gen, saved_retry) > (item_gen, item_retry):
+                kind = "row" if saved["status"] == "error" else "result"
+                prefix = "Skipping regrade" if args.regrade else "Skipping"
+                print(f"{prefix} {label}: newer {saved['status']} {kind} recorded "
+                      f"(checks generation {saved_gen}, retry {saved_retry}; plan is {item_gen}, {item_retry}).")
+                continue
+            if args.regrade:
+                if saved.get("checks_hash") == item["checks_hash"]:
+                    print(f"Skipping regrade {label}: already recorded with the planned checks "
+                          f"(checks generation {saved_gen}, retry {saved_retry}).")
+                    continue
+            else:
+                if saved["status"] in {"passed", "failed"} and saved_gen >= item_gen:
+                    print(f"Skipping {label}: already has a recorded {saved['status']} result "
+                          f"(checks generation {saved_gen}, retry {saved_retry}).")
+                    continue
+                if (saved_gen, saved_retry) == (item_gen, item_retry) and saved["status"] == "error":
+                    error_kind = saved.get("error_kind")
+                    if error_kind not in RERUNNABLE_ERRORS:
+                        detail = f"recorded error ({error_kind})" if error_kind else "recorded error"
+                        print(f"Skipping {label}: {detail} stays (checks generation {saved_gen}, retry {saved_retry}).")
+                        stays = True
+                        continue
+                    print(f"Executing {label} again: recorded error ({error_kind}) allows a re-run.")
+        if git_differs(base_ref, item["task_path"]):
+            changed.append(label)
+        else:
+            kept.append(item)
+    if changed:
+        for label in changed:
+            print(f"Stopped {label}: the task changed on main since this plan. Start a new CI run on main.", file=sys.stderr)
+        if args.github_output:
+            with args.github_output.open("a") as output:
+                output.write("run=false\n")
+        return 1
+    if args.regrade:
+        report["regrades"] = kept
+    else:
+        report["missing"] = kept
+        report["missing_trials"] = len(kept)
+    report["selected"] = [list(trial_identity(item)) for item in kept]
+    report["worst_case_usd"] = round(sum(item["worst_case_usd"] for item in kept), 8)
+    plan_file.write_text(json.dumps(scheduled, indent=2) + "\n")
+    if stays:
+        print("A recorded error that stays executes again only in a new CI run, when the retry rule allows, "
+              "or from runner/redo.json.")
+    if not kept:
+        print("Nothing left to execute.")
+    if args.github_output:
+        with args.github_output.open("a") as output:
+            output.write(f"run={'true' if kept else 'false'}\n")
+    return 0
 
 
 def run_trial(args):
@@ -507,6 +670,13 @@ def main():
     trial.add_argument("--index", type=int, required=True)
     trial.add_argument("--output", type=Path, required=True)
     trial.add_argument("--regrade", action="store_true")
+    filter_parser = commands.add_parser("filter-trial", help="Skip planned trials already recorded on main or ci/results.")
+    filter_parser.add_argument("--plan", type=Path, required=True)
+    filter_parser.add_argument("--index", type=int, required=True)
+    filter_parser.add_argument("--regrade", action="store_true")
+    filter_parser.add_argument("--fetch", action="store_true",
+                               help="Fetch current main and ci/results from origin before reading recorded rows.")
+    filter_parser.add_argument("--github-output", type=Path)
     publisher = commands.add_parser("publish-results")
     publisher.add_argument("--output", type=Path, required=True)
     publisher.add_argument("--repo", required=True)
@@ -525,6 +695,8 @@ def main():
         args = parser.parse_args()
         if args.command == "run-trial":
             return run_trial(args)
+        if args.command == "filter-trial":
+            return filter_trial(args)
         if args.command == "images":
             if args.plan and args.index is None:
                 raise ValueError("--plan needs --index")

@@ -14,8 +14,9 @@ The refresh token also works once, and five Codex trials execute at once with th
 On 4 December 2026 the secret was 16 days old when a new task's trials started.
 All 8 Codex trials ended as errors with `AgentAuthenticationError`, each after 111–140 seconds.
 Codex reported "Provided authentication token is expired" and "your refresh token was already used".
-An error leaves a trial one retry.
-A second CI run on the same secret would have spent it, and all 8 trials would have stayed errors until someone listed them for a rerun.
+Harbor's default retry rule excludes `AgentAuthenticationError`, so those 8 trials got no automatic retry.
+A new CI run on `main` would have planned none of them.
+All 8 trials would have stayed errors until someone listed them in `runner/redo.json` or re-ran the failed CI jobs.
 
 ## The decision
 

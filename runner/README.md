@@ -221,10 +221,27 @@ Old CI runs keep their original workflow definition when their CI jobs are re-ru
 The plan CI job reads current `main` all the same, and an older CI run reads the plan's outputs by the names its own workflow knows.
 When a change renames those outputs, as one trial CI job per subscription did, an older CI run whose plan CI job executes afterwards cannot start its trials.
 Start a new CI run on `main` instead.
-Re-running one trial CI job by itself, or the failed ones through "Re-run failed jobs", does not plan again.
-The CI job executes every trial its CI run's saved plan lists for it, at the retry number saved there. A CI job with a model's vanilla trials executes its whole batch again.
-It does not look at results recorded since, at other CI runs, or at the retry rule, so it can execute a trial that already has a result, and its result can replace that one.
+To recover when trial CI jobs of a `Trial results` CI run failed:
+
+1. If `Publish results` failed, re-run it by itself first, until it succeeds.
+2. Fix the cause, such as an expired credential or a used-up subscription window, then use "Re-run failed jobs", or re-run one trial or regrade CI job by itself.
+3. If a task changed on `main` since the plan, or the plan is older than 14 days, start a new CI run on `main`.
+
+A re-run of a trial or regrade CI job does not plan again. It executes its entry of the CI run's saved plan, at the retry number saved there, so it spends no retry.
+Before it executes anything, its `Check recorded results` step fetches `main` and `ci/results` as they are now and runs `scripts/ci.py filter-trial` ([ADR 0043](../docs/adr/0043-skip-recorded-trials-when-a-ci-job-re-runs.md)). The step gets the workflow's read-only token and no agent or judge credential.
+A trial is skipped when it has a recorded pass or fail at the plan's checks generation or a newer one, or any recorded row newer than the plan's entry.
+A recorded error at the plan's own retry number executes again only when its kind is in `RERUNNABLE_ERRORS` in `scripts/ci.py`: `AgentAuthenticationError`, `ApiUsageLimitError`, `NonZeroAgentExitCodeError`, `AgentSetupTimeoutError`, `CancelledError` and `execution`. In each, the trial was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be set up, a cancelled trial, a trial that did not finish.
+The agent may have worked for some time before it was stopped, and the trial executes again in full.
+Every other recorded error stays as recorded: a timeout, a refusal, a verifier or reward-file error, a `judge` error, a provider or network error, and a withheld trial.
+A CI job with a model's Model only trials executes only the trials of its batch that are left, and a regrade CI job only the regrades not yet recorded with the planned checks.
+A CI job with nothing left prints the reason for each trial and succeeds, before it pulls images.
+A CI job stops with a failure, and executes nothing, when the task folder of a trial that is left changed on `main` since the plan. It also stops when it cannot read the recorded results.
+The check cannot see results that a CI run has not published, which is why step 1 comes first.
+On a CI run's first attempt the check skips nothing. If a merge changes a task's folder on `main` while the CI run is executing, that task's trials that have not started stop, and the CI run the merge started executes them.
+
 A new CI run plans again, from the results recorded on `main` and `ci/results`, and applies the retry rule. So does "Re-run all jobs". Neither can see results that a CI run has not published.
+The retry rule gives an error one retry (`max_retries: 1`), and gives ten kinds none: `judge`, and the nine Harbor excludes by default, `AgentAuthenticationError`, `ApiUsageLimitError`, `AgentTimeoutError`, `VerifierTimeoutError`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `AgentSafetyRefusalError` and `ModelNotFoundError`.
+A trial with no retry left stays an error until someone lists it in `runner/redo.json`.
 `scripts/ci.py plan-trials` folds current and pending results, saves the Harbor job config, and emits the admitted matrices.
 A matrix is GitHub's list that makes one CI job per entry. Here an entry is one trial or one regrade batch.
 The plan schedules at most 256 trial and regrade CI jobs in a CI run, which keeps every matrix within GitHub's limit of 256 CI jobs.
@@ -328,7 +345,7 @@ The results pull request contains only the rows change.
 The release uses the source commit and the CI run's ID. Uploads send 10 files, then pause for 20 seconds.
 Rate-limit replies trigger growing waits; failed uploads keep the release and its uploaded files.
 To continue publication, or to reopen a missing results pull request without another push, re-run the `Publish results` CI job by itself. The publisher skips files with matching sizes and replaces incomplete files.
-"Re-run failed jobs" does the same, and also re-runs every failed trial and regrade CI job of that CI run.
+"Re-run failed jobs" does the same, and also re-runs every failed trial and regrade CI job of that CI run. Those CI jobs skip only the trials recorded on `main` or `ci/results`, so when the failed publish left results unpublished, re-run `Publish results` by itself first.
 "Re-run all jobs" replans from recorded rows and skips publication when no trials or regrades remain.
 
 `ethevals publish-logs --output DIR --repo OWNER/REPO --run-id ID --commit SHA` stages a trial release locally.
