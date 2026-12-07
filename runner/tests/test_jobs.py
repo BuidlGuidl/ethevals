@@ -77,23 +77,30 @@ def test_board_job_uses_harbor_timeouts_without_overrides(tmp_path, monkeypatch)
         asyncio.run(run(report, config, tmp_path / "out", []))
 
 
-@pytest.mark.parametrize("mode,compose,recorded", [
-    ("internet", False, True), ("internet", True, False), ("vanilla", False, False)])
-def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, mode, compose, recorded):
-    # Harbor refuses to start a Compose environment with recording on; a Model only trial has nothing to record.
+@pytest.mark.parametrize("record,mode,compose,saved_work,recorded", [
+    (True, "internet", False, False, True), (False, "internet", False, False, False),
+    (True, "internet", True, False, False), (True, "vanilla", False, False, False),
+    (True, "internet", False, True, False)])
+def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, record, mode, compose, saved_work,
+                                                         recorded):
+    # Harbor refuses to start a Compose environment with recording on; a Model only trial and a saved-work regrade
+    # have no agent work to record.
     import asyncio
     from harbor.job import Job
     from ethevals.job_config import load_job
     from ethevals.jobs import budget_check, plan, run
 
     config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
-    config.record = True
+    config.record = record
     config.modes = config.agents["local"].modes = [mode]
     settings = task / "task.toml"
     settings.write_text(settings.read_text().replace('modes = ["internet"]', f'modes = ["{mode}"]'))
     if compose:
         (task / "environment/docker-compose.yaml").write_text("services:\n  main: {}\n")
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
+    if saved_work:
+        regrade = {**report["missing"][0], "kind": "workspace", "saved_work": {"trial": str(tmp_path / "saved")}}
+        report = {**report, "missing": [], "regrades": [regrade]}
 
     class Planned(Exception):
         pass
@@ -107,7 +114,9 @@ def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, 
         asyncio.run(run(report, config, tmp_path / "out", []))
 
 
-def test_opencode_gets_the_model_effort_as_its_variant(tmp_path, monkeypatch):
+@pytest.mark.parametrize("agent,version", [("opencode", "1.18.33"), ("nop", "1.0.0")])
+def test_board_job_hands_the_model_effort_to_harbor(tmp_path, monkeypatch, agent, version):
+    # A row records the model's effort, so an agent that cannot take it must not run at its own default.
     import asyncio
     from harbor.job import Job
     from ethevals.job_config import load_job
@@ -115,7 +124,8 @@ def test_opencode_gets_the_model_effort_as_its_variant(tmp_path, monkeypatch):
 
     path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
     data = json.loads(path.read_text())
-    data["agents"]["local"].update(name="opencode", version="1.18.33")
+    data["models"]["local"]["effort"] = "high"
+    data["agents"]["local"].update(name=agent, version=version)
     path.write_text(json.dumps(data))
     config = load_job(path)
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
@@ -125,9 +135,13 @@ def test_opencode_gets_the_model_effort_as_its_variant(tmp_path, monkeypatch):
 
     async def capture(config):
         from harbor.agents.factory import AgentFactory
-        agent = AgentFactory.create_agent_from_config(config.agents[0], logs_dir=tmp_path / "agent")
-        # OpenCode's model variant sets the provider's effort.
-        assert "--variant high" in agent.build_cli_flags()
+        if agent == "nop":
+            with pytest.raises(ValueError, match="does not support reasoning_effort"):
+                AgentFactory.create_agent_from_config(config.agents[0], logs_dir=tmp_path / "agent")
+        else:
+            created = AgentFactory.create_agent_from_config(config.agents[0], logs_dir=tmp_path / "agent")
+            # OpenCode's model variant sets the provider's effort.
+            assert "--variant high" in created.build_cli_flags()
         raise Planned
 
     monkeypatch.setattr(Job, "create", capture)
@@ -266,6 +280,7 @@ def test_planner_recovers_finished_trials_and_repeats_changed_tasks(tmp_path):
     metadata = json.loads((folder / "board.json").read_text())
     metadata["task_hash"] = task_entry(task)["hash"]
     metadata.update({key: task_entry(task)[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")})
+    metadata["effort"] = config.models["local"].effort
     job = tmp_path / "out/jobs/recorded"
     shutil.copytree(folder, job / "trial")
     (job / "board.json").write_text(json.dumps(metadata))
@@ -290,7 +305,9 @@ def test_api_key_budget_reserves_remaining_executions_and_retains_exhausted_erro
     assert (report["worst_case_usd"], report["within_budget"]) == (3, False)
 
 
-@pytest.mark.parametrize("exception", ["AgentAuthenticationError", "RewardFileNotFoundError", "AgentTimeoutError", "ConnectionError"])
+# NonZeroAgentExitCodeError retries under Harbor 0.24.0's exclusions and not under 0.28.0's default.
+@pytest.mark.parametrize("exception", ["AgentAuthenticationError", "RewardFileNotFoundError", "AgentTimeoutError",
+                                       "NonZeroAgentExitCodeError"])
 def test_retry_planning_uses_harbor_exclusions_and_stops_at_the_retry_limit(tmp_path, exception):
     import shutil
     from ethevals.job_config import load_job
@@ -313,7 +330,7 @@ def test_retry_planning_uses_harbor_exclusions_and_stops_at_the_retry_limit(tmp_
     saved = results_row(folder, item)
     assert (saved["status"], saved["error_kind"], saved["retry"]) == ("error", exception, 0)
     report = plan([task], config, [saved], n_attempts=1)
-    if exception == "ConnectionError":
+    if exception == "NonZeroAgentExitCodeError":
         assert [(row["trial"], row["retry"], row["worst_case_usd"])
                 for row in report["missing"]] == [(1, 1, 3)]
         saved["retry"] = 1

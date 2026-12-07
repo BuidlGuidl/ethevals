@@ -50,8 +50,10 @@ def test_job_config_selects_subscription_and_budget_without_shell_force_flags(tm
         monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(auth))
     captured = []
 
-    async def capture(job_config):
-        agent_config = job_config.agents[0]
+    async def capture(job):
+        # The real Job.create has run Harbor's agent preflight and credential checks.
+        job._report_model_connections()
+        agent_config = job.config.agents[0]
         agent = AgentFactory.create_agent_from_config(agent_config, logs_dir=tmp_path / "agent")
         if key == "claude-code-opus-5.5":
             captured.append((agent_config.env, agent._resolve_auth_env(), agent.options.max_budget_usd,
@@ -60,7 +62,7 @@ def test_job_config_selects_subscription_and_budget_without_shell_force_flags(tm
             captured.append((agent_config.env, agent._resolve_auth_json_path()))
         raise Captured
 
-    monkeypatch.setattr(Job, "create", capture)
+    monkeypatch.setattr(Job, "run", capture)
     # Entry keys carry no semantics; retain the shipped entry under another key.
     config.agents = {"selected": config.agents[key]}
     config.agents["selected"].cost_limit_usd = 7.25
@@ -173,11 +175,12 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
 
         async def exec(self, **kwargs):
             requests.append(kwargs)
+            if "codex exec" in kwargs["command"]:
+                raise Captured
             return codex_reply(kwargs)
 
         async def upload_file(self, source, target):
             uploads.append((Path(source).read_text(), target))
-            raise Captured
 
     agent = Codex(logs_dir=tmp_path, model_name="openai/gpt-6.1-sol")
     settings = load_job().agents["codex-gpt-6.1-sol"]
@@ -188,9 +191,11 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
     check_credentials(settings, "selected")
     with pytest.raises(Captured):
         asyncio.run(agent.run("Name a unit.", Container(), AgentContext()))
-    assert uploads == [(auth.read_text(), "/tmp/codex-secrets/auth.json")]
-    home = next(request for request in requests if 'mkdir -p "$CODEX_HOME"' in request["command"])
-    assert home["env"]["CODEX_HOME"] == "/installed-agent/codex-home"
+    assert (auth.read_text(), "/tmp/codex-secrets/auth.json") in uploads
+    # Codex runs with the uploaded sign-in, and the host's API key does not reach it.
+    run = next(request for request in requests if "codex exec" in request["command"])
+    assert {key: run["env"][key] for key in ("CODEX_HOME", "OPENAI_API_KEY")} == {
+        "CODEX_HOME": "/installed-agent/codex-home", "OPENAI_API_KEY": ""}
 
 
 @pytest.mark.parametrize("through_ci", [False, True, "json"])

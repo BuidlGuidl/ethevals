@@ -192,7 +192,7 @@ A positive budget must cover all missing trials' remaining API executions and al
 The workflow needs these GitHub secrets:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`: the Claude subscription token. The job config forces subscription payment and requires this token.
-- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and a trial cannot refresh them, so replace it weekly:
+- `CODEX_AUTH_JSON`: the full ChatGPT `auth.json`. Its tokens last 10 days and no trial's refresh reaches the secret, so replace it weekly:
 
   ```bash
   mkdir -p /tmp/codex-ci
@@ -254,7 +254,8 @@ One CI job executes all of a model's vanilla trials, since each is one API call 
 It checks task, instruction, environment, checks, and skills hashes before Harbor starts.
 Harbor builds each task's environment and starts its declared sidecars.
 Codex credentials use a temporary file in a private directory outside the artifact directory; the step removes it afterward.
-The file is readable by others, because Harbor copies it into the task as root and the agent user in most task images must read it.
+The file is readable by others, which Harbor 0.24.0 needed to let the agent user read it.
+Harbor 0.28.0 gives the task's copy to the agent user with mode 600, so Codex can save refreshed tokens there, but Harbor deletes that copy after the trial and new tokens never reach the secret.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
 The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
 The tokens must also last 240 more minutes, the limit of a trial CI job ([ADR 0041](../docs/adr/0041-refuse-codex-credentials-that-would-expire-during-a-trial.md)).

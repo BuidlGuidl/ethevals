@@ -336,10 +336,10 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         # Harbor prefers a known name over import_path, so pass only one.
         harbor = AgentConfig(name=None if agent.import_path else agent.name, import_path=agent.import_path,
                              model_name=model.name, kwargs=kwargs, env=agent.env)
-        agent_class = AgentFactory.get_agent_class_from_config(harbor)
-        fields = agent_class.options_model.model_fields if agent_class.options_model is not None else {}
-        # Harbor refuses an effort for an agent that does not declare it, such as nop and oracle.
-        if model.effort is not None and agent_class.capabilities.reasoning_effort:
+        options = AgentFactory.get_agent_class_from_config(harbor).options_model
+        fields = options.model_fields if options is not None else {}
+        if model.effort is not None:
+            # A row records this effort, so an agent that cannot take it must fail: Harbor raises ValueError.
             harbor.kwargs["reasoning_effort"] = model.effort
         if agent.paid_by == "api_key" and "max_budget_usd" in fields:
             harbor.kwargs["max_budget_usd"] = str(agent.cost_limit_usd)
@@ -390,6 +390,8 @@ async def run_trial(item, harbor, config, output, secrets, rows):
                 config_path.unlink()
         # Harbor records over SSH, which its Docker environment refuses for a Compose task
         # (harbor/environments/docker/docker.py, capabilities). Model only runs and saved-work regrades have no agent work.
+        # Harbor also refuses SSH under egress control (a network mode other than public) and in Windows containers;
+        # no task uses either today.
         record = (config.record and item["mode"] != "vanilla" and item.get("kind") != "workspace"
                   and not (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists())
         job = await Job.create(JobConfig(

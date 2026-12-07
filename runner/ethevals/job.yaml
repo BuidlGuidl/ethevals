@@ -2,17 +2,6 @@ harbor_version: 0.28.0
 n_attempts: 2
 retry:
   max_retries: 1
-  # Harbor 0.24.0's default list. Later Harbor defaults exclude more, which would change which new errors retry.
-  exclude_exceptions:
-    - AgentTimeoutError
-    - VerifierTimeoutError
-    - RewardFileNotFoundError
-    - RewardFileEmptyError
-    - VerifierOutputParseError
-    - ApiUsageLimitError
-    - AgentSafetyRefusalError
-    - AgentAuthenticationError
-    - ModelNotFoundError
 # Harbor's record & replay: save the agent's file changes in its environment where Harbor supports it.
 record: true
 hub:

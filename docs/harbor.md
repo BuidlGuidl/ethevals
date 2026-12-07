@@ -5,7 +5,8 @@
 `runner/ethevals/job.yaml` holds the board's agents, models, CLI pins, and Harbor pin.
 Each agent entry names a Harbor agent or Python import path and a model key.
 Its `paid_by` field is `plan`, `api_key`, or `free` for a local stand-in.
-Model effort becomes Harbor's `reasoning_effort`. OpenCode has no effort option, so it gets the effort as its model `variant`.
+Model effort becomes Harbor's `reasoning_effort`, which Harbor passes to the OpenCode CLI as `--variant`.
+Harbor refuses an effort for an agent that cannot take it, so a row's effort is always the one the agent ran at.
 `kwargs` carries other agent options.
 Each entry's `env` passes through Harbor's agent environment.
 The board sets no agent or verifier time limit.
@@ -60,7 +61,7 @@ Internet and vanilla trials record `skills_hash: null`, so a skill edit repeats 
 Retries add no scored trials.
 `retry.max_retries` caps retries after errors, with a default of 1.
 Harbor's `RetryConfig` supplies the optional inclusion filter.
-The job config lists the excluded exceptions, which are Harbor 0.24.0's defaults; later Harbor defaults exclude more.
+Unless a job config sets `retry.exclude_exceptions`, the runner excludes Harbor 0.24.0's defaults, listed in `job_config.py`; later Harbor defaults exclude more.
 No answer gets one immediate retry outside that limit; two no-answer tries count as a fail.
 Other excluded errors never start another agent execution.
 The board schedules retries across jobs and admits their spend before execution.
@@ -74,7 +75,11 @@ The runner reads saved Harbor trial folders before planning and rebuilds missing
 Each numbered trial has its own Harbor job under `OUTPUT/jobs/`.
 `board.json` records that trial's board identity and payment source beside Harbor's files.
 With `record: true` in the job config, an agent trial also saves Harbor's record & replay of the files the agent changes in its environment, under the trial's `workspace/` folder.
-`harbor view` steps through those changes in its Replay tab.
+Harbor records over SSH, so a recorded trial installs an SSH server with `apt-get` when it starts and needs the package mirror.
+Its `working_seconds` include the recorder's start and final flush.
+The recording stays in the trial's job folder: locally, and in CI only in the checked trial artifact, which GitHub keeps for 14 days.
+Release assets and Harbor Hub uploads leave it out.
+`harbor view OUTPUT/jobs` steps through those changes in its Replay tab.
 Tasks with a `docker-compose.yaml`, the Model only mode, and regrades run unrecorded, because Harbor does not support recording a Compose environment and the others have no agent work to record.
 Rows use schema version 9 and link a trajectory JSON file when one exists.
 They retain all reward dimensions; `reward == 1` supplies the test pass bit.
