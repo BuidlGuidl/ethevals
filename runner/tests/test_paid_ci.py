@@ -438,7 +438,9 @@ def commit_rows_on_ref(repo, ref, rows, *, base="HEAD", raw_text=None):
     else:
         write_rows(rows_file, rows)
     ci.command("git", "add", "results/rows.jsonl", cwd=repo)
-    ci.command("git", "commit", "-q", "-m", f"Record rows on {ref}", cwd=repo)
+    # A clone has no author of its own, and a CI machine has no global one.
+    ci.command("git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+               "commit", "-q", "-m", f"Record rows on {ref}", cwd=repo)
     commit = ci.command("git", "rev-parse", "HEAD", cwd=repo, capture_output=True).stdout.strip()
     ci.command("git", "update-ref", ref, commit, cwd=repo)
     ci.command("git", "checkout", "-q", "--detach", base, cwd=repo)
