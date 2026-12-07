@@ -230,10 +230,10 @@ To recover when trial CI jobs of a `Trial results` CI run failed:
 A re-run of a trial or regrade CI job does not plan again. It executes its entry of the CI run's saved plan, at the retry number saved there, so it spends no retry.
 Before it executes anything, its `Check recorded results` step fetches `main` and `ci/results` as they are now and runs `scripts/ci.py filter-trial` ([ADR 0043](../docs/adr/0043-skip-recorded-trials-when-a-ci-job-re-runs.md)). The step gets the workflow's read-only token and no agent or judge credential.
 A trial is skipped when it has a recorded pass or fail at the plan's checks generation or a newer one, or any recorded row newer than the plan's entry.
-A recorded error at the plan's own retry number executes again only when something outside the agent stopped the trial. `RERUNNABLE_ERRORS` in `scripts/ci.py` lists those kinds: `AgentAuthenticationError`, `ApiUsageLimitError`, `NonZeroAgentExitCodeError`, `AgentSetupTimeoutError`, `CancelledError` and `execution`.
+A recorded error at the plan's own retry number executes again only when its kind is in `RERUNNABLE_ERRORS` in `scripts/ci.py`: `AgentAuthenticationError`, `ApiUsageLimitError`, `NonZeroAgentExitCodeError`, `AgentSetupTimeoutError`, `CancelledError` and `execution`. In each, the trial was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be set up, a cancelled trial, a trial that did not finish.
 The agent may have worked for some time before it was stopped, and the trial executes again in full.
 Every other recorded error stays as recorded: a timeout, a refusal, a verifier or reward-file error, a `judge` error, a provider or network error, and a withheld trial.
-A CI job with a model's vanilla trials executes only the trials of its batch that are left, and a regrade CI job only the regrades not yet recorded with the planned checks.
+A CI job with a model's Model only trials executes only the trials of its batch that are left, and a regrade CI job only the regrades not yet recorded with the planned checks.
 A CI job with nothing left prints the reason for each trial and succeeds, before it pulls images.
 A CI job stops with a failure, and executes nothing, when the task folder of a trial that is left changed on `main` since the plan. It also stops when it cannot read the recorded results.
 The check cannot see results that a CI run has not published, which is why step 1 comes first.

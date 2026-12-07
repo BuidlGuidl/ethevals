@@ -29,9 +29,9 @@ RESULTS_BRANCH = "ci/results"
 # A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
 # two outputs for it, and a place in publish's needs.
 SUBSCRIPTION_JOBS = ("claude-code", "codex")
-# A re-run of a trial CI job executes a recorded error again only when something outside the agent stopped the
-# trial: a refused sign-in, a usage limit, a crashed agent, an agent that could not be set up, a cancelled CI job,
-# or a trial that did not finish (ADR 0043). Every other recorded error stays as recorded.
+# A re-run of a trial CI job executes a recorded error again only when its kind is listed here. In each, the trial
+# was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be
+# set up, a cancelled trial, or a trial that did not finish (ADR 0043). Every other recorded error stays as recorded.
 RERUNNABLE_ERRORS = (
     "AgentAuthenticationError",
     "ApiUsageLimitError",
