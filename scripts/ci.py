@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from ethevals.cli import main as ethevals, parse_args
-from ethevals.job_config import JobSettings, load_job
+from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, run
 from ethevals.hf import DEFAULT_REPO, write_hf
 from ethevals.images.tag import BUILD_INPUTS, image_tag
@@ -29,18 +29,17 @@ RESULTS_BRANCH = "ci/results"
 # A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
 # two outputs for it, and a place in publish's needs.
 SUBSCRIPTION_JOBS = ("claude-code", "codex")
-JOB_CONFIG_PATH = "runner/ethevals/job.yaml"
-# A re-run of a trial CI job executes a recorded error again only when the trial never did its work:
-# a refused sign-in, a usage limit, an agent that crashed, or a timeout before the agent started (ADR 0043).
-# Every other recorded error stays as recorded.
+# A re-run of a trial CI job executes a recorded error again only when something outside the agent stopped the
+# trial: a refused sign-in, a usage limit, a crashed agent, an agent that could not be set up, a cancelled CI job,
+# or a trial that did not finish (ADR 0043). Every other recorded error stays as recorded.
 RERUNNABLE_ERRORS = (
     "AgentAuthenticationError",
     "ApiUsageLimitError",
     "NonZeroAgentExitCodeError",
-    "EnvironmentStartTimeoutError",
     "AgentSetupTimeoutError",
+    "CancelledError",
+    "execution",
 )
-_UNREADABLE_CONFIG = object()
 
 
 def command(*args, **kwargs):
@@ -256,39 +255,6 @@ def git_differs(base_ref, *paths):
     raise ValueError(f"Cannot compare {', '.join(paths)} against {base_ref}: {detail}")
 
 
-def main_job_config(base_ref):
-    """Load origin/main's job.yaml only when it differs from HEAD; None means unchanged."""
-    if not git_differs(base_ref, JOB_CONFIG_PATH):
-        return None
-    content = stored_file(base_ref, JOB_CONFIG_PATH)
-    if content is None:
-        return _UNREADABLE_CONFIG
-    import yaml
-    try:
-        return JobSettings.model_validate(yaml.safe_load(content))
-    except (ValueError, yaml.YAMLError):
-        return _UNREADABLE_CONFIG
-
-
-def job_settings_changed(item, config, main_config, *, regrade=False):
-    if main_config is None:
-        return False
-    if main_config is _UNREADABLE_CONFIG:
-        return True
-    if main_config.harbor_version != config.harbor_version:
-        return True
-    if item.get("judge") is not None and main_config.judge != config.judge:
-        return True
-    if regrade:
-        return False
-    if item["mode"] not in main_config.modes:
-        return True
-    planned_agent = config.agents.get(item["agent_key"])
-    if planned_agent is None or main_config.agents.get(item["agent_key"]) != planned_agent:
-        return True
-    return main_config.models.get(planned_agent.model) != config.models.get(planned_agent.model)
-
-
 def trial_label(item):
     return f"{item['task_id']}, {item['model']}, {item['mode']}, trial {item['trial']}"
 
@@ -304,8 +270,6 @@ def filter_trial(args):
     report = scheduled[args.index]
     recorded = {trial_identity(row): row for row in read_recorded_rows()}
     base_ref = f"refs/remotes/origin/{BASE_BRANCH}"
-    config = load_job(args.plan / "config.json")
-    main_config = main_job_config(base_ref)
     items = report.get("regrades", []) if args.regrade else report["missing"]
     kept, changed, stays = [], [], False
     for item in items:
@@ -323,7 +287,7 @@ def filter_trial(args):
                       f"(checks generation {saved_gen}, retry {saved_retry}; plan is {item_gen}, {item_retry}).")
                 continue
             if args.regrade:
-                if saved_gen == item_gen and saved.get("checks_hash") == item["checks_hash"]:
+                if saved.get("checks_hash") == item["checks_hash"]:
                     print(f"Skipping regrade {label}: already recorded with the planned checks "
                           f"(checks generation {saved_gen}, retry {saved_retry}).")
                     continue
@@ -340,16 +304,13 @@ def filter_trial(args):
                         stays = True
                         continue
                     print(f"Executing {label} again: recorded error ({error_kind}) allows a re-run.")
-        paths = [item["task_path"], *(["skills"] if item.get("mode") == "skills" else [])]
-        if git_differs(base_ref, *paths):
-            changed.append((label, "the task changed on main since this plan"))
-        elif job_settings_changed(item, config, main_config, regrade=args.regrade):
-            changed.append((label, "the job settings for this trial changed on main since this plan"))
+        if git_differs(base_ref, item["task_path"]):
+            changed.append(label)
         else:
             kept.append(item)
     if changed:
-        for label, reason in changed:
-            print(f"Stopped {label}: {reason}. Start a new CI run on main.", file=sys.stderr)
+        for label in changed:
+            print(f"Stopped {label}: the task changed on main since this plan. Start a new CI run on main.", file=sys.stderr)
         if args.github_output:
             with args.github_output.open("a") as output:
                 output.write("run=false\n")
@@ -378,8 +339,6 @@ def run_trial(args):
     if not 0 <= args.index < len(scheduled):
         raise ValueError("Trial index is outside the admitted plan")
     report = scheduled[args.index]
-    if not report["missing"] and not report.get("regrades"):
-        return 0
     for item in report["missing"]:
         item["task_path"] = str(Path(item["task_path"]).resolve())
     for item in report.get("regrades", []):

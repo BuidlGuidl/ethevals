@@ -476,6 +476,9 @@ def test_workflow_checks_recorded_results_before_images_and_trials():
     # A redo at a higher checks generation executes even though an older pass exists.
     (1, 0, {"status": "passed", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/main", True, ""),
+    # The planner ignores a row of an older schema, so the check does too.
+    (0, 0, {"status": "passed", "checks_generation": 0, "retry": 0, "schema_version": 7},
+     "refs/remotes/origin/main", True, ""),
     # A recorded pass on ci/results (not yet merged to main) skips the trial.
     (0, 0, {"status": "passed", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/ci/results", False,
@@ -500,7 +503,8 @@ def test_workflow_checks_recorded_results_before_images_and_trials():
     (0, 0, {"status": "error", "error_kind": "AgentTimeoutError", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/ci/results", False,
      "Skipping concepts/question, local/model, internet, trial 1: recorded error (AgentTimeoutError) stays (checks generation 0, retry 0)."),
-], ids=["first-attempt", "retry-first-attempt", "redo-newer-gen", "passed-on-ci-results", "failed-lower-retry",
+], ids=["first-attempt", "retry-first-attempt", "redo-newer-gen", "older-schema-pass", "passed-on-ci-results",
+        "failed-lower-retry",
         "newer-passed-gen", "newer-error-retry", "rerun-auth", "stay-timeout"])
 def test_filter_trial_skips_recorded_results_and_non_recoverable_errors(
         tmp_path, monkeypatch, plan_gen, plan_retry, recorded_spec, ref, expect_run, expect_line):
@@ -608,47 +612,78 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_vanilla_batch(tmp_path, 
     assert calls == [tasks[2].resolve()]
 
 
-@pytest.mark.parametrize(("change", "expect_code", "expect_run", "expect_stderr"), [
-    ("task", 1, "false",
+@pytest.mark.parametrize(("changed_file", "expect_code", "expect_run", "expect_stderr"), [
+    ("tasks/concepts/question/instruction.md", 1, "false",
      "Stopped concepts/question, local/model, internet, trial 1: the task changed on main since this plan. Start a new CI run on main."),
-    ("planned_agent", 1, "false",
-     "Stopped concepts/question, local/model, internet, trial 1: the job settings for this trial changed on main since this plan. Start a new CI run on main."),
-    ("unrelated_agent", 0, "true", ""),
-], ids=["task-changed", "planned-agent-changed", "unrelated-agent-added"])
-def test_filter_trial_stops_when_task_or_relevant_job_settings_changed_on_main(
-        tmp_path, change, expect_code, expect_run, expect_stderr):
-    """A changed task or agent config on main fails the job, while adding an unrelated agent does not."""
+    ("notes.md", 0, "true", ""),
+], ids=["task-changed", "another-file-changed"])
+def test_filter_trial_stops_when_the_task_changed_on_main(tmp_path, changed_file, expect_code, expect_run, expect_stderr):
+    """A trial whose task folder changed on main since the plan fails its CI job; a change elsewhere does not."""
     ci = ci_script()
     config = job_config(tmp_path, "free")
-    repo, task, planned = init_trial_repo(tmp_path, config_path=config)
+    repo, task, planned = init_trial_repo(tmp_path)
     saved = tmp_path / "plan"
-    planned_out = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", repo / "runner/ethevals/job.yaml",
+    planned_out = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                              "--tasks", task, "--budget", 1, "--n-attempts", 1,
                              "--rows", tmp_path / "none", "--output", saved, cwd=repo)
     assert planned_out.returncode == 0, planned_out.stdout + planned_out.stderr
     ci.command("git", "checkout", "-q", "main", cwd=repo)
-    if change == "task":
-        (task / "instruction.md").write_text("Name a different unit.\n")
-    else:
-        job_yaml = repo / "runner/ethevals/job.yaml"
-        data = json.loads(job_yaml.read_text())
-        if change == "planned_agent":
-            data["agents"]["local"]["version"] = "2.0.0"
-        else:
-            data["models"]["other"] = {"name": "other/model", "effort": "high"}
-            data["agents"]["other"] = {**data["agents"]["local"], "model": "other"}
-        job_yaml.write_text(json.dumps(data))
+    (repo / changed_file).write_text("Changed on main.\n")
     ci.command("git", "add", ".", cwd=repo)
-    ci.command("git", "commit", "-q", "-m", f"Change {change} on main", cwd=repo)
+    ci.command("git", "commit", "-q", "-m", f"Change {changed_file} on main", cwd=repo)
     ci.command("git", "update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo)
     ci.command("git", "checkout", "-q", "--detach", planned, cwd=repo)
     github_output = tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "filter-trial", "--plan", saved, "--index", 0,
                         "--github-output", github_output, cwd=repo)
-    assert result.returncode == expect_code
+    assert result.returncode == expect_code, result.stdout + result.stderr
     assert github_output.read_text().strip() == f"run={expect_run}"
     if expect_stderr:
         assert expect_stderr in result.stderr.splitlines()
+
+
+@pytest.mark.parametrize(("how", "expect_gen", "expect_retry"), [
+    ("retry", 0, 1),
+    ("checks-changed", 1, 0),
+    ("redo", 1, 0),
+], ids=["retry-after-an-error", "rerun-after-a-checks-change", "redo-list"])
+def test_filter_trial_keeps_what_the_planner_schedules_from_a_recorded_row(tmp_path, how, expect_gen, expect_retry):
+    """On a first attempt the check sees the same recorded row the planner did, and keeps the trial it scheduled."""
+    ci = ci_script()
+    config = job_config(tmp_path, "free")
+    repo, task, _ = init_trial_repo(tmp_path)
+    first = tmp_path / "first"
+    assert in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config, "--tasks", task, "--budget", 1,
+                      "--n-attempts", 1, "--rows", tmp_path / "none", "--output", first, cwd=repo).returncode == 0
+    item = json.loads((first / "trials.json").read_text())[0]["missing"][0]
+    outcome = {"status": "error", "error_kind": "ApiOverloadedError"} if how == "retry" else {"status": "passed"}
+    row = {**item, "schema_version": 8, "retry": 0, "checks_generation": 0,
+           "completed_at": "2026-12-01T00:00:00+00:00", **outcome}
+    if how == "checks-changed":
+        (task / "tests/test.sh").write_text("#!/bin/sh\n# changed checks\nexit 0\n")
+        ci.command("git", "add", ".", cwd=repo)
+        ci.command("git", "commit", "-q", "-m", "Change the checks", cwd=repo)
+    redo = tmp_path / "redo.json"
+    redo.write_text(json.dumps([{**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial",
+                                                               "completed_at")}, "reason": "Asked for again."}]
+                               if how == "redo" else []))
+    planned = ci.command("git", "rev-parse", "HEAD", cwd=repo, capture_output=True).stdout.strip()
+    commit_rows_on_ref(repo, "refs/remotes/origin/main", [row], base=planned)
+    previous = tmp_path / "previous.jsonl"
+    from ethevals.trial_rows import write_rows
+    write_rows(previous, [row])
+    saved = tmp_path / "plan"
+    planned_out = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config, "--tasks", task, "--budget", 1,
+                             "--n-attempts", 1, "--rows", previous, "--redo", redo, "--output", saved, cwd=repo)
+    assert planned_out.returncode == 0, planned_out.stdout + planned_out.stderr
+    scheduled, = json.loads((saved / "trials.json").read_text())[0]["missing"]
+    assert (scheduled["checks_generation"], scheduled["retry"]) == (expect_gen, expect_retry)
+    github_output = tmp_path / "github-output"
+    result = in_process(ROOT / "scripts/ci.py", "filter-trial", "--plan", saved, "--index", 0,
+                        "--github-output", github_output, cwd=repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert github_output.read_text().strip() == "run=true"
+    assert json.loads((saved / "trials.json").read_text())[0]["missing"] == [scheduled]
 
 
 def test_filter_trial_fetches_origin_and_fails_closed_when_results_are_unreadable(tmp_path):
@@ -697,6 +732,13 @@ def test_filter_trial_fetches_origin_and_fails_closed_when_results_are_unreadabl
     in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                "--tasks", clone / "tasks/concepts/question", "--budget", 1, "--n-attempts", 1,
                "--rows", tmp_path / "none", "--output", saved2, cwd=clone)
+    # A ci/results branch deleted on origin no longer counts, so its pass skips nothing.
+    ci.command("git", "push", "-q", "origin", "--delete", "ci/results", cwd=seed)
+    github_output = tmp_path / "out-deleted-branch"
+    deleted = in_process(ROOT / "scripts/ci.py", "filter-trial", "--plan", saved2, "--index", 0,
+                         "--fetch", "--github-output", github_output, cwd=clone)
+    assert deleted.returncode == 0, deleted.stdout + deleted.stderr
+    assert github_output.read_text().strip() == "run=true"
     # Case 3: corrupt JSON in results/rows.jsonl fails closed before running anything.
     commit_rows_on_ref(clone, "refs/remotes/origin/ci/results", [], base=planned, raw_text="{not json\n")
     bad_json = in_process(ROOT / "scripts/ci.py", "filter-trial", "--plan", saved2, "--index", 0, cwd=clone)
