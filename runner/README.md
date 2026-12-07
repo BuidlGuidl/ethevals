@@ -254,7 +254,6 @@ One CI job executes all of a model's vanilla trials, since each is one API call 
 It checks task, instruction, environment, checks, and skills hashes before Harbor starts.
 Harbor builds each task's environment and starts its declared sidecars.
 Codex credentials use a temporary file in a private directory outside the artifact directory; the step removes it afterward.
-The file is readable by others, which Harbor 0.24.0 needed to let the agent user read it.
 Harbor 0.28.0 gives the task's copy to the agent user with mode 600, so Codex can save refreshed tokens there, but Harbor deletes that copy after the trial and new tokens never reach the secret.
 Harbor receives `CODEX_AUTH_JSON_PATH` and uploads the file itself.
 The job config forces Codex subscription payment and requires subscription tokens in its credential file before Harbor starts.
