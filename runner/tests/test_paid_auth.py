@@ -23,6 +23,12 @@ class Captured(Exception):
     pass
 
 
+def codex_reply(request):
+    # Codex asks for the agent's user and group before it makes its home folder.
+    agent = "\nCODEX_RUNTIME_ID 1000 1000\n" if "CODEX_RUNTIME_ID" in request["command"] else ""
+    return ExecResult(return_code=0, stdout=agent, stderr="")
+
+
 @pytest.mark.parametrize("key,default_auth,paid_by", [
     ("claude-code-opus-5.5", False, "plan"), ("claude-code-opus-5.5", False, "api_key"),
     ("codex-gpt-6.1-sol", False, "plan"), ("codex-gpt-6.1-sol", True, "plan"),
@@ -70,12 +76,12 @@ def test_job_config_selects_subscription_and_budget_without_shell_force_flags(tm
         env, credentials, budget, flags = captured[0]
         if paid_by == "api_key":
             assert env == {}
-            assert credentials == {"ANTHROPIC_API_KEY": "offline-api-key"}
+            assert credentials == {"ANTHROPIC_API_KEY": "offline-api-key", "ANTHROPIC_AUTH_TOKEN": ""}
             assert budget == "7.25"
             assert "--max-budget-usd 7.25" in flags
         else:
             assert env == {"CLAUDE_FORCE_OAUTH": "YES"}
-            assert credentials == {"CLAUDE_CODE_OAUTH_TOKEN": "offline-plan-token"}
+            assert credentials == {"CLAUDE_CODE_OAUTH_TOKEN": "offline-plan-token", "ANTHROPIC_AUTH_TOKEN": ""}
             assert budget is None
             assert "--max-budget-usd" not in flags
     else:
@@ -167,7 +173,7 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
 
         async def exec(self, **kwargs):
             requests.append(kwargs)
-            return ExecResult(return_code=0, stdout="", stderr="")
+            return codex_reply(kwargs)
 
         async def upload_file(self, source, target):
             uploads.append((Path(source).read_text(), target))
@@ -183,7 +189,8 @@ def test_codex_uploads_chatgpt_auth_file_instead_of_an_api_key(tmp_path, monkeyp
     with pytest.raises(Captured):
         asyncio.run(agent.run("Name a unit.", Container(), AgentContext()))
     assert uploads == [(auth.read_text(), "/tmp/codex-secrets/auth.json")]
-    assert requests[0]["env"] == {"CODEX_HOME": "/tmp/codex-home"}
+    home = next(request for request in requests if 'mkdir -p "$CODEX_HOME"' in request["command"])
+    assert home["env"]["CODEX_HOME"] == "/installed-agent/codex-home"
 
 
 @pytest.mark.parametrize("through_ci", [False, True, "json"])
@@ -239,7 +246,7 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
         default_user = None
 
         async def exec(self, **kwargs):
-            return ExecResult(return_code=0, stdout="", stderr="")
+            return codex_reply(kwargs)
 
         async def upload_file(self, source, target):
             uploads.append((Path(source).read_text(), target))

@@ -85,6 +85,8 @@ class JobSettings(Declaration):
     harbor_version: str
     n_attempts: int = Field(default=3, gt=0)
     retry: RetryConfig = Field(default_factory=lambda: RetryConfig(max_retries=1))
+    # Harbor's environment.record: new agent trials save the agent's file changes for the viewer.
+    record: bool = False
     modes: list[Literal["vanilla", "internet", "skills"]]
     models: dict[str, ModelSettings]
     agents: dict[str, AgentSettings]

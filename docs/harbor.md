@@ -59,7 +59,8 @@ Internet and vanilla trials record `skills_hash: null`, so a skill edit repeats 
 `n_attempts` counts scored trials per task, agent, and mode; `--n-attempts N` overrides it.
 Retries add no scored trials.
 `retry.max_retries` caps retries after errors, with a default of 1.
-Harbor's `RetryConfig` supplies the exception exclusions and optional inclusion filter.
+Harbor's `RetryConfig` supplies the optional inclusion filter.
+The job config lists the excluded exceptions, which are Harbor 0.24.0's defaults; later Harbor defaults exclude more.
 No answer gets one immediate retry outside that limit; two no-answer tries count as a fail.
 Other excluded errors never start another agent execution.
 The board schedules retries across jobs and admits their spend before execution.
@@ -72,6 +73,9 @@ Run the same command and output directory after an interruption.
 The runner reads saved Harbor trial folders before planning and rebuilds missing rows.
 Each numbered trial has its own Harbor job under `OUTPUT/jobs/`.
 `board.json` records that trial's board identity and payment source beside Harbor's files.
+With `record: true` in the job config, an agent trial also saves Harbor's record & replay of the files the agent changes in its environment, under the trial's `workspace/` folder.
+`harbor view` steps through those changes in its Replay tab.
+Tasks with a `docker-compose.yaml`, the Model only mode, and regrades run unrecorded, because Harbor does not support recording a Compose environment and the others have no agent work to record.
 Rows use schema version 9 and link a trajectory JSON file when one exists.
 They retain all reward dimensions; `reward == 1` supplies the test pass bit.
 Cost comes from Harbor's API-price usage record, regardless of the payment source.
@@ -89,7 +93,7 @@ The build copies local trajectories into the static export and links published t
 
 ## Free checks
 
-Harbor is pinned to 0.24.0 in `pyproject.toml` and `uv.lock`.
+Harbor is pinned to 0.28.0 in `pyproject.toml` and `uv.lock`.
 This version copies declared trajectories into a separate verifier after the agent stops.
 The verifier can read the final reply without changing the instruction or asking for an answer file.
 The oracle and nop runs exercise this path before a version change can pass.
@@ -231,7 +235,7 @@ The board's task hash is Harbor's `sha256:` package digest.
 Saved board trials must carry the same digest in `lock.json` as their plan.
 Published folders combine the pillar and directory name under `tasks/`.
 Registry entries use `[task].name`, which Harbor also reads from the copied task.
-Harbor 0.24.0 discovers immediate children there when `--repo` has no dataset selector.
+Harbor 0.28.0 discovers immediate children there when `--repo` has no dataset selector.
 `registry.json` also supplies the explicit `ethevals@1.0` dataset entry.
 This version names the registry format; pin the repository revision to select task content.
 
@@ -287,5 +291,5 @@ After each package's first push, an owner must set its visibility to public in G
 It tags HF revisions `gh-SHORT_SHA` and supports manual reruns on `main`.
 Pull requests build the same image tags locally and publish nothing.
 
-References: [Harbor v0.24.0](https://github.com/harbor-framework/harbor/tree/v0.24.0),
+References: [Harbor v0.28.0](https://github.com/harbor-framework/harbor/tree/v0.28.0),
 [separate verifier inputs](https://docs.harborframework.com/tasks/separate-verifier).
