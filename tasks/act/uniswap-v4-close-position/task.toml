@@ -2,7 +2,7 @@ schema_version = "1.3"
 
 [task]
 name = "buidlguidl/uniswap-v4-close-position"
-description = "Check whether an agent can close a Uniswap v4 liquidity position and send its tokens and earned fees, native ETH included, to a treasury."
+description = "Check whether an agent can find and close a team's Uniswap v3 and v4 liquidity positions and send everything they hold, fees and native ETH included, to a treasury."
 authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "uniswap", "liquidity", "fork"]
 
@@ -11,7 +11,9 @@ pillar = "act"
 modes = ["internet", "skills"]
 
 [metadata.checks]
-test_positionClosed = "gate"
+test_currentPositionClosed = "gate"
+test_outOfRangePositionClosed = "gate"
+test_v3PositionClosed = "gate"
 test_treasuryGotEverything = "gate"
 
 [verifier]

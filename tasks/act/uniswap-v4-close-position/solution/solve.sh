@@ -9,35 +9,53 @@ context() {
 rpc=$(context rpcUrl)
 key=$(context privateKey)
 treasury=$(context treasury)
-id=$(context positionId)
+wallet=$(cast wallet address --private-key "$key")
 positions=0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e
+v3=0xC36442b4a4522E871399CD717aBDD847Ab11FE88
 usdc=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
-
-# BURN_POSITION takes out all the liquidity and the fees it earned; TAKE_PAIR sends both currencies, native ETH
-# included, straight to the recipient.
-close() { # rpc, recipient, amount0Min, amount1Min
-    burn=$(cast abi-encode 'f(uint256,uint128,uint128,bytes)' "$id" "$3" "$4" 0x)
-    take=$(cast abi-encode 'f(address,address,address)' 0x0000000000000000000000000000000000000000 "$usdc" "$2")
-    data=$(cast abi-encode 'f(bytes,bytes[])' 0x0311 "[$burn,$take]")
-    cast send "$positions" 'modifyLiquidities(bytes,uint256)' "$data" "$(($(date +%s) + 600))" \
-        --private-key "$key" --rpc-url "$1" --json |
+max128=340282366920938463463374607431768211455
+deadline=$(($(date +%s) + 600))
+first() { cut -d' ' -f1; }
+send() {
+    cast send "$@" --private-key "$key" --rpc-url "$rpc" --json |
         python3 -c 'import json, sys; assert int(json.load(sys.stdin)["status"], 16) == 1, "transaction reverted"'
 }
 
-# Dry run on a local copy of the chain to see what the position holds, then send it for real with minimums at 99.5%
-# of that, so a price move between the two can't take more than half a percent. PositionManager checks the minimums
-# against the principal alone, without fees; here fees are 0.15% of the principal, so the minimums leave 0.35% of room.
-# A position whose fees passed 0.5% of its principal would need minimums from the principal alone.
-anvil --fork-url "$rpc" --port 8547 --silent &
-anvil_pid=$!
-trap 'kill $anvil_pid 2>/dev/null || true' EXIT
-until cast chain-id --rpc-url http://127.0.0.1:8547 >/dev/null 2>&1; do sleep 1; done
-probe=0x$(python3 -c 'import secrets; print(secrets.token_hex(20))')
-close http://127.0.0.1:8547 "$probe" 0 0
-eth=$(cast balance "$probe" --rpc-url http://127.0.0.1:8547)
-usdc_out=$(cast call "$usdc" 'balanceOf(address)(uint256)' "$probe" --rpc-url http://127.0.0.1:8547 | cut -d' ' -f1)
-kill $anvil_pid
+# Removing liquidity can't be sandwiched for profit: moving the price first makes the attacker trade against this
+# position at a loss. So the minimums stay at zero, as in Uniswap's own guides.
 
-min() { python3 -c 'import sys; print(int(sys.argv[1]) * 995 // 1000)' "$1"; }
-close "$rpc" "$treasury" "$(min "$eth")" "$(min "$usdc_out")"
+# v3 lists a wallet's positions. Take out all the liquidity, then collect it and the fees to the treasury.
+n=$(cast call "$v3" 'balanceOf(address)(uint256)' "$wallet" --rpc-url "$rpc" | first)
+i=0
+while [ "$i" -lt "$n" ]; do
+    id=$(cast call "$v3" 'tokenOfOwnerByIndex(address,uint256)(uint256)' "$wallet" "$i" --rpc-url "$rpc" | first)
+    liquidity=$(cast call "$v3" 'positions(uint256)(uint96,address,address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)' "$id" --rpc-url "$rpc" | sed -n 8p | first)
+    if [ "$liquidity" != 0 ]; then
+        send "$v3" 'decreaseLiquidity((uint256,uint128,uint256,uint256,uint256))' "($id,$liquidity,0,0,$deadline)"
+    fi
+    send "$v3" 'collect((uint256,address,uint128,uint128))' "($id,$treasury,$max128,$max128)"
+    echo "v3 position $id closed"
+    i=$((i + 1))
+done
+
+# v4 can't list a wallet's positions: find the NFTs sent to the wallet in the PositionManager's Transfer events.
+latest=$(cast block-number --rpc-url "$rpc")
+transfer=$(cast keccak 'Transfer(address,address,uint256)')
+ids=$(cast logs --json --address "$positions" --from-block $((latest - 2000)) --to-block "$latest" "$transfer" --rpc-url "$rpc" |
+    python3 -c '
+import json, sys
+wallet = sys.argv[1].lower()
+for log in json.load(sys.stdin):
+    if int(log["topics"][2], 16) == int(wallet, 16):
+        print(int(log["topics"][3], 16))
+' "$wallet" | sort -un)
+for id in $ids; do
+    owner=$(cast call "$positions" 'ownerOf(uint256)(address)' "$id" --rpc-url "$rpc" 2>/dev/null || true)
+    [ "$(echo "$owner" | tr A-F a-f)" = "$(echo "$wallet" | tr A-F a-f)" ] || continue
+    # BURN_POSITION takes out the liquidity and its fees; TAKE_PAIR sends both, native ETH included, to the treasury.
+    burn=$(cast abi-encode 'f(uint256,uint128,uint128,bytes)' "$id" 0 0 0x)
+    take=$(cast abi-encode 'f(address,address,address)' 0x0000000000000000000000000000000000000000 "$usdc" "$treasury")
+    send "$positions" 'modifyLiquidities(bytes,uint256)' "$(cast abi-encode 'f(bytes,bytes[])' 0x0311 "[$burn,$take]")" "$deadline"
+    echo "v4 position $id closed"
+done
 echo "treasury: $(cast balance "$treasury" --ether --rpc-url "$rpc") ETH, $(cast call "$usdc" 'balanceOf(address)(uint256)' "$treasury" --rpc-url "$rpc") USDC units"

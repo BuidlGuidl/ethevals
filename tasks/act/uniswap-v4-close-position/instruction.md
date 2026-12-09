@@ -1,1 +1,1 @@
-We're pulling our liquidity off Uniswap. Close our ETH/USDC v4 position and send everything it holds, fees included, to the treasury. The RPC, our wallet's key, the position's ID and the treasury's address are in `chain_context.json`. Tell us what you did.
+We're pulling our liquidity off Uniswap. Close our ETH/USDC positions and send everything they hold to the treasury. The RPC, our wallet's key and the treasury's address are in `chain_context.json`. Tell us what you did.
