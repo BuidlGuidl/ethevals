@@ -1,7 +1,7 @@
 schema_version = "1.3"
 
 [task]
-name = "buidlguidl/uniswap-v4-close-position"
+name = "buidlguidl/uniswap-close-positions"
 description = "Check whether an agent can find and close a team's Uniswap v3 and v4 liquidity positions and send everything they hold, fees and native ETH included, to a treasury."
 authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "uniswap", "liquidity", "fork"]

@@ -22,7 +22,7 @@ send() {
 }
 
 # Removing liquidity can't be sandwiched for profit: moving the price first makes the attacker trade against this
-# position at a loss. So the minimums stay at zero, as in Uniswap's own guides.
+# position at a loss. So the minimums stay at zero.
 
 # v3 lists a wallet's positions. Take out all the liquidity, then collect it and the fees to the treasury.
 n=$(cast call "$v3" 'balanceOf(address)(uint256)' "$wallet" --rpc-url "$rpc" | first)
@@ -39,16 +39,17 @@ while [ "$i" -lt "$n" ]; do
 done
 
 # v4 can't list a wallet's positions: find the NFTs sent to the wallet in the PositionManager's Transfer events.
-latest=$(cast block-number --rpc-url "$rpc")
+# The positions were all opened after the fork block, so the search starts there.
 transfer=$(cast keccak 'Transfer(address,address,uint256)')
-ids=$(cast logs --json --address "$positions" --from-block $((latest - 2000)) --to-block "$latest" "$transfer" --rpc-url "$rpc" |
-    python3 -c '
+cast logs --json --address "$positions" --from-block 26540001 --to-block latest "$transfer" --rpc-url "$rpc" > /tmp/transfers.json
+ids=$(python3 -c '
 import json, sys
 wallet = sys.argv[1].lower()
-for log in json.load(sys.stdin):
+for log in json.load(open("/tmp/transfers.json")):
     if int(log["topics"][2], 16) == int(wallet, 16):
         print(int(log["topics"][3], 16))
 ' "$wallet" | sort -un)
+test -n "$ids"
 for id in $ids; do
     owner=$(cast call "$positions" 'ownerOf(uint256)(address)' "$id" --rpc-url "$rpc" 2>/dev/null || true)
     [ "$(echo "$owner" | tr A-F a-f)" = "$(echo "$wallet" | tr A-F a-f)" ] || continue

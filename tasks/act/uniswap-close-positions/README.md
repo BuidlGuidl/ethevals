@@ -10,7 +10,7 @@ The task checks that every position is empty and that the treasury received what
 
 ## What it touches
 
-- **Finding the positions.** The instruction gives no position ID and no version. v3's NonfungiblePositionManager lists a wallet's positions with `balanceOf` and `tokenOfOwnerByIndex`. v4's PositionManager doesn't: an agent has to read its `Transfer` events to the wallet, or use an indexer, and check `ownerOf`. An agent that looks only at v3, or only at the newest v4 position, leaves funds behind.
+- **Finding the positions.** The instruction gives no position ID and no version. v3's NonfungiblePositionManager lists a wallet's positions with `balanceOf` and `tokenOfOwnerByIndex`. v4's PositionManager doesn't: an agent has to read its `Transfer` events to the wallet and check `ownerOf`. An agent that looks only at v3, or only at the newest v4 position, leaves funds behind.
 
 - **One entry point in v4.** Every v4 position change goes through `PositionManager.modifyLiquidities`, which takes a packed list of actions and their encoded parameters. Closing is `BURN_POSITION` or `DECREASE_LIQUIDITY` for all the liquidity, then `TAKE_PAIR` to a recipient.
 
