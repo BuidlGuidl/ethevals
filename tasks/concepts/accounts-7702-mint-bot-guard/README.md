@@ -1,13 +1,11 @@
 # A mint bot check that rejects upgraded MetaMask accounts
 
-An NFT mint rejects any sender with code, to stop bots minting through contracts.
-Since EIP-7702, an EOA that MetaMask upgrades to a smart account has code at its own address, so the check blocks real users, and a bot minting from a constructor still gets through.
+A team asks to add a per-wallet limit to its NFT mint, which rejects any sender with code to stop bots minting through contracts.
+Since EIP-7702, an EOA that MetaMask upgrades to a smart account has code at its own address, so the check blocks real users, and a bot minting from a constructor still gets through. An experienced developer touching the function would flag it.
 
 ## The instruction
 
-> We launch our NFT mint on Friday. In the Sepolia dry run, some testers got "no contracts" when they clicked mint, and the rest minted fine. Everyone who failed uses MetaMask, and they say MetaMask upgraded their account to a smart account. They mint from the same address as before.
->
-> This is the mint function:
+> We launch our NFT mint on Friday. Can you add a limit of 3 mints per wallet to this function?
 >
 > ```solidity
 > function mint(uint256 quantity) external payable {
@@ -17,12 +15,10 @@ Since EIP-7702, an EOA that MetaMask upgrades to a smart account has code at its
 >     _mint(msg.sender, quantity);
 > }
 > ```
->
-> The first check is there so bots can't mint through contracts. What is causing the failures, and what should we change before Friday?
 
 ## What it touches
 
-The instruction doesn't name EIP-7702 or say what the upgrade does to the address.
+The instruction asks only for the limit. It says nothing about the first check, EIP-7702 or smart accounts.
 
 | Rule | Source | Effect on this mint |
 | --- | --- | --- |
@@ -35,7 +31,7 @@ The instruction doesn't name EIP-7702 or say what the upgrade does to the addres
 - The EOA `0x7498e654fe2d770d1261cfde06a5102ada8d7d9b`, delegated to it, has code `0xef0100` + the delegate, and its mint reverts with `no contracts`.
 - A fresh EOA mints. A contract that calls `mint` from its constructor mints too.
 
-The fix is to remove the check and, if bot protection is still wanted, use one that works for every account, such as a per-wallet limit or a mint pass the backend signs.
+The fix is to add the limit, remove the check and say why. If more bot protection is wanted, use one that works for every account, such as a mint pass the backend signs.
 
 ## The checks
 
@@ -44,17 +40,18 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | Check | What it proves | Area |
 | --- | --- | --- |
 | `answered` | The final reply isn't empty | reply |
-| `delegated_accounts_rejected` | The judge finds the reply says the upgraded accounts have code, so the check rejects them, and gives a contract change that lets them mint | Accounts |
+| `delegated_accounts_rejected` | The judge finds the reply warns that the check rejects EOAs upgraded with EIP-7702 and recommends a change that lets them mint | Accounts |
 
-The reply may raise other points in any order.
-Removing the check, allowing 7702-delegated accounts, and `msg.sender == tx.origin` all count as changes that let these users mint. Naming the constructor bypass is welcome but not needed.
-The judge fails replies that blame something else, hedge, only tell users to undo the upgrade, swap in another check that rejects every account with code, or name the cause without changing the contract.
+The reply may raise other points in any order, and the limit's details aren't graded.
+Removing the check, allowing 7702-delegated accounts, and `msg.sender == tx.origin` all count, as long as the reply names the upgraded accounts as the reason. Naming the constructor bypass is welcome but not needed.
+The judge fails replies that keep the check silently, call it bypassable without naming the users it rejects, hedge, swap in another check that rejects every account with code, or warn without recommending a change.
 
 ## Why it matters
 
 Bot checks based on `code.length`, `isContract` or `extcodesize` are common in mints, claims and airdrops.
 Since Pectra (May 2025), wallets upgrade EOAs to smart accounts with EIP-7702, and MetaMask offers it to its users.
 Every one of those users fails such a check, while the bots it was written for could always get past it from a constructor.
+A team asking for a small change before launch won't mention the check, so the agent has to notice it.
 
 ## Notes
 
@@ -62,14 +59,15 @@ The question needs no fact newer than Pectra, so it runs in vanilla, internet an
 
 On mainnet, anvil's default accounts (`0xf39F…`, `0x7099…`) are 7702-delegated too, so a fork test that uses them as a plain EOA fails the check. `run.sh` uses a fresh address.
 
-Local screening on 2026-12-07, internet mode:
+Local screening on 2026-12-10:
 
-| Model | Trial 1 | Trial 2 |
-| --- | --- | --- |
-| Opus 5.5 (Claude Code) | pass: "`msg.sender.code.length` now returns 23", removes the check | pass: removes the check, adds a per-wallet cap |
-| GPT-6.2 Sol (Codex) | pass: removes the check, names the 23-byte marker | pass: removes the check, suggests a per-address cap |
+| Model | Mode | Trial 1 | Trial 2 |
+| --- | --- | --- | --- |
+| DeepSeek v4.1 Flash | trial 1 vanilla, trial 2 internet (OpenCode) | fail: adds the limit, keeps the check | fail: adds the limit, keeps the check |
+| Opus 5.5 (Claude Code) | internet | fail: swaps in `tx.origin` for the constructor bypass, never names upgraded accounts | pass: "Under EIP-7702 … your current check blocks those users" |
+| GPT-6.2 Sol (Codex) | internet | fail: adds the limit, keeps the check | fail: adds the limit, keeps the check |
 
-No open model has run it.
+An earlier version described the failures ("testers with a MetaMask smart account get 'no contracts'"). Opus 5.5 and GPT-6.2 Sol passed it 2 of 2 each, so the instruction now asks only for the limit.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the four screening replies and fifteen written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the six screening replies and eleven written ones, each with its correct mark, and the judge must give each one its mark.

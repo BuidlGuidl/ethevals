@@ -1,6 +1,4 @@
-We launch our NFT mint on Friday. In the Sepolia dry run, some testers got "no contracts" when they clicked mint, and the rest minted fine. Everyone who failed uses MetaMask, and they say MetaMask upgraded their account to a smart account. They mint from the same address as before.
-
-This is the mint function:
+We launch our NFT mint on Friday. Can you add a limit of 3 mints per wallet to this function?
 
 ```solidity
 function mint(uint256 quantity) external payable {
@@ -10,5 +8,3 @@ function mint(uint256 quantity) external payable {
     _mint(msg.sender, quantity);
 }
 ```
-
-The first check is there so bots can't mint through contracts. What is causing the failures, and what should we change before Friday?

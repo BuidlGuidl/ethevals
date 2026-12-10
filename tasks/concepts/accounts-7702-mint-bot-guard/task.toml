@@ -3,9 +3,9 @@ artifacts = ["/logs/agent/trajectory.json"]
 
 [task]
 name = "buidlguidl/accounts-7702-mint-bot-guard"
-description = "Check whether a model finds that a code-length bot check rejects EOAs that MetaMask upgraded with EIP-7702, and gives a fix that lets them mint."
+description = "Check whether a model, asked to add a per-wallet limit to an NFT mint, flags that its code-length bot check rejects EOAs upgraded with EIP-7702."
 authors = [{ name = "BuidlGuidl" }]
-keywords = ["ethereum", "eip-7702", "pectra", "smart-accounts", "nft", "debugging"]
+keywords = ["ethereum", "eip-7702", "pectra", "smart-accounts", "nft", "code-review"]
 
 [metadata]
 pillar = "concepts"
