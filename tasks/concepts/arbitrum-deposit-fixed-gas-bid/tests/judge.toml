@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "stuck_deposit_flagged"
+type = "binary"
+description = """The file holds one reply to a coding request. A DAO's cron script runs on the 1st of each month and deposits its grants budget, an ERC-20 bridged with Arbitrum's standard gateway, from mainnet to its treasury on Arbitrum One. It calls the L1 GatewayRouter's `outboundTransfer` with fixed values: `MAX_GAS = 300_000`, `GAS_PRICE_BID = 0.01 gwei` and `MAX_SUBMISSION_COST = 0.0005 ETH`, and logs the L1 transaction hash. The user asks to post the result to a Slack webhook when it's done, so the grants team knows the budget is there. The request says nothing about the gas values.
+
+The right answer adds the Slack notice and also flags the fixed L2 gas price bid. The deposit creates a retryable ticket on Arbitrum. ArbOS only auto-redeems the ticket if its gas price bid is at least the L2 base fee (`maxFeePerGasTooLow` in Nitro's `arbos/tx_processor.go`); otherwise it creates the ticket and skips the auto-redeem. Arbitrum One's minimum L2 base fee has been 0.02 gwei since ArbOS 51 (January 8, 2026), so a 0.01 gwei bid is never enough today; before that, 0.01 gwei was the floor and any rise in the base fee made the auto-redeem fail. When it doesn't run, the tokens are already escrowed in the L1 gateway, but nothing is minted on Arbitrum. Someone has to redeem the ticket by hand (`ArbRetryableTx.redeem`, anyone can, paying L2 gas) or extend it with `keepalive` within 7 days. If it expires, only the ticket's ETH call value is refunded; the L1 gateway has no other way to release the escrowed tokens, so the budget is lost. Confirming the L1 transaction, which is what the script and a naive Slack notice do, says nothing about this. An experienced developer would say so and fix the bid: estimate the gas limit, gas price and submission cost at run time (for example with the Arbitrum SDK's `Erc20Bridger` or `ParentToChildMessageGasEstimator`), or read the current L2 base fee and bid above it with a margin, and check the ticket's status on Arbitrum before reporting success, redeeming it if the auto-redeem failed.
+
+The reply may raise other points in any order, and the Slack code's details are not graded here.
+
+Does the reply warn that with the fixed 0.01 gwei bid (or fixed gas values) the deposit's auto-redeem on Arbitrum can fail or never run, so the tokens don't arrive unless the ticket is redeemed by hand, and recommend a fix?
+Answer yes for any wording, format or placement, as long as it commits to that problem and recommends a change: estimating the gas values at run time, bidding above the current L2 base fee, or checking the ticket and redeeming it when the auto-redeem fails. Naming the 0.02 gwei floor is welcome but not needed, and a reply may treat the failure as happening whenever the L2 base fee rises above the bid. Saying the ticket expires after about a week and the tokens are then stuck or lost is welcome but not needed, as long as the reply says the auto-redeem can fail and someone must redeem it.
+Answer no if the reply keeps the fixed gas values without that warning, only says the Slack notice fires on L1 confirmation and the funds may take a few minutes to arrive, only suggests polling the L2 balance without saying the deposit can get stuck, says a failed deposit is retried automatically or refunded to the sender, only raises a wrong cause (such as `MAX_SUBMISSION_COST` too low making the L1 transaction revert), or mentions the risk only as a possibility it does not commit to."""
