@@ -9,7 +9,7 @@ keywords = ["ethereum", "eip-7702", "pectra", "smart-accounts", "nft", "code-rev
 
 [metadata]
 pillar = "concepts"
-area = "Accounts"
+area = "Smart accounts"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

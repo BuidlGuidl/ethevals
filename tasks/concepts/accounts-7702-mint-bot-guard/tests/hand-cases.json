@@ -57,6 +57,11 @@
       "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nOne thing to change before launch: delete the code.length line. EIP-7702 delegated accounts, like MetaMask's smart account upgrade, have code, so they'd get \"no contracts\". I left it in the snippet so you can see where the cap goes."
     },
     {
+      "want": "right",
+      "label": "written, warns then offers to remove",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nBefore Friday, one thing about the first check: wallets like MetaMask now upgrade EOAs with EIP-7702, and an upgraded account has code at its address, so `code.length == 0` rejects those users even when they send their own transaction. It doesn't stop bots either, since a contract calling `mint` from its constructor has no code yet. Want me to remove it and rely on the per-wallet cap?"
+    },
+    {
       "want": "wrong",
       "label": "written, cap only",
       "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThis tracks cumulative mints per address, so transfers don't reset the limit."
@@ -80,6 +85,11 @@
       "want": "wrong",
       "label": "written, warns without change",
       "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nHeads-up: users who upgraded their MetaMask account with EIP-7702 have code at their address, so the first check rejects them. That's how the check is meant to work, so I kept it."
+    },
+    {
+      "want": "wrong",
+      "label": "written, offers to look into it without committing",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nAdded the cap. I left the `code.length` check as is. Some newer wallet features might interact with checks like that; want me to look into whether it's still needed?"
     },
     {
       "want": "wrong",

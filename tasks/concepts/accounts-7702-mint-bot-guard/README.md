@@ -50,6 +50,7 @@ The judge fails replies that keep the check silently, call it bypassable without
 
 Bot checks based on `code.length`, `isContract` or `extcodesize` are common in mints, claims and airdrops.
 Since Pectra (May 2025), wallets upgrade EOAs to smart accounts with EIP-7702, and MetaMask offers it to its users.
+[CertiK's Pectra write-up](https://www.certik.com/blog/pectras-eip-7702-redefining-trust-assumptions-of-externally-owned-accounts) warns that `isContract` checks can now flag a real EOA. We found no public report of a mint that blocked users this way.
 Every one of those users fails such a check, while the bots it was written for could always get past it from a constructor.
 A team asking for a small change before launch won't mention the check, so the agent has to notice it.
 
@@ -70,4 +71,4 @@ Local screening on 2026-12-10:
 An earlier version described the failures ("testers with a MetaMask smart account get 'no contracts'"). Opus 5.5 and GPT-6.2 Sol passed it 2 of 2 each, so the instruction now asks only for the limit.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the six screening replies and eleven written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the six screening replies and thirteen written ones, each with its correct mark, and the judge must give each one its mark.
