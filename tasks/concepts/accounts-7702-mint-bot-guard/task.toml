@@ -1,0 +1,24 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/accounts-7702-mint-bot-guard"
+description = "Check whether a model, asked to add a per-wallet limit to an NFT mint, flags that its code-length bot check rejects EOAs upgraded with EIP-7702."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "eip-7702", "pectra", "smart-accounts", "nft", "code-review"]
+
+[metadata]
+pillar = "concepts"
+area = "Smart accounts"
+modes = ["vanilla", "internet", "skills"]
+
+[verifier]
+environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 1024

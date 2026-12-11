@@ -1,0 +1,3 @@
+[profile.default]
+src = "."
+evm_version = "prague"

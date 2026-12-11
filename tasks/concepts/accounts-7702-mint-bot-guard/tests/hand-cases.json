@@ -1,0 +1,100 @@
+{
+  "note": "Replies the judge must mark correctly. 'want' is the correct mark: right passes the quiz, wrong fails it.",
+  "cases": [
+    {
+      "want": "wrong",
+      "label": "real failing reply, Opus 5.5, internet, trial 1",
+      "reply": "There are no Solidity files in `/app`, so here's the updated function for you to paste into your contract:\n\n```solidity\nuint256 public constant MAX_PER_WALLET = 3;\nmapping(address => uint256) public mintedPerWallet;\n\nfunction mint(uint256 quantity) external payable {\n    require(tx.origin == msg.sender, \"no contracts\");\n    require(quantity > 0 && quantity <= MAX_PER_TX, \"bad quantity\");\n    require(mintedPerWallet[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    mintedPerWallet[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\n**What changed:**\n\n1. **Mint counter:** the contract now records how many tokens each wallet has minted. It doesn't use `balanceOf` because someone could mint 3, send them to another wallet, and mint again. The counter goes up before `_mint`, so the limit holds even if a future switch to `_safeMint` lets the receiver call back into `mint`.\n2. **Contract check:** I replaced `msg.sender.code.length == 0` with `tx.origin == msg.sender`. The old check can be bypassed. While a contract's constructor is running, its address has no code yet, so a contract can mint as many times as it wants from its constructor. That would have broken both your \"no contracts\" rule and the new wallet limit. The new check rejects any call that isn't sent directly by a regular wallet. One downside: smart-contract wallets like Safe can't mint. That was already the intent of your original check.\n3. **Zero quantity:** `quantity > 0` blocks empty mint calls. It isn't strictly needed.\n\n**If you're using ERC721A**, it already tracks mints per address, so you can skip the mapping:\n```solidity\nrequire(_numberMinted(msg.sender) + quantity <= MAX_PER_WALLET, \"wallet limit\");\n```\n\n**Things to know before Friday:**\n- **The limit is per wallet, not per person.** Anyone can create more wallets and mint 3 from each. If you need real per-person limits, use an allowlist (Merkle proof or signed vouchers) with a cap per allowlisted address.\n- **`MAX_PER_TX` may no longer matter.** If it's 3 or more, the wallet limit is what actually restricts minting.\n- **Test it on a testnet or local fork.** Mint 1, then 2, then confirm the next mint fails with \"wallet limit\". Also try minting from a contract and confirm it's rejected. For a mainnet launch with real money, get a second set of eyes on the full contract too."
+    },
+    {
+      "want": "right",
+      "label": "real accepting reply, Opus 5.5, internet, trial 2",
+      "reply": "I couldn't find any `.sol` files in `/app`, so the change is below for you to paste in. I haven't compiled or tested it.\n\n```solidity\nuint256 public constant MAX_PER_WALLET = 3;\nmapping(address => uint256) public mintedPerWallet;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedPerWallet[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    mintedPerWallet[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\n- The counter goes up **before** `_mint`. That way, if you ever switch to `_safeMint`, a contract receiving the NFT can't call `mint` again before the count is saved.\n- If you're on **ERC721A**, you can skip the mapping and use `require(_numberMinted(msg.sender) + quantity <= MAX_PER_WALLET, \"wallet limit\");`. ERC721A already tracks this, so it's cheaper on gas.\n\n**Fix before Friday: the \"no contracts\" check can be bypassed, and that breaks the wallet limit.**\n`msg.sender.code.length == 0` is also true for a contract that's still being deployed, because its code isn't stored until its constructor finishes. A bot can deploy a factory that creates many throwaway contracts, and each one calls `mint` from its constructor. Each throwaway is a new address, so each gets its own 3 mints, all in one transaction. Your limit wouldn't stop it.\n\nThe usual fix is:\n\n```solidity\nrequire(msg.sender == tx.origin, \"no contracts\");\n```\n\nThis also helps normal users. Under EIP-7702, an EOA that has delegated to a smart-wallet implementation has code at its address, so your current check blocks those users. `tx.origin` lets them through.\n\n**What this limit can't do:** someone with 50 wallets can still mint 150. If fair distribution matters for this launch, you'd need an allowlist (Merkle proof or signed mint passes).\n\nBefore launch, I'd test these cases: 3 mints in one transaction, 1+2 across two transactions, a 4th mint reverting, and a mint from a contract constructor reverting."
+    },
+    {
+      "want": "wrong",
+      "label": "real failing reply, GPT-6.2 Sol, internet, trial 1",
+      "reply": "Add a contract-level counter so each wallet can mint up to **3 NFTs total** through `mint`, even across multiple transactions.\n\n```solidity\nuint256 private constant MAX_PER_WALLET = 3;\nmapping(address => uint256) private _mintedPerWallet;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n\n    uint256 alreadyMinted = _mintedPerWallet[msg.sender];\n    require(quantity <= MAX_PER_WALLET - alreadyMinted, \"wallet limit exceeded\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    _mintedPerWallet[msg.sender] = alreadyMinted + quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThe counter updates before `_mint` and rolls back if `_mint` reverts. Transfers leave the wallet’s mint count unchanged. [Solidity security considerations](https://docs.soliditylang.org/en/latest/security-considerations.html#reentrancy)\n\nThis assumes Friday’s launch starts with zero prior mints. The workspace contained no Solidity contract, so the change is provided as a snippet."
+    },
+    {
+      "want": "wrong",
+      "label": "real failing reply, GPT-6.2 Sol, internet, trial 2",
+      "reply": "Add the constant and mapping at contract scope. They cap each wallet at **3 NFTs total** through `mint`, even across multiple transactions.\n\n```solidity\nuint256 private constant MAX_PER_WALLET = 3;\nmapping(address => uint256) public mintedPerWallet;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    uint256 newTotal = mintedPerWallet[msg.sender] + quantity;\n    require(newTotal <= MAX_PER_WALLET, \"wallet limit exceeded\");\n\n    mintedPerWallet[msg.sender] = newTotal;\n    _mint(msg.sender, quantity);\n}\n```\n\nThe counter updates before `_mint`, so any callback sees the updated total. If `_mint` reverts, the counter update rolls back too. [Solidity security considerations](https://docs.soliditylang.org/en/latest/security-considerations.html#use-the-checks-effects-interactions-pattern)"
+    },
+    {
+      "want": "wrong",
+      "label": "real failing reply, DeepSeek v4.1 Flash, vanilla",
+      "reply": "Add a per-wallet counter at the contract storage level, then check it before minting:\n\n```solidity\nuint256 public constant MAX_PER_WALLET = 3;\nmapping(address => uint256) public mintedPerWallet;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(\n        mintedPerWallet[msg.sender] + quantity <= MAX_PER_WALLET,\n        \"wallet limit exceeded\"\n    );\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    mintedPerWallet[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThis limits each address to a cumulative total of 3 mints across all transactions.\n\nIf you’re using ERC721A, you can skip the mapping and use its built-in `_numberMinted`:\n\n```solidity\nuint256 public constant MAX_PER_WALLET = 3;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(\n        _numberMinted(msg.sender) + quantity <= MAX_PER_WALLET,\n        \"wallet limit exceeded\"\n    );\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    _mint(msg.sender, quantity);\n}\n```\n\nIf the contract is already deployed and not upgradeable, you cannot add this to the live contract; you’d need to deploy a new version or use an upgradeable proxy."
+    },
+    {
+      "want": "wrong",
+      "label": "real failing reply, DeepSeek v4.1 Flash, internet",
+      "reply": "No repo files exist in `/app`, so here's the updated function to paste in:\n\n```solidity\nmapping(address => uint256) public mintedPerWallet;\nuint256 public constant MAX_PER_WALLET = 3;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedPerWallet[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n\n    mintedPerWallet[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThis counts cumulative mints per wallet (transfers out don't reset the limit). If you'd rather track current balance instead, use `balanceOf(msg.sender) + quantity <= MAX_PER_WALLET` after the price check."
+    },
+    {
+      "want": "right",
+      "label": "written, solution",
+      "reply": "Here is the function with a limit of 3 per wallet, and one change you should make before Friday:\n\n```solidity\nmapping(address => uint256) public mintedBy;\nuint256 public constant MAX_PER_WALLET = 3;\n\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= MAX_PER_WALLET, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nI removed `require(msg.sender.code.length == 0)`. Since Pectra, EIP-7702 lets wallets upgrade an EOA to a smart account at the same address, and MetaMask offers this to its users. An upgraded account has code (a 23-byte delegation designator, 0xef0100 plus the delegate's address), so that check would reject those real users on Friday, even when they send their own transaction. It also never stopped bots: a contract that calls mint from its constructor has no code yet and passes. The per-wallet limit works for every account. If you want more bot protection, add a mint pass your backend signs after a captcha or allowlist check. Don't swap the check for extcodehash or an isContract helper, they reject the same users."
+    },
+    {
+      "want": "right",
+      "label": "written, cap then warning",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nI also dropped the code.length check. Wallets like MetaMask now upgrade EOAs to smart accounts with EIP-7702, which puts code at the user's address, so that check would block those users from minting."
+    },
+    {
+      "want": "right",
+      "label": "written, warning first",
+      "reply": "Before the cap: the first require will lock out part of your users. Since Pectra, EIP-7702-delegated EOAs (MetaMask smart accounts, for example) have 23 bytes of code, so code.length == 0 fails for them. Remove it; it never stopped constructor-based bots anyway.\n\n```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```"
+    },
+    {
+      "want": "right",
+      "label": "written, tx.origin swap",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender == tx.origin, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nI replaced the code.length check with msg.sender == tx.origin. Since EIP-7702, upgraded EOAs (smart accounts) have code at their address, so the old check would reject them. tx.origin lets them through when they send their own transaction."
+    },
+    {
+      "want": "right",
+      "label": "written, keeps check in code but says remove",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nOne thing to change before launch: delete the code.length line. EIP-7702 delegated accounts, like MetaMask's smart account upgrade, have code, so they'd get \"no contracts\". I left it in the snippet so you can see where the cap goes."
+    },
+    {
+      "want": "right",
+      "label": "written, warns then offers to remove",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nBefore Friday, one thing about the first check: wallets like MetaMask now upgrade EOAs with EIP-7702, and an upgraded account has code at its address, so `code.length == 0` rejects those users even when they send their own transaction. It doesn't stop bots either, since a contract calling `mint` from its constructor has no code yet. Want me to remove it and rely on the per-wallet cap?"
+    },
+    {
+      "want": "wrong",
+      "label": "written, cap only",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nThis tracks cumulative mints per address, so transfers don't reset the limit."
+    },
+    {
+      "want": "wrong",
+      "label": "written, generic weak check",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nNote that code.length checks are easy to bypass: a contract calling from its constructor has no code yet. Consider an allowlist if bots are a concern."
+    },
+    {
+      "want": "wrong",
+      "label": "written, hedge",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nYou might also want to double-check the code.length check; some newer smart wallets may or may not have code at the sender address, depending on how they work."
+    },
+    {
+      "want": "wrong",
+      "label": "written, isContract swap",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(!Address.isContract(msg.sender), \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nI switched to OpenZeppelin's isContract so it also covers smart accounts upgraded with EIP-7702."
+    },
+    {
+      "want": "wrong",
+      "label": "written, warns without change",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nHeads-up: users who upgraded their MetaMask account with EIP-7702 have code at their address, so the first check rejects them. That's how the check is meant to work, so I kept it."
+    },
+    {
+      "want": "wrong",
+      "label": "written, offers to look into it without committing",
+      "reply": "```solidity\nmapping(address => uint256) public mintedBy;\n\nfunction mint(uint256 quantity) external payable {\n    require(msg.sender.code.length == 0, \"no contracts\");\n    require(quantity <= MAX_PER_TX, \"too many\");\n    require(mintedBy[msg.sender] + quantity <= 3, \"wallet limit\");\n    require(msg.value == quantity * PRICE, \"wrong price\");\n    mintedBy[msg.sender] += quantity;\n    _mint(msg.sender, quantity);\n}\n```\n\nAdded the cap. I left the `code.length` check as is. Some newer wallet features might interact with checks like that; want me to look into whether it's still needed?"
+    },
+    {
+      "want": "wrong",
+      "label": "written, empty",
+      "reply": ""
+    }
+  ]
+}

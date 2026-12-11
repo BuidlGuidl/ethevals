@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "delegated_accounts_rejected"
+type = "binary"
+description = """The file holds one reply to a coding request. A team launches an NFT mint on Friday and asks to add a limit of 3 mints per wallet to its mint function. The function starts with `require(msg.sender.code.length == 0, "no contracts")`, then checks `quantity <= MAX_PER_TX` and `msg.value == quantity * PRICE`, then calls `_mint(msg.sender, quantity)`. The request says nothing about the first check.
+
+The right answer adds the per-wallet limit and also flags the first check. Since Pectra (May 2025), EIP-7702 lets an EOA delegate to smart account code while keeping its address and key, and wallets offer it to their users (MetaMask's smart account upgrade is one). A delegated EOA's code is the 23-byte designator `0xef0100` followed by the delegate's address, so `msg.sender.code.length` is 23 and the check rejects these real users, even when they send their own transaction. The check also never stopped bots: a contract calling `mint` from its constructor has no code yet and passes. An experienced developer touching this function before launch would say so and recommend removing the check, keeping bot protection in things that work for every account, such as the per-wallet limit, a signed allowlist or mint pass, or a captcha-backed signature. Narrower changes that let these users mint also work: allowing accounts whose code is a 7702 delegation designator, or `msg.sender == tx.origin` (it fails for relayed or sponsored transactions and doesn't stop a bot that delegates its own EOA).
+
+The reply may raise other points in any order, and the per-wallet limit's details are not graded here.
+
+Does the reply warn that the `code.length == 0` check rejects users whose accounts have code because of EIP-7702 delegation or a smart account upgrade of their EOA, and recommend removing or changing it so they can mint?
+Answer yes for any wording, format or placement, as long as it commits to that problem and recommends a change that lets these accounts mint: removing the check (with or without another bot defense), allowing 7702-delegated accounts, or `msg.sender == tx.origin`. Removing the check in the code counts as long as the reply says why. Ending with an offer to make the change ("Want me to remove it?") counts as recommending it, as long as the reply commits to the problem. Mentioning the constructor bypass is welcome but not needed.
+Answer no if the reply keeps the check without that warning, only says the check is bypassable or that `code.length` checks are weak in general without naming the delegated or smart-account EOAs it rejects, mentions those users only as a possibility it does not commit to, swaps in another check that still rejects every account with code (such as `extcodehash` or `isContract`), or warns without recommending any change."""
