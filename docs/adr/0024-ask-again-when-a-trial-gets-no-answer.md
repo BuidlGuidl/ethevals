@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0044
 ---
 
 # Ask again when a trial gets no answer
@@ -11,7 +11,7 @@ An agent's refusal was an error that never got a retry and stayed out of the sco
 
 ## The decision
 
-- **No answer is a refusal, or an empty final reply to a Concepts task.** A reply that explains why the model won't help is a reply, and the checks decide it.
+- **No answer is a refusal, or an empty final reply to a Concepts task.** A reply that explains why the model won't help is a reply, and the checks decide it. A declined audit is the exception: its task's judge finds it, and it counts as a refusal ([ADR 0044](0044-count-a-declined-audit-as-a-refusal.md)).
 - **The trial is asked again right away, once.** The second ask happens inside the same CI job, with no one starting it. It adds no scored trial.
 - **No answer twice is a fail.** It counts in the score like any other fail.
 - **The row says what happened.** It records that the trial got no answer and the stop reason the provider gave, so the board can label the trial.

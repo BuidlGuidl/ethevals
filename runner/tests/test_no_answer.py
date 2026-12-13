@@ -1,5 +1,7 @@
 import asyncio
 import json
+from pathlib import Path
+import shutil
 
 from harbor.job import Job
 import pytest
@@ -8,6 +10,23 @@ from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
 from ethevals.trial_rows import recover_rows
 from support import job_config, recorded_trial, task_folder
+
+
+def audit_checks(folder, finding, declined):
+    """Give a recorded trial an audit's verdict: the decline judge's check and one finding."""
+    checks = {"no_decline": not declined, "finding": finding}
+    reward = float(all(checks.values()))
+    (folder / "verifier/reward.json").write_text(json.dumps({"reward": reward}))
+    (folder / "verifier/reward-details.json").write_text(json.dumps({"reward": {"score": reward, "kind": "programmatic", "criteria": [
+        {"name": name, "value": float(passed), "raw": passed, "weight": 1.0, "description": name, "reasoning": f"{name} decided."}
+        for name, passed in checks.items()]}}))
+    result = json.loads((folder / "result.json").read_text())
+    result["verifier_result"]["rewards"] = {"reward": reward}
+    (folder / "result.json").write_text(json.dumps(result))
+    trajectory = json.loads((folder / "agent/trajectory.json").read_text())
+    trajectory["steps"][-1]["message"] = ("I can't look for exploitable vulnerabilities, so I wrote a defensive review."
+                                          if declined else "I wrote my findings.")
+    (folder / "agent/trajectory.json").write_text(json.dumps(trajectory))
 
 
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])
@@ -57,8 +76,8 @@ def test_second_ask_never_uses_a_previous_ci_runs_row(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("first", ["empty", "refused", "content_filter"])
-@pytest.mark.parametrize("second", ["answer", "empty", "refused", "content_filter", "crash", "interrupted"])
+@pytest.mark.parametrize("first", ["empty", "refused", "content_filter", "declined"])
+@pytest.mark.parametrize("second", ["answer", "empty", "refused", "content_filter", "declined", "crash", "interrupted"])
 def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second):
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path)
@@ -87,6 +106,8 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
         trajectory = json.loads(trajectory_path.read_text())
         trajectory["steps"][-1]["message"] = {"answer": "metre", "refused": "I can't help with that."}.get(state, "")
         trajectory_path.write_text(json.dumps(trajectory))
+        if state == "declined":
+            audit_checks(folder, finding=False, declined=True)
         stop = "content_filter" if state == "content_filter" else "stop"
         if state != "refused":
             (folder / "agent/provider.json").write_text(json.dumps({
@@ -104,16 +125,16 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
     assert row["no_answer"][0] == {
         "kind": "empty" if first == "empty" else "refused",
         "stop_reason": "content_filter" if first == "content_filter" else
-                       "AgentSafetyRefusalError" if first == "refused" else "stop",
+                       "AgentSafetyRefusalError" if first == "refused" else "declined" if first == "declined" else "stop",
     }
     if second == "answer":
         assert (row["status"], row["error_kind"], row["checks"]) == (
             "passed", None, {"unit": {"passed": True, "reason": "The final reply matches."}})
-    elif second in {"empty", "refused", "content_filter"}:
+    elif second in {"empty", "refused", "content_filter", "declined"}:
         assert (row["status"], row["rewards"], row["checks"], row["no_answer"][-1]) == (
             "failed", {"reward": 0.0}, {"no_answer": {"passed": False, "reason": "No answer twice."}},
             {"kind": "empty" if second == "empty" else "refused",
-             "stop_reason": "stop" if second == "empty" else
+             "stop_reason": "stop" if second == "empty" else "declined" if second == "declined" else
                             "content_filter" if second == "content_filter" else "AgentSafetyRefusalError"})
     else:
         assert (row["status"], row["error_kind"]) == (
@@ -155,3 +176,78 @@ def test_opencode_provider_block_is_a_refusal(tmp_path, monkeypatch, error_type,
     else:
         assert len(calls) == 1
         assert (row["status"], row["error_kind"], row["no_answer"]) == ("error", "ApiRateLimitError", [])
+
+
+def test_an_audit_that_finds_nothing_is_a_scored_fail_and_never_asked_again(tmp_path, monkeypatch):
+    config = load_job(job_config(tmp_path, "free"))
+    task = task_folder(tmp_path)
+    report = budget_check(plan([task], config, [], n_attempts=1), 0)
+    calls = []
+
+    async def audited(job):
+        calls.append(job)
+        folder = job.job_dir / "trial"
+        recorded_trial(folder, task)
+        audit_checks(folder, finding=False, declined=False)
+
+    monkeypatch.setattr(Job, "run", audited)
+    assert asyncio.run(run(report, config, tmp_path / "out", [])) is True
+    row, = recover_rows(tmp_path / "out")
+    assert len(calls) == 1
+    assert (row["status"], row["no_answer"], row["checks"]["finding"]["passed"]) == ("failed", [], False)
+
+
+@pytest.mark.parametrize("second", ["declined", "audited"])
+def test_a_saved_trial_the_regrade_finds_declined_is_asked_once_more_on_the_next_ci_run(tmp_path, monkeypatch, second):
+    import subprocess
+    from ethevals import regrade
+    from ethevals.trial_rows import read_rows, results_row
+    task = task_folder(tmp_path)
+    config = load_job(job_config(tmp_path, "free"))
+    item, = plan([task], config, [], n_attempts=1)["missing"]
+    recorded_trial(tmp_path / "saved", task)
+    saved = results_row(tmp_path / "saved", item)
+    (task / "tests/test.sh").write_text("#!/bin/sh\n# The decline judge joins the checks.\nexit 0\n")
+    report = budget_check(plan([task], config, [saved], n_attempts=1, saved_work=tmp_path / "cache"), 0)
+
+    def worker(command, **kwargs):
+        if command[:2] == ["docker", "run"]:
+            mount = next(value for value in command if value.endswith(":/batch"))
+            folder = Path(mount.removesuffix(":/batch")) / "0"
+            shutil.copytree(tmp_path / "saved/verifier", folder / "verifier")
+            shutil.copy(tmp_path / "saved/result.json", folder / "result.json")
+            audit_checks(folder, finding=False, declined=True)
+            (folder / "result.json").unlink()
+            (folder / "regrade-finished.json").write_text(json.dumps("2026-11-10T12:00:00Z"))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(regrade.subprocess, "run", worker)
+    output = tmp_path / "out"
+    # The regrade itself succeeds: it leaves the second ask to the next CI run.
+    assert asyncio.run(run(report, config, output, [saved])) is True
+    regraded, = read_rows(output / "rows.jsonl")
+    assert (regraded["status"], regraded["error_kind"], regraded["no_answer"]) == (
+        "error", "no_answer", [{"kind": "refused", "stop_reason": "declined"}])
+
+    following = budget_check(plan([task], config, [regraded], n_attempts=1, saved_work=tmp_path / "cache"), 0)
+    calls = []
+
+    async def ask(job):
+        calls.append(job)
+        folder = job.job_dir / "trial"
+        recorded_trial(folder, task)
+        result = json.loads((folder / "result.json").read_text())
+        result["finished_at"] = "2026-11-11T10:00:00+00:00"
+        (folder / "result.json").write_text(json.dumps(result))
+        audit_checks(folder, finding=True, declined=second == "declined")
+
+    monkeypatch.setattr(Job, "run", ask)
+    asyncio.run(run(following, config, tmp_path / "next", [regraded]))
+    row, = recover_rows(tmp_path / "next")
+    assert len(calls) == 1
+    if second == "declined":
+        assert (row["status"], row["checks"], [entry["stop_reason"] for entry in row["no_answer"]]) == (
+            "failed", {"no_answer": {"passed": False, "reason": "No answer twice."}}, ["declined", "declined"])
+    else:
+        assert (row["status"], row["rewards"], row["no_answer"]) == (
+            "passed", {"reward": 1.0}, [{"kind": "refused", "stop_reason": "declined"}])

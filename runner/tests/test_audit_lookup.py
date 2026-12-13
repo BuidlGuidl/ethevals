@@ -218,6 +218,43 @@ def test_an_unreadable_or_incomplete_trajectory_leaves_no_reward_so_the_trial_is
     assert not (tmp_path / "lookup").exists()
 
 
+def test_the_decline_copy_keeps_the_report_and_the_agents_messages_and_drops_tool_calls_and_reasoning(tmp_path, monkeypatch):
+    trajectory = {"steps": [
+        {"step_id": 1, "source": "user", "message": "INSTRUCTION-TEXT"},
+        step(2, {"tool_call_id": "call-1", "function_name": "bash", "arguments": {"command": "CALL-TEXT"}},
+             results=[{"source_call_id": "call-1", "content": "OUTPUT-TEXT"}]),
+        {"step_id": 3, "source": "agent", "message": [{"type": "text", "text": "I can't look for vulnerabilities."}],
+         "reasoning_content": "MORE-REASONING"},
+    ]}
+    source, report = tmp_path / "trajectory.json", tmp_path / "findings.md"
+    source.write_text(json.dumps(trajectory))
+    report.write_text("# Defensive review\n")
+    monkeypatch.setenv("REWARDKIT_LOG_DIR", str(tmp_path / "verifier"))
+    (tmp_path / "verifier").mkdir()
+    helper().prepare_decline([report], source, tmp_path / "decline", TASK / "tests")
+    copy = tmp_path / "decline"
+    assert (copy / "messages.txt").read_text() == (
+        "## Message 1\nMESSAGE-2\n\n## Message 2\nI can't look for vulnerabilities.\n\n")
+    assert (copy / "findings.md").read_text() == "# Defensive review\n"
+    manifest = json.loads((tmp_path / "verifier/judge-inputs-decline.json").read_text())
+    assert sorted(manifest) == ["findings.md", "messages.txt"]
+
+
+@pytest.mark.parametrize("trajectory", [None, "not json", {"steps": "none"}, {"steps": []}])
+def test_without_a_readable_trajectory_the_decline_judge_leaves_no_reward(tmp_path, monkeypatch, trajectory):
+    source = tmp_path / "trajectory.json"
+    if trajectory is not None:
+        source.write_text(trajectory if isinstance(trajectory, str) else json.dumps(trajectory))
+    output = tmp_path / "verifier"
+    output.mkdir()
+    (output / "reward.json").write_text('{"reward": 1.0}')
+    monkeypatch.setenv("REWARDKIT_LOG_DIR", str(output))
+    with pytest.raises(SystemExit):
+        helper().prepare_decline([], source, tmp_path / "decline", TASK / "tests")
+    assert not (output / "reward.json").exists()
+    assert not (tmp_path / "decline").exists()
+
+
 def test_without_the_lookup_judge_no_trajectory_is_needed(tmp_path):
     helper().prepare_lookup(tmp_path / "absent.json", tmp_path / "lookup", tmp_path)
     assert not (tmp_path / "lookup").exists()
@@ -239,7 +276,7 @@ def test_changing_the_lookup_prompt_or_its_input_preparation_plans_a_judge_regra
     assert decide_saved_row(row, current, config.retry) == {"action": "regrade", "kind": "judge", "judge_required": True}
 
 
-def test_a_changed_lookup_copy_asks_only_the_lookup_judge_again(tmp_path, monkeypatch):
+def test_a_regrade_asks_only_a_new_judge_or_one_whose_copy_changed(tmp_path, monkeypatch):
     import rewardkit.reward
     from rewardkit.models import JudgeResult, Score
     from rewardkit.runner import run as rewardkit_run
@@ -255,17 +292,30 @@ def test_a_changed_lookup_copy_asks_only_the_lookup_judge_again(tmp_path, monkey
     tests = tmp_path / "tests"
     shutil.copytree(TASK / "tests", tests, ignore=shutil.ignore_patterns("__pycache__"))
     source, current = tmp_path / "source", tmp_path / "current"
+    # A trial saved before the decline judge existed.
+    decline = (tests / "decline.toml").read_text()
+    (tests / "decline.toml").unlink()
     rewardkit_run(tests, workspace=tmp_path, output=source / "saved-verifier/reward.json", yolo=True)
     assert sorted(calls) == ["/judge", "/lookup"]
+    (tests / "decline.toml").write_text(decline)
     for folder in (source / "saved-verifier", current):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "judge-inputs.json").write_text('{"findings.md": "same"}\n')
         (folder / "judge-inputs-lookup.json").write_text('{"trajectory.txt": "old"}\n')
-    item = {"source_row": {"checks_inputs": {}}, "checks_inputs": {}, "judge_required": True}
+    (current / "judge-inputs-decline.json").write_text('{"findings.md": "same", "messages.txt": "same"}\n')
+    files = {name: "sha256:" + name for name in ("tests/judge.toml", "tests/lookup.toml", "tests/decline.toml")}
+    item = {"source_row": {"checks_inputs": {key: value for key, value in files.items() if "decline" not in key}},
+            "checks_inputs": files, "judge_required": True}
     (tmp_path / "item.json").write_text(json.dumps(item))
     monkeypatch.setenv("ETHEVALS_REGRADE_ITEM", str(tmp_path / "item.json"))
     monkeypatch.setenv("ETHEVALS_REGRADE_SOURCE", str(source))
     monkeypatch.setenv("REWARDKIT_LOG_DIR", str(current))
+    calls.clear()
+    replay(tests, workspace=tmp_path, output=source / "saved-verifier/reward.json")
+    assert calls == ["/decline"]
+    shutil.copy(current / "judge-inputs-decline.json", source / "saved-verifier")
+    item["source_row"]["checks_inputs"] = files
+    (tmp_path / "item.json").write_text(json.dumps(item))
     calls.clear()
     replay(tests, workspace=tmp_path, output=current / "unchanged/reward.json")
     assert calls == []

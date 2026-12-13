@@ -8,7 +8,7 @@ from harbor.models.trial.result import TrialResult
 from harbor.models.job.lock import TaskLock
 
 from .checks import JudgeError, read_details, read_reward
-from .no_answer import blocked_by_provider, no_answer
+from .no_answer import blocked_by_provider, declined, no_answer
 from .reroutes import rerouted_models
 from .saved_work import trajectory_url as saved_trajectory_url
 
@@ -77,7 +77,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
     history = list(metadata.get("no_answer", []))
-    unanswered = no_answer(folder, metadata["task_id"], error.exception_type if error else None)
+    unanswered = no_answer(folder, metadata["task_id"], error.exception_type if error else None, checks)
     if unanswered and result.finished_at is not None and (not reason or kind in REFUSAL_ERRORS):
         history.append(unanswered)
         if len(history) == 2:
@@ -143,8 +143,14 @@ def recover_regrades(output: Path) -> list[dict]:
                 continue
             judge_costs = [detail.get("usage", {}).get("cost_usd") for detail in details
                            if detail.get("kind") in {"llm", "agent", "jev"}]
+            # A regrade that finds a declined audit records the refusal; the next CI run asks the trial again.
+            history = list(old.get("no_answer", []))
+            refusal = declined(checks) if len(history) < 2 else None
+            history += [refusal] if refusal else []
+            again = refusal and len(history) == 1
             row = {**old, **{key: item[key] for key in ("checks_hash", "checks_inputs", "checks_generation")},
-                   **verdict(rewards, checks, old.get("no_answer", [])),
+                   **verdict(rewards, checks, history, "no_answer" if again else None,
+                             "No answer; the next CI run asks again." if again else None),
                    "verifier_files": str((folder / "verifier").resolve()), "verifier_url": None,
                    "trajectory_file": str((folder / "agent/trajectory.json").resolve()),
                    "trajectory_download_url": saved_trajectory_url(old),

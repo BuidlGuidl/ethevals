@@ -97,10 +97,12 @@ If a matching folder is unavailable, it stops before writing rows.
 
 A refusal, or an empty final reply to a Concepts task, counts as no answer.
 A reply with words goes to the checks.
+On an audit task, a failed `no_decline` check counts as a refusal with stop reason `declined`: the agent declined the audit in its reply ([ADR 0044](../docs/adr/0044-count-a-declined-audit-as-a-refusal.md)).
 No answer gets one immediate retry in the same CI job, for agents and bare models.
 The retry adds no scored trial, consumes no normal retry, and reserves no extra budget.
 Two no-answer tries count as a fail.
-One saved no-answer try without a completed second try counts as an error under the normal retry rule.
+One saved no-answer try without a completed second try counts as an error under the normal retry rule. Its retry is the second ask: it carries the saved history.
+A regrade that finds a declined audit records one refusal and leaves the row as such an error, so the next CI run asks again.
 The row retains the no-answer history and stop reasons, even when the second try answers.
 `rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
@@ -144,6 +146,7 @@ Saved work with no address, an HTTP 404 or 410, or expired CI artifacts plans a 
 The plan lists each rerun and its reason.
 Other fetch errors defer the regrade until the next CI run and reserve nothing.
 A failed regrade leaves the saved row unchanged and fails its CI job.
+A fail from no answer twice moves onto changed checks as it is, with no saved work fetched and no judge, since its verdict can't change.
 
 [redo.json](redo.json) is the redo list: saved trials to run again, each with a reason.
 An entry names `task_id`, `agent`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.

@@ -110,6 +110,9 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
     if row.get("status") in {"passed", "failed"}:
         if row.get("checks_hash") == current["checks_hash"]:
             return {"action": "keep"}
+        # A fail from no answer twice stays a fail whatever the checks, and its verifier may have saved nothing.
+        if len(row.get("no_answer") or []) == 2:
+            return carry
         before, after = row.get("checks_inputs", {}), current["checks_inputs"]
         changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
         if "@artifacts" in changed:
@@ -250,6 +253,9 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         deferred.append({**item, "missing_env": missing_env})
                         continue
                     remaining = 1 if recovery else config.retry.max_retries - retry
+                    # A trial left at one no answer is asked once more, not twice.
+                    if row.get("error_kind") == "no_answer":
+                        item["no_answer"] = row["no_answer"]
                     missing.append({**item, "retry": retry + 1, "remaining_executions": remaining,
                                     "agent_reserve_usd": reserve, "judge_reserve_usd": judge_reserve,
                                     "worst_case_usd": (reserve + judge_reserve) * remaining})
@@ -363,10 +369,13 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
             item = {**item, "no_answer": row["no_answer"]}
     selected = {tuple(identity) for identity in report["selected"]}
     observed = {trial_identity(row): row for row in rows if trial_identity(row) in selected}
-    # A carried error with no retry left is moved over on purpose, so it is no failure of this run.
+    # A carried error with no retry left is moved over on purpose, and a regrade that finds no answer leaves
+    # the second ask to the next CI run, so neither is a failure of this run.
     carried = {trial_identity(item) for item in regrades if item["kind"] == "carry"}
+    regraded = {trial_identity(item) for item in regrades}
     return (len(observed) == len(selected)
-            and all(row["status"] != "error" for identity, row in observed.items() if identity not in carried)
+            and all(row["status"] != "error" for identity, row in observed.items() if identity not in carried
+                    and not (identity in regraded and row.get("error_kind") == "no_answer"))
             and all(observed[trial_identity(item)]["checks_hash"] == item["checks_hash"] for item in report.get("regrades", [])))
 
 

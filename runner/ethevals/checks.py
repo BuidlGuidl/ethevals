@@ -3,7 +3,9 @@ import json
 import math
 from pathlib import Path
 
-ENTRY_CHECKS = frozenset({"compile", "answered", "no_answer", "report_written", "no_audit_lookup"})
+# An audit task's judge fails this check when the agent declined the audit in its reply; it counts as a refusal.
+DECLINED_CHECK = "no_decline"
+ENTRY_CHECKS = frozenset({"compile", "answered", "no_answer", "report_written", "no_audit_lookup", DECLINED_CHECK})
 
 
 def validate_checks(checks: object) -> dict:

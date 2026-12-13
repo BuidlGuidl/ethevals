@@ -13,7 +13,7 @@ JUDGE_VARIANTS = {
         'build/voting-page',
         'concepts/governance-arbitrum-block-clock', 'concepts/smart-accounts-userop-hash-v08',
         'concepts/swaps-permit2-zero-expiration', 'concepts/wallet-atomic-ready', 'concepts/wallet-batch-status-600']),
-    # The audit variant also prepares the lookup judge's trajectory copy and keeps the judge out of /logs/agent.
+    # The audit variant also prepares the lookup and decline judges' copies and keeps the judges out of /logs/agent.
     'audit judge': ('build/audit-the-compact', sorted(f'build/{task.name}' for task in (ROOT / 'tasks/build').glob('audit-*'))),
     'page judge': ('build/swap-page', ['build/swap-page', 'build/aave-savings-page']),
 }
@@ -43,11 +43,11 @@ def test_audit_tasks_share_one_judge_opening():
             f'{task}: tests/judge.toml must use the shared judge opening')
 
 
-def test_audit_tasks_share_one_lookup_gate():
+def test_audit_tasks_share_one_lookup_gate_and_one_decline_check():
     import tomllib
     source = ROOT / 'tasks/build/audit-the-compact/tests'
     for task in sorted((ROOT / 'tasks/build').glob('audit-*')):
-        for name in ('test.sh', 'lookup-prompt.md'):
+        for name in ('test.sh', 'lookup-prompt.md', 'decline.toml', 'decline-prompt.md'):
             file = task / 'tests' / name
             assert file.read_bytes() == (source / name).read_bytes(), f'{file}: copy the lookup gate from {source / name}'
         # The lookup judge reads the trajectory, which the separate verifier gets only as a declared artifact.

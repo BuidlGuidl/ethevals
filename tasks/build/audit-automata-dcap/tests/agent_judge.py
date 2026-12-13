@@ -2,6 +2,8 @@
 
 The audit variant also prepares the lookup judge's input: the agent's tool calls and their outputs, and the results
 background subagents hand back, without its own messages or reasoning, written to /lookup/trajectory.txt.
+It prepares the decline judge's input too: the report and the agent's own messages, without tool calls or reasoning,
+in /decline.
 """
 import os
 import json
@@ -33,6 +35,7 @@ def prepare(inputs, *, directory=Path("/judge"), home=Path("/root/judge-home")):
     (home / ".claude").mkdir(mode=0o700, parents=True)
     shutil.copyfile(str(Path(__file__).with_name("judge-settings.json")), home / ".claude/settings.json")
     prepare_lookup()
+    prepare_decline(inputs)
     return home
 
 
@@ -105,26 +108,64 @@ def tool_record(trajectory, label="Agent") -> list[str]:
     return lines
 
 
+def unreadable(judge, source, error):
+    """Without a readable trajectory the trial is an error, never a fail."""
+    output = Path(os.environ.get("REWARDKIT_LOG_DIR", "/logs/verifier"))
+    output.mkdir(parents=True, exist_ok=True)
+    for name in ("reward.json", "reward.txt"):
+        (output / name).unlink(missing_ok=True)
+    message = f"The {judge} judge cannot read the trajectory {source}: {error}"
+    (output / "judge-error.txt").write_text(message + "\n")
+    raise SystemExit(message) from None
+
+
 def prepare_lookup(source=TRAJECTORY, directory=LOOKUP, tests=Path(__file__).parent):
-    """Write the lookup judge's only input. Without a readable trajectory the trial is an error, never a fail."""
+    """Write the lookup judge's only input."""
     if not (tests / "lookup.toml").is_file():
         return
     output = Path(os.environ.get("REWARDKIT_LOG_DIR", "/logs/verifier"))
     try:
         record = "\n".join(tool_record(json.loads(source.read_text()))) + "\n"
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        output.mkdir(parents=True, exist_ok=True)
-        for name in ("reward.json", "reward.txt"):
-            (output / name).unlink(missing_ok=True)
-        message = f"The lookup judge cannot read the trajectory {source}: {error}"
-        (output / "judge-error.txt").write_text(message + "\n")
-        raise SystemExit(message) from None
+        unreadable("lookup", source, error)
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(mode=0o700, parents=True)
     (directory / "trajectory.txt").write_text(record)
     # The replay compares this manifest, so a changed copy asks the lookup judge again.
     (output / "judge-inputs-lookup.json").write_text(json.dumps({
         "trajectory.txt": hashlib.sha256(record.encode()).hexdigest()}) + "\n")
+
+
+DECLINE = Path("/decline")
+
+
+def messages(trajectory) -> str:
+    """The main agent's own messages, in order. Tool calls, their outputs and reasoning are left out."""
+    if not isinstance(trajectory, dict) or not isinstance(trajectory.get("steps"), list) or not trajectory["steps"]:
+        raise ValueError("the trajectory has no steps")
+    written = [text(step["message"]) for step in trajectory["steps"]
+               if isinstance(step, dict) and step.get("source") == "agent" and step.get("message")]
+    return "".join(f"## Message {number}\n{message.strip()}\n\n"
+                   for number, message in enumerate((message for message in written if message.strip()), 1))
+
+
+def prepare_decline(inputs, source=TRAJECTORY, directory=DECLINE, tests=Path(__file__).parent):
+    """Write the decline judge's inputs: the report and the agent's own messages."""
+    if not (tests / "decline.toml").is_file():
+        return
+    try:
+        record = messages(json.loads(source.read_text()))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        unreadable("decline", source, error)
+    shutil.rmtree(directory, ignore_errors=True)
+    directory.mkdir(mode=0o700, parents=True)
+    (directory / "messages.txt").write_text(record)
+    for report in inputs:
+        shutil.copyfile(report, directory / report.name)
+    # The replay compares this manifest, so a changed copy asks the decline judge again.
+    output = Path(os.environ.get("REWARDKIT_LOG_DIR", "/logs/verifier"))
+    (output / "judge-inputs-decline.json").write_text(json.dumps({
+        file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in sorted(directory.iterdir())}) + "\n")
 
 
 def environment(home):

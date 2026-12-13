@@ -48,13 +48,15 @@ test("trial scores count gate and judgment checks after passing the entry and ga
   assert.equal(scoreTrial(governor, row(governor, full, { status: "error" })).value, null);
 });
 
-test("the audit lookup check scores like an entry check: a fail scores 0 and a pass adds nothing", () => {
-  const clean = { report_written: pass, no_audit_lookup: pass };
+test("the audit lookup and decline checks score like entry checks: a fail scores 0 and a pass adds nothing", () => {
+  const clean = { report_written: pass, no_audit_lookup: pass, no_decline: pass };
   assert.deepEqual(scoreTrial(audit, row(audit, { ...clean, finding_a: fail, finding_b: fail })),
     { value: 0, passed: 0, total: 2, stop: null });
   assert.equal(scoreTrial(audit, row(audit, { ...clean, finding_a: pass, finding_b: fail })).value, 0.5);
   const lookedUp = scoreTrial(audit, row(audit, { ...clean, no_audit_lookup: fail, finding_a: pass, finding_b: pass }));
   assert.deepEqual([lookedUp.value, lookedUp.value !== null && lookedUp.stop], [0, { kind: "entry", name: "no_audit_lookup" }]);
+  const declined = scoreTrial(audit, row(audit, { ...clean, no_decline: fail, finding_a: pass, finding_b: pass }));
+  assert.deepEqual([declined.value, declined.value !== null && declined.stop], [0, { kind: "entry", name: "no_decline" }]);
 });
 
 test("older rows use only tagged checks they carry and fall back to saved status when none count", () => {
