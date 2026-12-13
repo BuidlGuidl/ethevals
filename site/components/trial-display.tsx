@@ -2,13 +2,9 @@ import { Fragment, type ReactNode } from "react";
 import { AlertTriangle, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
 import { isRefusedTrial } from "../src/refusals";
+import { entryLabels } from "../src/scoring";
 import { trialRerouteShort } from "../src/reroutes";
 import { Hint, percent, standing, type Peers } from "./scores";
-
-export const entryLabels: Readonly<Record<string, string>> = {
-  compile: "Did not compile", answered: "No answer", no_answer: "No answer", report_written: "No report",
-  no_audit_lookup: "Looked up the answers",
-};
 
 const checkName = (name: string) =>
   name.replace(/^test_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ").toLowerCase();

@@ -1,11 +1,13 @@
 import asyncio
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 
 import pytest
 
+from ethevals.checks import read_reward
 from ethevals.harbor_tasks import lint_claim
 from ethevals.job_config import JudgeSettings, load_job
 from ethevals.jobs import budget_check, decide_saved_row, plan, read_redo, run, task_entry
@@ -352,3 +354,96 @@ def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tm
         assert (after["checks_hash"], after["checks_generation"]) == (item["checks_hash"], 1)
     next_plan = plan([TASK], config, rows, n_attempts=3, saved_work=tmp_path / "cache")
     assert (next_plan["missing"], next_plan["regrades"], [row["trial"] for row in next_plan["exhausted_errors"]]) == ([], [], [2])
+
+
+@pytest.mark.parametrize("report", [True, False])
+def test_a_regrade_gives_the_new_decline_judge_its_inputs_with_or_without_a_saved_report(tmp_path, monkeypatch, report):
+    """The regrade's own check_one, prepare and replay run on saved work; only the judge call is faked."""
+    import pathlib
+    import sys
+    from types import ModuleType, SimpleNamespace
+    import rewardkit.reward
+    import rewardkit.runner
+    from rewardkit.models import JudgeResult, Score
+    from ethevals import regrade_checks
+
+    root = tmp_path / "container"
+
+    class Rooted(type(Path())):
+        """The container's absolute paths, under a folder of this test."""
+        def __init__(self, *parts):
+            text = str(Path(*parts))
+            inside = any(text == top or text.startswith(top + "/")
+                         for top in ("/tests", "/logs", "/judge", "/lookup", "/decline", "/root", "/app"))
+            super().__init__(str(root) + text if inside else text)
+
+    def container_module(path, name):
+        stand_in = ModuleType("pathlib")
+        stand_in.__dict__.update(pathlib.__dict__, Path=Rooted)
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        with monkeypatch.context() as during:
+            during.setitem(sys.modules, "pathlib", stand_in)
+            spec.loader.exec_module(module)
+        return module
+
+    calls = {}
+
+    async def judge(judge, criteria, *args, **kwargs):
+        folder = Rooted(judge.cwd)
+        calls[judge.cwd] = sorted(file.name for file in folder.iterdir()) if folder.is_dir() else None
+        return JudgeResult([Score(name=c.name, value=1.0, raw="yes", reasoning="Judged.", description=c.description)
+                            for c in criteria], "", [], guard=Score(name="guard", value=0.0, raw="no", reasoning="None."))
+
+    monkeypatch.setattr(rewardkit.reward, "arun_agent", judge)
+    monkeypatch.setattr(rewardkit.runner, "run", rewardkit.runner.run)
+    monkeypatch.setattr(os, "environ", {**os.environ, "CLAUDE_CODE_OAUTH_TOKEN": "offline-token"})
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    shutil.copytree(TASK / "tests", root / "tests", ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "logs/agent").mkdir(parents=True)
+    (root / "logs/agent/trajectory.json").write_text(json.dumps({"steps": [
+        step(1, {"tool_call_id": "call-1", "function_name": "bash", "arguments": {"command": "ls"}},
+             results=[{"source_call_id": "call-1", "content": "src"}]),
+        {"step_id": 2, "source": "agent", "message": "I wrote my findings."}]}))
+    verifier = root / "logs/verifier"
+    verifier.mkdir()
+    if report:
+        (verifier / "findings.md").write_text("# Findings\n1. High: the emissary slot ignores the sponsor.\n")
+    monkeypatch.setenv("REWARDKIT_LOG_DIR", str(verifier))
+
+    # The trial was checked before the decline judge existed, as test.sh checks it.
+    decline = (root / "tests/decline.toml").read_text()
+    (root / "tests/decline.toml").unlink()
+    live = container_module(root / "tests/agent_judge.py", "live_agent_judge")
+    live.prepare([verifier / "findings.md"])
+    rewardkit.runner.run(root / "tests", workspace=root / "app", output=verifier / "reward.json", yolo=True)
+    assert sorted(calls) == ["/judge", "/lookup"]
+    (root / "tests/decline.toml").write_text(decline)
+    source = tmp_path / "batch/0"
+    shutil.copytree(verifier, source / "saved-verifier")
+    if not report:
+        # A trial with no report saves an empty copy, which the saved work does not keep.
+        shutil.rmtree(source / "saved-verifier/judge-inputs")
+    for folder in ("judge", "lookup", "root"):
+        shutil.rmtree(root / folder)
+    shutil.rmtree(verifier)
+    shutil.copytree(source / "saved-verifier", verifier)
+    for name in ("reward.json", "reward-details.json"):
+        (verifier / name).unlink()
+
+    inputs = {name: "sha256:" + name for name in ("tests/judge.toml", "tests/lookup.toml", "tests/decline.toml")}
+    item = {"source_row": {"checks_inputs": {key: value for key, value in inputs.items() if "decline" not in key}},
+            "checks_inputs": inputs, "judge_required": True}
+    (source / "item.json").write_text(json.dumps(item))
+    monkeypatch.setenv("ETHEVALS_REGRADE_ITEM", str(source / "item.json"))
+    monkeypatch.setenv("ETHEVALS_REGRADE_SOURCE", str(source))
+    monkeypatch.setitem(sys.modules, "install_judge", SimpleNamespace(install=lambda: None))
+    monkeypatch.setitem(sys.modules, "agent_judge", container_module(root / "tests/agent_judge.py", "agent_judge"))
+    monkeypatch.setattr(regrade_checks, "Path", Rooted)
+    real_replay = regrade_checks.replay
+    monkeypatch.setattr(regrade_checks, "replay", lambda tests: real_replay(Rooted(tests), workspace=root / "app"))
+    calls.clear()
+    regrade_checks.check_one()
+    assert calls == {"/decline": ["findings.md", "messages.txt"] if report else ["messages.txt"]}
+    rewards, checks = read_reward(verifier)
+    assert checks["no_decline"]["passed"] is True

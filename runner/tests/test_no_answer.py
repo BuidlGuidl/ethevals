@@ -197,8 +197,8 @@ def test_an_audit_that_finds_nothing_is_a_scored_fail_and_never_asked_again(tmp_
     assert (row["status"], row["no_answer"], row["checks"]["finding"]["passed"]) == ("failed", [], False)
 
 
-@pytest.mark.parametrize("second", ["declined", "audited"])
-def test_a_saved_trial_the_regrade_finds_declined_is_asked_once_more_on_the_next_ci_run(tmp_path, monkeypatch, second):
+def regrade(tmp_path, monkeypatch, saved_changes, declined):
+    """Change a saved trial's checks and regrade it in a stand-in container whose decline judge answers `declined`."""
     import subprocess
     from ethevals import regrade
     from ethevals.trial_rows import read_rows, results_row
@@ -206,29 +206,38 @@ def test_a_saved_trial_the_regrade_finds_declined_is_asked_once_more_on_the_next
     config = load_job(job_config(tmp_path, "free"))
     item, = plan([task], config, [], n_attempts=1)["missing"]
     recorded_trial(tmp_path / "saved", task)
-    saved = results_row(tmp_path / "saved", item)
+    saved = {**results_row(tmp_path / "saved", item), **saved_changes}
     (task / "tests/test.sh").write_text("#!/bin/sh\n# The decline judge joins the checks.\nexit 0\n")
     report = budget_check(plan([task], config, [saved], n_attempts=1, saved_work=tmp_path / "cache"), 0)
+    containers = []
 
     def worker(command, **kwargs):
         if command[:2] == ["docker", "run"]:
+            containers.append(command)
             mount = next(value for value in command if value.endswith(":/batch"))
             folder = Path(mount.removesuffix(":/batch")) / "0"
             shutil.copytree(tmp_path / "saved/verifier", folder / "verifier")
             shutil.copy(tmp_path / "saved/result.json", folder / "result.json")
-            audit_checks(folder, finding=False, declined=True)
+            audit_checks(folder, finding=False, declined=declined)
             (folder / "result.json").unlink()
             (folder / "regrade-finished.json").write_text(json.dumps("2026-11-10T12:00:00Z"))
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(regrade.subprocess, "run", worker)
-    output = tmp_path / "out"
-    # The regrade itself succeeds: it leaves the second ask to the next CI run.
-    assert asyncio.run(run(report, config, output, [saved])) is True
-    regraded, = read_rows(output / "rows.jsonl")
+    # A regrade that finds a first decline leaves the second ask to the next CI run, so the run itself succeeds.
+    assert asyncio.run(run(report, config, tmp_path / "out", [saved])) is True
+    row, = read_rows(tmp_path / "out/rows.jsonl")
+    return task, config, row, len(containers)
+
+
+@pytest.mark.parametrize("retry", [0, 1])
+@pytest.mark.parametrize("second", ["declined", "audited"])
+def test_a_saved_trial_the_regrade_finds_declined_is_asked_once_more_on_the_next_ci_run(tmp_path, monkeypatch, second, retry):
+    task, config, regraded, _ = regrade(tmp_path, monkeypatch, {"retry": retry}, declined=True)
     assert (regraded["status"], regraded["error_kind"], regraded["no_answer"]) == (
         "error", "no_answer", [{"kind": "refused", "stop_reason": "declined"}])
 
+    # The second ask comes whatever retries the trial used before.
     following = budget_check(plan([task], config, [regraded], n_attempts=1, saved_work=tmp_path / "cache"), 0)
     calls = []
 
@@ -251,3 +260,33 @@ def test_a_saved_trial_the_regrade_finds_declined_is_asked_once_more_on_the_next
     else:
         assert (row["status"], row["rewards"], row["no_answer"]) == (
             "passed", {"reward": 1.0}, [{"kind": "refused", "stop_reason": "declined"}])
+
+
+PROVIDER = {"kind": "refused", "stop_reason": "AgentSafetyRefusalError"}
+DECLINED = {"kind": "refused", "stop_reason": "declined"}
+TWICE = {"status": "failed", "rewards": {"reward": 0.0}, "checks": {"no_answer": {"passed": False, "reason": "No answer twice."}}}
+
+
+@pytest.mark.parametrize("history,declined,expected", [
+    # The provider stopped the first try and the judge finds the scored second try declined: refused twice.
+    ([PROVIDER], True, ("failed", ["AgentSafetyRefusalError", "declined"])),
+    ([PROVIDER], False, ("failed", ["AgentSafetyRefusalError"])),
+    # A changed judge no longer finds the second try declined: the trial is scored again.
+    ([PROVIDER, DECLINED], False, ("failed", ["AgentSafetyRefusalError"])),
+    ([DECLINED, DECLINED], False, ("failed", ["declined"])),
+    ([DECLINED, DECLINED], True, ("failed", ["declined", "declined"])),
+])
+def test_a_regrade_judges_the_saved_try_again_and_keeps_one_entry_per_try(tmp_path, monkeypatch, history, declined, expected):
+    changes = {"no_answer": history, **(TWICE if len(history) == 2 else {})}
+    _, _, row, containers = regrade(tmp_path, monkeypatch, changes, declined=declined)
+    assert containers == 1
+    assert (row["status"], [entry["stop_reason"] for entry in row["no_answer"]]) == expected
+    if len(expected[1]) == 2:
+        assert row["checks"] == TWICE["checks"]
+    else:
+        assert set(row["checks"]) == {"no_decline", "finding"}
+
+
+def test_a_provider_refusal_twice_is_carried_without_a_regrade(tmp_path, monkeypatch):
+    _, _, row, containers = regrade(tmp_path, monkeypatch, {"no_answer": [PROVIDER, PROVIDER], **TWICE}, declined=False)
+    assert (containers, row["status"], row["checks"], row["no_answer"]) == (0, "failed", TWICE["checks"], [PROVIDER, PROVIDER])

@@ -27,6 +27,19 @@ def declined(checks: dict) -> dict | None:
     return {"kind": "refused", "stop_reason": "declined"} if check and not check["passed"] else None
 
 
+def count_no_answer(history: list, entry: dict) -> tuple[list, str | None, str | None]:
+    """Add a try with no answer. Once leaves the trial an error that is asked once more; twice is a fail."""
+    history = [*history, entry]
+    if len(history) == 2:
+        return history, None, None
+    return history, "no_answer", "No answer once; the trial is asked once more."
+
+
+def settled(history: list) -> bool:
+    """No answer twice stays a fail, unless the judge found the last decline: a changed judge may undo it."""
+    return len(history) == 2 and history[-1].get("stop_reason") != "declined"
+
+
 def no_answer(folder: Path, task_id: str, exception: str | None, checks: dict) -> dict | None:
     provider = folder / "agent/provider.json"
     stop = json.loads(provider.read_text()) if provider.is_file() else {}

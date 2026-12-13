@@ -8,7 +8,7 @@ from harbor.models.trial.result import TrialResult
 from harbor.models.job.lock import TaskLock
 
 from .checks import JudgeError, read_details, read_reward
-from .no_answer import blocked_by_provider, declined, no_answer
+from .no_answer import blocked_by_provider, count_no_answer, declined, no_answer
 from .reroutes import rerouted_models
 from .saved_work import trajectory_url as saved_trajectory_url
 
@@ -79,11 +79,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     history = list(metadata.get("no_answer", []))
     unanswered = no_answer(folder, metadata["task_id"], error.exception_type if error else None, checks)
     if unanswered and result.finished_at is not None and (not reason or kind in REFUSAL_ERRORS):
-        history.append(unanswered)
-        if len(history) == 2:
-            kind, reason = None, None
-        else:
-            kind, reason = "no_answer", "No answer; the second try did not finish."
+        history, kind, reason = count_no_answer(history, unanswered)
     return {
         "schema_version": SCHEMA_VERSION,
         "checks_generation": metadata.get("checks_generation", 0),
@@ -143,14 +139,15 @@ def recover_regrades(output: Path) -> list[dict]:
                 continue
             judge_costs = [detail.get("usage", {}).get("cost_usd") for detail in details
                            if detail.get("kind") in {"llm", "agent", "jev"}]
-            # A regrade that finds a declined audit records the refusal; the next CI run asks the trial again.
-            history = list(old.get("no_answer", []))
-            refusal = declined(checks) if len(history) < 2 else None
-            history += [refusal] if refusal else []
-            again = refusal and len(history) == 1
+            # The saved try is the last one. A decline the judge found there is judged again, and a decline found
+            # now is a try with no answer: the next CI run asks the trial once more.
+            history, kind, reason = list(old.get("no_answer", [])), None, None
+            if len(history) == 2 and history[-1].get("stop_reason") == "declined":
+                history.pop()
+            if refusal := declined(checks):
+                history, kind, reason = count_no_answer(history, refusal)
             row = {**old, **{key: item[key] for key in ("checks_hash", "checks_inputs", "checks_generation")},
-                   **verdict(rewards, checks, history, "no_answer" if again else None,
-                             "No answer; the next CI run asks again." if again else None),
+                   **verdict(rewards, checks, history, kind, reason),
                    "verifier_files": str((folder / "verifier").resolve()), "verifier_url": None,
                    "trajectory_file": str((folder / "agent/trajectory.json").resolve()),
                    "trajectory_download_url": saved_trajectory_url(old),

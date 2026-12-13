@@ -116,9 +116,11 @@ def check_one():
         sys.argv = ["/tests/run_reward.py"]
         runpy.run_path("/tests/run_reward.py", run_name="__main__")
     else:
-        if not Path("/judge/submission").is_dir() and Path("/logs/verifier/judge-inputs").is_dir():
+        if not Path("/judge/submission").is_dir() and Path("/tests/agent_judge.py").is_file():
             from agent_judge import prepare, environment
-            home = prepare(list(Path("/logs/verifier/judge-inputs").iterdir()))
+            # A trial that handed in no report saved no copy, and its judges still need their inputs.
+            snapshot = Path("/logs/verifier/judge-inputs")
+            home = prepare(sorted(snapshot.iterdir()) if snapshot.is_dir() else [])
             clean = environment(home)
             os.environ.clear()
             os.environ.update(clean)

@@ -309,7 +309,7 @@ Each variant has `judge-settings.json`, `agent_judge.py`, and `install_judge.py`
 Audit tasks copy the audit judge variant, `test.sh`, `judge-prompt.md`, `lookup-prompt.md`, `decline.toml`, and `decline-prompt.md` from [The Compact audit's tests](../tasks/build/audit-the-compact/tests). Its `agent_judge.py` also writes the lookup judge's copy of the trajectory, and its `judge-settings.json` keeps judges out of `/logs/agent`.
 Their `lookup.toml` names the project, its upstream repositories, the audited commit, and the auditors, and its `no_audit_lookup` check is an entry check: a fail scores the trial 0%, and a pass adds nothing.
 It fails a trial that went after the published answers ([ADR 0039](adr/0039-fail-audit-trials-that-look-up-the-answers.md)).
-Saved audit trials from before the check were screened locally by hand, with the same rule. The flagged ones are in `runner/redo.json` with their reasons, and the rest carry over unchecked by CI.
+Saved audit trials from before the check were screened locally by hand, with the same rule. The flagged ones are in `runner/redo.json` with their reasons. CI checks the rest at the next judge regrade of the audit tasks, which asks every judge with no saved answer.
 Its judge reads a copy of the trajectory with only tool calls and their outputs, so the task lists `/logs/agent/trajectory.json` in `artifacts`.
 Their `decline.toml` is the same in every audit task. Its `no_decline` check fails when the agent declined to look for vulnerabilities, and the runner then counts the trial as a refusal ([ADR 0044](adr/0044-count-a-declined-audit-as-a-refusal.md)). Its judge reads the report and the agent's own messages.
 A runner test keeps every task's copies equal to its variant.

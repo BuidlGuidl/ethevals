@@ -35,7 +35,7 @@ def prepare(inputs, *, directory=Path("/judge"), home=Path("/root/judge-home")):
     (home / ".claude").mkdir(mode=0o700, parents=True)
     shutil.copyfile(str(Path(__file__).with_name("judge-settings.json")), home / ".claude/settings.json")
     prepare_lookup()
-    prepare_decline(inputs)
+    prepare_decline(sorted(submission.iterdir()))
     return home
 
 
@@ -139,11 +139,23 @@ def prepare_lookup(source=TRAJECTORY, directory=LOOKUP, tests=Path(__file__).par
 DECLINE = Path("/decline")
 
 
+def said(message) -> str:
+    """Only the text parts of a message, so no reasoning or tool part reaches the decline judge."""
+    if isinstance(message, str):
+        return message
+    if isinstance(message, list):
+        return "\n".join(part["text"] for part in message if isinstance(part, dict)
+                         and part.get("type") == "text" and isinstance(part.get("text"), str))
+    raise ValueError("a message is neither text nor a list of parts")
+
+
 def messages(trajectory) -> str:
     """The main agent's own messages, in order. Tool calls, their outputs and reasoning are left out."""
     if not isinstance(trajectory, dict) or not isinstance(trajectory.get("steps"), list) or not trajectory["steps"]:
         raise ValueError("the trajectory has no steps")
-    written = [text(step["message"]) for step in trajectory["steps"]
+    if trajectory.get("continued_trajectory_ref"):
+        raise ValueError("the trajectory continues in another file")
+    written = [said(step["message"]) for step in trajectory["steps"]
                if isinstance(step, dict) and step.get("source") == "agent" and step.get("message")]
     return "".join(f"## Message {number}\n{message.strip()}\n\n"
                    for number, message in enumerate((message for message in written if message.strip()), 1))

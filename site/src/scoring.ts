@@ -4,7 +4,12 @@ import type { Row } from "./rows";
 export const checkKinds = ["gate", "judgment"] as const;
 export type CheckTags = Record<string, (typeof checkKinds)[number]>;
 
-const entryChecks = new Set(["compile", "answered", "no_answer", "report_written", "no_audit_lookup", "no_decline"]);
+// Every entry check has the label the board shows when it stops a trial.
+export const entryLabels: Readonly<Record<string, string>> = {
+  compile: "Did not compile", answered: "No answer", no_answer: "No answer", report_written: "No report",
+  no_audit_lookup: "Looked up the answers", no_decline: "Declined the audit",
+};
+const entryChecks = new Set(Object.keys(entryLabels));
 type ScoringTask = Pick<Eval, "pillar" | "checks">;
 
 export function checkKind(task: ScoringTask, name: string): "entry" | "concept" | "gate" | "judgment" | undefined {

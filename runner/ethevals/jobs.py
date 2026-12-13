@@ -20,6 +20,7 @@ from .harbor_tasks import lint_task, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
 from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
+from .no_answer import settled
 from .trial_rows import fold_rows, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
 
@@ -111,7 +112,7 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
         if row.get("checks_hash") == current["checks_hash"]:
             return {"action": "keep"}
         # A fail from no answer twice stays a fail whatever the checks, and its verifier may have saved nothing.
-        if len(row.get("no_answer") or []) == 2:
+        if settled(row.get("no_answer") or []):
             return carry
         before, after = row.get("checks_inputs", {}), current["checks_inputs"]
         changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
@@ -132,6 +133,9 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
                     "judge_required": bool(judges and (options["kind"] == "workspace" or changed & (judges | {"@judge"}) or producer_changed))}
         return {"action": "rerun", "reason": "The changed checks cannot use a saved-input regrade."}
     exception = row.get("error_kind")
+    # A trial with one try that gave no answer is asked once more, whatever its retry count.
+    if exception == "no_answer":
+        return {"action": "retry", "recovery": False}
     recovery = bool(retry_judge_error and row.get("judge") and exception in {
         "judge", "RewardFileNotFoundError", "RewardFileEmptyError", "VerifierOutputParseError"})
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
@@ -213,7 +217,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         decision = {"action": "rerun", "reason": f"On the redo list: {entry['reason']}"}
                     if recheck:
                         # A local screen decides saved passes and fails again with the current checks.
-                        if row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2:
+                        if row.get("status") not in {"passed", "failed"} or settled(row.get("no_answer") or []):
                             continue
                         decision = {"action": "regrade", "kind": "recheck", "judge_required": bool(judges)}
                     if decision["action"] == "keep":
@@ -255,7 +259,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                     remaining = 1 if recovery else config.retry.max_retries - retry
                     # A trial left at one no answer is asked once more, not twice.
                     if row.get("error_kind") == "no_answer":
-                        item["no_answer"] = row["no_answer"]
+                        item["no_answer"], remaining = row["no_answer"], 1
                     missing.append({**item, "retry": retry + 1, "remaining_executions": remaining,
                                     "agent_reserve_usd": reserve, "judge_reserve_usd": judge_reserve,
                                     "worst_case_usd": (reserve + judge_reserve) * remaining})
