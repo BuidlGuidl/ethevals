@@ -120,8 +120,9 @@ Judge-only regrades reuse saved inputs and keep the other checks.
 `tests/regrade-from.json` can name old checks hashes whose saved code records still stand.
 It is a JSON array of `sha256:` hashes, read without running task code.
 For those hashes, a regrade runs the task's `test.sh` with saved check output and trajectory.
+A task with its own `tests/run_reward.py` runs that file instead.
 It starts no chain, workspace, or agent container.
-It asks every current judge again.
+Unchanged judges keep their saved answers, and the others are asked ([ADR 0045](../docs/adr/0045-keep-unchanged-judges-in-a-saved-output-regrade.md)).
 The tests use `ETHEVALS_REGRADE_ITEM` to skip live steps and keep saved evidence.
 This takes precedence over the task's normal regrade kind.
 Instruction, environment, and artifact changes still rerun trials.
