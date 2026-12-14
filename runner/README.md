@@ -183,6 +183,14 @@ GitHub does not promise to take two runs in push order. Two pushes close togethe
 A run of that workflow started by hand and a re-run of it cancel nothing, and nothing cancels them.
 That workflow sets no host variables, so the free check skips the oracle and nop runs of a task that needs one, such as a fork's RPC URL.
 The manual [fork check](../.github/workflows/fork-check.yml) is a separate workflow. It runs those tasks on a pull request's reviewed commit, and no push cancels it.
+
+Free checks and new unrecorded single-container trials, including Model only trials, use [TrialDockerEnvironment](ethevals/docker.py).
+Harbor saves `ethevals.docker:TrialDockerEnvironment` in the job config.
+After Harbor collects the files, the provider skips Docker's ten-second wait for an idle Linux container.
+Harbor keeps the usual shutdown delay for sidecars, containers with egress control and Windows containers.
+Recorded trials and workspace regrades use Harbor's built-in Docker provider.
+When you resume an older job, the runner keeps its original provider because Harbor checks the saved config.
+
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
@@ -389,11 +397,12 @@ On shared Docker, wait for other sessions' ETH Evals containers to finish before
 Run `docker ps` before starting containers.
 Give Docker at least 7 GiB for one trial with a chain.
 The default concurrency is one.
-For free checks, set `--concurrency N` or `ETHEVALS_FREE_CONCURRENCY=N` to run up to N small tasks at once.
+For free checks, set `--concurrency N` or `ETHEVALS_FREE_CONCURRENCY=N` to run up to N tasks at once.
 CI sets this limit to four per shard.
-Each small task has one step, no sidecars, and no separate verifier resource settings.
-It must declare limits of at most one CPU and 2 GiB of memory.
+Only tasks without explicit steps, sidecars or separate verifier resource settings can run together.
+Each must declare limits of at most one CPU and 2 GiB of memory.
 All other tasks run alone.
+When a free check runs both groups, Harbor saves the serial trials under `oracle-serial` and `nop-serial`.
 
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.

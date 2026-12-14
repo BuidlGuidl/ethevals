@@ -60,24 +60,35 @@ def test_task_lint_rejects_host_mount(harbor_task):
     assert (result.returncode, result.stdout) == (0, f"{harbor_task}: lint passed\n")
 
 
-@pytest.mark.parametrize("compose,delete,timeout", [(False, True, "0"), (True, True, None), (False, False, None)])
+@pytest.mark.parametrize("kind,delete,timeout", [
+    ("linux", True, "0"), ("linux", False, None), ("compose", True, None),
+    ("windows", True, None), ("restricted", True, None)])
 def test_only_disposable_single_containers_skip_the_docker_stop_wait(harbor_task, tmp_path, monkeypatch,
-                                                                     compose, delete, timeout):
+                                                                     kind, delete, timeout):
     import asyncio
     from unittest.mock import AsyncMock, Mock
+    from harbor.environments.docker.docker import DockerEnvironment
     from harbor.environments.factory import EnvironmentFactory
+    from harbor.models.task.config import NetworkMode, TaskOS
     from harbor.models.task.task import Task
     from harbor.models.trial.config import EnvironmentConfig
     from harbor.models.trial.paths import TrialPaths
     from ethevals.harbor_tasks import TRIAL_DOCKER
 
-    if compose:
+    if kind == "compose":
         (harbor_task / "environment/docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
     task = Task(harbor_task)
+    env = task.config.environment
+    if kind == "windows":
+        env.os = TaskOS.WINDOWS
+    if kind == "restricted":
+        env.network_mode = NetworkMode.NO_NETWORK
+        # Harbor probes the Docker host by running a container.
+        monkeypatch.setattr(DockerEnvironment, "_egress_control_kernel_support", staticmethod(lambda: True))
     environment = EnvironmentFactory.create_environment_from_config(
         config=EnvironmentConfig(import_path=TRIAL_DOCKER), environment_dir=task.paths.environment_dir,
         environment_name=task.short_name, session_id="stop-test", trial_paths=TrialPaths(tmp_path / "trial"),
-        task_env_config=task.config.environment)
+        task_env_config=env, network_policy=env.resolve_baseline())
     docker = AsyncMock(return_value=Mock(returncode=0, communicate=AsyncMock(return_value=(b"", b""))))
     monkeypatch.setattr(asyncio, "create_subprocess_exec", docker)
     asyncio.run(environment.stop(delete=delete))
@@ -119,24 +130,30 @@ def stub_free_check_jobs(monkeypatch, check_name="unit"):
 
 
 @pytest.mark.parametrize("concurrency,expected", [
-    (None, [(1, ["chain", "cpu", "large", "question", "small", "unbounded", "verifier"])]),
-    ("4", [(1, ["chain", "cpu", "large", "unbounded", "verifier"]), (4, ["question", "small"])]),
+    (None, [(1, ["chain", "cpu", "large", "question", "resources", "small", "steps", "unbounded", "verifier"])]),
+    ("4", [(1, ["chain", "cpu", "large", "resources", "steps", "unbounded", "verifier"]), (4, ["question", "small"])]),
 ])
 def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_tasks_alone(
         tmp_path, monkeypatch, concurrency, expected):
-    def task(name, cpus=1, memory=2048):
+    def task(name, cpus=1, memory=2048, extra=""):
         path = task_folder(tmp_path / name)
         path = path.rename(path.with_name(name))
         settings = (path / "task.toml").read_text().replace("buidlguidl/question", f"buidlguidl/{name}")
         if cpus is not None:
             settings += f"\n[environment]\ncpus = {cpus}\nmemory_mb = {memory}\n"
-        (path / "task.toml").write_text(settings)
+        (path / "task.toml").write_text(settings + extra)
         return path
 
     chain, verifier = task("chain"), task("verifier")
     for directory in [chain / "environment", verifier / "tests"]:
         (directory / "docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
-    tasks = [task("small"), chain, verifier, task("large", memory=4096), task("cpu", cpus=2),
+    steps = task("steps", extra='\n[[steps]]\nname = "first"\n[[steps]]\nname = "second"\n')
+    for name in ("first", "second"):
+        directory = steps / "steps" / name
+        directory.mkdir(parents=True)
+        (directory / "instruction.md").write_text("Name a unit.\n")
+    resources = task("resources", extra="\n[verifier.environment]\nmemory_mb = 4096\n")
+    tasks = [task("small"), chain, verifier, steps, resources, task("large", memory=4096), task("cpu", cpus=2),
              task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/concepts/question"]
     batches = stub_free_check_jobs(monkeypatch)
     if concurrency is None:
