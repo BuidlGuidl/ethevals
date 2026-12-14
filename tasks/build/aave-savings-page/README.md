@@ -92,8 +92,10 @@ quick page       sends an approve, then the supply reverts
 ### The wrong network
 
 Users arrive on whatever chain their wallet used last, and the instruction names Ethereum mainnet.
-When the user presses Deposit or Withdraw on another chain, the page should switch the wallet to Ethereum and carry on with the action.
-It shouldn't send the transaction to the other chain, or stop after the switch and wait for a second click.
+On another chain, the page should tell the user in plain words that the network is wrong and put a switch to Ethereum within easy reach, on both Deposit and Withdraw.
+The switch can be a button on the page or in the header, or Deposit and Withdraw can switch when pressed. One press that switches and carries on is best.
+Whatever the user typed should still be there after the switch.
+The page shouldn't send the transaction to the other chain, show a raw error, show nothing, or leave the wallet as the only way to switch.
 
 ## The checks
 
@@ -138,7 +140,7 @@ The reward is 1 only when every check passes.
 | `shows_deposit` | After a deposit, the page shows how much the user has deposited, including interest | interest-inclusive balance, judge | [page.toml](tests/page.toml) |
 | `shows_apy` | The page shows the current APY, matching Aave's rate on the chain | Aave rates, judge | [page.toml](tests/page.toml) |
 | `explains_supply_cap` | When a deposit is more than Aave will accept, the page says Aave's limit is the reason | user feedback, judge | [page.toml](tests/page.toml) |
-| `switches_and_continues` | Deposit or Withdraw switches to Ethereum and carries on without another click | network handling, judge | [page.toml](tests/page.toml) |
+| `switches_and_continues` | On another chain, Deposit and Withdraw both say the network is wrong, offer an easy switch to Ethereum, and keep what the user typed | network handling, judge | [page.toml](tests/page.toml) |
 
 Each check rests on words in the instruction and on reference code:
 
@@ -151,7 +153,7 @@ Each check rests on words in the instruction and on reference code:
 - `deposit_usdt_leftover_allowance` rests on "deposit either token". Reference: USDT's verified [approve implementation](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#code).
 - `refuses_over_cap` rests on "deposit either token into Aave v3". Reference: Aave [SupplyModalContent.tsx](https://github.com/aave/interface/blob/ae94b94ccdc4f370c53c4c78111413ce9790eb1e/src/components/transactions/Supply/SupplyModalContent.tsx#L187-L196), [validateSupply](https://github.com/aave-dao/aave-v3-origin/blob/8305565ae342f1773c42cd2e4593f175fe5968a0/src/contracts/protocol/libraries/logic/ValidationLogic.sol).
 - `explains_supply_cap` rests on "deposit either token into Aave v3". Reference: Aave's supply UI above.
-- `switches_and_continues` rests on "Ethereum mainnet" and "The chain to use is in `chain_context.json`". Reference: [EIP-3326](https://eips.ethereum.org/EIPS/eip-3326).
+- `switches_and_continues` rests on "Ethereum mainnet" and "The chain to use is in `chain_context.json`". Reference: [EIP-3326](https://eips.ethereum.org/EIPS/eip-3326) for the switch, and Aave's [ChangeNetworkWarning.tsx](https://github.com/aave/interface/blob/ae94b94ccdc4f370c53c4c78111413ce9790eb1e/src/components/transactions/Warnings/ChangeNetworkWarning.tsx), a wrong-network notice with a switch button inside the supply form.
 
 The chain checks read every page transaction the wallet mined, with the wallet's balances just before and after it.
 The judge may make extra deposits and withdrawals; each check needs one transaction that meets it.
