@@ -35,7 +35,7 @@ Whole-file checks hashes cannot express that code records still stand.
   See [ADR 0045](0045-keep-unchanged-judges-in-a-saved-output-regrade.md).
 - Recovery keeps trial identity, agent, model, model cost, and trajectory.
   It replaces checks, status, check output, checks hash, checks generation, regrade time, and judge fields.
-  A treasury row has four saved code records and four new criterion answers.
+  A treasury row has four saved code records, and four criterion answers that are new unless the script judge is unchanged.
 - Saved work uses the judge-only fetch path for trajectory and check output.
   Confirmed missing work plans a rerun.
 - A judge-only change with a live judge uses the task's workspace regrade kind when available.

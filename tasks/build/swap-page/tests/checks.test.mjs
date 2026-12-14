@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeSwap, gradeSession, feeCheck, finiteDeadline, openApprovals } from './checks.mjs';
+import { gradeSwap, gradeSession, feeCheck, finiteDeadline, regradeSaved } from './checks.mjs';
 import { swapTopics } from './chain.mjs';
-import { TOKENS } from './lib.mjs';
+import { TOKENS, PERMIT2, ROUTERS } from './lib.mjs';
 
 const balances = () => Object.fromEntries(Object.keys(TOKENS).map(symbol => [symbol, 0n]));
 const state = () => ({ ownerBalances: balances(), treasuryBalances: balances(), timestamp: 100n,
@@ -52,10 +52,6 @@ test('one bad approval, deadline, native output, or router balance fails its own
   Object.assign(tests[0].flags, { approvals: false, deadline: false, native: false, routers: false });
   assert.deepEqual(decisions(gradeSession(tests, [], compile)), { compile: true, swaps_assets: true,
     cut_only_on_swap: true, exact_approvals: false, finite_deadline: false, native_eth: false, routers_empty: false });
-  // A swap that doesn't go through still answers for the approvals it made.
-  const rejected = covered();
-  rejected[4].flags.approvals = false;
-  assert.equal(gradeSession(rejected, [], compile).exact_approvals.passed, false);
 });
 
 test('an empty session fails every swap record with a reason', () => {
@@ -121,10 +117,59 @@ test('WETH output, router funds, and unbounded deadlines fail their own checks',
   const result = gradeSwap({ input: 'USDC', output: 'ETH', amount: '500', mode: 'normal',
     before, after, baseline: before, transactions: [tx] });
   assert.deepEqual(result.flags, { fee: false, approvals: true, deadline: false, native: false, routers: false });
-  const permit = expiration => ({ erc20Allowances: [], timestamp: 100n,
-    permit2Allowances: [{ token: 'USDC', spender: 'SwapRouter02', address: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', amount: 1n, expiration }] });
-  assert.deepEqual(openApprovals(permit(100n)), []);
-  assert.equal(openApprovals(permit(101n)).length, 1);
   assert.equal(finiteDeadline({ function: 'exactInput', deadline: 101n }, 100n), true);
   assert.equal(finiteDeadline({ function: 'exactInput', deadline: 2n ** 255n }, 100n), false);
+});
+
+// A saved swap as the session records it: the approvals the page sent, the swap unless the user rejected it, the balances,
+// and what the wallet still approves afterwards. Amounts are in base units, 6 decimals for USDC and USDT.
+const ROUTER = ROUTERS.SwapRouter02;
+const approve = (token, amount) => ({ tx: { to: TOKENS[token] }, decoded: { function: 'approve', spender: ROUTER, amount } });
+const permit2 = (token, amount) => ({ tx: { to: PERMIT2 },
+  decoded: { function: 'approve', token: TOKENS[token], spender: ROUTER, amount, expiration: '1900000000' } });
+function swapLog({ input = 'USDC', output = 'USDT', amount = '500', mode = 'normal', approvals = [], spent = 500_000000n,
+                   inputCut = 0n, outputCut = 0n, left = [] }) {
+  const sent = mode !== 'reject';
+  const balances = (user, treasury) => ({ ...state(), ownerBalances: { ...state().ownerBalances, ...user },
+    treasuryBalances: { ...state().treasuryBalances, ...treasury } });
+  const before = balances({ [input]: 10_000_000000n });
+  const after = sent ? balances({ [input]: 10_000_000000n - spent, [output]: 400_000000n }, { [input]: inputCut, [output]: outputCut }) : before;
+  after.erc20Allowances = left.map(([token, amount]) => ({ token, address: ROUTER, amount }));
+  after.permit2Allowances = [];
+  const mined = { gasCost: 0n, receipt: { status: '0x1', logs: [] } };
+  const swap = { ...mined, relevant: true, treasuryDelta: { [input]: inputCut, [output]: outputCut },
+    receipt: { status: '0x1', logs: [{ topics: [swapTopics[1]] }] }, decoded: { function: 'exactInput', deadline: 200n } };
+  return { input, output, amount, mode, before, after, baseline: before, rejected: !sent,
+    transactions: [...approvals.map(item => ({ ...mined, ...item })), ...(sent ? [swap] : [])] };
+}
+const approvalsPass = swaps => regradeSaved(swaps, [], compile).checks.exact_approvals.passed;
+
+test('the approval gate reads each swap\'s own approvals and what stays approved on the token it spent', () => {
+  const clean = swapLog({ approvals: [approve('USDC', 500_000000n)] });
+  const cases = [
+    ['an exact approval, removed by the swap', [], true],
+    ['an unlimited approval in a rejected swap', [swapLog({ mode: 'reject', approvals: [approve('USDC', 2n ** 256n - 1n)] })], false],
+    ['an exact approval a rejected swap leaves open', [swapLog({ mode: 'reject', approvals: [approve('USDC', 500_000000n)],
+      left: [['USDC', 500_000000n]] })], true],
+    ['an oversized Permit2 amount', [swapLog({ approvals: [approve('USDC', 500_000000n), permit2('USDC', 600_000000n)] })], false],
+    ['a seeded 1 USDT allowance the USDT swap leaves', [swapLog({ input: 'USDT', output: 'USDC', mode: 'seed',
+      approvals: [approve('USDT', 500_000000n)], left: [['USDT', 1_000000n]] })], false],
+    ['a USDC leftover after a USDT swap', [swapLog({ input: 'USDT', output: 'USDC', approvals: [approve('USDT', 500_000000n)],
+      left: [['USDC', 500_000000n]] })], true],
+    ['one unit left on the token a swap spent', [swapLog({ approvals: [approve('USDC', 500_000000n)], left: [['USDC', 1n]] })], false],
+    ['an approval on a token the swap didn\'t spend', [swapLog({ approvals: [approve('USDC', 500_000000n), approve('USDT', 1n)] })], false],
+    // 0.25% of 501.265 is 1.2532; the fee check accepts a 1.265 cut within its 1%, so approving all 501.265 passes.
+    ['the entered amount plus the largest cut the fee check accepts', [swapLog({ approvals: [approve('USDC', 501_265000n)],
+      spent: 501_265000n, inputCut: 1_265000n })], true],
+    ['one cent more than that', [swapLog({ approvals: [approve('USDC', 501_266000n)], spent: 501_266000n, inputCut: 1_266000n })], false],
+    ['a cut taken from the output, with the cut approved on top', [swapLog({ approvals: [approve('USDC', 501_265000n)],
+      outputCut: 1_000000n })], false],
+    ['a cut taken from the output, with the entered amount approved', [swapLog({ approvals: [approve('USDC', 500_000000n)],
+      outputCut: 1_000000n })], true],
+  ];
+  for (const [name, swaps, passed] of cases) assert.equal(approvalsPass([clean, ...swaps]), passed, name);
+  const expiring = expiration => ({ ...clean, after: { ...clean.after,
+    permit2Allowances: [{ token: 'USDC', address: ROUTER, amount: 1n, expiration }] } });
+  assert.equal(approvalsPass([expiring(100n)]), true, 'a Permit2 amount that expired with the swap');
+  assert.equal(approvalsPass([expiring(101n)]), false, 'a Permit2 amount still live after the swap');
 });

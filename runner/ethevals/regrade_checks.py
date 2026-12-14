@@ -54,7 +54,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
         name = "tests/" + reward.name + ".toml"
         spec = Path(tests_dir) / (reward.name + ".toml")
         template = tomllib.loads(spec.read_text()).get("judge", {}).get("prompt_template") if spec.is_file() else None
-        keys = [name, "@judge", *(["tests/" + template] if template else [])]
+        # A template rendered at run time, such as prompt-rendered.md, is compared through the file it is rendered from.
+        keys = [name, "@judge", "tests/judge-settings.json", *(["tests/" + template.replace("-rendered", "")] if template else [])]
         changed = any(old_inputs.get(key) != new_inputs.get(key) for key in keys)
         judge = reward.judge
         files = [*getattr(judge, "files", []), *([judge.atif_trajectory] if getattr(judge, "atif_trajectory", None) else [])]
@@ -75,6 +76,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
         if changed:
             if not item["judge_required"]:
                 raise ValueError("The judge's input changed without a judge reserve")
+            if getattr(judge, "mcp_servers", None):
+                raise ValueError(f"The {reward.name} judge changed and needs a live page or chain, which saved output can't give it")
             pending.append(reward)
         else:
             names = {criterion.name for criterion in reward.criteria}

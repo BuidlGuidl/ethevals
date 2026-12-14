@@ -27,17 +27,25 @@ def page_driver(tmp_path, monkeypatch, task):
         directory.mkdir()
     shutil.copyfile(ROOT / 'runner/ethevals/images/check_records.py', tests / 'check_records.py')
     monkeypatch.syspath_prepend(str(tests))
-    for name in ('judge_credentials', 'agent_judge', 'install_judge'):
-        monkeypatch.setitem(sys.modules, name, load_helper(name, tests / (name + '.py')))
+    for name in ('judge_credentials', 'agent_judge', 'install_judge', 'approval_judge'):
+        if (tests / (name + '.py')).is_file():
+            monkeypatch.setitem(sys.modules, name, load_helper(name, tests / (name + '.py')))
+    import rewardkit.reward
+    # The swap page answers its approval check in code by replacing RewardKit's reward run for this process.
+    monkeypatch.setattr(rewardkit.reward.Reward, 'arun', rewardkit.reward.Reward.arun)
     module = load_helper('page_verifier', tests / 'run_reward.py')
     monkeypatch.setattr(module, 'TESTS', tests)
     monkeypatch.setattr(module, 'OUTPUT', output)
     monkeypatch.setattr(module, 'JUDGE', tmp_path / 'judge')
     monkeypatch.setattr(module, 'prepare', lambda inputs: home)
     monkeypatch.setattr(module, 'copy_submission', lambda: code)
-    clean = dict(os.environ, CHECKS_FILE=str(output / 'checks.json'))
+    clean = dict(os.environ, CHECKS_FILE=str(output / 'checks.json'), REWARDKIT_LOG_DIR=str(output))
     monkeypatch.setattr(module.os, 'environ', dict(clean))
     monkeypatch.setattr(module, 'environment', lambda home: dict(clean))
+    if task == 'swap-page':
+        approval = sys.modules['approval_judge'].prepare_approval
+        monkeypatch.setattr(module, 'prepare_approval', lambda: approval(directory=tmp_path / 'approval', tests=tests))
+        monkeypatch.setattr(module, 'approval_environment', lambda: (home, dict(clean)))
     return module, tests, output
 
 
@@ -74,7 +82,7 @@ def test_compile_failure_writes_failed_code_checks_and_criteria_without_tools_or
     assert checks['shows_received' if task == 'swap-page' else 'shows_deposit']['reason'] == (
         'The project did not compile, so the judge did not open the page.')
     if task == 'swap-page':
-        assert checks['handles_open_approval']['reason'] == 'The project did not compile, so no swap ran.'
+        assert checks['handles_open_approval']['reason'] == 'No swap ran, so the page never handled an approval.'
 
 
 @pytest.mark.parametrize('task', ['swap-page', 'aave-savings-page'])

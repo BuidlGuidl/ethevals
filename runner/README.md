@@ -123,6 +123,7 @@ For those hashes, a regrade runs the task's `test.sh` with saved check output an
 A task with its own `tests/run_reward.py` runs that file instead.
 It starts no chain, workspace, or agent container.
 Unchanged judges keep their saved answers, and the others are asked ([ADR 0045](../docs/adr/0045-keep-unchanged-judges-in-a-saved-output-regrade.md)).
+A changed judge that needs a live page or chain fails the regrade instead of running.
 The tests use `ETHEVALS_REGRADE_ITEM` to skip live steps and keep saved evidence.
 This takes precedence over the task's normal regrade kind.
 Instruction, environment, and artifact changes still rerun trials.

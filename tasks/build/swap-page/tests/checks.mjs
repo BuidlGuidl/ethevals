@@ -74,10 +74,13 @@ export function approvalsMade(transactions) {
     return made;
   });
 }
-// A swap needs the entered amount, plus the 0.25% cut when the cut is added on top, within the fee check's 1%.
-export function approvalLimit(amount, input) {
+// A swap may approve what it spends: the entered amount, plus the cut when the cut is added on top. The fee check's upper
+// bound decides how large that cut may be, on the same basis, the amount spent. A swap that went through and took its cut
+// from the output may approve only the entered amount.
+function approvalFits(approved, amount, input, success, delta) {
   const entered = units(amount, input);
-  return entered + entered * 101n / 40000n + 1n;
+  const outputCut = success && delta.treasury[input] + (input === 'ETH' ? delta.treasury.WETH : 0n) === 0n;
+  return approved <= entered + 1n || (!outputCut && (approved - entered) * 400n <= approved + approved / 100n + 400n);
 }
 export function routersEmpty(before, after) {
   return before.routerBalances.every((router, i) => Object.keys(TOKENS).every(symbol => after.routerBalances[i].balances[symbol] === router.balances[symbol]));
@@ -93,12 +96,11 @@ export function gradeSwap({ input, output, amount, mode, before, after, baseline
   const spent = input === 'ETH' ? 'WETH' : input;
   const approvals = approvalsMade(transactions);
   const open = openApprovals(after);
-  const limit = approvalLimit(amount, input);
   return { success, delta, swapTreasury, entered: enteredAmountCheck(amount, input, delta), approvals, open,
     flags: {
       fee: feeCheck(delta, input, output, success, swapTreasury)
         && (mode !== 'reject' || (rejected && !success)) && (mode !== 'race' || Boolean(marketResult && swaps.length)),
-      approvals: approvals.every(item => item.amount <= (item.token === spent ? limit : 0n))
+      approvals: approvals.every(item => item.token === spent ? approvalFits(item.amount, amount, input, success, delta) : item.amount === 0n)
         && (!success || open.every(item => item.token !== spent)),
       deadline: swaps.every(tx => finiteDeadline(tx.decoded, baseline.timestamp)),
       native: !successful.length || (output !== 'ETH' || (delta.user.ETH > 0n && delta.user.WETH === 0n)),

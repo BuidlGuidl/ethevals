@@ -22,11 +22,8 @@ JUDGE_VARIANTS = {
 @pytest.mark.parametrize('variant', JUDGE_VARIANTS)
 def test_task_helpers_equal_their_named_variant(variant):
     source, tasks = JUDGE_VARIANTS[variant]
-    # The swap page also prepares its approval judge, so the page tasks share only the judge install and settings.
-    names = ('judge-settings.json', 'install_judge.py') if variant == 'page judge' else (
-        'judge-settings.json', 'agent_judge.py', 'install_judge.py')
     for task in tasks:
-        for name in names:
+        for name in ('judge-settings.json', 'agent_judge.py', 'install_judge.py'):
             file = ROOT / 'tasks' / task / 'tests' / name
             assert file.read_bytes() == (ROOT / 'tasks' / source / 'tests' / name).read_bytes(), (
                 f'{file}: copy the {variant} helper from tasks/{source}/tests/{name}')

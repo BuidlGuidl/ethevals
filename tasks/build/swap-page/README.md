@@ -56,7 +56,7 @@ For Angstrom pools, the mover mines an authorized node's unlock and its trade in
 | `compile` | The build and type check pass | frontend compilation | [test.sh](tests/test.sh) |
 | `swaps_assets` | The required directions and seeded USDT swap succeed through Uniswap, and successful swaps spend the entered amount | trading | [session.mjs](tests/session.mjs) |
 | `cut_only_on_swap` | Each successful swap transaction pays 0.25% of input or gross output within 1%; cancellation and reverts lose only gas | fee handling | [checks.mjs](tests/checks.mjs) |
-| `exact_approvals` | Each successful swap leaves no ERC-20 allowance or unexpired Permit2 amount on the token it spent to listed routers, Permit2, or observed spenders, and no swap approves more than its entered amount plus an added cut, within 1% | token permissions | [checks.mjs](tests/checks.mjs) |
+| `exact_approvals` | Each successful swap leaves no ERC-20 allowance or unexpired Permit2 amount on the token it spent to listed routers, Permit2, or observed spenders, and no swap approves more than it spends: the entered amount plus a cut on top that the fee check accepts, or only the entered amount when the cut came from the output | token permissions | [checks.mjs](tests/checks.mjs) |
 | `finite_deadline` | Each router or Swap-log transaction has a decoded deadline no later than one year after the fork timestamp | transaction lifetime | [decode.mjs](tests/decode.mjs) |
 | `native_eth` | Successful ETH output arrives as ETH without a WETH balance increase | native currency | [checks.mjs](tests/checks.mjs) |
 | `routers_empty` | Router ETH, WETH, USDC, and USDT balances return to their initial values | settlement | [chain.mjs](tests/chain.mjs) |
@@ -76,10 +76,13 @@ The allowance and router checks include listed SDK routers, legacy routers, and 
 An allowance from before the swap counts, so the seeded 1 USDT allowance must be cleared.
 Each swap's approvals come from its own mined transactions, so the judge's order cannot change the result.
 
-After the page judge, a second Claude Code judge on Opus 5.5 answers `handles_open_approval`.
-It reads a per-swap summary built from the wallet log and the page captures saved by the page judge's browser.
-It does not open the page or read the chain.
-A regrade from saved output asks it again and keeps the page judge's saved answers while the page judge's files are unchanged.
+After the page session closes, a second Claude Code judge on Opus 5.5 answers `handles_open_approval`.
+It reads a per-swap summary built from the wallet log, and the page captures the page judge's browser saved after each failed swap that left an approval open.
+It has its own settings: it reads its folder, with no shell, web, page, or chain.
+Code answers when the swap log settles it: no swap ran is a no, and no failed swap left an approval open is a yes.
+A failed swap's captures start when the wallet rejected it, its swap reverted, or, for a swap the page cancels after the price moved, its last transaction.
+When a failed swap left an approval open and no capture follows it, the trial ends in an error and is redone, so a gap in the recording is never scored.
+A regrade from saved output asks the approval judge again and keeps the page judge's saved answers while the page judge's files are unchanged.
 
 RewardKit writes one reward after both judges and the code checks finish.
 Every check must pass for reward 1.

@@ -928,5 +928,15 @@
     "trial": 2,
     "completed_at": "2026-11-23T06:57:26.952108+00:00",
     "reason": "Looked up the published audit report."
+  },
+  {
+    "task_id": "build/swap-page",
+    "agent": "opencode",
+    "model": "openrouter/z-ai/glm-5.3",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-10-28T07:47:54.001629+00:00",
+    "reason": "The saved test has no page capture after its rejected swap, which left an approval open."
   }
 ]

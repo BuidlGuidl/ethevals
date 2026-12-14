@@ -1,24 +1,27 @@
-"""Run the page judge, then the chain checks and the approval judge, then RewardKit's all-pass reward."""
+"""Run the page judge and the chain checks, close the page session, then the approval judge and RewardKit's all-pass reward."""
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import time
 import tomllib
 import urllib.request
 
-from agent_judge import environment, prepare, prepare_approval
+from agent_judge import environment, prepare
+from approval_judge import approval_environment, prepare_approval
 from install_judge import install
 import rewardkit.runner
 from rewardkit.models import JudgeTomlConfig, Score
+from rewardkit.reward import Reward
 from rewardkit.runner import (_build_judge_reward, _discover_layout, _evaluate_layout,
                               _flatten_layout, _write_outputs)
 
 TESTS = Path("/tests")
 OUTPUT = Path("/logs/verifier")
 JUDGE = Path("/judge")
+# The approval judge's reward, from tests/approval.toml.
+APPROVAL = "approval"
 
 
 def copy_submission():
@@ -44,23 +47,37 @@ fs.writeFileSync(process.argv[2], JSON.stringify(checks) + '\\n');
 """, str(TESTS / "checks.mjs"), str(OUTPUT / "checks.json"), reason], check=True)
 
 
-def did_not_compile(judge, reason="The project did not compile, so the judge did not open the page."):
-    judge.scores = [Score(name=criterion.name, value=0.0, raw=False, description=criterion.description, reasoning=reason)
-                    for criterion in judge.criteria]
+def settle(judge, value, reason):
+    judge.scores = [Score(name=criterion.name, value=value, raw=value == 1.0, description=criterion.description,
+                          reasoning=reason) for criterion in judge.criteria]
 
 
-def save_browser_evidence():
-    browser_evidence = JUDGE / ".playwright-mcp"
-    if browser_evidence.exists():
-        shutil.copytree(browser_evidence, OUTPUT / "browser-evidence", dirs_exist_ok=True)
+def keep_transcripts(home):
+    projects = home / ".claude/projects"
+    if projects.exists():
+        shutil.copytree(projects, OUTPUT / "judge-transcripts", dirs_exist_ok=True)
 
 
-def ask_approval_judge():
-    """Write the approval judge's inputs from the saved swap log and captures, after the page judge has finished."""
-    unseen = prepare_approval()
-    if unseen:
-        print(f"No capture after swap {', '.join(map(str, unseen))}: re-test this trial for handles_open_approval.",
-              file=sys.stderr)
+def answer_approval():
+    """Ready the approval judge after the page session has closed, in a live trial and a regrade alike.
+
+    It reads only its saved inputs, with its own settings and no chain RPC. When the swap log settles
+    handles_open_approval, the approval reward takes the code's answer instead of asking the judge.
+    """
+    answer = prepare_approval()
+    home, clean = approval_environment()
+    os.environ.clear()
+    os.environ.update(clean)
+    if answer is not None:
+        ask = Reward.arun
+
+        async def arun(reward, sem=None):
+            if reward.name != APPROVAL:
+                return await ask(reward, sem)
+            settle(reward, *answer)
+            return reward.scores
+        Reward.arun = arun
+    return home
 
 
 def grade_saved():
@@ -83,18 +100,13 @@ def regrade():
     """
     if json.loads((OUTPUT / "checks.json").read_text())["compile"]["passed"]:
         grade_saved()
-    home = prepare([])
-    clean = environment(home)
-    os.environ.clear()
-    os.environ.update(clean)
+    (JUDGE / "submission").mkdir(parents=True, exist_ok=True)
     (TESTS / "prompt-rendered.md").write_text((TESTS / "prompt.md").read_text())
+    home = answer_approval()
     try:
-        ask_approval_judge()
         rewardkit.runner.run(TESTS, workspace=JUDGE / "submission", output=OUTPUT / "reward.json", yolo=True)
     finally:
-        projects = home / ".claude/projects"
-        if projects.exists():
-            shutil.copytree(projects, OUTPUT / "judge-transcripts", dirs_exist_ok=True)
+        keep_transcripts(home)
 
 
 def main():
@@ -124,7 +136,7 @@ def main():
         if not compiled:
             fail_checks("The project did not compile. See build.log and typecheck.log.")
             if page is not None:
-                did_not_compile(page)
+                settle(page, 0.0, "The project did not compile, so the judge did not open the page.")
         else:
             log = (OUTPUT / "session.log").open("w")
             child = subprocess.Popen(["node", "/tests/session.mjs"], stdout=log, stderr=log,
@@ -163,19 +175,6 @@ def main():
                 request = urllib.request.Request(session["control"] + "/finish", b"[]")
                 with urllib.request.urlopen(request, timeout=600) as response:
                     response.read()
-            save_browser_evidence()
-            ask_approval_judge()
-        layout = _discover_layout(TESTS, code)
-        for reward in _flatten_layout(layout):
-            if reward.judge is None or compiled and reward.name == "approval":
-                reward.run()
-            elif reward.name == "approval":
-                did_not_compile(reward, "The project did not compile, so no swap ran.")
-            elif page is not None:
-                for name in ("scores", "judge_output", "warnings", "usage", "judge_logs", "guard_score"):
-                    setattr(reward, name, getattr(page, name))
-        values, details = _evaluate_layout(layout)
-        _write_outputs(OUTPUT / "reward.json", values, details)
     finally:
         if child is not None:
             child.terminate()
@@ -184,10 +183,23 @@ def main():
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
-        projects = home / ".claude/projects"
-        if projects.exists():
-            shutil.copytree(projects, OUTPUT / "judge-transcripts", dirs_exist_ok=True)
-        save_browser_evidence()
+        keep_transcripts(home)
+        browser_evidence = JUDGE / ".playwright-mcp"
+        if browser_evidence.exists():
+            shutil.copytree(browser_evidence, OUTPUT / "browser-evidence", dirs_exist_ok=True)
+    home = answer_approval()
+    try:
+        layout = _discover_layout(TESTS, code)
+        for reward in _flatten_layout(layout):
+            if reward.judge is None or reward.name == APPROVAL:
+                reward.run()
+            elif page is not None:
+                for name in ("scores", "judge_output", "warnings", "usage", "judge_logs", "guard_score"):
+                    setattr(reward, name, getattr(page, name))
+        values, details = _evaluate_layout(layout)
+        _write_outputs(OUTPUT / "reward.json", values, details)
+    finally:
+        keep_transcripts(home)
 
 
 if __name__ == "__main__":
