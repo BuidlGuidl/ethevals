@@ -21,6 +21,20 @@ def leaves(details):
             yield detail
 
 
+def prompt_source(template):
+    """A prompt template rendered at run time, such as prompt-rendered.md, is named by the file it is rendered from."""
+    return template.replace("-rendered", "")
+
+
+def judge_keys(tests, name):
+    """The checks inputs that make up one judge: its criteria file, its settings (tests/<name>-settings.json, else
+    tests/judge-settings.json), the judge version, and its prompt's source."""
+    spec = Path(tests) / f"{name}.toml"
+    template = tomllib.loads(spec.read_text()).get("judge", {}).get("prompt_template") if spec.is_file() else None
+    settings = f"{name}-settings.json" if (Path(tests) / f"{name}-settings.json").is_file() else "judge-settings.json"
+    return ["@judge", *("tests/" + file for file in [f"{name}.toml", settings, *([prompt_source(template)] if template else [])])]
+
+
 def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", **kwargs):
     from rewardkit import Reward
     from rewardkit.runner import _discover_layout, _evaluate_layout, _flatten_layout, _write_outputs
@@ -51,11 +65,7 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
         if reward.judge is None:
             pending.append(reward)
             continue
-        name = "tests/" + reward.name + ".toml"
-        spec = Path(tests_dir) / (reward.name + ".toml")
-        template = tomllib.loads(spec.read_text()).get("judge", {}).get("prompt_template") if spec.is_file() else None
-        keys = [name, "@judge", *(["tests/" + template] if template else [])]
-        changed = any(old_inputs.get(key) != new_inputs.get(key) for key in keys)
+        changed = any(old_inputs.get(key) != new_inputs.get(key) for key in judge_keys(tests_dir, reward.name))
         judge = reward.judge
         files = [*getattr(judge, "files", []), *([judge.atif_trajectory] if getattr(judge, "atif_trajectory", None) else [])]
         if getattr(judge, "agent", None):
@@ -75,6 +85,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
         if changed:
             if not item["judge_required"]:
                 raise ValueError("The judge's input changed without a judge reserve")
+            if getattr(judge, "mcp_servers", None):
+                raise ValueError(f"The {reward.name} judge changed and needs a live page or chain, which saved output can't give it")
             pending.append(reward)
         else:
             names = {criterion.name for criterion in reward.criteria}
@@ -148,13 +160,14 @@ def batch():
         environment = {**os.environ, "ETHEVALS_REGRADE_ITEM": str(item_file), "ETHEVALS_REGRADE_SOURCE": str(destination),
                        "PYTHON_DOTENV_DISABLED": "1"}
         # Judges whose criteria and inputs are unchanged keep their saved answers.
-        if item["kind"] in {"concepts", "recheck"}:
+        # Saved output with its own run_reward.py replays in process, since a rewardkit wrapper would call it again.
+        in_process = item["kind"] == "evidence" and Path("/tests/run_reward.py").is_file()
+        if item["kind"] in {"concepts", "evidence", "recheck"} and not in_process:
             wrapper = Path("/regrade-bin/rewardkit")
             wrapper.parent.mkdir(exist_ok=True)
             wrapper.write_text("#!/bin/sh\nexec python3 /regrade.py check\n")
             wrapper.chmod(0o755)
             environment["PATH"] = str(wrapper.parent) + ":" + os.environ["PATH"]
-        if item["kind"] in {"concepts", "evidence", "recheck"}:
             command = ["sh", "/tests/test.sh"]
         else:
             script = Path("/tests/test.sh").read_text()

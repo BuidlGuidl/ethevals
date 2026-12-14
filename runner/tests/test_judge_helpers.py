@@ -27,9 +27,6 @@ def test_task_helpers_equal_their_named_variant(variant):
             file = ROOT / 'tasks' / task / 'tests' / name
             assert file.read_bytes() == (ROOT / 'tasks' / source / 'tests' / name).read_bytes(), (
                 f'{file}: copy the {variant} helper from tasks/{source}/tests/{name}')
-    if variant == 'page judge':
-        assert (ROOT / 'tasks/build/swap-page/tests/run_reward.py').read_bytes() == (
-            ROOT / 'tasks/build/aave-savings-page/tests/run_reward.py').read_bytes()
 
 
 def test_audit_tasks_share_one_judge_opening():

@@ -112,7 +112,7 @@ Concepts regrades run the task's real tests through RewardKit in its verifier im
 Rows for one task share a container.
 Unchanged judge criteria and inputs keep their saved results.
 A criteria or prompt template change, judge program, model, or effort change, or changed file input asks the judge again.
-A judge's files are its criteria, its prompt template, and `tests/agent_judge.py`. A change to only those plans a judge regrade.
+A judge's files are its criteria, its prompt template (the file it is rendered from, when it is rendered at run time), and `tests/agent_judge.py`. A change to only those plans a judge regrade.
 An agent judge's inputs are compared through `judge-inputs.json`, or through `judge-inputs-<judge>.json` when the task prepares that judge's inputs on their own.
 A judge that declares MCP servers needs a live session.
 A judge-only change uses a workspace regrade when available, and otherwise reruns those trials.
@@ -120,8 +120,11 @@ Judge-only regrades reuse saved inputs and keep the other checks.
 `tests/regrade-from.json` can name old checks hashes whose saved code records still stand.
 It is a JSON array of `sha256:` hashes, read without running task code.
 For those hashes, a regrade runs the task's `test.sh` with saved check output and trajectory.
+A task with its own `tests/run_reward.py` runs that file instead.
 It starts no chain, workspace, or agent container.
-It asks every current judge again.
+Unchanged judges keep their saved answers, and the others are asked ([ADR 0045](../docs/adr/0045-keep-unchanged-judges-in-a-saved-output-regrade.md)).
+A row whose judge needs a live page or chain and changed takes the task's normal route instead, a workspace regrade or a rerun.
+If a saved-output regrade still meets such a judge, it fails instead of running it.
 The tests use `ETHEVALS_REGRADE_ITEM` to skip live steps and keep saved evidence.
 This takes precedence over the task's normal regrade kind.
 Instruction, environment, and artifact changes still rerun trials.

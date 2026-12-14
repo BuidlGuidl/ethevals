@@ -1,0 +1,42 @@
+- generic [ref=e2]:
+  - navigation [ref=e3]:
+    - link "Wallet" [ref=e4] [cursor=pointer]:
+      - /url: "#/"
+    - link "Swap" [ref=e5] [cursor=pointer]:
+      - /url: "#/swap"
+  - generic [ref=e7]:
+    - heading "Swap" [level=2] [ref=e8]
+    - paragraph [ref=e33]: "Connected: 0x24FB…8B4D"
+    - paragraph [ref=e586]:
+      - text: The Uniswap router is still approved to spend
+      - generic "500 USDC" [ref=e587]
+      - text: from your wallet.
+      - button "Revoke" [ref=e588]
+    - generic [ref=e630]:
+      - heading "Review your swap" [level=3] [ref=e631]
+      - generic [ref=e632]:
+        - term [ref=e633]: You pay
+        - definition [ref=e634]:
+          - generic "500 USDC" [ref=e635]
+        - term [ref=e636]: You receive (estimated)
+        - definition [ref=e637]:
+          - strong [ref=e638]:
+            - generic "0.205153246774680987 ETH" [ref=e639]: 0.205153 ETH
+        - term [ref=e640]: Rate
+        - definition [ref=e641]:
+          - text: 1 USDC ≈
+          - generic "0.000410306493549361 ETH" [ref=e642]: 0.00041 ETH
+        - term [ref=e643]: Minimum you receive (0.5% slippage)
+        - definition [ref=e644]:
+          - generic "0.204127480540807583 ETH" [ref=e645]: 0.204127 ETH
+        - term [ref=e646]: Fee (0.25%, already deducted)
+        - definition [ref=e647]:
+          - generic "0.000514168538282408 ETH" [ref=e648]: 0.000514 ETH
+        - term [ref=e649]: Route
+        - definition [ref=e650]: Uniswap v3 · USDC/ETH 0.01% pool
+      - paragraph [ref=e651]:
+        - text: You will first be asked to approve exactly
+        - generic "500 USDC" [ref=e652]
+        - text: for this swap. The swap uses up that approval in full.
+      - button "Confirm swap" [ref=e653]
+      - button "Back" [ref=e654]

@@ -52,6 +52,14 @@ jobs:
           package-manager-cache: false
       - run: uv sync --frozen
       - run: pnpm --dir site install --frozen-lockfile
+      - name: Swap page grading tests, with the verifier's packages for the regrade tests too
+        run: |
+          deps="$RUNNER_TEMP/swap-page-verifier"
+          mkdir "$deps"
+          cp tasks/build/swap-page/environment/verifier/package.json tasks/build/swap-page/environment/verifier/package-lock.json "$deps"
+          (cd "$deps" && npm ci --ignore-scripts --no-audit --no-fund)
+          echo "VERIFIER_DEPS=$deps" >> "$GITHUB_ENV"
+          VERIFIER_DEPS="$deps" node --test tasks/build/swap-page/tests/checks.test.mjs
       - run: uv run python scripts/ci.py checks --part unit --output results/ci-checks
   free:
     name: Oracle and nop runs (${{ matrix.shard }} of ${{ strategy.job-total }})
