@@ -36,4 +36,5 @@ jobs:
       - run: uv sync --frozen
       - env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          ETHEVALS_FREE_CONCURRENCY: "4"
         run: uv run python scripts/ci.py checks --part free --shard "$SHARD" --output results/ci-checks

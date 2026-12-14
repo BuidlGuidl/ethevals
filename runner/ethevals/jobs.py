@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from .files import write_whole
 from .job_config import JobSettings, check_credentials, check_judge_key, load_job
-from .harbor_tasks import lint_task, task_host_variables, task_judges
+from .harbor_tasks import TRIAL_DOCKER, lint_task, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
 from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
@@ -46,7 +46,8 @@ def task_entry(path: Path, config: JobSettings | None = None) -> dict:
 
 
 def write_catalog(paths: list[Path], output: Path) -> None:
-    entries = [task_entry(path) for path in paths]
+    job = load_job()
+    entries = [task_entry(path, job) for path in paths]
     for path, entry in zip(paths, entries):
         del entry["checks_inputs"]
         # The board shows a carried old row until the trial has a row on the current instruction.
@@ -61,7 +62,6 @@ def write_catalog(paths: list[Path], output: Path) -> None:
             raise ValueError(f"Duplicate task name: {entry['name']}")
         names.add(entry["name"])
     output.mkdir(parents=True, exist_ok=True)
-    job = load_job()
     models = [model.name for model in job.models.values()]
     catalog = {"tasks": entries, "skills_hash": pack_skills().hash, "models": models, "n_attempts": job.n_attempts}
     (output / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
@@ -380,9 +380,11 @@ async def run_trial(item, harbor, config, output, secrets, rows):
         if item.get("kind") == "workspace":
             write_whole(destination / "regrade.json", json.dumps([item], indent=2) + "\n", output)
         config_path = destination / "config.json"
+        legacy_docker = False
         if config_path.exists():
             try:
-                JobConfig.model_validate_json(config_path.read_text())
+                saved = JobConfig.model_validate_json(config_path.read_text())
+                legacy_docker = saved.environment.import_path is None
             except ValidationError:
                 if (any(child.is_dir() for child in destination.iterdir())
                         or (destination / "lock.json").exists() or (destination / "result.json").exists()):
@@ -392,13 +394,19 @@ async def run_trial(item, harbor, config, output, secrets, rows):
         # (harbor/environments/docker/docker.py, capabilities). Model only trials and saved-work regrades have no agent work.
         # Harbor also refuses SSH under egress control (a network mode other than public) and in Windows containers;
         # no task uses either today.
-        record = (config.record and item["mode"] != "vanilla" and item.get("kind") != "workspace"
-                  and not (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists())
+        compose = (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists()
+        replay = item.get("kind") == "workspace"
+        record = config.record and item["mode"] != "vanilla" and not replay and not compose
+        # Leave workspace regrades on the built-in provider. Harbor also checks
+        # the saved provider on resume, so keep it for older jobs.
+        environment = {"type": "docker", "record": record}
+        if not (record or compose or replay or legacy_docker):
+            environment = {"import_path": TRIAL_DOCKER}
         job = await Job.create(JobConfig(
             job_name=name, jobs_dir=output / "jobs", n_concurrent_trials=1, quiet=True,
             agents=[harbor], tasks=[{"path": item["task_path"]}],
             verifier={"env": config.judge.environment() if item["judge"] else {}},
-            environment={"type": "docker", "record": record},
+            environment=environment,
         ))
         await job.run()
     finally:

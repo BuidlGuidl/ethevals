@@ -338,9 +338,10 @@ def test_retry_planning_uses_harbor_exclusions_and_stops_at_the_retry_limit(tmp_
     assert (report["missing"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [saved], 0)
 
 
-@pytest.mark.parametrize("partial", ["", '{"job_name":'])
-@pytest.mark.parametrize("real_trial", [False, pytest.param(True, marks=pytest.mark.docker)])
-def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_path, monkeypatch, partial, real_trial):
+@pytest.mark.parametrize("saved_config,real_trial", [
+    ("empty", False), ("truncated", False), ("legacy-docker", False),
+    pytest.param("empty", True, marks=pytest.mark.docker), pytest.param("truncated", True, marks=pytest.mark.docker)])
+def test_recovery_restarts_a_job_interrupted_at_its_first_config_write(tmp_path, monkeypatch, saved_config, real_trial):
     import asyncio
     import shutil
     from harbor.job import Job
@@ -353,9 +354,17 @@ def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_p
     config.agents["local"].name = "oracle"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
+    partial = {"empty": "", "truncated": '{"job_name":'}
 
     async def interrupted(job):
-        (job.job_dir / "config.json").write_text(partial)
+        # Older jobs saved Harbor's built-in Docker provider. Harbor refuses a different provider on resume.
+        if saved_config == "legacy-docker":
+            from harbor.models.trial.config import EnvironmentConfig
+            job.config.environment = EnvironmentConfig(type="docker")
+            contents = job.config.model_dump_json()
+        else:
+            contents = partial[saved_config]
+        (job.job_dir / "config.json").write_text(contents)
         raise RuntimeError("Stopped during the first config write.")
 
     original_run = Job.run
@@ -363,9 +372,12 @@ def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_p
     with pytest.raises(RuntimeError, match="Stopped during the first config write"):
         asyncio.run(run(report, config, output, []))
     job_folder = next((output / "jobs").iterdir())
-    assert (job_folder / "config.json").read_text() == partial
+    if saved_config in partial:
+        assert (job_folder / "config.json").read_text() == partial[saved_config]
 
     async def finished(job):
+        if saved_config == "legacy-docker":
+            assert job.config.environment.type == "docker"
         recorded_trial(job.job_dir / "trial", task)
 
     monkeypatch.setattr(Job, "run", original_run if real_trial else finished)

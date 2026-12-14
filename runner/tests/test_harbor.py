@@ -60,41 +60,126 @@ def test_task_lint_rejects_host_mount(harbor_task):
     assert (result.returncode, result.stdout) == (0, f"{harbor_task}: lint passed\n")
 
 
+@pytest.mark.parametrize("kind,delete,timeout", [
+    ("linux", True, "0"), ("linux", False, None), ("compose", True, None),
+    ("windows", True, None), ("restricted", True, None)])
+def test_only_disposable_single_containers_skip_the_docker_stop_wait(harbor_task, tmp_path, monkeypatch,
+                                                                     kind, delete, timeout):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+    from harbor.environments.docker.docker import DockerEnvironment
+    from harbor.environments.factory import EnvironmentFactory
+    from harbor.models.task.config import NetworkMode, TaskOS
+    from harbor.models.task.task import Task
+    from harbor.models.trial.config import EnvironmentConfig
+    from harbor.models.trial.paths import TrialPaths
+    from ethevals.harbor_tasks import TRIAL_DOCKER
+
+    if kind == "compose":
+        (harbor_task / "environment/docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
+    task = Task(harbor_task)
+    env = task.config.environment
+    if kind == "windows":
+        env.os = TaskOS.WINDOWS
+    if kind == "restricted":
+        env.network_mode = NetworkMode.NO_NETWORK
+        # Harbor probes the Docker host by running a container.
+        monkeypatch.setattr(DockerEnvironment, "_egress_control_kernel_support", staticmethod(lambda: True))
+    environment = EnvironmentFactory.create_environment_from_config(
+        config=EnvironmentConfig(import_path=TRIAL_DOCKER), environment_dir=task.paths.environment_dir,
+        environment_name=task.short_name, session_id="stop-test", trial_paths=TrialPaths(tmp_path / "trial"),
+        task_env_config=env, network_policy=env.resolve_baseline())
+    docker = AsyncMock(return_value=Mock(returncode=0, communicate=AsyncMock(return_value=(b"", b""))))
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", docker)
+    asyncio.run(environment.stop(delete=delete))
+    args = docker.call_args.args
+    assert args[:2] == ("docker", "compose") and "down" in args
+    assert ("--volumes" in args) == delete
+    assert (args[args.index("--timeout") + 1] if "--timeout" in args else None) == timeout
+
+
+def stub_free_check_jobs(monkeypatch, check_name="unit"):
+    """Let Harbor prepare the jobs, then supply results in place of running Docker."""
+    import asyncio
+    from harbor.job import Job
+
+    batches = []
+    running = False
+
+    async def run(job):
+        nonlocal running
+        assert not running, "Free-check jobs must not overlap."
+        running = True
+        await asyncio.sleep(0)  # Give any other scheduled job a chance to start.
+        agent = job.config.agents[0].name
+        names = sorted(task.path.name for task in job.config.tasks)
+        batches.append((agent, job.config.n_concurrent_trials, names))
+        reward = int(agent == "oracle")
+        for task in job.config.tasks:
+            folder = job.job_dir / task.path.name
+            (folder / "verifier").mkdir(parents=True)
+            (folder / "result.json").write_text(json.dumps({
+                "config": {"task": {"path": str(task.path)}}, "verifier_result": {"rewards": {"reward": reward}}}))
+            (folder / "verifier/reward.json").write_text(json.dumps({"reward": reward}))
+            (folder / "verifier/reward-details.json").write_text(json.dumps({
+                "reward": {"criteria": [{"name": check_name, "value": reward, "reasoning": "Matches."}]}}))
+        running = False
+
+    monkeypatch.setattr(Job, "run", run)
+    return batches
+
+
+@pytest.mark.parametrize("concurrency,expected", [
+    (None, [(1, ["chain", "cpu", "large", "question", "resources", "small", "steps", "unbounded", "verifier"])]),
+    ("4", [(1, ["chain", "cpu", "large", "resources", "steps", "unbounded", "verifier"]), (4, ["question", "small"])]),
+])
+def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_tasks_alone(
+        tmp_path, monkeypatch, concurrency, expected):
+    def task(name, cpus=1, memory=2048, extra=""):
+        path = task_folder(tmp_path / name)
+        path = path.rename(path.with_name(name))
+        settings = (path / "task.toml").read_text().replace("buidlguidl/question", f"buidlguidl/{name}")
+        if cpus is not None:
+            settings += f"\n[environment]\ncpus = {cpus}\nmemory_mb = {memory}\n"
+        (path / "task.toml").write_text(settings + extra)
+        return path
+
+    chain, verifier = task("chain"), task("verifier")
+    for directory in [chain / "environment", verifier / "tests"]:
+        (directory / "docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
+    steps = task("steps", extra='\n[[steps]]\nname = "first"\n[[steps]]\nname = "second"\n')
+    for name in ("first", "second"):
+        directory = steps / "steps" / name
+        directory.mkdir(parents=True)
+        (directory / "instruction.md").write_text("Name a unit.\n")
+    resources = task("resources", extra="\n[verifier.environment]\nmemory_mb = 4096\n")
+    tasks = [task("small"), chain, verifier, steps, resources, task("large", memory=4096), task("cpu", cpus=2),
+             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/concepts/question"]
+    batches = stub_free_check_jobs(monkeypatch)
+    if concurrency is None:
+        monkeypatch.delenv("ETHEVALS_FREE_CONCURRENCY", raising=False)
+    else:
+        monkeypatch.setenv("ETHEVALS_FREE_CONCURRENCY", concurrency)
+    result = in_process("-m", "ethevals.cli", "free-check", "--output", tmp_path / "out", "--tasks", *tasks)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(batches) == [(agent, limit, names) for agent in ("nop", "oracle") for limit, names in expected]
+
+
 @pytest.mark.parametrize("name", ["unit", " "])
 def test_free_check_rejects_blank_check_names_like_board_rows(harbor_task, tmp_path, monkeypatch, name):
     import asyncio
-    import json
-    from harbor.job import Job
     from ethevals.harbor_tasks import free_check
 
-    class SavedJob:
-        def __init__(self, config):
-            self.agent = config.job_name
-            self.task = config.tasks[0].path
-
-        async def run(self):
-            folder = tmp_path / "out" / self.agent / "trial"
-            (folder / "verifier").mkdir(parents=True)
-            (folder / "result.json").write_text(json.dumps({
-                "config": {"task": {"path": str(self.task)}},
-                "verifier_result": {"rewards": {"reward": int(self.agent == "oracle")}}}))
-            (folder / "verifier/reward.json").write_text(json.dumps({"reward": int(self.agent == "oracle")}))
-            (folder / "verifier/reward-details.json").write_text(json.dumps({
-                "reward": {"criteria": [{"name": name, "value": int(self.agent == "oracle"), "reasoning": "Matches."}]}}))
-
-    async def create(config):
-        return SavedJob(config)
-
-    monkeypatch.setattr(Job, "create", create)
+    stub_free_check_jobs(monkeypatch, name)
     if name.strip():
         asyncio.run(free_check([harbor_task], tmp_path / "out"))
         from ethevals.checks import read_reward
-        assert read_reward(tmp_path / "out/nop/trial/verifier") == (
+        assert read_reward(tmp_path / "out/nop/question/verifier") == (
             {"reward": 0}, {"unit": {"passed": False, "reason": "Matches."}})
     else:
         with pytest.raises(ValueError, match="Each check needs a name, boolean passed, and one-line reason.") as error:
             asyncio.run(free_check([harbor_task], tmp_path / "out"))
-        assert str(tmp_path / "out/oracle/trial/verifier/reward-details.json") in str(error.value)
+        assert str(tmp_path / "out/oracle/question/verifier/reward-details.json") in str(error.value)
 
 
 @pytest.mark.parametrize("volume", [
