@@ -36,5 +36,8 @@ type = "binary"
 [[criterion]]
 name = "switches_and_continues"
 type = "binary"
-description = """On the wrong network, does pressing Deposit or Withdraw switch the wallet to Ethereum and carry on?
+description = """On the wrong network, does the page handle Deposit and Withdraw well?
+Pass when, for both, the page tells the user in plain words that the network is wrong (a message, tooltip, banner, or the header), a switch to Ethereum is easy to reach (a button on the page or in the header, or Deposit or Withdraw switching when pressed), and what the user typed is still there after the switch.
+One press that switches and carries on is best, and passes.
+Fail when it sends on the wrong chain, shows a raw error or nothing, leaves the wallet as the only way to switch, clears what the user typed, or gets either Deposit or Withdraw wrong.
 Judge from the code, not from what the agent says."""
