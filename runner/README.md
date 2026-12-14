@@ -389,6 +389,11 @@ On shared Docker, wait for other sessions' ETH Evals containers to finish before
 Run `docker ps` before starting containers.
 Give Docker at least 7 GiB for one trial with a chain.
 The default concurrency is one.
+For free checks, set `--concurrency N` or `ETHEVALS_FREE_CONCURRENCY=N` to run up to N small tasks at once.
+CI sets this limit to four per shard.
+Each small task has one step, no sidecars, and no separate verifier resource settings.
+It must declare limits of at most one CPU and 2 GiB of memory.
+All other tasks run alone.
 
 Run `uv run pytest -q --run-docker -m docker` for container checks.
 Run `uv run python scripts/ci.py checks --output results/ci` for the full PR job.

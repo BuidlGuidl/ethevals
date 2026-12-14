@@ -338,9 +338,10 @@ def test_retry_planning_uses_harbor_exclusions_and_stops_at_the_retry_limit(tmp_
     assert (report["missing"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [saved], 0)
 
 
-@pytest.mark.parametrize("partial", ["", '{"job_name":'])
-@pytest.mark.parametrize("real_trial", [False, pytest.param(True, marks=pytest.mark.docker)])
-def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_path, monkeypatch, partial, real_trial):
+@pytest.mark.parametrize("partial,real_trial", [
+    ("", False), ('{"job_name":', False), pytest.param(None, False, id="legacy-docker"),
+    pytest.param("", True, marks=pytest.mark.docker), pytest.param('{"job_name":', True, marks=pytest.mark.docker)])
+def test_recovery_restarts_a_job_interrupted_at_its_first_config_write(tmp_path, monkeypatch, partial, real_trial):
     import asyncio
     import shutil
     from harbor.job import Job
@@ -355,7 +356,11 @@ def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_p
     output = tmp_path / "out"
 
     async def interrupted(job):
-        (job.job_dir / "config.json").write_text(partial)
+        # Older jobs saved Harbor's built-in Docker provider. Harbor refuses a different provider on resume.
+        if partial is None:
+            from harbor.models.trial.config import EnvironmentConfig
+            job.config.environment = EnvironmentConfig(type="docker")
+        (job.job_dir / "config.json").write_text(job.config.model_dump_json() if partial is None else partial)
         raise RuntimeError("Stopped during the first config write.")
 
     original_run = Job.run
@@ -363,7 +368,8 @@ def test_recovery_restarts_a_job_interrupted_during_its_first_config_write(tmp_p
     with pytest.raises(RuntimeError, match="Stopped during the first config write"):
         asyncio.run(run(report, config, output, []))
     job_folder = next((output / "jobs").iterdir())
-    assert (job_folder / "config.json").read_text() == partial
+    if partial is not None:
+        assert (job_folder / "config.json").read_text() == partial
 
     async def finished(job):
         recorded_trial(job.job_dir / "trial", task)

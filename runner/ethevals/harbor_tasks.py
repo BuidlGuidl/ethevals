@@ -22,6 +22,7 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -237,7 +238,24 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                     raise ValueError(f"{compose}: service {name}: host mounts are forbidden; use a declared named volume")
 
 
-async def free_check(paths: list[Path], output: Path) -> None:
+def free_check_batches(paths: list[Path], concurrency: int) -> dict[int, list[Path]]:
+    """Group small tasks together. A chain alone can need 7 GiB."""
+    if concurrency == 1:
+        return {1: paths}
+    batches = {}
+    for path in paths:
+        config = Task(path).config
+        env = config.environment
+        small = (env.cpus is not None and 0 < env.cpus <= 1
+                 and env.memory_mb is not None and 0 < env.memory_mb <= 2048
+                 and not (path / "environment/docker-compose.yaml").exists()
+                 and not (path / "tests/docker-compose.yaml").exists()
+                 and not config.steps and config.verifier.environment is None)
+        batches.setdefault(concurrency if small else 1, []).append(path)
+    return batches
+
+
+async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -> None:
     from harbor.job import Job
     from harbor.models.job.config import JobConfig
 
@@ -275,21 +293,26 @@ async def free_check(paths: list[Path], output: Path) -> None:
                 if reward.parent != staged / "tests" and not any(reward.parent.rglob("*.py")):
                     document.pop("reward", None)
                 reward.write_text(toml.dumps(document))
-    paths = list(originals)
+    batches = free_check_batches(list(originals), concurrency)
+    judge_key = load_job().judge.key_env
     names = {}
     for agent, expected in (("oracle", True), ("nop", False)):
-        config = JobConfig(
-            job_name=agent, jobs_dir=output, n_concurrent_trials=1, quiet=True,
-            agents=[{"name": agent, "override_timeout_sec": 1200}],
-            verifier={"env": {load_job().judge.key_env: ""}},
-            environment={"type": "docker"},
-            tasks=[{"path": path.resolve()} for path in paths],
-        )
-        job = await Job.create(config)
-        await job.run()
-        results = sorted((output / agent).glob("*/result.json"))
-        if len(results) != len(paths):
-            raise ValueError(f"{output / agent}: expected {len(paths)} trial results, found {len(results)}")
+        results = []
+        for limit, batch in batches.items():
+            name = f"{agent}-serial" if limit == 1 and len(batches) > 1 else agent
+            config = JobConfig(
+                job_name=name, jobs_dir=output, n_concurrent_trials=limit, quiet=True,
+                agents=[{"name": agent, "override_timeout_sec": 1200}],
+                verifier={"env": {judge_key: ""}},
+                environment={"import_path": TRIAL_DOCKER},
+                tasks=[{"path": path} for path in batch],
+            )
+            job = await Job.create(config)
+            await job.run()
+            files = sorted((output / name).glob("*/result.json"))
+            if len(files) != len(batch):
+                raise ValueError(f"{output / name}: expected {len(batch)} trial results, found {len(files)}")
+            results.extend(files)
         for result_path in results:
             result = json.loads(result_path.read_text())
             if result.get("exception_info"):

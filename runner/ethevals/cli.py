@@ -24,6 +24,8 @@ def parse_args(argv=None):
         parsers[name].add_argument("--tasks", nargs="+", type=Path, help="Task folders. Defaults to tasks/**/task.toml.")
         parsers[name].add_argument("--config", type=Path, help="Board-wide Harbor job settings.")
     parsers["free-check"].add_argument("--output", type=Path, default=Path("results/free-check"))
+    parsers["free-check"].add_argument("--concurrency", type=positive, default=os.getenv("ETHEVALS_FREE_CONCURRENCY", "1"),
+                                       help="Run up to this many small tasks at once. Default is 1.")
     for name in ("run", "plan", "regrade", "catalog"):
         command = parsers[name]
         command.add_argument("--tasks", nargs="+", type=Path, help="Task folders. Defaults to tasks/**/task.toml.")
@@ -151,7 +153,7 @@ def main(argv=None) -> int:
                 print(f"{path}: lint passed")
             if args.command == "free-check":
                 from .harbor_tasks import free_check
-                asyncio.run(free_check(paths, args.output))
+                asyncio.run(free_check(paths, args.output, concurrency=args.concurrency))
             return 0
         if args.command == "upload-hub":
             from .hub import upload_hub

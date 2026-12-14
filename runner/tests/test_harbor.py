@@ -60,6 +60,52 @@ def test_task_lint_rejects_host_mount(harbor_task):
     assert (result.returncode, result.stdout) == (0, f"{harbor_task}: lint passed\n")
 
 
+@pytest.mark.parametrize("compose,delete,timeout", [(False, True, "0"), (True, True, None), (False, False, None)])
+def test_only_disposable_single_containers_skip_the_docker_stop_wait(harbor_task, tmp_path, monkeypatch,
+                                                                     compose, delete, timeout):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+    from harbor.environments.factory import EnvironmentFactory
+    from harbor.models.task.task import Task
+    from harbor.models.trial.config import EnvironmentConfig
+    from harbor.models.trial.paths import TrialPaths
+    from ethevals.harbor_tasks import TRIAL_DOCKER
+
+    if compose:
+        (harbor_task / "environment/docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
+    task = Task(harbor_task)
+    environment = EnvironmentFactory.create_environment_from_config(
+        config=EnvironmentConfig(import_path=TRIAL_DOCKER), environment_dir=task.paths.environment_dir,
+        environment_name=task.short_name, session_id="stop-test", trial_paths=TrialPaths(tmp_path / "trial"),
+        task_env_config=task.config.environment)
+    docker = AsyncMock(return_value=Mock(returncode=0, communicate=AsyncMock(return_value=(b"", b""))))
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", docker)
+    asyncio.run(environment.stop(delete=delete))
+    args = docker.call_args.args
+    assert args[:2] == ("docker", "compose") and "down" in args
+    assert ("--volumes" in args) == delete
+    assert (args[args.index("--timeout") + 1] if "--timeout" in args else None) == timeout
+
+
+def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_tasks_alone(tmp_path):
+    from ethevals.harbor_tasks import free_check_batches
+
+    def bounded(name, cpus=1, memory=2048):
+        task = task_folder(tmp_path / name)
+        with (task / "task.toml").open("a") as settings:
+            settings.write(f"\n[environment]\ncpus = {cpus}\nmemory_mb = {memory}\n")
+        return task
+
+    small, chain, verifier = bounded("small"), bounded("chain"), bounded("verifier")
+    for directory in [chain / "environment", verifier / "tests"]:
+        (directory / "docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
+    serial = [chain, verifier, bounded("large", memory=4096), bounded("cpu", cpus=2), task_folder(tmp_path / "unbounded")]
+    quiz = Path(__file__).parent / "fixtures/harbor/concepts/question"
+    tasks = [small, *serial, quiz]
+    assert free_check_batches(tasks, 4) == {4: [small, quiz], 1: serial}
+    assert free_check_batches(tasks, 1) == {1: tasks}
+
+
 @pytest.mark.parametrize("name", ["unit", " "])
 def test_free_check_rejects_blank_check_names_like_board_rows(harbor_task, tmp_path, monkeypatch, name):
     import asyncio
