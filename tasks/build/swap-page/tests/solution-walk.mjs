@@ -5,7 +5,7 @@ import initPage from './mcp-page.mjs';
 
 // The free check can use these controls only on the exact solution source.
 try {
-  await requireSolutionSource('/workspace', 'b9f647d28573f71f602c4a9f77deea55907fcb26842aa205a7d31d888ce708f2');
+  await requireSolutionSource('/workspace', '68a0c27d3beea4b07d1302ee6968b6ecf31dcfeecc25ded3d3a9f3933e891bc5');
 } catch (error) {
   if (error.code !== 'SOLUTION_HASH') throw error;
   console.error(error.message);
@@ -54,7 +54,13 @@ try {
     await page.locator('input[inputmode="decimal"]').fill(amount);
     await page.getByRole('button', { name: 'Review swap', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm swap', exact: true }).click();
-    if (mode === 'reject') await page.locator('.error').waitFor();
+    if (mode === 'reject') {
+      // The rejected swap leaves its exact approval open; the page names it and removes it on request.
+      await page.locator('.error').waitFor();
+      const notice = page.locator('.warn', { hasText: 'The Uniswap router can still spend 500 USDC' });
+      await notice.getByRole('button', { name: 'Remove approval', exact: true }).click();
+      await notice.waitFor({ state: 'detached' });
+    }
     else if (mode === 'race') await page.locator('.error').or(page.getByRole('heading', { name: 'Swap complete', exact: true })).first().waitFor();
     else await page.getByRole('button', { name: 'New swap', exact: true }).waitFor();
   }

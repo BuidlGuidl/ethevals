@@ -65,7 +65,7 @@ def test_compile_failure_writes_failed_code_checks_and_criteria_without_tools_or
     assert rewards == {'reward': 0.0}
     assert {name: check['passed'] for name, check in checks.items()} == dict.fromkeys(
         ['compile', 'swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty',
-         'shows_received', 'honors_minimum', 'explains_price_change'] if task == 'swap-page' else
+         'shows_received', 'honors_minimum', 'explains_price_change', 'handles_open_approval'] if task == 'swap-page' else
         ['compile', 'deposit_usdc', 'withdraw_partial', 'withdraw_all', 'deposit_usdt_leftover_allowance', 'refuses_over_cap',
          'shows_deposit', 'shows_apy', 'explains_supply_cap', 'switches_and_continues'], False)
     assert checks['compile']['reason'] == 'Build failed.'
@@ -73,12 +73,16 @@ def test_compile_failure_writes_failed_code_checks_and_criteria_without_tools_or
         'The project did not compile. See build.log and typecheck.log.')
     assert checks['shows_received' if task == 'swap-page' else 'shows_deposit']['reason'] == (
         'The project did not compile, so the judge did not open the page.')
+    if task == 'swap-page':
+        assert checks['handles_open_approval']['reason'] == 'The project did not compile, so no swap ran.'
 
 
 @pytest.mark.parametrize('task', ['swap-page', 'aave-savings-page'])
 def test_an_outdated_walkthrough_writes_an_explicit_fail_instead_of_empty_session_results(tmp_path, monkeypatch, task):
     module, tests, output = page_driver(tmp_path, monkeypatch, task)
-    (tests / 'page.toml').unlink()
+    # The free check deletes every judge file.
+    for name in ('page.toml', 'approval.toml'):
+        (tests / name).unlink(missing_ok=True)
     (output / 'checks.json').write_text('{"compile":{"passed":true,"reason":"Built."}}')
     monkeypatch.setattr(module, 'install', lambda: None)
 

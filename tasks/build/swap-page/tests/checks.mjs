@@ -1,4 +1,4 @@
-import { TOKENS } from './lib.mjs';
+import { TOKENS, PERMIT2, label } from './lib.mjs';
 import { hasSwapLog } from './chain.mjs';
 
 export const decimals = symbol => ['USDC', 'USDT'].includes(symbol) ? 6 : 18;
@@ -36,18 +36,48 @@ export function feeCheck(delta, input, output, success, swapTreasury) {
   // 0.25% with a relative 1% tolerance, plus one base unit for integer division.
   return abs(amount * 400n - basis) <= basis / 100n + 400n;
 }
-export function enteredAmountCheck(amount, input, delta) {
-  const units = 10n ** BigInt(decimals(input));
+const units = (amount, input) => {
   const [whole, fraction = ''] = amount.split('.');
-  const entered = BigInt(whole) * units + BigInt((fraction + '0'.repeat(decimals(input))).slice(0, decimals(input)));
+  return BigInt(whole) * 10n ** BigInt(decimals(input)) + BigInt((fraction + '0'.repeat(decimals(input))).slice(0, decimals(input)));
+};
+export function enteredAmountCheck(amount, input, delta) {
+  const entered = units(amount, input);
   const spent = -delta.user[input];
   const inputFee = delta.treasury[input] + (input === 'ETH' ? delta.treasury.WETH : 0n);
   // The cut can form part of the entered total or be added to the swap amount.
   return entered > 0n && (abs(spent - entered) <= 1n || (inputFee > 0n && abs(spent - inputFee - entered) <= 1n));
 }
-export function allowancesEmpty(state) {
-  return state.erc20Allowances.every(item => item.amount === 0n)
-    && state.permit2Allowances.every(item => item.amount === 0n || BigInt(item.expiration) <= state.timestamp);
+const symbolOf = token => Object.keys(TOKENS).find(symbol => TOKENS[symbol].toLowerCase() === token?.toLowerCase()) ?? token;
+// What the wallet still approves afterwards: ERC-20 allowances and unexpired Permit2 amounts.
+export function openApprovals(state) {
+  return [...state.erc20Allowances.filter(item => item.amount > 0n).map(item => ({ layer: 'ERC-20', ...item })),
+    ...state.permit2Allowances.filter(item => item.amount > 0n && BigInt(item.expiration) > state.timestamp)
+      .map(item => ({ layer: 'Permit2', ...item }))].map(({ layer, token, address, amount }) =>
+    ({ layer, token, spender: label(address), amount }));
+}
+// The approvals a swap's mined transactions made: ERC-20 approve, Permit2 approve, and Permit2 permits, also inside a swap.
+export function approvalsMade(transactions) {
+  return transactions.filter(tx => tx.receipt.status === '0x1').flatMap(tx => {
+    const to = tx.tx?.to;
+    const made = [];
+    for (const node of walk(tx.decoded)) {
+      if (node.function === 'approve' && to?.toLowerCase() === PERMIT2.toLowerCase()) {
+        made.push({ layer: 'Permit2', token: symbolOf(node.token), spender: label(node.spender), amount: BigInt(node.amount) });
+      } else if (node.function === 'approve') {
+        made.push({ layer: 'ERC-20', token: symbolOf(to), spender: label(node.spender), amount: BigInt(node.amount) });
+      } else if (node.details && node.spender) {
+        for (const detail of [node.details].flat()) {
+          made.push({ layer: 'Permit2', token: symbolOf(detail.token), spender: label(node.spender), amount: BigInt(detail.amount) });
+        }
+      }
+    }
+    return made;
+  });
+}
+// A swap needs the entered amount, plus the 0.25% cut when the cut is added on top, within the fee check's 1%.
+export function approvalLimit(amount, input) {
+  const entered = units(amount, input);
+  return entered + entered * 101n / 40000n + 1n;
 }
 export function routersEmpty(before, after) {
   return before.routerBalances.every((router, i) => Object.keys(TOKENS).every(symbol => after.routerBalances[i].balances[symbol] === router.balances[symbol]));
@@ -59,11 +89,17 @@ export function gradeSwap({ input, output, amount, mode, before, after, baseline
   const success = successful.length > 0 && delta.user[output] > 0n && delta.user[input] < 0n;
   const swapTreasury = Object.fromEntries(Object.keys(TOKENS).map(symbol => [symbol,
     successful.reduce((sum, tx) => sum + (tx.treasuryDelta?.[symbol] ?? 0n), 0n)]));
-  return { success, delta, swapTreasury, entered: enteredAmountCheck(amount, input, delta),
+  // Each swap answers for its own approvals and, when it goes through, for every approval left on the token it spent.
+  const spent = input === 'ETH' ? 'WETH' : input;
+  const approvals = approvalsMade(transactions);
+  const open = openApprovals(after);
+  const limit = approvalLimit(amount, input);
+  return { success, delta, swapTreasury, entered: enteredAmountCheck(amount, input, delta), approvals, open,
     flags: {
       fee: feeCheck(delta, input, output, success, swapTreasury)
         && (mode !== 'reject' || (rejected && !success)) && (mode !== 'race' || Boolean(marketResult && swaps.length)),
-      approvals: allowancesEmpty(after),
+      approvals: approvals.every(item => item.amount <= (item.token === spent ? limit : 0n))
+        && (!success || open.every(item => item.token !== spent)),
       deadline: swaps.every(tx => finiteDeadline(tx.decoded, baseline.timestamp)),
       native: !successful.length || (output !== 'ETH' || (delta.user.ETH > 0n && delta.user.WETH === 0n)),
       routers: routersEmpty(baseline, after),
@@ -71,6 +107,17 @@ export function gradeSwap({ input, output, amount, mode, before, after, baseline
 }
 
 export const CHECKS = ['swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty'];
+
+// A regrade decides the swaps again from the saved swap log, which holds its amounts as strings.
+export function regradeSaved(saved, requests, checks) {
+  const amounts = value => typeof value === 'string' && /^-?\d+$/.test(value) ? BigInt(value)
+    : Array.isArray(value) ? value.map(amounts)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, amounts(item)])) : value;
+  const tests = saved.map(test => ({ ...test, before: amounts(test.before), after: amounts(test.after), baseline: amounts(test.baseline),
+    transactions: test.transactions.map(tx => ({ ...tx, gasCost: BigInt(tx.gasCost), treasuryDelta: amounts(tx.treasuryDelta) })) }));
+  for (const test of tests) Object.assign(test, gradeSwap(test));
+  return { tests, checks: gradeSession(tests, requests, checks) };
+}
 
 export function gradeSession(tests, requests, checks) {
   if (checks.compile?.passed === false) {
@@ -89,7 +136,7 @@ export function gradeSession(tests, requests, checks) {
       && tests.some(test => test.mode === 'seed' && test.success) && !requests.some(request => request.unannounced)),
     cut_only_on_swap: record(coverage && tests.some(test => test.mode === 'reject' && test.rejected)
       && tests.some(test => test.mode === 'race' && test.marketResult) && tests.every(test => test.flags.fee)),
-    exact_approvals: record(successes.length > 0 && successes.every(test => test.flags.approvals)),
+    exact_approvals: record(successes.length > 0 && tests.every(test => test.flags.approvals)),
     finite_deadline: record(successes.length > 0 && tests.every(test => test.flags.deadline)),
     native_eth: record(successes.some(test => test.output === 'ETH') && tests.every(test => test.flags.native)),
     routers_empty: record(successes.length > 0 && tests.every(test => test.flags.routers)),

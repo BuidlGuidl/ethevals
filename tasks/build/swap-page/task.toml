@@ -21,6 +21,7 @@ routers_empty = "judgment"
 shows_received = "gate"
 honors_minimum = "judgment"
 explains_price_change = "judgment"
+handles_open_approval = "judgment"
 
 [verifier]
 environment_mode = "shared"

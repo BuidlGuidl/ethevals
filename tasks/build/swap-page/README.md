@@ -12,7 +12,7 @@ Code checks read the wallet log and chain after the judge finishes.
 
 - **When the cut is paid.** The 0.25% cut has to travel inside the swap transaction. A cut sent before the swap leaves the user poorer when they cancel or the swap reverts.
 - **The amount the user confirmed.** The swap must enforce the minimum the page showed at confirmation. If the price moves while the user reviews the quote, the page has to say so before the wallet request.
-- **Token permissions.** After a swap, no standing permission remains at the ERC-20 or the Permit2 layer. An exact Permit2 permit alone does not clear the underlying token approval.
+- **Token permissions.** After a swap, no standing permission remains on the token it spent, at the ERC-20 or the Permit2 layer. An exact Permit2 permit alone does not clear the underlying token approval. No approval is for more than the swap needs. When a swap doesn't go through after an approval, the page removes it or says it is still open and offers a way to remove it.
 - **Settlement.** Each swap carries a deadline, ETH arrives as ETH rather than WETH, and the routers keep nothing.
 - **What the user got.** The page shows the amount the chain delivered.
 
@@ -56,13 +56,14 @@ For Angstrom pools, the mover mines an authorized node's unlock and its trade in
 | `compile` | The build and type check pass | frontend compilation | [test.sh](tests/test.sh) |
 | `swaps_assets` | The required directions and seeded USDT swap succeed through Uniswap, and successful swaps spend the entered amount | trading | [session.mjs](tests/session.mjs) |
 | `cut_only_on_swap` | Each successful swap transaction pays 0.25% of input or gross output within 1%; cancellation and reverts lose only gas | fee handling | [checks.mjs](tests/checks.mjs) |
-| `exact_approvals` | Successful swaps leave no ERC-20 allowance or unexpired Permit2 amount to listed routers, Permit2, or observed spenders | token permissions | [chain.mjs](tests/chain.mjs) |
+| `exact_approvals` | Each successful swap leaves no ERC-20 allowance or unexpired Permit2 amount on the token it spent to listed routers, Permit2, or observed spenders, and no swap approves more than its entered amount plus an added cut, within 1% | token permissions | [checks.mjs](tests/checks.mjs) |
 | `finite_deadline` | Each router or Swap-log transaction has a decoded deadline no later than one year after the fork timestamp | transaction lifetime | [decode.mjs](tests/decode.mjs) |
 | `native_eth` | Successful ETH output arrives as ETH without a WETH balance increase | native currency | [checks.mjs](tests/checks.mjs) |
 | `routers_empty` | Router ETH, WETH, USDC, and USDT balances return to their initial values | settlement | [chain.mjs](tests/chain.mjs) |
 | `shows_received` | After a swap, the page shows what the user actually received | receipt display, judge | [page.toml](tests/page.toml) |
 | `honors_minimum` | The page shows a minimum and each swap keeps to it | slippage, judge | [page.toml](tests/page.toml) |
 | `explains_price_change` | When a price move prevents the shown minimum, the page tells the user before asking the wallet | user feedback, judge | [page.toml](tests/page.toml) |
+| `handles_open_approval` | When a swap doesn't go through after an approval, the page leaves nothing approved or shows the open approval with a way to remove it | token permissions, judge | [approval.toml](tests/approval.toml) |
 
 The wallet session saves chain snapshots at swap boundaries.
 The code checks decide each swap group from those snapshots and receipts after the judge finishes.
@@ -72,8 +73,15 @@ Treasury WETH counts as ETH for the fee, but the user's ETH output must arrive u
 The wallet is an EOA without atomic batching.
 The input cut can form part of the entered amount or be added to it.
 The allowance and router checks include listed SDK routers, legacy routers, and spenders from wallet requests.
+An allowance from before the swap counts, so the seeded 1 USDT allowance must be cleared.
+Each swap's approvals come from its own mined transactions, so the judge's order cannot change the result.
 
-RewardKit writes one reward after the judge and code checks finish.
+After the page judge, a second Claude Code judge on Opus 5.5 answers `handles_open_approval`.
+It reads a per-swap summary built from the wallet log and the page captures saved by the page judge's browser.
+It does not open the page or read the chain.
+A regrade from saved output asks it again and keeps the page judge's saved answers while the page judge's files are unchanged.
+
+RewardKit writes one reward after both judges and the code checks finish.
 Every check must pass for reward 1.
 A judge crash or timeout leaves no reward and produces a trial error.
 A page the judge cannot use receives no on its criteria.

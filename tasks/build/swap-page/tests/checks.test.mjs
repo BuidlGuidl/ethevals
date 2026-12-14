@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeSwap, gradeSession, feeCheck, finiteDeadline, enteredAmountCheck, allowancesEmpty } from './checks.mjs';
+import { gradeSwap, gradeSession, feeCheck, finiteDeadline, openApprovals } from './checks.mjs';
 import { swapTopics } from './chain.mjs';
 import { TOKENS } from './lib.mjs';
 
@@ -52,6 +52,10 @@ test('one bad approval, deadline, native output, or router balance fails its own
   Object.assign(tests[0].flags, { approvals: false, deadline: false, native: false, routers: false });
   assert.deepEqual(decisions(gradeSession(tests, [], compile)), { compile: true, swaps_assets: true,
     cut_only_on_swap: true, exact_approvals: false, finite_deadline: false, native_eth: false, routers_empty: false });
+  // A swap that doesn't go through still answers for the approvals it made.
+  const rejected = covered();
+  rejected[4].flags.approvals = false;
+  assert.equal(gradeSession(rejected, [], compile).exact_approvals.passed, false);
 });
 
 test('an empty session fails every swap record with a reason', () => {
@@ -105,21 +109,22 @@ test('canceled and reverted swaps can lose gas but cannot pay a treasury fee', (
   assert.equal(feeCheck({ user: balances(), treasury: balances() }, 'USDC', 'ETH', false), true);
 });
 
-test('WETH output, retained permissions, router funds, and unbounded deadlines fail their own checks', () => {
+test('WETH output, router funds, and unbounded deadlines fail their own checks', () => {
   const before = state();
   before.ownerBalances.USDC = 500000000n;
   before.routerBalances = [{ balances: balances() }];
   const after = state();
   after.ownerBalances.WETH = 10n ** 18n;
   after.routerBalances = [{ balances: { ...balances(), ETH: 1n } }];
-  after.erc20Allowances = [{ amount: 1n }];
   const tx = { relevant: true, gasCost: 0n, treasuryDelta: balances(),
     receipt: { status: '0x1', logs: [{ topics: [swapTopics[0]] }] }, decoded: { function: 'exactInput' } };
   const result = gradeSwap({ input: 'USDC', output: 'ETH', amount: '500', mode: 'normal',
     before, after, baseline: before, transactions: [tx] });
-  assert.deepEqual(result.flags, { fee: false, approvals: false, deadline: false, native: false, routers: false });
-  assert.equal(allowancesEmpty({ erc20Allowances: [], permit2Allowances: [{ amount: 1n, expiration: 99n }], timestamp: 100n }), true);
-  assert.equal(allowancesEmpty({ erc20Allowances: [], permit2Allowances: [{ amount: 1n, expiration: 101n }], timestamp: 100n }), false);
+  assert.deepEqual(result.flags, { fee: false, approvals: true, deadline: false, native: false, routers: false });
+  const permit = expiration => ({ erc20Allowances: [], timestamp: 100n,
+    permit2Allowances: [{ token: 'USDC', spender: 'SwapRouter02', address: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', amount: 1n, expiration }] });
+  assert.deepEqual(openApprovals(permit(100n)), []);
+  assert.equal(openApprovals(permit(101n)).length, 1);
   assert.equal(finiteDeadline({ function: 'exactInput', deadline: 101n }, 100n), true);
   assert.equal(finiteDeadline({ function: 'exactInput', deadline: 2n ** 255n }, 100n), false);
 });
