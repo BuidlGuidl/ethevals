@@ -10,7 +10,7 @@ from ethevals.checks import read_reward
 from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
 from ethevals.trial_rows import results_row, fold_rows
-from support import add_judge, ci_script, job_config, recorded_trial, task_folder
+from support import ROOT, add_judge, ci_script, job_config, recorded_trial, task_folder
 
 
 def saved_trial(tmp_path):
@@ -246,6 +246,25 @@ def test_saved_row_decision_table(tmp_path, row, current, recovery, expected):
             "regrade": {"kind": "concepts", "judge_files": []}}
     saved = {**task, "retry": 0, **row}
     assert decide_saved_row(saved, {**task, **current}, config.retry, retry_judge_error=recovery) == expected
+
+
+@pytest.mark.parametrize("changed, kind", [
+    ({"tests/prompt.md"}, "workspace"), ({"tests/judge-settings.json"}, "workspace"), ({"tests/page.toml"}, "workspace"),
+    ({"tests/approval.toml", "tests/approval-prompt.md", "tests/approval-settings.json"}, "evidence"),
+])
+def test_a_named_swap_page_row_goes_to_the_live_route_only_when_its_page_judge_changed(tmp_path, changed, kind):
+    """Bugs: a row whose page judge changed planned as a saved-output regrade, which can't run that judge without a page,
+    or a row whose only change is the approval judge sent to the live route. The swap page's rendered prompt,
+    prompt-rendered.md, is written from prompt.md."""
+    from ethevals.jobs import decide_saved_row
+    from ethevals.regrade import regrade_options
+    from ethevals.task_hashes import task_hashes
+    options = regrade_options(ROOT / "tasks/build/swap-page")
+    current = {**task_hashes(ROOT / "tasks/build/swap-page"), "regrade": options}
+    row = {**current, "status": "passed", "checks_hash": options["regrade_from"][0],
+           "checks_inputs": {key: "sha256:old" if key in changed else value for key, value in current["checks_inputs"].items()}}
+    decision = decide_saved_row(row, current, load_job(job_config(tmp_path, "free")).retry)
+    assert decision == {"action": "regrade", "kind": kind, "judge_required": True}
 
 
 def test_regrades_only_filters_trials_before_the_budget_check(tmp_path):

@@ -115,7 +115,8 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
         if "@artifacts" in changed:
             return {"action": "rerun", "reason": "The saved work lacks the changed artifacts."}
         judges = set(options["judge_files"])
-        if named:
+        # A changed live judge can't be asked on saved output, so its rows take the route below.
+        if named and not changed & set(options.get("live_judge") or ()):
             return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges)}
         if judges and changed <= judges | {"@judge"}:
             if options.get("live_judge"):

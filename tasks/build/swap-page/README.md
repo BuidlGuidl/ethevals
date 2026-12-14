@@ -78,9 +78,11 @@ Each swap's approvals come from its own mined transactions, so the judge's order
 
 After the page session closes, a second Claude Code judge on Opus 5.5 answers `handles_open_approval`.
 It reads a per-swap summary built from the wallet log, and the page captures the page judge's browser saved after each failed swap that left an approval open.
-It has its own settings: it reads its folder, with no shell, web, page, or chain.
+Its settings, `tests/approval-settings.json`, deny the shell, the web, and reads of the folders that hold the page's code, tests, and logs, and Claude Code refuses reads outside its working folder.
+It opens no page and reads no chain.
 Code answers when the swap log settles it: no swap ran is a no, and no failed swap left an approval open is a yes.
 A failed swap's captures start when the wallet rejected it, its swap reverted, or, for a swap the page cancels after the price moved, its last transaction.
+The saved logs don't record when the page cancelled a moved swap, so that swap's captures can include the review step before the cancel.
 When a failed swap left an approval open and no capture follows it, the trial ends in an error and is redone, so a gap in the recording is never scored.
 A regrade from saved output asks the approval judge again and keeps the page judge's saved answers while the page judge's files are unchanged.
 

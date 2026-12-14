@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash", "WebFetch", "WebSearch",
+      "Read(//judge/**)", "Read(//workspace/**)", "Read(//tests/**)", "Read(//logs/**)", "Read(//chain/**)",
+      "Read(//root/judge-home/**)"
+    ]
+  },
+  "env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+}

@@ -14,14 +14,16 @@ That judge drives a live page and chain, which a regrade from saved check output
 ## The decision
 
 - A regrade from saved check output keeps a judge's saved answers when that judge is unchanged, and asks every other judge.
-  A judge is unchanged when its criteria file, its prompt, `tests/judge-settings.json`, the judge identity, its inputs manifest, and its file inputs match the saved trial.
+  A judge is unchanged when its criteria file, its prompt, its settings (`tests/<judge>-settings.json`, else `tests/judge-settings.json`), the judge identity, its inputs manifest, and its file inputs match the saved trial.
   A prompt template rendered at run time, such as `prompt-rendered.md`, is compared through the file it is rendered from, `prompt.md`.
-  This is the same comparison other regrades already make, in one place in the runner's replay.
+  The planner and the replay take these files from one function in the runner.
 - A judge that needs a live page or chain never runs from saved output.
-  When such a judge changed, the regrade fails with an error naming it, and the saved row stays as it was.
+  A row on a named hash whose live judge changed is planned on the task's own route instead: a workspace regrade, which runs that judge on the saved workspace ([ADR 0029](0029-regrade-pages-from-saved-work.md)), or a rerun.
+  If a saved-output regrade still meets a changed live judge, it fails with an error naming it, and the saved row stays as it was.
 - A task whose tests run RewardKit from their own `tests/run_reward.py` regrades in the runner's check step.
   That step replaces RewardKit's run with the saved-answer replay, then runs `run_reward.py`.
-  The tests read `ETHEVALS_REGRADE_ITEM`, skip live steps, and recompute their code checks from saved output.
+  For a saved-output item, the tests read `ETHEVALS_REGRADE_ITEM`, skip live steps, and recompute their code checks from saved output.
+  A workspace regrade item runs the live path, page judge included.
   Other tasks keep running `tests/test.sh`, and their RewardKit command goes through the same replay.
 - A judge that prepares its own inputs writes `judge-inputs-<judge>.json`, as the audit lookup judge does.
   A judge new to the task has no saved manifest, so it is asked.
@@ -49,3 +51,5 @@ That judge drives a live page and chain, which a regrade from saved check output
 
 - A saved swap page trial whose captures don't show the page after a failed swap that left an approval open can't be judged from saved output.
   Its regrade fails with an error naming the trial and the swap, and the trial goes on the redo list.
+- The saved logs don't record when the page cancelled a swap after the price moved.
+  That swap's captures start at its last transaction, so they can include the review step before the cancel.

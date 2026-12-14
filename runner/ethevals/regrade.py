@@ -17,6 +17,7 @@ from harbor.models.task.verifier_mode import resolve_task_verifier_mode, resolve
 
 from .checks import read_details
 from .harbor_tasks import task_judges
+from .regrade_checks import judge_keys, prompt_source
 from .saved_work import SavedWorkGone, fetch_work
 from .secret_check import check_output, remember_secrets
 from .task_hashes import digest
@@ -55,13 +56,15 @@ def regrade_options(path: Path) -> dict:
     claim = read_claim(path)
     # A judge's files are its criteria, its prompt template, and the helper that prepares its inputs.
     files = {file.relative_to(path).as_posix() for file in judges}
-    files |= {(file.parent / judge.judge.prompt_template).relative_to(path).as_posix()
+    files |= {(file.parent / prompt_source(judge.judge.prompt_template)).relative_to(path).as_posix()
               for file, judge in judges.items() if judge.judge.prompt_template}
     if judges and (path / "tests/agent_judge.py").is_file():
         files.add("tests/agent_judge.py")
     return {"kind": kind, "judge_files": sorted(files),
             "regrade_from": claim.get("checks", []), "regrade_instructions": claim.get("instructions", {}),
-            "live_judge": any(judge.judge.mcp_servers for judge in judges.values())}
+            # The checks inputs of each judge that needs a live page or chain; empty when none does.
+            "live_judge": sorted({key for file, judge in judges.items() if judge.judge.mcp_servers
+                                  for key in judge_keys(file.parent, file.stem)})}
 
 
 def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], list[dict], list[dict]]:

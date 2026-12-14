@@ -110,7 +110,9 @@ def regrade():
 
 
 def main():
-    if os.environ.get("ETHEVALS_REGRADE_ITEM"):
+    # A regrade from saved output has no page; a workspace regrade (ADR 0029) runs the live path, page judge included.
+    item = os.environ.get("ETHEVALS_REGRADE_ITEM")
+    if item and json.loads(Path(item).read_text())["kind"] == "evidence":
         regrade()
         return
     for name in ("reward.json", "reward.txt", "reward-details.json", "session.json", "judge-details.json"):

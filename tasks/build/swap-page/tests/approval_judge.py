@@ -120,12 +120,13 @@ def prepare_approval(directory=APPROVAL, tests=Path(__file__).parent):
     return None
 
 
-def approval_environment(home=Path("/root/approval-home")):
-    """The approval judge's own settings: it reads its folder, with no shell, web, or chain RPC."""
+def approval_environment(home=Path("/root/approval-home"), tests=Path(__file__).parent):
+    """The approval judge's own settings, tests/approval-settings.json: it reads only its folder, with no shell, web,
+    or chain RPC. Claude Code already refuses reads outside its working folder; the deny rules also name the folders
+    that hold the page's code."""
     shutil.rmtree(home, ignore_errors=True)
     (home / ".claude").mkdir(mode=0o700, parents=True)
-    (home / ".claude/settings.json").write_text(json.dumps({
-        "permissions": {"deny": ["Bash", "WebFetch", "WebSearch"]}, "env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}))
+    shutil.copyfile(tests / "approval-settings.json", home / ".claude/settings.json")
     clean = environment(home)
     for name in ("ETH_RPC_URL", "CAST_RPC_URL"):
         clean.pop(name, None)
