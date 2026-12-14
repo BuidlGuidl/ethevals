@@ -87,60 +87,82 @@ def test_only_disposable_single_containers_skip_the_docker_stop_wait(harbor_task
     assert (args[args.index("--timeout") + 1] if "--timeout" in args else None) == timeout
 
 
-def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_tasks_alone(tmp_path):
-    from ethevals.harbor_tasks import free_check_batches
+def stub_free_check_jobs(monkeypatch, check_name="unit"):
+    """Let Harbor prepare the jobs, then supply results in place of running Docker."""
+    import asyncio
+    from harbor.job import Job
 
-    def bounded(name, cpus=1, memory=2048):
-        task = task_folder(tmp_path / name)
-        with (task / "task.toml").open("a") as settings:
-            settings.write(f"\n[environment]\ncpus = {cpus}\nmemory_mb = {memory}\n")
-        return task
+    batches = []
+    running = False
 
-    small, chain, verifier = bounded("small"), bounded("chain"), bounded("verifier")
+    async def run(job):
+        nonlocal running
+        assert not running, "Free-check jobs must not overlap."
+        running = True
+        await asyncio.sleep(0)  # Give any other scheduled job a chance to start.
+        agent = job.config.agents[0].name
+        names = sorted(task.path.name for task in job.config.tasks)
+        batches.append((agent, job.config.n_concurrent_trials, names))
+        reward = int(agent == "oracle")
+        for task in job.config.tasks:
+            folder = job.job_dir / task.path.name
+            (folder / "verifier").mkdir(parents=True)
+            (folder / "result.json").write_text(json.dumps({
+                "config": {"task": {"path": str(task.path)}}, "verifier_result": {"rewards": {"reward": reward}}}))
+            (folder / "verifier/reward.json").write_text(json.dumps({"reward": reward}))
+            (folder / "verifier/reward-details.json").write_text(json.dumps({
+                "reward": {"criteria": [{"name": check_name, "value": reward, "reasoning": "Matches."}]}}))
+        running = False
+
+    monkeypatch.setattr(Job, "run", run)
+    return batches
+
+
+@pytest.mark.parametrize("concurrency,expected", [
+    (None, [(1, ["chain", "cpu", "large", "question", "small", "unbounded", "verifier"])]),
+    ("4", [(1, ["chain", "cpu", "large", "unbounded", "verifier"]), (4, ["question", "small"])]),
+])
+def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_tasks_alone(
+        tmp_path, monkeypatch, concurrency, expected):
+    def task(name, cpus=1, memory=2048):
+        path = task_folder(tmp_path / name)
+        path = path.rename(path.with_name(name))
+        settings = (path / "task.toml").read_text().replace("buidlguidl/question", f"buidlguidl/{name}")
+        if cpus is not None:
+            settings += f"\n[environment]\ncpus = {cpus}\nmemory_mb = {memory}\n"
+        (path / "task.toml").write_text(settings)
+        return path
+
+    chain, verifier = task("chain"), task("verifier")
     for directory in [chain / "environment", verifier / "tests"]:
         (directory / "docker-compose.yaml").write_text("services:\n  main: {}\n  chain: {image: chain}\n")
-    serial = [chain, verifier, bounded("large", memory=4096), bounded("cpu", cpus=2), task_folder(tmp_path / "unbounded")]
-    quiz = Path(__file__).parent / "fixtures/harbor/concepts/question"
-    tasks = [small, *serial, quiz]
-    assert free_check_batches(tasks, 4) == {4: [small, quiz], 1: serial}
-    assert free_check_batches(tasks, 1) == {1: tasks}
+    tasks = [task("small"), chain, verifier, task("large", memory=4096), task("cpu", cpus=2),
+             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/concepts/question"]
+    batches = stub_free_check_jobs(monkeypatch)
+    if concurrency is None:
+        monkeypatch.delenv("ETHEVALS_FREE_CONCURRENCY", raising=False)
+    else:
+        monkeypatch.setenv("ETHEVALS_FREE_CONCURRENCY", concurrency)
+    result = in_process("-m", "ethevals.cli", "free-check", "--output", tmp_path / "out", "--tasks", *tasks)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(batches) == [(agent, limit, names) for agent in ("nop", "oracle") for limit, names in expected]
 
 
 @pytest.mark.parametrize("name", ["unit", " "])
 def test_free_check_rejects_blank_check_names_like_board_rows(harbor_task, tmp_path, monkeypatch, name):
     import asyncio
-    import json
-    from harbor.job import Job
     from ethevals.harbor_tasks import free_check
 
-    class SavedJob:
-        def __init__(self, config):
-            self.agent = config.job_name
-            self.task = config.tasks[0].path
-
-        async def run(self):
-            folder = tmp_path / "out" / self.agent / "trial"
-            (folder / "verifier").mkdir(parents=True)
-            (folder / "result.json").write_text(json.dumps({
-                "config": {"task": {"path": str(self.task)}},
-                "verifier_result": {"rewards": {"reward": int(self.agent == "oracle")}}}))
-            (folder / "verifier/reward.json").write_text(json.dumps({"reward": int(self.agent == "oracle")}))
-            (folder / "verifier/reward-details.json").write_text(json.dumps({
-                "reward": {"criteria": [{"name": name, "value": int(self.agent == "oracle"), "reasoning": "Matches."}]}}))
-
-    async def create(config):
-        return SavedJob(config)
-
-    monkeypatch.setattr(Job, "create", create)
+    stub_free_check_jobs(monkeypatch, name)
     if name.strip():
         asyncio.run(free_check([harbor_task], tmp_path / "out"))
         from ethevals.checks import read_reward
-        assert read_reward(tmp_path / "out/nop/trial/verifier") == (
+        assert read_reward(tmp_path / "out/nop/question/verifier") == (
             {"reward": 0}, {"unit": {"passed": False, "reason": "Matches."}})
     else:
         with pytest.raises(ValueError, match="Each check needs a name, boolean passed, and one-line reason.") as error:
             asyncio.run(free_check([harbor_task], tmp_path / "out"))
-        assert str(tmp_path / "out/oracle/trial/verifier/reward-details.json") in str(error.value)
+        assert str(tmp_path / "out/oracle/question/verifier/reward-details.json") in str(error.value)
 
 
 @pytest.mark.parametrize("volume", [
