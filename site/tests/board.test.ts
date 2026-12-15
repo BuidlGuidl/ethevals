@@ -89,7 +89,7 @@ test("only the Overall and pillar drawers carry the refusal status item; the tas
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const [data, label, tip] of [
-    [buildBoard([evaluation], rows), "1 refused (counted as 0%)", undefined],
+    [buildBoard([evaluation], rows), "1 refused (counted in score)", undefined],
     [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (not counted in score)", "All 1 Concepts tasks still scored."],
   ] as const) {
     for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {

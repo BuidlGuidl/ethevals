@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { AlertTriangle, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
-import { isRefusedTrial } from "../src/refusals";
+import { isRefusedTrial, trialRefusal } from "../src/refusals";
 import { trialRerouteShort } from "../src/reroutes";
 import { Hint, percent, standing, type Peers } from "./scores";
 
@@ -26,7 +26,9 @@ export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   // The score column already says "Ignored" for an ignored refusal.
-  if (isRefusedTrial(trial)) return trial.ignored ? "Refused" : "Safety refusal";
+  const refusal = trialRefusal(trial);
+  if (refusal?.kind === "defensive") return "Defensive review";
+  if (refusal) return refusal.kind === "safety" && !trial.ignored ? "Safety refusal" : "Refused";
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
@@ -69,7 +71,7 @@ export function TrialLegend({ refused = false }: { refused?: boolean }) {
     <span><TrialDot state="part" /> Some checks missed</span>
     <span><TrialDot state="zero" /> 0%</span>
     <span><TrialDot state="error" /> Error</span>
-    {refused && <span><TrialDot state="refused" /> Safety refusal</span>}
+    {refused && <span><TrialDot state="refused" /> Refusal</span>}
   </p>;
 }
 
@@ -94,7 +96,7 @@ export function DrawerStatusBar({ missing, refused, refusalTip, ignoring, rerout
 }) {
   const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string; tip?: string }[] = [];
   if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />,
-    label: `${refused} refused (${ignoring ? "not counted in score" : "counted as 0%"})`, tip: ignoring ? refusalTip : undefined });
+    label: `${refused} refused (${ignoring ? "not counted in score" : "counted in score"})`, tip: ignoring ? refusalTip : undefined });
   if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
   if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
   if (!items.length) return null;

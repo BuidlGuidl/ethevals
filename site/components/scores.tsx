@@ -78,7 +78,7 @@ export function InfoHint({ label, text, align }: { label: string; text: Lines; a
 export function Unscored({ count }: { count: number }) {
   return <Hint text={unscored(count)}><span className="unscored-info" role="img" aria-label={unscored(count)}><AlertTriangle aria-hidden="true" /></span></Hint>;
 }
-// Marks a score that has trials ended by a safety refusal. Kept apart from the amber unscored icon.
+// Marks a score that includes refused trials. Kept apart from the amber unscored icon.
 export function RefusalMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
   return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
 }

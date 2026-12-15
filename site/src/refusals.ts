@@ -1,28 +1,37 @@
 import { agentKey, configurationSummary, meanScore, pillarCell, pillars, type BoardData, type EvalCell, type Pillar, type Table, type Trial } from "./board";
 import { names } from "./labels";
 
-type RefusalTrial = Pick<Trial, "score" | "no_answer">;
+type RefusalTrial = Pick<Trial, "score" | "no_answer" | "manualRefusal">;
 
-// A safety refusal on both tries ends the trial at 0% through the no_answer entry check.
-export function isRefusedTrial({ score, no_answer }: RefusalTrial): boolean {
+function stoppedByRefusal({ score, no_answer }: RefusalTrial): boolean {
   return score.value !== null && score.stop?.kind === "entry" && score.stop.name === "no_answer"
     && no_answer?.at(-1)?.kind === "refused";
 }
 
-// Safety refusals a trial got past on the automatic retry. They leave its score alone.
+export function trialRefusal(trial: RefusalTrial) {
+  if (trial.score.value === null) return;
+  if (trial.manualRefusal) return trial.manualRefusal;
+  if (stoppedByRefusal(trial)) return { kind: "safety" } as const;
+}
+
+export const isRefusedTrial = (trial: RefusalTrial) => !!trialRefusal(trial);
+
+// The provider can refuse the first try even if the retry produces a defensive review.
 export function retryRefusals(trial: RefusalTrial): number {
-  return isRefusedTrial(trial) ? 0 : (trial.no_answer ?? []).filter((entry) => entry.kind === "refused").length;
+  if (trial.score.value === null || stoppedByRefusal(trial)) return 0;
+  return (trial.no_answer ?? []).filter((entry) => entry.kind === "refused").length;
 }
 
 export const refusedCount = (cells: Pick<EvalCell, "trials">[]) =>
   cells.reduce((sum, cell) => sum + cell.trials.filter(isRefusedTrial).length, 0);
 
-export const tableHasRefusals = (table: Table) =>
-  pillars.some((pillar) => table.pillars[pillar].evals.some((entry) => refusedCount(Object.values(entry.cells)) > 0));
+const hasTrial = (table: Table, matches: (trial: Trial) => boolean) =>
+  pillars.some((pillar) => table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.some(matches))));
+
+export const tableHasRefusals = (table: Table) => hasTrial(table, isRefusedTrial);
 
 // True for a table from ignoreRefusals that had refusals to leave out.
-export const ignoresRefusals = (table: Table) =>
-  pillars.some((pillar) => table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.some((trial) => trial.ignored))));
+export const ignoresRefusals = (table: Table) => hasTrial(table, (trial) => !!trial.ignored);
 
 function ignoreCell(cell: EvalCell): EvalCell {
   const refused = cell.trials.filter(isRefusedTrial);
@@ -51,7 +60,7 @@ function ignoreTable(table: Table): Table {
     summaries: Object.fromEntries(table.agents.map((agent) => [agentKey(agent), configurationSummary(rows, agentKey(agent))])) };
 }
 
-// The board with refused-twice trials left out of every average. Tasks left without a scored trial
+// The board with refused trials left out of every average. Tasks left without a scored trial
 // drop out of their pillar, the same way unrun tasks do. Refused trials stay listed, marked ignored.
 export function ignoreRefusals(data: BoardData): BoardData {
   return { ...data, tables: { internet: ignoreTable(data.tables.internet), skills: ignoreTable(data.tables.skills),
@@ -91,15 +100,15 @@ export const refusalCoverage = (info: Refusals): string[] => info.coverage.map((
 
 // Short lines for a leaderboard or Compare shield tooltip. Keeps trial counts out of the top table.
 export function refusalLines(info: Refusals, ignoring: boolean): string[] {
-  if (ignoring) return ["Safety refusals ignored", ...refusalCoverage(info)];
+  if (ignoring) return ["Refusals ignored", ...refusalCoverage(info)];
   const detail = info.coverage.map((entry) => skippedLine(entry)).join(", ");
-  return ["Safety refusals are counted as 0%", `Without refusals: ${precise(info.without)} (${detail})`];
+  return ["Refusals are counted in the score", `Without refusals: ${precise(info.without)} (${detail})`];
 }
 
 // Short lines for a task score.
 export function taskRefusalLines(cell: EvalCell, ignoring: boolean): string[] {
   const count = cell.trials.filter(isRefusedTrial).length;
-  if (!ignoring) return [`${trials(count)} (counted as 0%)`];
+  if (!ignoring) return [`${trials(count)} (counted in the score)`];
   return [`${trials(count)} ignored`, ...(cell.score === null ? ["No scored trials left"] : [])];
 }
 
@@ -109,5 +118,5 @@ export const sentences = (lines: string[]) => lines.map((line) => `${line}.`).jo
 export function refusalStrip(table: Table): string {
   const counts = table.agents.map((agent) => refusals(table, agentKey(agent), "overall").refused).filter(Boolean);
   const total = counts.reduce((sum, count) => sum + count, 0);
-  return `Ignoring ${total} safety-refused ${total === 1 ? "trial" : "trials"} across ${counts.length} ${counts.length === 1 ? "agent" : "agents"}. Tasks left without a scored trial are left out of averages.`;
+  return `Ignoring ${total} refused ${total === 1 ? "trial" : "trials"} across ${counts.length} ${counts.length === 1 ? "agent" : "agents"}. Tasks left without a scored trial are left out of averages.`;
 }

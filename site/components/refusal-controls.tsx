@@ -5,8 +5,8 @@ import { setIgnoringRefusals } from "./url-state";
 
 const why = [
   "Some providers stop trials mid-task with a safety filter.",
-  "By default, refused trials score 0%.",
-  "Turn this on to leave refused trials out of the averages.",
+  "By default, every trial keeps its earned score.",
+  "Turn this on to exclude refusals from the averages.",
 ];
 
 // Board-wide switch. It sits at the right end of the toolbar.
