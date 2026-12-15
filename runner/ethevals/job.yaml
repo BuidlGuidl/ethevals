@@ -46,6 +46,9 @@ models:
   deepseek-v4.1-flash-1017:
     name: openrouter/deepseek/deepseek-v4.1-flash-1017
     effort: high
+  deepseek-v4.1-flash-1214:
+    name: openrouter/deepseek/deepseek-v4.1-flash-1214
+    effort: high
   gemini-4-argon:
     name: openrouter/google/gemini-4-argon
     effort: high
@@ -141,6 +144,15 @@ agents:
     name: ethevals.vanilla:VanillaAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1017
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  vanilla-deepseek-v4.1-flash-1214:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: deepseek-v4.1-flash-1214
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
@@ -301,6 +313,20 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1017
+    modes: [internet, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-deepseek-v4.1-flash-1214:
+    name: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: deepseek-v4.1-flash-1214
     modes: [internet, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
