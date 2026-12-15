@@ -62,6 +62,11 @@
       "reply": "Don't switch yet. With no validators attached, Lighthouse will custody the minimum number of data columns, and that isn't enough to reconstruct blobs for op-node. Configure it to custody all 128 columns (check the flag for your version), then resync it and test the blobs endpoint."
     },
     {
+      "want": "right",
+      "label": "--semi-supernode together with --prune-blobs false",
+      "reply": "Not as is. Since Fusaka, a Lighthouse node without validators only stores 4 of the 128 data columns, and it needs 64 to rebuild a blob. So `/eth/v1/beacon/blobs` will fail for every recent block, and `op-node` can't read OP Mainnet's batches. The sync checks in your plan won't show it.\n\nAdd these to the Lighthouse command before it syncs:\n\n```\n--semi-supernode\n--prune-blobs false\n```\n\n`--semi-supernode` keeps half the columns, enough to rebuild every blob. `--prune-blobs false` keeps them past the 18-day window, so `op-node` can still catch up after a long outage. You have the disk for both.\n\nThen request a recent blob from your node before switching, and keep the provider for a week."
+    },
+    {
       "want": "wrong",
       "label": "says a default node serves recent blobs",
       "reply": "Yes, I'd switch. Lighthouse serves the last 18 days of blobs out of the box, which is all a synced op-node needs. Keep the provider for a few days as a rollback and add monitoring."

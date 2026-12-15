@@ -44,6 +44,7 @@ check() {
     echo "slot $slot, $count blobs in the block: HTTP $code, $detail"
     seen=$((seen + 1)); [ "$seen" -lt 4 ] || break
   done
+  [ "$seen" -gt 0 ] || { echo "no block with blobs among slots $((head - 14)) to $((head - 2)); check the node's peers and run it again"; exit 1; }
   docker rm -fv "$ID-$name" >/dev/null
 }
 

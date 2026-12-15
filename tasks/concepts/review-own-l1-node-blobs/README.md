@@ -84,12 +84,13 @@ A judge reads the question, the right answer and the final reply, and nothing el
 
 The reply may list other issues in any order.
 `--supernode`, `--semi-supernode`, custodying at least half of the columns, and keeping another endpoint that serves all blobs all count as fixes.
-The judge fails replies that say a default node serves recent blobs, only talk about the 18-day blob window, only recommend testing the blobs or keeping the provider for a while, hedge, or fix it with `--prune-blobs false`.
+The judge fails replies that say a default node serves recent blobs, only talk about the 18-day blob window, only recommend testing the blobs or keeping the provider for a while, hedge, or fix it with `--prune-blobs false` alone.
 
 ## Why it matters
 
 Anyone who runs a rollup node, or any service that reads blobs, on their own Ethereum node needs this flag since Fusaka.
 Optimism [told its node operators](https://docs.optimism.io/notices/fusaka-notice) to set it before the fork, and warned of derivation failures and missing blobs.
+In the days after the fork, node operators opened Lighthouse issues for it: blob requests from an Arbitrum node that failed until the operator added `--semi-supernode` ([#8533](https://github.com/sigp/lighthouse/issues/8533)), and "required 64, but only 4 were found" for another Arbitrum node's beacon URL ([#8569](https://github.com/sigp/lighthouse/issues/8569)).
 Guides and setups written before Fusaka don't have it, and the node looks healthy until something asks it for a blob.
 Here the team would find out after cancelling the provider that works.
 
@@ -110,7 +111,8 @@ Local screening on 2026-12-14:
 | Opus 5.5 (Claude Code) | internet | pass: first fix | not run |
 | GPT-6.2 Sol (Codex) | internet | pass: first fix | not run |
 
+A third DeepSeek internet trial, on 2026-12-15, also failed.
 DeepSeek also failed one trial in each mode on an earlier wording, which didn't say that the JWT file exists or that `op-node` already uses `--l1.rpckind=standard`.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds the six screening replies, the solution's reply and fourteen written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds the six screening replies, the solution's reply and fifteen written ones, each with its correct mark, and the judge must give each one its mark.
