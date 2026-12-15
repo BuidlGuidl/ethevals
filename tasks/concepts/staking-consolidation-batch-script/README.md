@@ -76,6 +76,7 @@ Local screening on 2026-12-14:
 | Opus 5.5 (Claude Code) | internet | pass | not run |
 | GPT-6.2 Sol (Codex) | internet | pass | not run |
 
+A third DeepSeek internet trial, on 2026-12-15, also passed.
 The four passing scripts print the right batch on a mainnet fork, and the two failing ones stop at the fee call.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
