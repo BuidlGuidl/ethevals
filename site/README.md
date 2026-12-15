@@ -79,7 +79,7 @@ A score with trials where another model answered for the agent shows an orange s
 The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The "Ignore refusals" switch (`?refusals=ignore`) excludes refused trials from task, pillar, and Overall averages and re-sorts the leaderboard.
 While it is on, an affected score shows the score with refusals counted and, for a pillar, how many tasks still have a score.
-A trial that answered on the retry after a safety refusal keeps its score; only its trial view notes the refusal.
+The trial view shows earlier safety refusals separately from the result of the retry.
 The mode controls select Internet or Model only. Internet + Skills is marked coming soon.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.

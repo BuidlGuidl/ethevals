@@ -8,13 +8,18 @@ function stoppedByRefusal({ score, no_answer }: RefusalTrial): boolean {
     && no_answer?.at(-1)?.kind === "refused";
 }
 
-export function isRefusedTrial(trial: RefusalTrial): boolean {
-  return trial.manualRefusal ? trial.score.value !== null : stoppedByRefusal(trial);
+export function trialRefusal(trial: RefusalTrial) {
+  if (trial.score.value === null) return;
+  if (trial.manualRefusal) return trial.manualRefusal;
+  if (stoppedByRefusal(trial)) return { kind: "safety" } as const;
 }
 
-// Safety refusals a trial got past on the automatic retry. They leave its score alone.
+export const isRefusedTrial = (trial: RefusalTrial) => !!trialRefusal(trial);
+
+// The provider can refuse the first try even if the retry produces a defensive review.
 export function retryRefusals(trial: RefusalTrial): number {
-  return stoppedByRefusal(trial) ? 0 : (trial.no_answer ?? []).filter((entry) => entry.kind === "refused").length;
+  if (trial.score.value === null || stoppedByRefusal(trial)) return 0;
+  return (trial.no_answer ?? []).filter((entry) => entry.kind === "refused").length;
 }
 
 export const refusedCount = (cells: Pick<EvalCell, "trials">[]) =>
@@ -24,7 +29,6 @@ const hasTrial = (table: Table, matches: (trial: Trial) => boolean) =>
   pillars.some((pillar) => table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.some(matches))));
 
 export const tableHasRefusals = (table: Table) => hasTrial(table, isRefusedTrial);
-export const tableHasManualRefusals = (table: Table) => hasTrial(table, (trial) => !!trial.manualRefusal);
 
 // True for a table from ignoreRefusals that had refusals to leave out.
 export const ignoresRefusals = (table: Table) => hasTrial(table, (trial) => !!trial.ignored);

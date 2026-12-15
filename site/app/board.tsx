@@ -16,7 +16,7 @@ import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { DrawerStatusBar, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { ignoringRefusals, updateQuery, useQuery } from "../components/url-state";
-import { ignoreRefusals, ignoresRefusals, isRefusedTrial, refusalCoverage, refusalLines, refusals, refusalStrip, refusedCount, retryRefusals, sentences, tableHasRefusals, taskRefusalLines } from "../src/refusals";
+import { ignoreRefusals, ignoresRefusals, isRefusedTrial, refusalCoverage, refusalLines, refusals, refusalStrip, refusedCount, retryRefusals, sentences, tableHasRefusals, taskRefusalLines, trialRefusal } from "../src/refusals";
 import { RefusalStrip, RefusalSwitch } from "../components/refusal-controls";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
@@ -114,9 +114,11 @@ const manualNotes = {
 function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial: Trial; trials: Trial[]; onRun: (run: number) => void }) {
   const checks = Object.entries(trial.checks);
   const reroute = trialRerouteSentence(trial);
+  const refusal = trialRefusal(trial);
+  const retries = retryRefusals(trial);
   // The safety refusal note already explains a failed no_answer check.
   const failedEntries = checks.filter(([name, check]) => !check.passed && checkKind(evaluation, name) === "entry"
-    && !(name === "no_answer" && isRefusedTrial(trial)));
+    && !(name === "no_answer" && refusal?.kind === "safety"));
   const groups = (evaluation.pillar === "concepts"
     ? [{ kind: "concept", label: "Checks", note: undefined }]
     : [{ kind: "gate", label: "Gate checks", note: checkNotes.gate },
@@ -132,18 +134,18 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
-    {trial.manualRefusal ? <div className="refusal-note manual-refusal"><p><ShieldBan size={14} aria-hidden="true" />{manualNotes[trial.manualRefusal.kind]}</p>
-      <blockquote>{trial.manualRefusal.quote}</blockquote></div>
-      : isRefusedTrial(trial) ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
+    {refusal?.kind === "safety" ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
+      : refusal ? <div className="refusal-note manual-refusal"><p><ShieldBan size={14} aria-hidden="true" />{manualNotes[refusal.kind]}</p>
+        <blockquote>{refusal.quote}</blockquote><span className="muted">Manually marked</span></div>
       : trial.status === "failed" && trial.no_answer?.length === 2 && <p className="negative">Empty reply</p>}
-    {retryRefusals(trial) > 0 && <p className="muted">Answered on retry after {retryRefusals(trial)} safety {retryRefusals(trial) === 1 ? "refusal" : "refusals"}.</p>}
+    {retries > 0 && <p className="muted">{refusal ? "Retried" : "Answered on retry"} after {retries} safety {retries === 1 ? "refusal" : "refusals"}.</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}
     {score.value !== null && <div className="verifier-verdict">
       {failedEntries.map(([name, check]) => <p key={name} className="entry-check"><X size={16} className="negative" aria-hidden="true" />
         <b>{entryLabels[name]}</b><small>{check.reason}</small></p>)}
       {groups.map((group) => <CheckGroup key={`${trial.trial}-${group.kind}`} {...group} />)}
-      {!failedEntries.length && !groups.length && !isRefusedTrial(trial) && <p className="muted">No checks counted.</p>}
+      {!failedEntries.length && !groups.length && !refusal && <p className="muted">No checks counted.</p>}
     </div>}
     <p className="muted">{trial.paid_by === "free" ? "No model spend" : `Paid by ${trial.paid_by === "plan" ? "subscription" : "API key"}`} · Cost at API prices</p>
     {trial.trajectoryUrl ? <div className="trajectory-links"><a className="button" href={trial.trajectoryUrl} target="_blank" rel="noreferrer">{trial.trajectoryUrl.startsWith("https://hub.harborframework.com/jobs/") ? "Open full trial on Harbor Hub ↗" : "Open trajectory ↗"}</a></div> : <p className="muted">Trajectory not published.</p>}
@@ -269,7 +271,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>Compare configurations →</Link></div>
       <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
-        {(showRefusals || ignoring) && <RefusalSwitch ignoring={ignoring} table={table} />}</div>
+        {(showRefusals || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
       {ignoring && showRefusals && <RefusalStrip text={refusalStrip(ignored.tables[mode])} />}
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
         <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>

@@ -42,7 +42,7 @@ export default function Compare({ data: base }: { data: BoardData }) {
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>← Back to results</Link></div>
     <div className="toolbar"><ModeToggle mode={mode} onChange={(value) => updateQuery({ mode: value, pick: JSON.stringify(chosen) })} />
-      <p className="muted">{modeHints[mode]}</p>{(tableHasRefusals(base.tables[mode]) || ignoring) && <RefusalSwitch ignoring={ignoring} table={table} />}</div>
+      <p className="muted">{modeHints[mode]}</p>{(tableHasRefusals(base.tables[mode]) || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
     {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length}/5 selected</span></summary>
       <ToggleGroup type="multiple" className="configuration-picks grid border-0" value={chosen}
       onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Configurations to compare">

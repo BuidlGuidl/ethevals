@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { AlertTriangle, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
-import { isRefusedTrial } from "../src/refusals";
+import { isRefusedTrial, trialRefusal } from "../src/refusals";
 import { trialRerouteShort } from "../src/reroutes";
 import { Hint, percent, standing, type Peers } from "./scores";
 
@@ -26,8 +26,9 @@ export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   // The score column already says "Ignored" for an ignored refusal.
-  if (trial.manualRefusal) return trial.manualRefusal.kind === "defensive" ? "Defensive review" : "Refused";
-  if (isRefusedTrial(trial)) return trial.ignored ? "Refused" : "Safety refusal";
+  const refusal = trialRefusal(trial);
+  if (refusal?.kind === "defensive") return "Defensive review";
+  if (refusal) return refusal.kind === "safety" && !trial.ignored ? "Safety refusal" : "Refused";
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;

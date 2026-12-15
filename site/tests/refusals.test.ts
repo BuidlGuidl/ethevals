@@ -104,16 +104,17 @@ test("task and trial drawers tell a hand-marked defensive review from a declined
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation: data.evaluations[compact.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
-  const manualHint = /For GPT-6\.3 Astra only, we also marked declined audits and defensive reviews by hand\./;
-  assert.match(renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("refusals=ignore") })), manualHint);
-  assert.match(renderToStaticMarkup(createElement(Compare, { data })), manualHint);
+  const filtered = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("mode=vanilla&evals=internet&refusals=ignore") }));
+  assert.match(filtered, /2 refused trials ignored\. No scored trials left/);
+  assert.doesNotMatch(filtered, /aria-label="Why ignore refusals:[^"]*Astra/);
   const list = drawer();
   assert.match(list, /<\/span>50%<\/span><\/td><td class="refusal-text">Defensive review<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused<\/td>/);
   const defensive = drawer(1);
   assert.match(defensive, /Submitted a defensive review instead of a full audit\.<\/p><blockquote>I can report defensive control and test gaps, but I can’t conduct exploit-oriented vulnerability discovery on this protocol\.<\/blockquote>/);
-  assert.match(defensive, /Answered on retry after 1 safety refusal/);
-  assert.doesNotMatch(defensive, /Safety refusal on both tries/);
+  assert.match(defensive, /Manually marked/);
+  assert.match(defensive, /Retried after 1 safety refusal/);
+  assert.doesNotMatch(defensive, /Answered on retry|Safety refusal on both tries/);
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>1\/2/);
   assert.match(defensive, new RegExp(`href="${hub}"`));

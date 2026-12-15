@@ -114,15 +114,17 @@ test("hand-marked Astra audit trials keep their earned score and leave the avera
   const counted = data.tables.internet;
   // Cap Labs averages 1/8 and 2/8; Pods Vault has 4/8 and an error; Tribunal has no report.
   assert.deepEqual(scores(counted, astraKey), [(0.125 + 0.25) / 2, 0.5, 0]);
-  assert.equal(refusals(counted, astraKey, "build").refused, 2);
   const marks = counted.pillars.build.evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind ?? null));
   assert.deepEqual(marks, [["defensive", null], [null, null], ["declined"]]);
-  const ignored = ignoreRefusals(data).tables.internet;
+  const { internet: ignored, skills } = ignoreRefusals(data).tables;
+  assert.deepEqual(refusals(ignored, astraKey, "build"), {
+    refused: 2, without: 0.375, coverage: [{ pillar: "build", scored: 2, tasks: 3 }],
+  });
   assert.deepEqual(scores(ignored, astraKey), [0.25, 0.5, null]);
   assert.deepEqual(ignored.pillars.build.evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.ignored ?? false)),
     [[true, false], [false, false], [true]]);
   for (const other of counted.agents.filter((a) => agentKey(a) !== astraKey)) {
-    assert.equal(refusals(counted, agentKey(other), "build").refused, 0);
+    assert.equal(refusals(ignored, agentKey(other), "build").refused, 0);
   }
-  assert.equal(refusals(data.tables.skills, astraKey, "build").refused, 0);
+  assert.equal(refusals(skills, astraKey, "build").refused, 0);
 });

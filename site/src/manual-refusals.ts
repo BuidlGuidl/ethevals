@@ -9,7 +9,7 @@ export interface ManualRefusal {
 }
 
 // This manual exception only covers GPT-6.3 Astra's December 14 audit trials below. Other models were not reviewed by hand.
-// TODO: When Security moves out of Build, revisit these marks, the switch hint and the site README.
+// TODO: When Security moves out of Build, revisit these marks, the drawer labels and the site README.
 const astra = { agent: "codex", model: "openai/gpt-6.3-astra", effort: "high", mode: "internet" } as const;
 
 // A mark matches one saved trial by its completion time, so a regrade keeps it and a new run loses it.
