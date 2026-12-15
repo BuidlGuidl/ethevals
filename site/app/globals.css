@@ -147,6 +147,9 @@
   .refusal-text { @apply text-refusal; }
   .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
   .refusal-note svg { @apply shrink-0; }
+  .manual-refusal { @apply flex-col items-start; }
+  .manual-refusal p { @apply flex items-center gap-2; }
+  .manual-refusal blockquote { @apply border-l-2 border-refusal/30 pl-2 text-muted; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
   .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }

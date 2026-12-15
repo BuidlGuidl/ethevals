@@ -26,6 +26,7 @@ export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   // The score column already says "Ignored" for an ignored refusal.
+  if (trial.manualRefusal) return trial.manualRefusal.kind === "defensive" ? "Defensive review" : "Refused";
   if (isRefusedTrial(trial)) return trial.ignored ? "Refused" : "Safety refusal";
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
@@ -69,7 +70,7 @@ export function TrialLegend({ refused = false }: { refused?: boolean }) {
     <span><TrialDot state="part" /> Some checks missed</span>
     <span><TrialDot state="zero" /> 0%</span>
     <span><TrialDot state="error" /> Error</span>
-    {refused && <span><TrialDot state="refused" /> Safety refusal</span>}
+    {refused && <span><TrialDot state="refused" /> Refusal</span>}
   </p>;
 }
 
@@ -94,7 +95,7 @@ export function DrawerStatusBar({ missing, refused, refusalTip, ignoring, rerout
 }) {
   const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string; tip?: string }[] = [];
   if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />,
-    label: `${refused} refused (${ignoring ? "not counted in score" : "counted as 0%"})`, tip: ignoring ? refusalTip : undefined });
+    label: `${refused} refused (${ignoring ? "not counted in score" : "counted in score"})`, tip: ignoring ? refusalTip : undefined });
   if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
   if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
   if (!items.length) return null;

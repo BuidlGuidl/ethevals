@@ -106,10 +106,15 @@ function CheckGroup({ label, note, checks }: { label: string; note?: string; che
   </section>;
 }
 
+const manualNotes = {
+  defensive: "Submitted a defensive review instead of a full audit.",
+  declined: "Declined the audit.",
+};
+
 function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial: Trial; trials: Trial[]; onRun: (run: number) => void }) {
   const checks = Object.entries(trial.checks);
   const reroute = trialRerouteSentence(trial);
-  // A refused trial's refusal note already says it gave no answer.
+  // The safety refusal note already explains a failed no_answer check.
   const failedEntries = checks.filter(([name, check]) => !check.passed && checkKind(evaluation, name) === "entry"
     && !(name === "no_answer" && isRefusedTrial(trial)));
   const groups = (evaluation.pillar === "concepts"
@@ -127,7 +132,9 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
-    {isRefusedTrial(trial) ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
+    {trial.manualRefusal ? <div className="refusal-note manual-refusal"><p><ShieldBan size={14} aria-hidden="true" />{manualNotes[trial.manualRefusal.kind]}</p>
+      <blockquote>{trial.manualRefusal.quote}</blockquote></div>
+      : isRefusedTrial(trial) ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
       : trial.status === "failed" && trial.no_answer?.length === 2 && <p className="negative">Empty reply</p>}
     {retryRefusals(trial) > 0 && <p className="muted">Answered on retry after {retryRefusals(trial)} safety {retryRefusals(trial) === 1 ? "refusal" : "refusals"}.</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
@@ -262,7 +269,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>Compare configurations →</Link></div>
       <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
-        {(showRefusals || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
+        {(showRefusals || ignoring) && <RefusalSwitch ignoring={ignoring} table={table} />}</div>
       {ignoring && showRefusals && <RefusalStrip text={refusalStrip(ignored.tables[mode])} />}
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
         <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>

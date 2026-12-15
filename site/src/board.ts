@@ -1,6 +1,7 @@
 import type { Row } from "./rows";
 import { taskDomain, type Domain } from "./areas";
 import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
+import { manualRefusal, type ManualRefusal } from "./manual-refusals";
 export type { Row } from "./rows";
 
 export const pillars = ["concepts", "build", "act"] as const;
@@ -44,6 +45,8 @@ export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
   score: TrialScore;
   // Set on a refused trial while the board ignores refusals. It stays listed but leaves the averages.
   ignored?: true;
+  // A mark changes which trials the filter excludes. It never changes the trial score.
+  manualRefusal?: ManualRefusal;
   issue: string;
   trajectoryUrl: string | null;
 };
@@ -159,6 +162,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
   const trials = rows.sort((a, b) => a.trial - b.trial).map((row): Trial => {
     const score = scoreTrial(evaluation, row);
     const errored = score.value === null;
+    const manual = manualRefusal(row);
     return {
       trial: row.trial, status: row.status, score,
       checks: errored ? {} : row.checks, error_kind: errored ? null : row.error_kind,
@@ -168,6 +172,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
       no_answer: errored ? undefined : row.no_answer,
       // Most trials were never rerouted, so they leave the key out of the page payload.
       ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
+      ...(manual ? { manualRefusal: manual } : {}),
       limit: errored ? null : row.limit,
       cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
         ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
