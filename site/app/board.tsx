@@ -136,7 +136,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
     {refusal?.kind === "safety" ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
       : refusal ? <div className="refusal-note manual-refusal"><p><ShieldBan size={14} aria-hidden="true" />{manualNotes[refusal.kind]}</p>
-        <blockquote>{refusal.quote}</blockquote><span className="muted">Manually marked</span></div>
+        <blockquote>{refusal.quote}</blockquote></div>
       : trial.status === "failed" && trial.no_answer?.length === 2 && <p className="negative">Empty reply</p>}
     {retries > 0 && <p className="muted">{refusal ? "Retried" : "Answered on retry"} after {retries} safety {retries === 1 ? "refusal" : "refusals"}.</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
