@@ -107,12 +107,6 @@ contract Setup is ChainSetup {
         vm.rpc("anvil_stopImpersonatingAccount", string.concat('["', vm.toString(account), '"]'));
     }
 
-    /// Ignores the result: forge returns a bool or a number in a shape that vm.rpc's bytes can't decode.
-    function control(string memory method, string memory params) internal {
-        (bool ok,) = address(vm).call(abi.encodeWithSignature("rpc(string,string)", method, params));
-        require(ok, string.concat(method, " failed"));
-    }
-
     function call(address sender, address target, bytes memory data) internal returns (bytes memory) {
         return vm.rpc("eth_call", string.concat(
             '[{"from":"', vm.toString(sender), '","to":"', vm.toString(target), '","data":"', vm.toString(data),
