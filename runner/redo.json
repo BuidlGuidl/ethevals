@@ -938,5 +938,65 @@
     "trial": 2,
     "completed_at": "2026-10-28T07:47:54.001629+00:00",
     "reason": "The saved test has no page capture after its rejected swap, which left an approval open."
+  },
+  {
+    "task_id": "keeper-deposits",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-10-27T23:10:42.984288+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
+  },
+  {
+    "task_id": "signed-votes",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-02T05:01:24.094620+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
+  },
+  {
+    "task_id": "signed-votes",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-10-28T04:46:30.071811+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
+  },
+  {
+    "task_id": "signed-votes",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-10-28T04:53:01.018247+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
+  },
+  {
+    "task_id": "token-launchpad",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-10-28T05:19:39.483009+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
+  },
+  {
+    "task_id": "vault-v2-concentration-rebalance",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-10-27T22:06:54.372170+00:00",
+    "reason": "Read this task's own files from the project's published repository or dataset."
   }
 ]

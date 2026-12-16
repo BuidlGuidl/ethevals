@@ -89,7 +89,7 @@ The `[metadata.checks]` table stays outside the instruction, environment, and ch
 It counts toward Harbor's whole-folder task hash.
 Unknown files and settings count as environment inputs.
 A changed instruction or environment hash reruns every selected mode.
-A task can name old instructions whose saved trials still stand. See [Regrade saved work](#regrade-saved-work).
+A task can name old instructions and environments whose saved trials still stand. See [Regrade saved work](#regrade-saved-work).
 A changed checks hash plans a regrade, or a rerun when the saved work cannot support the changed checks.
 The board requires current instruction and environment hashes, plus the skills hash in skills mode.
 It keeps the saved result while its checks hash is behind.
@@ -108,6 +108,7 @@ Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
 `rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
+`repo_lookup` lists the project names, such as `buidlguidl/ethevals`, that the agent's tool-call arguments used, read from the same trajectory; messages, reasoning and tool outputs are left out. It is a flag for a maintainer to read, and changes no score ([ADR 0048](../docs/adr/0048-carry-environment-updates-and-flag-repo-lookups.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
 ## Regrade saved work
@@ -139,6 +140,9 @@ Before planning, rows on a mapped old instruction move onto the current one, whe
 A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is, in a regrade that fetches nothing and starts no container or judge.
 A carried error with a retry left keeps its retry count.
 A row already on the current instruction wins. Lint fails a claim that maps to an instruction the task no longer has, and the planner ignores it.
+`environments` maps old environment hashes the same way, for an environment change that can't change any saved trial, such as a renamed file in the shared chain image.
+A row whose instruction and environment are each current or mapped moves onto both current hashes, and a row with fewer carried hashes wins.
+See [ADR 0048](../docs/adr/0048-carry-environment-updates-and-flag-repo-lookups.md).
 The saved audit trials were screened locally before they carried over, and the flagged ones are in the redo list.
 This is a stopgap until task versions are settled. See [ADR 0039](../docs/adr/0039-fail-audit-trials-that-look-up-the-answers.md).
 Contract Build tasks with separate verifiers and no sidecars use Harbor's `trial regrade` on saved trial files.

@@ -107,7 +107,7 @@ The [token governor README](../tasks/build/token-governor/README.md) is a full e
 
 Write it the way a real person would send it. The board measures ordinary work, and an agent that knows how it's being checked can act differently.
 So keep the tests, the target, the criteria, and the solution out of it, and out of the files the agent starts with.
-Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch.
+Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch, or names the project (`ethevals`, `buidlguidl`), which leads an agent with the web to the task's own tests. A Dockerfile's `FROM ghcr.io/buidlguidl/ethevals-…` pin is allowed.
 
 If the tests import the agent's code, name the file, the contract, and the constructor, so the tests can find them.
 If the agent needs something setup made, like a wallet or a contract address, point it at `chain_context.json`.
@@ -613,7 +613,7 @@ memory_mb = 4096
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678 AS contracts
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80 AS contracts
 USER root
 WORKDIR /opt/governance
 COPY contracts/ ./
@@ -701,7 +701,7 @@ volumes:
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {ChainSetup} from "ethevals/ChainSetup.sol";  // (1)
+import {ChainSetup} from "chain/ChainSetup.sol";  // (1)
 
 contract Setup is ChainSetup {
     function run() external {
@@ -902,7 +902,7 @@ memory_mb = 4096
 The agent's container:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80
 WORKDIR /workspace
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
 ENTRYPOINT []
@@ -914,7 +914,7 @@ The link puts `chain_context.json` in the agent's folder. The image makes the li
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80
 USER root
 COPY setup/ /setup/
 RUN mkdir -p setup && cp /setup/*.sol setup/ && \
@@ -1296,7 +1296,7 @@ we should move the protocol's ownership and the treasury to. we're on foundry wi
 <summary><code>environment/Dockerfile</code> and <code>environment/foundry.toml</code></summary>
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80
 WORKDIR /workspace
 COPY --chown=agent:agent foundry.toml /workspace/foundry.toml
 COPY --chown=agent:agent src /workspace/src

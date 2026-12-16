@@ -109,8 +109,8 @@ def test_the_board_row_records_the_models_that_took_over(tmp_path):
         key: plain[key] for key in ("status", "checks", "rewards", "error_kind")}
 
 
-def test_a_regrade_keeps_the_rerouted_models_of_the_original_trial(tmp_path):
-    old = {**results_row(*recorded(tmp_path)), "rerouted_to": ["claude-opus-4-8"]}
+def test_a_regrade_keeps_the_rerouted_models_and_repo_lookups_of_the_original_trial(tmp_path):
+    old = {**results_row(*recorded(tmp_path)), "rerouted_to": ["claude-opus-4-8"], "repo_lookup": ["ethevals"]}
     job = tmp_path / "output/jobs/checked"
     shutil.copytree(RECORDED, job / "0")
     (job / "0/regrade-finished.json").write_text(json.dumps("2026-12-01T12:00:00Z"))
@@ -118,4 +118,5 @@ def test_a_regrade_keeps_the_rerouted_models_of_the_original_trial(tmp_path):
         "kind": "evidence", "source_row": old, "checks_hash": old["checks_hash"], "checks_inputs": old["checks_inputs"],
         "checks_generation": 1, "judge": None, "judge_paid_by": None, "judge_required": False, "retry": old["retry"]}]))
     row, = fold_rows([old], recover_regrades(tmp_path / "output"))
-    assert (row["regraded_at"], row["rerouted_to"]) == ("2026-12-01T12:00:00Z", ["claude-opus-4-8"])
+    assert (row["regraded_at"], row["rerouted_to"], row["repo_lookup"]) == (
+        "2026-12-01T12:00:00Z", ["claude-opus-4-8"], ["ethevals"])

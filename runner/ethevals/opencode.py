@@ -5,7 +5,7 @@ import shlex
 from harbor.agents.installed.opencode import OpenCode as HarborOpenCode
 from harbor.utils.env import is_sensitive_env_key
 
-PLUGIN = "ethevals-hide-keys.js"
+PLUGIN = "hide-keys.js"
 
 
 class OpenCode(HarborOpenCode):
