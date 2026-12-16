@@ -18,7 +18,7 @@
   --color-concepts: #8fa0ff;
   --color-build: #67c8f0;
   --color-act: #f09ad0;
-  --color-audit: #60dfca;
+  --color-security: #60dfca;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
   --font-terminal: var(--font-vt323), monospace;
   --font-diagram: var(--font-archivo), sans-serif;
@@ -165,13 +165,13 @@
   .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
   .trial-reroute-tip { @apply relative z-10; cursor: help; }
   /* The switch and its info icon sit at the right end of the toolbar. */
-  .audit-controls { @apply ml-auto inline-flex items-center gap-0.5; }
-  .audit-switch { @apply inline-flex min-h-[34px] items-center gap-2 text-xs text-muted; }
-  .audit-switch:hover, .audit-switch[aria-checked="true"] { @apply text-ink; }
-  .audit-switch-track { @apply relative inline-block h-4 w-7 shrink-0 border border-border-strong bg-tint transition-colors; }
-  .audit-switch-track span { @apply absolute left-0.5 top-0.5 h-2.5 w-2.5 bg-muted transition-transform; }
-  .audit-switch[aria-checked="true"] .audit-switch-track { @apply border-audit bg-audit/20; }
-  .audit-switch[aria-checked="true"] .audit-switch-track span { @apply translate-x-3 bg-audit; }
+  .security-controls { @apply ml-auto inline-flex items-center gap-0.5; }
+  .security-switch { @apply inline-flex min-h-[34px] items-center gap-2 text-xs text-muted; }
+  .security-switch:hover, .security-switch[aria-checked="true"] { @apply text-ink; }
+  .security-switch-track { @apply relative inline-block h-4 w-7 shrink-0 border border-border-strong bg-tint transition-colors; }
+  .security-switch-track span { @apply absolute left-0.5 top-0.5 h-2.5 w-2.5 bg-muted transition-transform; }
+  .security-switch[aria-checked="true"] .security-switch-track { @apply border-security bg-security/20; }
+  .security-switch[aria-checked="true"] .security-switch-track span { @apply translate-x-3 bg-security; }
   .table-note { @apply border-t border-border px-4 py-3 text-[11px] text-muted; }
   .read-note { @apply max-w-[1100px] border-t border-border pt-4 text-muted; }
   .read-note b { @apply text-ink; }
@@ -212,7 +212,7 @@
   .pillar-concepts { --pillar: var(--color-concepts); }
   .pillar-build { --pillar: var(--color-build); }
   .pillar-act { --pillar: var(--color-act); }
-  .pillar-audit { --pillar: var(--color-audit); }
+  .pillar-security { --pillar: var(--color-security); }
   .task-totals button[class*="pillar-"]:not([aria-pressed="true"]) .eyebrow { color: var(--pillar); }
   .task-totals button[class*="pillar-"][aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
   .task-areas.pillar-build button[aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
@@ -419,7 +419,8 @@
 }
 @media (max-width: 760px) {
   /* On narrow screens the toolbar wraps; the switch starts its own row on the left like the rest. */
-  .audit-controls { margin-left: 0; }
+  .security-controls { margin-left: 0; }
+  .tip-lines { gap: 6px; }
   .task-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .task-totals button:first-child { grid-column: 1 / -1; }
   .task-totals .task-number { font-size: 48px; }

@@ -15,7 +15,7 @@ const governor: Eval = {
   description: "Check a governor build.", instruction: "Build a token governor.", modes: ["internet"],
   checks: { test_quorum: "gate", test_delay: "gate", snapshot: "judgment", late_votes: "judgment" },
 };
-const audit: Eval = { ...governor, id: "audit", pillar: "audit", checks: { finding_a: "judgment", finding_b: "judgment" } };
+const audit: Eval = { ...governor, id: "audit", pillar: "security", checks: { finding_a: "judgment", finding_b: "judgment" } };
 const concepts: Eval = { ...governor, id: "units", pillar: "concepts", checks: undefined };
 const pass = { passed: true, reason: "Matches." }, fail = { passed: false, reason: "Differs." };
 const mixed = { compile: pass, test_quorum: pass, test_delay: pass, snapshot: pass, late_votes: fail };
@@ -74,7 +74,7 @@ test("task and pillar scores average their scored entries, and Overall weights p
   const table = buildBoard([governor, audit, concepts], rows).tables.internet;
   const key = agentKey(agent), summary = table.summaries[key];
   assert.equal(table.pillars.build.evals[0].cells[key].score, 0.875);
-  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, audit: 0.5, concepts: 0, act: null });
+  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, security: 0.5, concepts: 0, act: null });
 });
 
 test("leaderboard, Compare and matrix use percentages and the matrix hint lists each trial", () => {

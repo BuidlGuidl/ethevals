@@ -16,7 +16,7 @@ from test_jobs import job_config
 from test_regrade import saved_trial
 
 ROOT = Path(__file__).resolve().parents[2]
-TASK = ROOT / "tasks/audit/audit-the-compact"
+TASK = ROOT / "tasks/security/audit-the-compact"
 CLAIM = json.loads((TASK / "tests/regrade-from.json").read_text())
 OLD_INSTRUCTION, = CLAIM["instructions"]
 OLD_CHECKS = "sha256:c5f002184baf5c069e3b87597a793d34aabf573e653240c99fb2fd7dd23ed244"
@@ -82,7 +82,7 @@ def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_
 
 def edited_task(tmp_path, name, line):
     """A scratch copy of the-compact with one more line in one file."""
-    task = tmp_path / "tasks/audit/audit-the-compact"
+    task = tmp_path / "tasks/security/audit-the-compact"
     shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__"))
     (task / name).write_text((task / name).read_text() + line)
     return task

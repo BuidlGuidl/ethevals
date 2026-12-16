@@ -422,13 +422,13 @@ test("list rows have one task button and Overall groups them under pillar headin
 test("the matrix filters by pillar and area without changing the leaderboard", () => {
   const data = buildBoard([evaluation,
     { ...evaluation, id: "reentrancy", title: "Reentrancy", area: "Audits" },
-    { ...evaluation, id: "review", title: "Review", pillar: "audit", area: "Audits", modes: ["internet"] },
+    { ...evaluation, id: "review", title: "Review", pillar: "security", area: "Audits", modes: ["internet"] },
   ], [row()]);
   for (const [query, titles] of [
     ["area=Audits", ["Reentrancy", "Review"]],
     ["pillar=concepts&area=Audits", ["Reentrancy"]],
-    ["pillar=audit", ["Review"]],
-    ["pillar=audit&audit=0", ["Units", "Reentrancy"]],
+    ["pillar=security", ["Review"]],
+    ["pillar=security&security=0", ["Units", "Reentrancy"]],
     ["evals=vanilla", ["Units", "Reentrancy"]],
     ["area=unknown", ["Units", "Reentrancy", "Review"]],
     ["pillar=build&area=Audits", []],
@@ -437,20 +437,20 @@ test("the matrix filters by pillar and area without changing the leaderboard", (
     const matrix = html.slice(html.indexOf('id="evals"'));
     assert.deepEqual([...matrix.matchAll(/class="eval-title">([^<]+)/g)].map((match) => match[1]), titles);
     assert.match(matrix, /aria-label="Filter by pillar".*aria-label="Filter by area"/s);
-    if (query === "evals=vanilla") assert.match(matrix, /disabled="">Audit <span>0<\/span>/);
+    if (query === "evals=vanilla") assert.match(matrix, /disabled="">Security <span>0<\/span>/);
     if (!titles.length) assert.match(matrix, /No tasks match these filters\..*Clear filters/s);
     assert.ok(html.includes("agent-a / model-a. 100%. Open details."));
     assert.doesNotMatch(html, /Filter by domain/);
   }
 });
 
-test("a legacy Build drawer link follows a moved Audit trial", () => {
-  const audit: Eval = { ...evaluation, id: "audit-cap-labs", pillar: "audit" };
+test("a legacy Build drawer link follows a moved Security trial", () => {
+  const audit: Eval = { ...evaluation, id: "audit-cap-labs", pillar: "security" };
   const data = buildBoard([audit], [row({ task_id: "audit-cap-labs" })]);
   const legacy = { agent: agentKey(agent), mode: "internet", pillar: "build", eval: "build/audit-cap-labs", list: true, run: 1 };
   const d = JSON.stringify(legacy);
   assert.deepEqual(decodeSelection(new URLSearchParams({ d }), data), {
-    agent, mode: "internet", evaluation: data.evaluations["audit-cap-labs"], pillar: "audit", fromList: true, run: 1,
+    agent, mode: "internet", evaluation: data.evaluations["audit-cap-labs"], pillar: "security", fromList: true, run: 1,
   });
   assert.equal(decodeSelection(new URLSearchParams({ d: JSON.stringify({ ...legacy, pillar: "act" }) }), data), null);
 });

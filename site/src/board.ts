@@ -4,7 +4,7 @@ import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
 import { manualRefusal, type ManualRefusal } from "./manual-refusals";
 export type { Row } from "./rows";
 
-export const pillars = ["concepts", "build", "act", "audit"] as const;
+export const pillars = ["concepts", "build", "act", "security"] as const;
 export type Pillar = (typeof pillars)[number];
 export type Mode = "vanilla" | "internet" | "skills";
 export const layers = ["contracts", "frontend", "backend"] as const;
@@ -200,7 +200,7 @@ function configurationSummary({ pillars: rows, visible }: Table, key: string): C
   const trials = visible.flatMap((pillar) => rows[pillar].evals.flatMap((entry) => entry.cells[key].trials));
   const scored = trials.filter((trial) => trial.status !== "error");
   const overall = weightedOverall(visible.map((pillar) => ({ score: rows[pillar].cells[key].score, tasks: pillarTasks(rows[pillar], key) })));
-  const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null, audit: null };
+  const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null, security: null };
   for (const pillar of visible) scores[pillar] = rows[pillar].cells[key].score;
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
@@ -257,8 +257,8 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
   });
 }
 
-export function withoutAudit(data: BoardData): BoardData {
-  return summarize(data, pillars.filter((pillar) => pillar !== "audit"));
+export function withoutSecurity(data: BoardData): BoardData {
+  return summarize(data, pillars.filter((pillar) => pillar !== "security"));
 }
 
 function summarize(data: Omit<BoardData, "lifts">, visible: readonly Pillar[] = pillars): BoardData {
@@ -270,7 +270,7 @@ function summarize(data: Omit<BoardData, "lifts">, visible: readonly Pillar[] = 
   }
   const lifts: BoardData["lifts"] = {};
   for (const key of Object.keys(tables.internet.summaries)) {
-    const lift: ConfigurationSummary["scores"] = { overall: null, concepts: null, build: null, act: null, audit: null };
+    const lift: ConfigurationSummary["scores"] = { overall: null, concepts: null, build: null, act: null, security: null };
     for (const pillar of visible) {
       const internet = tables.internet.pillars[pillar].evals;
       const skills = tables.skills.pillars[pillar].evals;

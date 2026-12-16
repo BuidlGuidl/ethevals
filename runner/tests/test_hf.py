@@ -18,15 +18,15 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_export_uses_pillar_folders_and_pillar_free_registry_names(tmp_path):
     tasks = ROOT / "tasks"
     write_hf([tasks / name for name in ("concepts/agent-registries", "build/swap-page", "act/treasury-eth-sale",
-                                         "audit/audit-cap-labs")], tmp_path)
+                                         "security/audit-cap-labs")], tmp_path)
     dataset, = json.loads((tmp_path / "registry.json").read_text())
     assert dataset["tasks"] == [
         {"name": "buidlguidl/treasury-eth-sale", "path": "tasks/act--treasury-eth-sale"},
-        {"name": "buidlguidl/audit-cap-labs", "path": "tasks/audit--audit-cap-labs"},
         {"name": "buidlguidl/swap-page", "path": "tasks/build--swap-page"},
         {"name": "buidlguidl/agent-registries", "path": "tasks/concepts--agent-registries"},
+        {"name": "buidlguidl/audit-cap-labs", "path": "tasks/security--audit-cap-labs"},
     ]
-    assert (tmp_path / "tasks/audit--audit-cap-labs/task.toml").is_file()
+    assert (tmp_path / "tasks/security--audit-cap-labs/task.toml").is_file()
 
 
 def test_editor_files_change_neither_task_identity_nor_export(tmp_path):

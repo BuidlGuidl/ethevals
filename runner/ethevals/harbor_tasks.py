@@ -67,7 +67,7 @@ def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
 
     tags = metadata.get("checks")
     if not isinstance(tags, dict):
-        raise ValueError(f"{settings}: Build, Act and Audit tasks must declare a metadata.checks table")
+        raise ValueError(f"{settings}: Build, Act and Security tasks must declare a metadata.checks table")
     for name, tag in tags.items():
         if not name.strip():
             raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
@@ -131,8 +131,8 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
-    if path.parent.name not in {"concepts", "build", "act", "audit"}:
-        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or audit")
+    if path.parent.name not in {"concepts", "build", "act", "security"}:
+        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or security")
     if task.config.metadata.get("pillar") != path.parent.name:
         raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
     if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):

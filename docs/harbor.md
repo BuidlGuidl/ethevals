@@ -136,10 +136,10 @@ RewardKit alone writes `reward.json` and `reward-details.json` under `/logs/veri
 Rows and free checks read those files; additional reward dimensions remain available.
 The free check requires every oracle check to pass and at least one nop check to fail.
 Both runs must report the same check names.
-For Build, Act and Audit tasks, each reported check needs a tag in `[metadata.checks]`, except entry checks.
+For Build, Act and Security tasks, each reported check needs a tag in `[metadata.checks]`, except entry checks.
 The free check removes criteria, so it checks only the names other tools report. Lint checks the criteria names.
 A tag that matches no reported check and no criterion fails the free check.
-On a Build, Act or Audit task, the nop run must fail a gate check or an entry check.
+On a Build, Act or Security task, the nop run must fail a gate check or an entry check.
 If a host variable is unset, the free check skips both runs for that task.
 Missing records, execution errors, or rewards that disagree with checks fail the command.
 
@@ -239,7 +239,7 @@ Both commands require an empty output directory.
 The export copies exactly the files Harbor's packager counts, with their bytes unchanged.
 The board's task hash is Harbor's `sha256:` package digest.
 Saved board trials must carry the same digest in `lock.json` as their plan.
-Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/audit--audit-cap-labs/`.
+Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/security--audit-cap-labs/`.
 Registry entries use `[task].name`, which Harbor also reads from the copied task.
 Harbor 0.28.0 discovers immediate children there when `--repo` has no dataset selector.
 `registry.json` also supplies the explicit `ethevals@1.0` dataset entry.

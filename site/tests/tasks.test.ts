@@ -44,7 +44,7 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
     { text: "Concepts2", pressed: false, disabled: false },
     { text: "Build2", pressed: false, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
-    { text: "Audit0", pressed: false, disabled: false },
+    { text: "Security0", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by area"), [
     { text: "Lending 2", pressed: false, disabled: false },
@@ -68,19 +68,19 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
 
 test("the Tasks page renders zero counts and an empty state from an empty catalog", () => {
   const html = renderToStaticMarkup(createElement(Tasks, { tasks: [] }));
-  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Concepts0", "Build0", "Act0", "Audit0"]);
+  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Concepts0", "Build0", "Act0", "Security0"]);
   assert.ok(html.includes("No tasks yet."));
 });
 
-test("Audit and Concepts can share an area and link to different folders", (t) => {
+test("Security and Concepts can share an area and link to different folders", (t) => {
   const [base] = taskCatalog(t).evals;
   const tasks = [
     { ...base, id: "reentrancy", title: "Reentrancy", pillar: "concepts" as const, area: "Audits" },
-    { ...base, id: "audit-cap-labs", title: "Audit CAP Labs", pillar: "audit" as const, area: "Audits" },
+    { ...base, id: "audit-cap-labs", title: "Audit CAP Labs", pillar: "security" as const, area: "Audits" },
   ];
-  const html = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams("pillar=audit&area=Audits") }));
+  const html = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams("pillar=security&area=Audits") }));
   assert.deepEqual(titles(html), ["Audit CAP Labs"]);
-  assert.match(html, /tasks\/audit\/audit-cap-labs\/README.md/);
+  assert.match(html, /tasks\/security\/audit-cap-labs\/README.md/);
   assert.doesNotMatch(html, /Filter by domain|Filter Build tasks by layer/);
 });
 
@@ -93,7 +93,7 @@ test("a shared pillar and area URL renders matching tasks and counts for each fi
     { text: "Concepts0", pressed: false, disabled: false },
     { text: "Build1", pressed: true, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
-    { text: "Audit0", pressed: false, disabled: false },
+    { text: "Security0", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by area"), [
     { text: "Lending 1", pressed: true, disabled: false },
@@ -112,7 +112,7 @@ test("a pillar URL keeps every area visible and disables an area without matchin
     { text: "Tokens 0", pressed: false, disabled: true },
   ]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => [button.text, button.pressed]),
-    [["Total tasks5", false], ["Concepts2", false], ["Build2", false], ["Act1", true], ["Audit0", false]]);
+    [["Total tasks5", false], ["Concepts2", false], ["Build2", false], ["Act1", true], ["Security0", false]]);
 });
 
 test("an area URL counts its tasks in each pillar", (t) => {
@@ -120,7 +120,7 @@ test("an area URL counts its tasks in each pillar", (t) => {
     query: new URLSearchParams("area=Lending") }));
   assert.deepEqual(titles(html), ["Zebra vault", "Supply tokens"]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text),
-    ["Total tasks2", "Concepts0", "Build1", "Act1", "Audit0"]);
+    ["Total tasks2", "Concepts0", "Build1", "Act1", "Security0"]);
   assert.deepEqual(buttons(html, "Filter by area").map((button) => [button.text, button.pressed]),
     [["Lending 2", true], ["Tokens 1", false]]);
 });

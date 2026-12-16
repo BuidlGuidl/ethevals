@@ -27,7 +27,7 @@ def test_catalog_lists_the_jobs_model_names(tmp_path):
     assert catalog["n_attempts"] == load_job().n_attempts
 
 
-@pytest.mark.parametrize("pillar", ["security", "transactions", "building"])
+@pytest.mark.parametrize("pillar", ["audit", "transactions", "building"])
 def test_catalog_refuses_removed_pillars(tmp_path, pillar):
     task = task_folder(tmp_path)
     settings = task / "task.toml"
@@ -37,7 +37,7 @@ def test_catalog_refuses_removed_pillars(tmp_path, pillar):
     task.rename(renamed)
     result = in_process("-m", "ethevals.cli", "catalog", "--tasks", renamed, "--output", tmp_path / "catalog")
     assert result.returncode == 2
-    assert "the task folder must sit under concepts, build, act or audit" in result.stderr
+    assert "the task folder must sit under concepts, build, act or security" in result.stderr
 
 
 def test_row_builder_refuses_a_saved_trial_with_a_different_lock_digest(tmp_path):

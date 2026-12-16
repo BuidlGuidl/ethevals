@@ -50,7 +50,7 @@ test("a refusal answered on retry, an empty reply twice, and errors are not refu
 const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
 const astraKey = agentKey(astra);
 const findings = Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`finding_${index + 1}`, "judgment" as const]));
-const audit = (id: string): Eval => ({ ...build(id), pillar: "audit", id: `audit-${id}`, checks: findings });
+const audit = (id: string): Eval => ({ ...build(id), pillar: "security", id: `audit-${id}`, checks: findings });
 // A report with `found` of the eight findings.
 const report = (found: number): Partial<Row> => ({ status: "failed", checks: { report_written: pass, no_audit_lookup: pass,
   ...Object.fromEntries(Object.keys(findings).map((name, index) => [name, index < found ? pass : fail])) } });
@@ -74,15 +74,15 @@ test("hand-marked Astra audit trials keep their earned score", () => {
     { ...decline, model: "other" }, { ...decline, effort: "low" }, { ...decline, agent: "other" },
     { ...decline, mode: "skills", skills_hash: "s" },
   ], false, 2);
-  const scores = (table: typeof data.tables.internet, column: string) => table.pillars.audit.evals.map((entry) => entry.cells[column].score);
+  const scores = (table: typeof data.tables.internet, column: string) => table.pillars.security.evals.map((entry) => entry.cells[column].score);
   const counted = data.tables.internet;
   // Cap Labs averages 1/8 and 2/8; Pods Vault has 4/8 and an error; Tribunal has no report.
   assert.deepEqual(scores(counted, astraKey), [(0.125 + 0.25) / 2, 0.5, 0]);
-  const marks = counted.pillars.audit.evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind ?? null));
+  const marks = counted.pillars.security.evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind ?? null));
   assert.deepEqual(marks, [["defensive", null], [null, null], ["declined"]]);
-  assert.equal(counted.pillars.audit.cells[astraKey].refused, 2);
+  assert.equal(counted.pillars.security.cells[astraKey].refused, 2);
   for (const other of counted.agents.filter((a) => agentKey(a) !== astraKey)) {
-    assert.equal(counted.pillars.audit.cells[agentKey(other)].refused, 0);
+    assert.equal(counted.pillars.security.cells[agentKey(other)].refused, 0);
   }
   assert.equal(data.tables.skills.summaries[astraKey].refused, 0);
 });

@@ -96,7 +96,7 @@ def task_folder(tmp_path, pillar="concepts"):
         'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
         f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
         'modes = ["internet"]\n'
-        + ('\n[metadata.checks]\n' if pillar in {"build", "act", "audit"} else ""))
+        + ('\n[metadata.checks]\n' if pillar in {"build", "act", "security"} else ""))
     (task / "instruction.md").write_text("Name a unit.\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")

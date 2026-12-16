@@ -30,18 +30,18 @@ def test_display_metadata_and_check_tags_leave_all_three_hashes_unchanged(tmp_pa
     assert (changed["instruction_hash"], changed["checks_hash"]) == (before["instruction_hash"], before["checks_hash"])
 
 
-def test_moving_a_build_to_audit_keeps_the_legacy_trial(tmp_path):
+def test_moving_a_build_to_security_keeps_the_legacy_trial(tmp_path):
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path, pillar="build")
     row, = plan([task], config, [], n_attempts=1)["missing"]
     row.update(schema_version=8, task_id="build/question", status="passed")
     path = tmp_path / "rows.jsonl"
     write_rows(path, [row])
-    moved = tmp_path / "tasks/audit/question"
+    moved = tmp_path / "tasks/security/question"
     moved.parent.mkdir()
     task.rename(moved)
     settings = moved / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "audit"\narea = "Audits"'))
+    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "security"\narea = "Audits"'))
     saved = previous_rows(tmp_path, path)
     report = plan([moved], config, saved, n_attempts=1)
     write_rows(path, saved)

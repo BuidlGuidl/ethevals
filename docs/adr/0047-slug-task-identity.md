@@ -5,6 +5,7 @@ status: accepted
 # Identify each task by its folder name
 
 A task's ID is its slug, the folder name alone. Every slug must be unique across all pillars.
+The CAP Labs audit moved to [Security](0046-four-pillars-concepts-build-act-security.md) at `tasks/security/audit-cap-labs/`.
 The runner writes `audit-cap-labs` for a new trial. The runner and board read `build/audit-cap-labs` as the same ID.
 Old rows keep their original IDs, Harbor digests and links.
 

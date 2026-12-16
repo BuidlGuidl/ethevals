@@ -23,7 +23,7 @@ def empty_reply(tmp_path, pillar):
 
 
 def test_only_an_empty_concepts_reply_counts_as_no_answer(tmp_path):
-    folder, item = empty_reply(tmp_path, "audit")
+    folder, item = empty_reply(tmp_path, "security")
     assert results_row(folder, item)["no_answer"] == []
     del item["task_path"]
     with pytest.raises(ValueError, match="task_path"):

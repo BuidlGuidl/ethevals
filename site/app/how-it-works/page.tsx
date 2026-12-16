@@ -8,7 +8,7 @@ const scope = {
   concepts: "Concepts tasks ask questions about Ethereum. A bare model or an agent answers, and the verifier checks the reply.",
   build: "The agent writes contracts, pages, or apps, and the tests run what it wrote.",
   act: "The agent acts on a chain. It sends transactions, or writes a script that sends them, and the tests check what changed.",
-  audit: "The agent reviews code and writes a report. The verifier checks which known bugs it found and explained.",
+  security: "The agent reviews code and writes a report. The verifier checks which known bugs it found and explained.",
 };
 const evalFiles = [
   ["├──", "task.toml", "settings, description, and modes"],

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildBoard, withoutAudit, skillLift, type Eval, type Row } from "./board";
+import { buildBoard, withoutSecurity, skillLift, type Eval, type Row } from "./board";
 
 const task = (id: string, pillar: Eval["pillar"]): Eval => ({ id, hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   title: id, pillar, description: "", instruction: "", modes: ["internet", "skills"] });
@@ -13,15 +13,15 @@ const overall = (evals: Eval[], rows: Row[], model = "m") => buildBoard(evals, r
 const run = (evals: Eval[], status: Partial<Record<Eval["pillar"], Row["status"]>>, model = "m") =>
   evals.filter((evaluation) => status[evaluation.pillar]).map((evaluation) => trial(model, evaluation.id, status[evaluation.pillar]!));
 
-test("turning off Audit gives both configurations the same 41 tasks instead of 57", () => {
-  const evals = [...tasks("concepts", 25), ...tasks("build", 9), ...tasks("act", 7), ...tasks("audit", 16)];
+test("turning off Security gives both configurations the same 41 tasks instead of 57", () => {
+  const evals = [...tasks("concepts", 25), ...tasks("build", 9), ...tasks("act", 7), ...tasks("security", 16)];
   const board = buildBoard(evals, [
-    ...run(evals, { concepts: "passed", build: "failed", act: "passed", audit: "failed" }),
-    ...run(evals, { concepts: "failed", build: "passed", act: "failed", audit: "passed" }, "other"),
+    ...run(evals, { concepts: "passed", build: "failed", act: "passed", security: "failed" }),
+    ...run(evals, { concepts: "failed", build: "passed", act: "failed", security: "passed" }, "other"),
   ]);
   const scores = (data: typeof board) => Object.values(data.tables.internet.summaries).map((s) => [s.total, s.scores.overall]);
   assert.deepEqual(scores(board), [[57, 32 / 57], [57, 25 / 57]]);
-  assert.deepEqual(scores(withoutAudit(board)), [[41, 32 / 41], [41, 9 / 41]]);
+  assert.deepEqual(scores(withoutSecurity(board)), [[41, 32 / 41], [41, 9 / 41]]);
 });
 
 test("Overall caps each pillar at 25 tasks, so 50/25/25 tasks give equal thirds", () => {
@@ -64,10 +64,10 @@ test("the board publishes summaries, costs and paired lifts for each configurati
   const board = buildBoard(evals, [base, { ...base, task_id: "b", task_hash: "b", instruction_hash: "b", environment_hash: "b", checks_hash: "b", status: "failed" },
     { ...base, mode: "skills", skills_hash: "pack" }, { ...base, mode: "skills", skills_hash: "pack", task_id: "b", task_hash: "b", instruction_hash: "b", environment_hash: "b", checks_hash: "b" }]);
   assert.deepEqual(board.tables.internet.summaries['["m","h",null]'], {
-    scores: { overall: 0.5, concepts: 1, act: null, audit: null, build: 0 },
+    scores: { overall: 0.5, concepts: 1, act: null, security: null, build: 0 },
     medianTokens: 100, refused: 0, passed: 1, total: 2, errors: 0, missing: 0, cost: 1, tokens: 200, subscription: false,
   });
-  assert.deepEqual(board.lifts['["m","h",null]'], { overall: 50, concepts: 0, act: null, audit: null, build: 100 });
+  assert.deepEqual(board.lifts['["m","h",null]'], { overall: 50, concepts: 0, act: null, security: null, build: 100 });
   assert.deepEqual(board.counts, { evals: 2, agents: 1, runs: 4 });
 });
 
@@ -79,6 +79,6 @@ test("lift pairs tasks when skills covers a strict subset of Internet results", 
     model_cost_usd: 0.5, judge_cost_usd: 0, total_tokens: 100, total_seconds: 10, working_seconds: 8, paid_by: "api_key", judge: null, judge_paid_by: null, cost_source: "harbor", trajectory_url: null };
   const internet: Row[] = [base, { ...base, task_id: "b", status: "passed" }, { ...base, task_id: "c" }];
   const board = buildBoard(evals, [...internet, { ...base, mode: "skills" }, { ...base, mode: "skills", task_id: "c", status: "passed" }]);
-  assert.deepEqual(board.lifts['["m","h",null]'], { overall: 100 / 3, concepts: 0, act: null, audit: null, build: 100 });
-  assert.deepEqual(buildBoard(evals, internet).lifts['["m","h",null]'], { overall: null, concepts: null, act: null, audit: null, build: null });
+  assert.deepEqual(board.lifts['["m","h",null]'], { overall: 100 / 3, concepts: 0, act: null, security: null, build: 100 });
+  assert.deepEqual(buildBoard(evals, internet).lifts['["m","h",null]'], { overall: null, concepts: null, act: null, security: null, build: null });
 });

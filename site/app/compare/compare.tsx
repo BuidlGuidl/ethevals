@@ -8,7 +8,7 @@ import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
 import { Hint, RefusalMark, RefusalRatio, RerouteMark, formulas, percent, pp } from "../../components/scores";
 import { refusalLines, sentences } from "../../src/refusals";
-import { AuditSwitch, useAuditView } from "../../components/audit-switch";
+import { SecuritySwitch, useSecurityView } from "../../components/security-switch";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { updateQuery, useQuery } from "../../components/url-state";
@@ -19,7 +19,7 @@ export default function Compare({ data }: { data: BoardData }) {
 }
 
 export function Comparison({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const { data, included, search } = useAuditView(base, query);
+  const { data, included, search } = useSecurityView(base, query);
   const mode = readMode(query.get("mode"));
   const table = data.tables[mode];
   const reroute = (agent: Agent, scope: "overall" | Pillar) => boardRerouteLines(table, agentKey(agent), scope);
@@ -38,7 +38,7 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${search}`}>← Back to results</Link></div>
     <div className="toolbar"><ModeToggle mode={mode} onChange={(value) => updateQuery({ mode: value, pick: JSON.stringify(chosen) })} />
-      <p className="muted">{modeHints[mode]}</p>{table.pillars.audit.evals.length > 0 && <AuditSwitch included={included} />}</div>
+      <p className="muted">{modeHints[mode]}</p>{table.pillars.security.evals.length > 0 && <SecuritySwitch included={included} />}</div>
     {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length}/5 selected</span></summary>
       <ToggleGroup type="multiple" className="configuration-picks grid border-0" value={chosen}
       onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Configurations to compare">
@@ -57,7 +57,7 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
             const note = cell && refusalLines(cell.refused);
             const route = metric.scope && reroute(selected[index], metric.scope);
             return <td key={agentKey(selected[index])} className={scored.length > 1 && value !== null && value === best ? "best" : ""}>
-              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && (metric.scope === "audit" && cell ?
+              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && (metric.scope === "security" && cell ?
                 <Hint bullets={note}><span tabIndex={0} role="img" aria-label={sentences(note)}><RefusalRatio ratio={`${cell.refused}/${cell.total}`} /></span></Hint>
                 : <RefusalMark lines={note} inline />)}
               {route && <RerouteMark lines={route} inline />}</td>;

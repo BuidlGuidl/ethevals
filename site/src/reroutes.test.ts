@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentKey, buildBoard, withoutAudit, type Eval, type Row } from "./board";
+import { agentKey, buildBoard, withoutSecurity, type Eval, type Row } from "./board";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence, trialRerouteShort } from "./reroutes";
 
 const agent = { model: "anthropic/claude-fable-5-2", agent: "claude-code", effort: "high" };
@@ -44,11 +44,11 @@ test("a rerouted trial is one that kept its score and names another model", () =
   assert.deepEqual(cell("concepts", 0).trials.map(isReroutedTrial), [false, false]);
 });
 
-test("removing Audit removes its reroutes from Overall", () => {
-  const audit: Eval = { ...x, pillar: "audit" };
-  const data = buildBoard([audit, concepts], [row(audit, 1, { ...refusedTwice, ...opus }), row(concepts, 1)]);
+test("removing Security removes its reroutes from Overall", () => {
+  const security: Eval = { ...x, pillar: "security" };
+  const data = buildBoard([security, concepts], [row(security, 1, { ...refusedTwice, ...opus }), row(concepts, 1)]);
   assert.equal(reroutedCount(data.tables.internet, key, "overall"), 1);
-  assert.equal(reroutedCount(withoutAudit(data).tables.internet, key, "overall"), 0);
+  assert.equal(reroutedCount(withoutSecurity(data).tables.internet, key, "overall"), 0);
 });
 
 test("board lines say how many tasks in the scope had a reroute, then that reroutes count", () => {

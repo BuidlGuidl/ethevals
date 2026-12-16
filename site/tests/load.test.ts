@@ -37,7 +37,7 @@ function fixture(t: TestContext, tasks: unknown[] = [evaluation], models = ["mod
   } };
 }
 
-test("the 32 Astra trials recorded under Build keep all 29 manual marks in Audit", (t) => {
+test("the 32 Astra trials recorded under Build keep all 29 manual marks in Security", (t) => {
   // Completion times of trials 1 and 2 on December 14, 2026. Later reruns can replace the public rows.
   const times = [
     ["1inch-swapvm", "07:48:36.168148", "07:49:25.429057"],
@@ -58,7 +58,7 @@ test("the 32 Astra trials recorded under Build keep all 29 manual marks in Audit
     ["uniswap-tribunal", "08:15:01.779589", "08:15:52.507724"],
   ];
   const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
-  const tasks = times.map(([name]) => ({ ...evaluation, id: `audit-${name}`, pillar: "audit", area: "Audits", checks: { finding: "judgment" } }));
+  const tasks = times.map(([name]) => ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
   const f = fixture(t, tasks, [model], 2);
   f.write(times.flatMap(([name, ...trials]) => trials.map((time, index) => ({
     task_id: `build/audit-${name}`, trial: index + 1, model, agent: "codex", completed_at: `2026-12-14T${time}+00:00`,
@@ -66,7 +66,7 @@ test("the 32 Astra trials recorded under Build keep all 29 manual marks in Audit
   }))));
   const board = loadBoard({}, f.site);
   assert.equal(board.evaluations["audit-cap-labs"].area, "Audits");
-  const { cells, evals } = board.tables.internet.pillars.audit;
+  const { cells, evals } = board.tables.internet.pillars.security;
   assert.equal(cells[astraKey].score, 1);
   assert.deepEqual([cells[astraKey].refused, cells[astraKey].total], [29, 32]);
   const marks = evals.flatMap((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind));
@@ -87,7 +87,7 @@ test("the catalog rejects unknown check tag values", (t) => {
   assert.throws(() => loadCatalog(f.catalog), /cannot load task catalog/);
 });
 
-for (const pillar of ["build", "act", "audit"]) {
+for (const pillar of ["build", "act", "security"]) {
   test(`the board rejects current ${pillar} rows with untagged checks and accepts older rows`, (t) => {
     const id = "token";
     const f = fixture(t, [{ ...evaluation, id, pillar, checks: { acceptance: "gate", missing: "judgment" } }]);

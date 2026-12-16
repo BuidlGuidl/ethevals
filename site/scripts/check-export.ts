@@ -15,7 +15,7 @@ assert.equal((html.match(/aria-checked="true"[^>]*>Internet<\/button>/g) ?? []).
 const comparison = readFileSync("out/compare/index.html", "utf8");
 for (const page of [html, comparison]) {
   if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
-  else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Audit<\/button>/);
+  else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
@@ -26,7 +26,7 @@ assert.ok(how.includes("<h1>Automated, open tasks for AI on Ethereum</h1>"));
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(sections, ["hw-pipe", "hw-pillars", "hw-eval", "hw-run", "hw-add"]);
 const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-eval"'));
-assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Audit</h3>"));
+assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>"));
 assert.ok(modes.includes('<h3>Three ways to run a task</h3>') && modes.includes('class="modes-grid"'));
 assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
 assert.ok(modes.includes('<article class="model-only">'));

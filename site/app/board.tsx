@@ -17,7 +17,7 @@ import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, mon
 import { DrawerStatusBar, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { updateQuery, useQuery } from "../components/url-state";
 import { isRefusedTrial, refusalLines, retryRefusals, sentences, trialRefusal } from "../src/refusals";
-import { AuditSwitch, useAuditView } from "../components/audit-switch";
+import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
 import { checkKind } from "../src/scoring";
@@ -198,17 +198,17 @@ export default function Board({ data }: { data: BoardData }) {
 }
 
 export function Results({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const { data, included, search } = useAuditView(base, query);
+  const { data, included, search } = useSecurityView(base, query);
   const mode = readMode(query.get("mode"));
   const evalsMode = readMode(query.get("evals"));
   const [chosenSort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
-  const sort = !included && chosenSort.key === "audit" ? { key: "overall" as const, ascending: false } : chosenSort;
+  const sort = !included && chosenSort.key === "security" ? { key: "overall" as const, ascending: false } : chosenSort;
   const pushed = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   const selection = decodeSelection(query, data);
   useEffect(() => { if (!selection) opener.current?.focus({ preventScroll: true }); }, [selection]);
   const table = data.tables[mode];
-  const hasAudit = table.pillars.audit.evals.length > 0;
+  const hasSecurity = table.pillars.security.evals.length > 0;
   const matrixTable = data.tables[evalsMode];
   const tasks = matrixTable.visible.flatMap((pillar) => matrixTable.pillars[pillar].evals.map((entry) => data.evaluations[entry.id]));
   const filters = taskFilters(tasks, query, matrixTable.visible);
@@ -240,12 +240,12 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> agents</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">We test agents and bare models on Ethereum work. You can read the tasks and follow each trial.</p>
-      <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Concepts</b>, <b>Build</b>, <b>Act</b>, and <b>Audit</b>.</p>
+      <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Concepts</b>, <b>Build</b>, <b>Act</b>, and <b>Security</b>.</p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>
       <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
-        {hasAudit && <AuditSwitch included={included} />}</div>
+        {hasSecurity && <SecuritySwitch included={included} />}</div>
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
         <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>
           <colgroup><col className="config-col" />{columns.map(([key]) => <col key={key} className="score-col" />)}</colgroup>
@@ -262,12 +262,12 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     empty={key !== "overall" && table.pillars[key].cells[agentKey(agent)].state === "empty" ? "No tasks yet" : summary.errors ? "No scored trials" : "No trials yet"}
                     missing={summary.missing}
                     onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} refusal={refusalLines(summary.refused)}
-                    ratio={key === "audit" && summary.refused ? `${summary.refused}/${summary.total}` : undefined}
+                    ratio={key === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined}
                     reroute={boardRerouteLines(table, agentKey(agent), key)} /></td>;
               })}
             </tr>)}</tbody></table></div>{mode === "skills" && <div className="table-note">+pp is the change over Internet.</div>}</div> :
         <div className="empty"><h3>{mode === "vanilla" ? "No model trials yet" : "No agent trials yet"}</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
-      <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {hasAudit && "Turn off Include Audit to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
+      <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {hasSecurity && "Turn off Include Security to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
     </section>
     <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each configuration’s task scores by pillar.</p></div>
       <ModeToggle mode={evalsMode} onChange={(value) => updateQuery({ evals: value })} label="Which task results" />

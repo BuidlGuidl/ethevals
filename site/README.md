@@ -1,7 +1,7 @@
 # ETH Evals board
 
 The site builds a static board from Harbor task declarations and results rows.
-The four pillars are Concepts, Build, Act and Audit. Audit tasks ask the agent to review code for vulnerabilities.
+The four pillars are Concepts, Build, Act and Security. Security tasks ask the agent to review code for vulnerabilities.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -38,7 +38,7 @@ The loader reads `build/audit-cap-labs` and `audit-cap-labs` as the same task. I
 It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash.
 A row on an old instruction that the task's `tests/regrade-from.json` carries to the current one counts too, until that trial has a row on the current instruction.
 A row keeps its last result while its checks hash is behind.
-If a Build, Act or Audit row has the current checks hash, every non-entry check in the row needs a tag.
+If a Build, Act or Security row has the current checks hash, every non-entry check in the row needs a tag.
 A missing tag fails the build with the task, check name, and row location.
 It also drops trials numbered past the job's `n_attempts`.
 It shows only models listed in the job settings.
@@ -70,13 +70,14 @@ For GPT-6.3 Astra only, we also marked 29 audit trials from December 14, 2026 by
 Nine declined the audit. Twenty submitted defensive reviews, including two that described a defensive focus without explicitly declining.
 Each mark includes the trial's completion time. A regrade keeps the mark. A rerun drops it.
 A refusal on both tries scores zero. A defensive review keeps its earned credit, including partial credit on CAP Labs trial 1.
-The shield under the Audit score shows refused trials out of scored trials. Compare shows it beside the score.
+The shield under the Security score shows refused trials out of scored trials. Compare shows it beside the score.
 The Overall and pillar drawers count refusals. The task drawer distinguishes defensive reviews from outright refusals.
 Open a marked trial to read the model's own words.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
 The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 
-Results and Compare include Audit by default. Turn off Include Audit (`?audit=0`) to remove Audit for every configuration.
+Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
+The board saves that choice as `?security=0`.
 Overall and the cost and token totals then cover Concepts, Build and Act.
 
 The trial view shows earlier safety refusals separately from the result of the retry.

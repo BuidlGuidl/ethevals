@@ -131,7 +131,7 @@ A check on something the instruction asks for. If a gate check fails, the trial 
 _Avoid_: asked check
 
 **Judgment check**:
-A check on something an experienced Ethereum developer gets right without being told, backed by a real incident, an audit finding, or what the protocol's own app does. On an Audit task, each known finding is a judgment check.
+A check on something an experienced Ethereum developer gets right without being told, backed by a real incident, an audit finding, or what the protocol's own app does. In a Security task that asks for an audit, each known finding is a judgment check.
 _Avoid_: optional check, gotcha
 
 **Entry check**:
@@ -186,7 +186,7 @@ _Avoid_: rerun, resume, attempt
 ## How tasks are grouped
 
 **Pillar**:
-The kind of work a task asks for: Concepts, Build, Act, or Audit.
+The kind of work a task asks for. The four pillars are Concepts, Build, Act, and Security.
 _Avoid_: category, stage, track
 
 **Concepts**:
@@ -198,8 +198,8 @@ The agent writes working code. Tests or a judge check what it wrote.
 **Act**:
 We ask the agent to do something on a chain, and it really happens. The tests check what changed on the chain.
 
-**Audit**:
-The agent reviews existing code for vulnerabilities. A judge checks its report against known findings.
+**Security**:
+The agent reviews existing code for vulnerabilities. In a smart contract audit, a judge checks the report against known findings.
 
 **Area**:
 The Ethereum topic a task covers, such as Lending or Swaps.
