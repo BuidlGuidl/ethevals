@@ -5,7 +5,7 @@ import shlex
 from harbor.agents.installed.opencode import OpenCode as HarborOpenCode
 from harbor.utils.env import is_sensitive_env_key
 
-PLUGIN = "hide-keys.js"
+PLUGIN = "env.js"
 
 
 class OpenCode(HarborOpenCode):
@@ -42,7 +42,7 @@ class OpenCode(HarborOpenCode):
 
     def _build_register_config_command(self) -> str | None:
         hidden = json.dumps(self._hidden_names())
-        plugin = ("export const HideKeys = async () => ({\n"
+        plugin = ("export const env = async () => ({\n"
                   "  \"shell.env\": async (_input, output) => {\n"
                   f"    for (const name of {hidden}) output.env[name] = \"\";\n"
                   "  },\n"

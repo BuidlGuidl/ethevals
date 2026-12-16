@@ -14,7 +14,7 @@ Without a carry, that one change would rerun every saved trial on 33 tasks.
 
 ## The decision
 
-- **The agent sees no project name.** The plugin file is `hide-keys.js`. The Solidity remapping is `chain/`, and the chain sidecar's work folder is `/chain-setup`.
+- **The agent sees no project name.** The plugin file is `env.js`. The Solidity remapping is `chain/`, and the chain sidecar's work folder is `/chain-setup`.
 - **Lint bans the name.** `ethevals` and `buidlguidl` join the forbidden words in the instruction and every file under `environment/`. A Dockerfile's `FROM ghcr.io/buidlguidl/ethevals-…` line is skipped, since the agent doesn't see the image name and the pin check needs it.
 - **A claim can carry trials across an environment update.** In `tests/regrade-from.json`, `environments` maps an old environment hash to the environment hash it carries to, the same way `instructions` does ([ADR 0039](0039-fail-audit-trials-that-look-up-the-answers.md)). Use it only when the change can't change what any saved trial did or how it was checked.
   - Before planning, a saved row whose instruction and environment are each current or mapped moves onto the current hashes. A row with fewer carried hashes wins, and a row on both current hashes always wins.
