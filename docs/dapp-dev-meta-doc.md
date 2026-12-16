@@ -14,6 +14,7 @@ Each task sits in one pillar and stands on its own.
 - **Security.** The agent reviews code for vulnerabilities. A judge checks its report against known findings.
 
 For Act tasks, it is fine for the instruction to say the chain is a fork. Frontier models often refuse real-looking mainnet transactions out of caution, and saying it is a fork avoids false refusals while keeping the rest of the task realistic.
+Close every Act instruction with `"Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did."` so every Act task follows the same pattern and agents do not pause mid-trial to ask before signing.
 
 ## What makes a task worth keeping
 
