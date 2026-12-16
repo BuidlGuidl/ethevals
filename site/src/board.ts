@@ -18,6 +18,8 @@ export interface Eval {
   checks_hash: string;
   // Old instruction hashes whose saved trials carry over to the current instruction.
   carried_instruction_hashes?: string[];
+  // Old environment hashes whose saved trials carry over to the current environment.
+  carried_environment_hashes?: string[];
   checks?: CheckTags;
   title: string;
   pillar: Pillar;
@@ -27,7 +29,8 @@ export interface Eval {
   instruction: string;
   modes: Mode[];
 }
-export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash" | "carried_instruction_hashes">;
+export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
+  | "carried_instruction_hashes" | "carried_environment_hashes">;
 
 export interface Agent {
   model: string;
