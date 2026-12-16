@@ -4,11 +4,10 @@ from pathlib import Path
 import re
 import shutil
 
-from harbor.models.task.task import Task
 from harbor.publisher.packager import Packager
 import yaml
 
-from .harbor_tasks import lint_task, task_host_variables
+from .harbor_tasks import lint_tasks, task_host_variables
 
 DEFAULT_REPO = "buidlguidl/ethevals-test"
 DESCRIPTION = "Tasks that measure how well AI agents do Ethereum work and what bare models know about Ethereum."
@@ -23,11 +22,8 @@ def write_hf(paths: list[Path], output: Path, repo: str = DEFAULT_REPO,
     if output.exists() and any(output.iterdir()):
         raise ValueError(f"{output}: HF export requires an empty output directory")
     tasks, requirements = [], []
-    for path in sorted(paths):
-        lint_task(path)
-        name = Task(path).name
-        if any(task["name"] == name for task in tasks):
-            raise ValueError(f"Duplicate task name: {name}")
+    for path, task in lint_tasks(sorted(paths)).items():
+        name = task.name
         tasks.append({"name": name, "path": f"tasks/{path.parent.name}--{path.name}"})
         if variables := task_host_variables(path):
             requirements.append(f"- `{name}`: " + ", ".join(f"`{variable}`" for variable in variables))

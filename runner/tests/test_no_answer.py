@@ -6,24 +6,37 @@ import pytest
 
 from ethevals.job_config import load_job
 from ethevals.jobs import budget_check, plan, run
-from ethevals.trial_rows import recover_rows
+from ethevals.trial_rows import recover_rows, results_row
 from support import job_config, recorded_trial, task_folder
 
 
-@pytest.mark.parametrize("unanswered", ["empty", "refused"])
-@pytest.mark.parametrize("failure", ["agent_version", "judge", "rewards"])
-def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure):
-    from ethevals.trial_rows import results_row
-    task = task_folder(tmp_path)
-    config = load_job(job_config(tmp_path, "free"))
-    item, = plan([task], config, [], n_attempts=1)["missing"]
-    item["no_answer"] = [{"kind": unanswered, "stop_reason": None}]
+def empty_reply(tmp_path, pillar):
+    task = task_folder(tmp_path, pillar=pillar)
+    item, = plan([task], load_job(job_config(tmp_path, "free")), [], n_attempts=1)["missing"]
     folder = tmp_path / "saved"
     recorded_trial(folder, task)
     trajectory = folder / "agent/trajectory.json"
     data = json.loads(trajectory.read_text())
     data["steps"][-1]["message"] = ""
     trajectory.write_text(json.dumps(data))
+    return folder, item
+
+
+def test_only_an_empty_concepts_reply_counts_as_no_answer(tmp_path):
+    folder, item = empty_reply(tmp_path, "audit")
+    assert results_row(folder, item)["no_answer"] == []
+    del item["task_path"]
+    with pytest.raises(ValueError, match="task_path"):
+        results_row(folder, item)
+    item["task_id"] = "concepts/question"
+    assert results_row(folder, item)["error_kind"] == "no_answer"
+
+
+@pytest.mark.parametrize("unanswered", ["empty", "refused"])
+@pytest.mark.parametrize("failure", ["agent_version", "judge", "rewards"])
+def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure):
+    folder, item = empty_reply(tmp_path, "concepts")
+    item["no_answer"] = [{"kind": unanswered, "stop_reason": None}]
     result_path = folder / "result.json"
     result = json.loads(result_path.read_text())
     if unanswered == "refused":
@@ -100,7 +113,7 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
         assert asyncio.run(run(report, config, output, [])) == (second != "crash")
     row, = recover_rows(output)
     assert calls == [first, second]
-    assert (row["trial"], row["retry"]) == (1, 0)
+    assert (row["task_id"], row["trial"], row["retry"]) == ("question", 1, 0)
     assert row["no_answer"][0] == {
         "kind": "empty" if first == "empty" else "refused",
         "stop_reason": "content_filter" if first == "content_filter" else

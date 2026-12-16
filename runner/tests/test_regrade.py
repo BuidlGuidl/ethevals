@@ -213,7 +213,7 @@ def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path):
     (job / "board.json").write_text(json.dumps(row))
     (job / "trial/result.json").write_text(json.dumps({"id": "saved", "finished_at": "2026-11-10T10:00:00Z"}))
     (job / "trial/artifacts/manifest.json").write_text("[]")
-    assert ci_trial(row, tmp_path) == job / "trial"
+    assert ci_trial({**row, "task_id": "contract"}, tmp_path) == job / "trial"
 
 
 @pytest.mark.parametrize("row,current,recovery,expected", [
@@ -549,7 +549,7 @@ def test_concepts_regrade_runs_real_tests_and_publishes_one_verifier_archive(tmp
     assert ci.publish_artifacts(argparse.Namespace(
         output=downloads, repo="owner/repo", run_id="12", commit="a" * 40, publish=False)) == 0
     published = [json.loads(line) for line in (downloads / "combined/rows.jsonl").read_text().splitlines()]
-    assert [(r["status"], r["model_cost_usd"]) for r in published if r["task_id"] == "concepts/question"] == [("failed", 4.25)]
+    assert [(r["status"], r["model_cost_usd"]) for r in published if r["task_id"] == "question"] == [("failed", 4.25)]
     assert len(json.loads((downloads / "combined/release.json").read_text())["assets"]) == 1
 
 
@@ -573,7 +573,7 @@ def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
     assert (len(batch["regrades"]), batch["missing_trials"], batch["worst_case_usd"]) == (640, 0, 0)
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert (emitted["scheduled_trials"], emitted["scheduled_regrades"], json.loads(emitted["regrade_matrix"])) == (
-        "0", "1", {"include": [{"index": 0, "task_id": "concepts/question", "judge": False}]})
+        "0", "1", {"include": [{"index": 0, "task_id": "question", "judge": False}]})
 
 
 RULE_TASKS = [path.parent for path in sorted((Path(__file__).resolve().parents[2] / "tasks/concepts").glob("*/tests/hand-cases.json"))

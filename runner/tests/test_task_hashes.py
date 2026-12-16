@@ -7,24 +7,47 @@ import pytest
 from ethevals.job_config import load_job
 from ethevals.jobs import plan, task_entry
 from ethevals.stamp_rows import stamp_file, stamp_rows
+from ethevals.trial_rows import previous_rows, write_rows
 from support import job_config, task_folder
 
 
-def test_check_tags_leave_all_three_hashes_unchanged(tmp_path):
+def test_display_metadata_and_check_tags_leave_all_three_hashes_unchanged(tmp_path):
     from ethevals.task_hashes import task_hashes
 
-    task = task_folder(tmp_path)
+    task = task_folder(tmp_path, pillar="build")
     settings = task / "task.toml"
     original = settings.read_text()
     judge = {"program": "claude-code", "model": "test/model", "effort": "high"}
     before = task_hashes(task, judge)
+    settings.write_text(original.replace("[metadata]", '[metadata]\narea = "Tokens"\nlayer = "contracts"'))
+    assert task_hashes(task, judge) == before
     for tag in ("gate", "judgment"):
-        settings.write_text(original + f'\n[metadata.checks]\ncheck = "{tag}"\n')
+        settings.write_text(original + f'check = "{tag}"\n')
         assert task_hashes(task, judge) == before
     settings.write_text(original + '\n[metadata.scoring]\ncheck = "gate"\n')
     changed = task_hashes(task, judge)
     assert changed["environment_hash"] != before["environment_hash"]
     assert (changed["instruction_hash"], changed["checks_hash"]) == (before["instruction_hash"], before["checks_hash"])
+
+
+def test_moving_a_build_to_audit_keeps_the_legacy_trial(tmp_path):
+    config = load_job(job_config(tmp_path, "free"))
+    task = task_folder(tmp_path, pillar="build")
+    row, = plan([task], config, [], n_attempts=1)["missing"]
+    row.update(schema_version=8, task_id="build/question", status="passed")
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [row])
+    moved = tmp_path / "tasks/audit/question"
+    moved.parent.mkdir()
+    task.rename(moved)
+    settings = moved / "task.toml"
+    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "audit"\narea = "Audits"'))
+    saved = previous_rows(tmp_path, path)
+    report = plan([moved], config, saved, n_attempts=1)
+    write_rows(path, saved)
+    assert json.loads(path.read_text()) == row
+    assert [identity[0] for identity in report["selected"]] == ["question"]
+    assert report["missing"] == report["regrades"] == []
 
 
 def test_judge_tools_in_checks_leave_agent_hashes_and_shared_pins_unchanged(tmp_path):
@@ -88,6 +111,8 @@ def test_switch_over_uses_the_historical_folder_and_can_repeat_after_check_edits
     assert {key: stamped[key] for key in ("instruction_hash", "environment_hash", "checks_hash")} == {
         key: entry[key] for key in ("instruction_hash", "environment_hash", "checks_hash")}
     assert (stamped["schema_version"], stamped["status"], stamped["task_hash"]) == (8, "failed", row["task_hash"])
+    legacy = {**row, "task_id": "build/question"}
+    assert stamp_rows([legacy], tmp_path) == [{**stamped, "task_id": "build/question"}]
     assert stamp_rows([stamped, row], tmp_path) == [stamped, stamped]
     path = tmp_path / "rows.jsonl"
     original = json.dumps({**row, "task_hash": "sha256:missing"}) + "\n"

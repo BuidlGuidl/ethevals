@@ -154,7 +154,7 @@ def test_ci_plan_defers_tasks_with_missing_compose_host_variable(tmp_path, monke
     report = json.loads((output / "plan.json").read_text())
     assert (report["missing_trials"], report["worst_case_usd"], report["within_budget"]) == (0, 0, True)
     assert [(row["task_id"], row["trial"], row["missing_env"]) for row in report["deferred"]] == [
-        ("concepts/question", 1, ["ARCHIVE_RPC_URL"]), ("concepts/question", 2, ["ARCHIVE_RPC_URL"])]
+        ("question", 1, ["ARCHIVE_RPC_URL"]), ("question", 2, ["ARCHIVE_RPC_URL"])]
     assert "deferred trials because ARCHIVE_RPC_URL is unset" in result.stderr
     emitted = dict(line.split("=", 1) for line in github_output.read_text().splitlines())
     assert emitted == {"api_matrix": '{"include":[]}', "api_trials": "0",
@@ -286,7 +286,7 @@ def test_ci_plan_sends_each_subscriptions_trials_to_its_own_trial_job(tmp_path, 
     # Each row names the task, agent, mode and trial of the saved plan entry at its index. results.yml shows them in the CI job's name.
     shown = ("task_id", "agent_key", "mode", "trial")
     assert all({key: row[key] for key in shown} == {key: planned[row["index"]]["missing"][0][key] for key in shown} for row in rows)
-    assert {(row["task_id"], row["mode"]) for row in rows} == {("concepts/question", "internet")}
+    assert {(row["task_id"], row["mode"]) for row in rows} == {("question", "internet")}
     assert sorted(row["index"] for row in rows) == list(range(len(planned)))
     assert all(not Path(row["task_path"]).is_absolute() for report in planned for row in report["missing"])
 
@@ -482,27 +482,27 @@ def test_workflow_checks_recorded_results_before_images_and_trials():
     # A recorded pass on ci/results (not yet merged to main) skips the trial.
     (0, 0, {"status": "passed", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/ci/results", False,
-     "Skipping concepts/question, local/model, internet, trial 1: already has a recorded passed result (checks generation 0, retry 0)."),
+     "Skipping question, local/model, internet, trial 1: already has a recorded passed result (checks generation 0, retry 0)."),
     # A recorded fail at a lower retry in the same checks generation still skips the trial.
     (0, 1, {"status": "failed", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/main", False,
-     "Skipping concepts/question, local/model, internet, trial 1: already has a recorded failed result (checks generation 0, retry 0)."),
+     "Skipping question, local/model, internet, trial 1: already has a recorded failed result (checks generation 0, retry 0)."),
     # A recorded pass at a higher checks generation skips the trial as a newer result.
     (0, 0, {"status": "passed", "checks_generation": 1, "retry": 0},
      "refs/remotes/origin/main", False,
-     "Skipping concepts/question, local/model, internet, trial 1: newer passed result recorded (checks generation 1, retry 0; plan is 0, 0)."),
+     "Skipping question, local/model, internet, trial 1: newer passed result recorded (checks generation 1, retry 0; plan is 0, 0)."),
     # Even a rerunnable error at a higher retry skips an older plan entry.
     (0, 0, {"status": "error", "error_kind": "AgentAuthenticationError", "checks_generation": 0, "retry": 1},
      "refs/remotes/origin/ci/results", False,
-     "Skipping concepts/question, local/model, internet, trial 1: newer error row recorded (checks generation 0, retry 1; plan is 0, 0)."),
+     "Skipping question, local/model, internet, trial 1: newer error row recorded (checks generation 0, retry 1; plan is 0, 0)."),
     # An error of a kind where the trial never did its work executes again at the same (checks_generation, retry).
     (0, 0, {"status": "error", "error_kind": "AgentAuthenticationError", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/ci/results", True,
-     "Executing concepts/question, local/model, internet, trial 1 again: recorded error (AgentAuthenticationError) allows a re-run."),
+     "Executing question, local/model, internet, trial 1 again: recorded error (AgentAuthenticationError) allows a re-run."),
     # Any other recorded error stays as recorded.
     (0, 0, {"status": "error", "error_kind": "AgentTimeoutError", "checks_generation": 0, "retry": 0},
      "refs/remotes/origin/ci/results", False,
-     "Skipping concepts/question, local/model, internet, trial 1: recorded error (AgentTimeoutError) stays (checks generation 0, retry 0)."),
+     "Skipping question, local/model, internet, trial 1: recorded error (AgentTimeoutError) stays (checks generation 0, retry 0)."),
 ], ids=["first-attempt", "retry-first-attempt", "redo-newer-gen", "older-schema-pass", "passed-on-ci-results",
         "failed-lower-retry",
         "newer-passed-gen", "newer-error-retry", "rerun-auth", "stay-timeout"])
@@ -578,10 +578,10 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_vanilla_batch(tmp_path, 
                              "--rows", tmp_path / "none", "--output", saved, cwd=repo)
     assert planned_out.returncode == 0, planned_out.stdout + planned_out.stderr
     batch = json.loads((saved / "trials.json").read_text())[0]["missing"]
-    assert [item["task_id"] for item in batch] == ["concepts/alpha", "concepts/beta", "concepts/gamma"]
+    assert [item["task_id"] for item in batch] == ["alpha", "beta", "gamma"]
     # alpha already passed (and later changed on main), beta timed out (stays), gamma crashed (re-runs).
     commit_rows_on_ref(repo, "refs/remotes/origin/ci/results", [
-        {**batch[0], "schema_version": 8, "status": "passed", "retry": 0},
+        {**batch[0], "task_id": "concepts/alpha", "schema_version": 8, "status": "passed", "retry": 0},
         {**batch[1], "schema_version": 8, "status": "error", "error_kind": "AgentTimeoutError", "retry": 0},
         {**batch[2], "schema_version": 8, "status": "error", "error_kind": "NonZeroAgentExitCodeError", "retry": 0},
     ], base=planned)
@@ -597,7 +597,7 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_vanilla_batch(tmp_path, 
     assert result.returncode == 0, result.stdout + result.stderr
     assert github_output.read_text().strip() == "run=true"
     filtered = json.loads((saved / "trials.json").read_text())[0]
-    assert [item["task_id"] for item in filtered["missing"]] == ["concepts/gamma"]
+    assert [item["task_id"] for item in filtered["missing"]] == ["gamma"]
     assert (filtered["missing_trials"], len(filtered["selected"]), filtered["worst_case_usd"]) == (1, 1, 4.0)
     calls = []
 
@@ -614,7 +614,7 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_vanilla_batch(tmp_path, 
 
 @pytest.mark.parametrize(("changed_file", "expect_code", "expect_run", "expect_stderr"), [
     ("tasks/concepts/question/instruction.md", 1, "false",
-     "Stopped concepts/question, local/model, internet, trial 1: the task changed on main since this plan. Start a new CI run on main."),
+     "Stopped question, local/model, internet, trial 1: the task changed on main since this plan. Start a new CI run on main."),
     ("notes.md", 0, "true", ""),
 ], ids=["task-changed", "another-file-changed"])
 def test_filter_trial_stops_when_the_task_changed_on_main(tmp_path, changed_file, expect_code, expect_run, expect_stderr):
@@ -831,7 +831,7 @@ def test_filter_trial_skips_recorded_regrades_and_stops_when_task_changed(tmp_pa
                          "--github-output", github_output, cwd=repo)
     assert partial.returncode == 0, partial.stdout + partial.stderr
     assert github_output.read_text().strip() == "run=true"
-    assert ("Skipping regrade concepts/question, local/model, internet, trial 1: "
+    assert ("Skipping regrade question, local/model, internet, trial 1: "
             "already recorded with the planned checks (checks generation 1, retry 0).") in partial.stdout.splitlines()
     assert [item["trial"] for item in json.loads((saved / "regrades.json").read_text())[0]["regrades"]] == [2]
     # Changing the task on main stops the remaining regrade trial 2 with exit 1.
@@ -843,7 +843,7 @@ def test_filter_trial_skips_recorded_regrades_and_stops_when_task_changed(tmp_pa
     ci.command("git", "checkout", "-q", "--detach", planned, cwd=repo)
     stopped = in_process(ROOT / "scripts/ci.py", "filter-trial", "--regrade", "--plan", saved, "--index", 0, cwd=repo)
     assert stopped.returncode == 1
-    assert ("Stopped concepts/question, local/model, internet, trial 2: "
+    assert ("Stopped question, local/model, internet, trial 2: "
             "the task changed on main since this plan. Start a new CI run on main.") in stopped.stderr.splitlines()
     # Once trial 2's regrade is also recorded, nothing remains even if main later moved.
     recorded_trial_2 = {**old_rows[1], "checks_hash": regrades[1]["checks_hash"],

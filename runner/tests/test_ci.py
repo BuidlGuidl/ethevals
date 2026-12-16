@@ -385,7 +385,7 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     ci.command("git", "checkout", "--detach", planned, capture_output=True)
     ci.restore_results(rows)
     assert [(r["trial"], r["status"], r.get("retry")) for r in read_rows(rows)] == [(1, "passed", 0), (2, "error", 0)]
-    write_rows(rows, fold_rows(read_rows(rows), [{**second, "status": "failed", "retry": 1}]))
+    write_rows(rows, fold_rows(read_rows(rows), [{**second, "task_id": "a", "status": "failed", "retry": 1}]))
     real_command, remote = ci.command, []
 
     def local_only(*args, **kwargs):
@@ -403,7 +403,8 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     commit = remote[0][3].split(":")[0]
     assert real_command("git", "show", "-s", "--format=%P", commit, capture_output=True).stdout.strip().split() == [main, pending]
     saved = real_command("git", "show", f"{commit}:results/rows.jsonl", capture_output=True).stdout
-    assert [(r["trial"], r["status"]) for r in map(json.loads, saved.splitlines())] == [(1, "passed"), (2, "failed")]
+    assert sorted((r["trial"], r["task_id"], r["status"]) for r in map(json.loads, saved.splitlines())) == [
+        (1, "concepts/a", "passed"), (2, "a", "failed")]
     assert real_command("git", "show", f"{commit}:source.txt", capture_output=True).stdout == "current source"
     assert remote[-1][:3] == ["gh", "pr", "create"]
     assert "--force" not in remote[0]

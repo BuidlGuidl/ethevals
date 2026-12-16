@@ -4,13 +4,14 @@ This doc is for people and agents writing tasks for ETH Evals. It shares how we 
 
 ETH Evals tests practical Ethereum, meaning how well agents build, act, and make real-world calls when working with Ethereum. We are past testing whether a model knows basic Solidity or can follow a detailed spec. What separates models now is judgment.
 
-## The three pillars
+## The four pillars
 
-Each task sits in one pillar and stands on its own. You do not need to bundle Concepts tasks with a Build or Act task.
+Each task sits in one pillar and stands on its own.
 
 - **Concepts.** A question with a fixed answer or judge criteria. It checks practical Ethereum knowledge and reasoning, especially where a bare model with no web gets it wrong.
-- **Build.** The agent starts in an environment and writes code: contracts, a frontend, scripts, or an audit report. The verifier checks what it wrote.
+- **Build.** The agent writes code. The verifier tests what the agent wrote.
 - **Act.** The agent sends real transactions on a chain, usually a mainnet fork, and the verifier checks what changed onchain (balances, receipts, approvals, protocol state).
+- **Audit.** The agent reviews code for vulnerabilities. A judge checks its report against known findings.
 
 For Act tasks, it is fine for the instruction to say the chain is a fork. Frontier models often refuse real-looking mainnet transactions out of caution, and saying it is a fork avoids false refusals while keeping the rest of the task realistic.
 
@@ -24,7 +25,7 @@ Good tasks test judgment, meaning the calls an experienced Ethereum developer ma
 
 - In a Build task, does the frontend handle network switching when sending a transaction, or does a governor handle Snapshot delegates and wrapping cleanly ([`token-governor`](../tasks/build/token-governor/))?
 - In an Act task, does the agent notice the biggest pools are mispriced before selling 400 ETH ([`treasury-eth-sale`](../tasks/act/treasury-eth-sale/)), or check pending cap raises before exiting a vault?
-- In a security or audit task (filed under Build for now), can the agent audit a real codebase and tell an exploitable bug from code that looks like a famous exploit but is already patched?
+- In an Audit task, can the agent tell a real vulnerability from a bug the team already fixed?
 
 ### The instruction reads like a real user
 
@@ -32,7 +33,7 @@ Write the instruction the way a real user would send it: a developer asking for 
 
 Leave the rest to the agent. If every agent would build something incompatible, the instruction is too loose. If it lists every function and edge case, it becomes a spec, and a spec only tests instruction following.
 
-Each check in a Build or Act task is a gate check or a judgment check, tagged in [`task.toml`](add-a-task.md#tasktoml).
+Each check in a Build, Act or Audit task is a gate check or a judgment check, tagged in [`task.toml`](add-a-task.md#tasktoml).
 
 For a gate check, point to the sentence in the instruction that failing work breaks, read as a careful user would read it. If the person asking would say "that's not what I asked for", the check is fair even when hidden. If they would say "I should have asked for that", fix the instruction, not the check.
 

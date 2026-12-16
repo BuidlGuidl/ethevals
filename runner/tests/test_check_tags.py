@@ -6,7 +6,7 @@ from ethevals.harbor_tasks import lint_task
 from support import task_folder
 
 
-@pytest.mark.parametrize("pillar", ["build", "act"])
+@pytest.mark.parametrize("pillar", ["build", "act", "audit"])
 @pytest.mark.parametrize("tags,error", [
     ("", "must declare a metadata.checks table"),
     ('checks = "gate"\n', "must declare a metadata.checks table"),

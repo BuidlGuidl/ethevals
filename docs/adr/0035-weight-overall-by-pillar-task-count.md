@@ -4,6 +4,8 @@ status: accepted
 
 # Weight Overall by each pillar's task count, up to 25
 
+[ADR 0046](0046-four-pillars-concepts-build-act-audit.md) applies this formula to four pillars. The examples below use the earlier three.
+
 Overall was the plain average of the three pillar scores (ADR 0034 kept it).
 The pillars are uneven for now: Concepts has 25 tasks, Build 25, and Act 3, against targets of 50, 25 and 25.
 So one Act trial moved Overall by 5.6 points, while one Build trial moved it by 0.67.

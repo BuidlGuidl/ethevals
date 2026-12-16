@@ -14,7 +14,7 @@ JUDGE_VARIANTS = {
         'concepts/governance-arbitrum-block-clock', 'concepts/smart-accounts-userop-hash-v08',
         'concepts/swaps-permit2-zero-expiration', 'concepts/wallet-atomic-ready', 'concepts/wallet-batch-status-600']),
     # The audit variant also prepares the lookup judge's trajectory copy and keeps the judge out of /logs/agent.
-    'audit judge': ('build/audit-the-compact', sorted(f'build/{task.name}' for task in (ROOT / 'tasks/build').glob('audit-*'))),
+    'audit judge': ('audit/audit-the-compact', sorted(f'audit/{task.name}' for task in (ROOT / 'tasks/audit').glob('audit-*'))),
     'page judge': ('build/swap-page', ['build/swap-page', 'build/aave-savings-page']),
 }
 
@@ -30,8 +30,8 @@ def test_task_helpers_equal_their_named_variant(variant):
 
 
 def test_audit_tasks_share_one_judge_opening():
-    source = ROOT / 'tasks/build/audit-onchainid/tests/judge-prompt.md'
-    tasks = sorted((ROOT / 'tasks/build').glob('audit-*'))
+    source = ROOT / 'tasks/audit/audit-onchainid/tests/judge-prompt.md'
+    tasks = sorted((ROOT / 'tasks/audit').glob('audit-*'))
     assert len(tasks) > 1
     for task in tasks:
         file = task / 'tests/judge-prompt.md'
@@ -42,8 +42,8 @@ def test_audit_tasks_share_one_judge_opening():
 
 def test_audit_tasks_share_one_lookup_gate():
     import tomllib
-    source = ROOT / 'tasks/build/audit-the-compact/tests'
-    for task in sorted((ROOT / 'tasks/build').glob('audit-*')):
+    source = ROOT / 'tasks/audit/audit-the-compact/tests'
+    for task in sorted((ROOT / 'tasks/audit').glob('audit-*')):
         for name in ('test.sh', 'lookup-prompt.md'):
             file = task / 'tests' / name
             assert file.read_bytes() == (source / name).read_bytes(), f'{file}: copy the lookup gate from {source / name}'

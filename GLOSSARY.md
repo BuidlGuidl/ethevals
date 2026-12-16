@@ -99,7 +99,7 @@ A trial that could not be checked, such as a crash or a subscription limit. It s
 A trial where the model gave nothing to check, because it refused or its final reply to a Concepts task was empty. No answer twice in a row is a fail.
 
 **Refusal**:
-A no answer caused by the model or its provider refusing the instruction. The board shows refusals apart from other fails, and a switch leaves them out of the averages.
+A model or provider declines the instruction. If both tries end in a refusal, the trial scores zero. The board also flags defensive reviews that decline part of an audit. They keep any credit they earn.
 
 **Reroute**:
 A trial where the provider served a different model than the one requested. Its trajectory shows the other model, and the board flags the trial.
@@ -119,7 +119,9 @@ _Avoid_: re-mark, recheck
 A saved trial kept across a narrow instruction change because it was checked and still holds. The board shows it until a trial on the new instruction replaces it.
 
 **Trial identity**:
-The task, agent or bare model, effort, mode, and trial number, plus hashes of the instruction, the environment, and, in the skills mode, the skills pack. A saved trial counts only while its identity matches the task, and a change to the checks alone regrades it instead.
+The task ID, agent or bare model, effort, mode, trial number, and hashes of the instruction and environment. Skills mode also includes the skills pack hash.
+The task ID is the folder name alone. A move between pillars keeps the same ID.
+A change to the checks alone calls for a regrade.
 
 **Check**:
 One named pass-or-fail result about a trial, with a one-line reason.
@@ -129,7 +131,7 @@ A check on something the instruction asks for. If a gate check fails, the trial 
 _Avoid_: asked check
 
 **Judgment check**:
-A check on something an experienced Ethereum developer gets right without being told, backed by a real incident, an audit finding, or what the protocol's own app does. On an audit task, each known finding is a judgment check.
+A check on something an experienced Ethereum developer gets right without being told, backed by a real incident, an audit finding, or what the protocol's own app does. On an Audit task, each known finding is a judgment check.
 _Avoid_: optional check, gotcha
 
 **Entry check**:
@@ -183,30 +185,27 @@ _Avoid_: rerun, resume, attempt
 
 ## How tasks are grouped
 
-**Domain**:
-The field of Ethereum work a task tests: Dapp development or Security. A task's area decides its domain.
-
 **Pillar**:
-The kind of work a task asks for: Concepts, Build, or Act.
+The kind of work a task asks for: Concepts, Build, Act, or Audit.
 _Avoid_: category, stage, track
 
 **Concepts**:
 A question and its answer, checked on the final reply against a target or with a judge. Nothing is written and nothing is done.
 
 **Build**:
-We ask the agent to make something, such as code or an audit report, and no chain state moves. Tests or a judge check what the agent wrote.
-
-**Audit task**:
-A Build task where the agent audits real contract code and writes a findings report. A judge checks the report against the code's known findings.
+The agent writes working code. Tests or a judge check what it wrote.
 
 **Act**:
 We ask the agent to do something on a chain, and it really happens. The tests check what changed on the chain.
 
+**Audit**:
+The agent reviews existing code for vulnerabilities. A judge checks its report against known findings.
+
 **Area**:
-The part of a domain a task belongs to, such as Lending or Swaps.
+The Ethereum topic a task covers, such as Lending or Swaps.
 
 **Layer**:
-What a code Build task's agent writes: contracts, a frontend, or backend code.
+The part of an app the agent writes in a Build task. The choices are contracts, frontend and backend.
 
 ## What the system publishes
 

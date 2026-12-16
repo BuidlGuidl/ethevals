@@ -9,6 +9,8 @@ keywords = ["ethereum", "aave", "react", "wagmi", "fork"]
 
 [metadata]
 pillar = "build"
+area = "Lending"
+layer = "frontend"
 modes = ["internet", "skills"]
 
 [metadata.checks]

@@ -76,7 +76,7 @@ write_rows(output / "rows.jsonl", [results_row(trial, metadata,
   const { evals } = loadCatalog(path.join(root, "catalog.json"));
   const rows = parseRows(readFileSync(path.join(root, "rows.jsonl"), "utf8"), "rows.jsonl", evals);
   assert.deepEqual(rows.map((row) => [row.task_id, row.schema_version, row.status, row.paid_by, row.model_cost_usd]),
-    [["concepts/question", 8, "passed", "free", 0]]);
+    [["question", 8, "passed", "free", 0]]);
   assert.deepEqual(rows[0].checks, {
     unit: { passed: true, reason: "The final reply matches." },
     ...(withCriteria ? { named_unit: { passed: true, reason: "The reply names the unit metre." } } : {}),
@@ -89,7 +89,7 @@ write_rows(output / "rows.jsonl", [results_row(trial, metadata,
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
   assert.ok(html.includes("Task score 100%. Open details."));
   const drawer = renderToStaticMarkup(createElement(Detail, {
-    data, selection: { agent, evaluation: data.evaluations["concepts/question"], mode: "internet", run: 1 }, onSelect: () => {},
+    data, selection: { agent, evaluation: data.evaluations["question"], mode: "internet", run: 1 }, onSelect: () => {},
   }));
   assert.ok(drawer.includes('href="https://example.org/trials/oracle/trajectory.json" target="_blank" rel="noreferrer">Open trajectory ↗'));
   assert.ok(drawer.includes("No model spend"));

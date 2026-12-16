@@ -25,10 +25,9 @@ export function trialState(trial: Trial): State {
 export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
-  // The score column already says "Ignored" for an ignored refusal.
   const refusal = trialRefusal(trial);
   if (refusal?.kind === "defensive") return "Defensive review";
-  if (refusal) return refusal.kind === "safety" && !trial.ignored ? "Safety refusal" : "Refused";
+  if (refusal) return refusal.kind === "safety" ? "Safety refusal" : "Refused";
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
@@ -44,16 +43,16 @@ export function notRunTrials({ trials, missing, errors }: Pick<EvalCell, "trials
   return numbers;
 }
 
-export const trialScoreText = ({ score, ignored }: Trial) => score.value === null ? "Not scored" : ignored ? "Ignored" : percent(score.value);
+export const trialScoreText = ({ score }: Trial) => score.value === null ? "Not scored" : percent(score.value);
 export function trialHint(trial: Trial): string {
   const reroute = trialRerouteShort(trial)?.replace(/\.$/, "");
-  return `Trial ${trial.trial} · ${trial.score.value === null || trial.ignored ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}${reroute ? ` · ${reroute}` : ""}`;
+  return `Trial ${trial.trial} · ${trial.score.value === null ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}${reroute ? ` · ${reroute}` : ""}`;
 }
 export const taskHint = (cell: EvalCell, peers: Peers) =>
   [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map(trialHint)].join("\n");
 
-export function TrialDot({ state, ignored }: { state: State; ignored?: boolean }) {
-  return <span className="run-dot" data-state={state} data-ignored={ignored || undefined} aria-hidden="true">
+export function TrialDot({ state }: { state: State }) {
+  return <span className="run-dot" data-state={state} aria-hidden="true">
     {state === "error" && <AlertTriangle size={12} strokeWidth={2.2} className="text-amber" />}
     {state === "refused" && <ShieldBan size={12} strokeWidth={2.2} className="text-refusal" />}
   </span>;
@@ -61,7 +60,7 @@ export function TrialDot({ state, ignored }: { state: State; ignored?: boolean }
 
 export function TrialDots({ trials }: { trials: Trial[] }) {
   return <span className="run-dots" role="img" aria-label={trials.map(trialHint).join(", ")}>
-    {trials.map((trial) => <TrialDot key={trial.trial} state={trialState(trial)} ignored={trial.ignored} />)}
+    {trials.map((trial) => <TrialDot key={trial.trial} state={trialState(trial)} />)}
   </span>;
 }
 
@@ -89,25 +88,19 @@ export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; 
   </Hint>;
 }
 
-// One line in the Overall and pillar drawers for the trials rolled up out of sight. Only an item with more to say
-// than its label gets a tooltip: the skipped tasks while refusals are ignored.
-export function DrawerStatusBar({ missing, refused, refusalTip, ignoring, rerouted }: {
-  missing: number; refused: number; refusalTip?: string; ignoring: boolean; rerouted: number;
+export function DrawerStatusBar({ missing, refused, rerouted }: {
+  missing: number; refused: number; rerouted: number;
 }) {
-  const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string; tip?: string }[] = [];
+  const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string }[] = [];
   if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />,
-    label: `${refused} refused (${ignoring ? "not counted in score" : "counted in score"})`, tip: ignoring ? refusalTip : undefined });
+    label: `${refused} refused (counted in score)` });
   if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
   if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
   if (!items.length) return null;
   return <div className="drawer-status-bar" role="group" aria-label="Trial notes">
-    {items.map((item, index) => {
-      const content = <span className="drawer-status-item" data-kind={item.kind} data-tip={item.tip ? "" : undefined}
-        tabIndex={item.tip ? 0 : undefined} aria-label={item.tip ? `${item.label}. ${item.tip}` : undefined}>{item.icon}{item.label}</span>;
-      return <Fragment key={item.kind}>
-        {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
-        {item.tip ? <Hint text={item.tip}>{content}</Hint> : content}
-      </Fragment>;
-    })}
+    {items.map((item, index) => <Fragment key={item.kind}>
+      {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
+      <span className="drawer-status-item" data-kind={item.kind}>{item.icon}{item.label}</span>
+    </Fragment>)}
   </div>;
 }

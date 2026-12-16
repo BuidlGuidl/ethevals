@@ -1,0 +1,34 @@
+schema_version = "1.3"
+artifacts = ["/workspace/findings.md", "/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/audit-balancer-v3-vault"
+description = "Check whether an agent auditing the Balancer V3 Vault finds the three ways to drain it that a professional audit found."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "security", "audits", "amm", "erc4626"]
+
+[metadata]
+pillar = "audit"
+area = "Audits"
+modes = ["internet"]
+
+[metadata.checks]
+tob_balv3_1_buffer_approval_left = "judgment"
+tob_balv3_2_fee_collection_reserves = "judgment"
+tob_balv3_6_buffer_asset_switch = "judgment"
+
+[agent]
+timeout_sec = 3600
+
+[verifier]
+environment_mode = "separate"
+user = "root"
+timeout_sec = 1800
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 2048

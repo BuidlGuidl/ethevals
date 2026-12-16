@@ -133,14 +133,14 @@ def remember_secrets(folder: Path, secrets: dict[str, set[bytes]]) -> None:
 
 def check_output(output: Path, secrets: dict[str, set[bytes]], *, require_inventory: bool = False) -> None:
     """Keep raw files local; record a safe error row when a whole Harbor job is withheld."""
-    from .trial_rows import SCHEMA_VERSION
+    from .trial_rows import SCHEMA_VERSION, normalized_row
 
     for board in sorted((output / "jobs").glob("*/board.json")):
         folder = board.parent
         receipt = folder / RECEIPT
         if receipt.is_file() and json.loads(receipt.read_text()).get("withheld"):
             continue
-        metadata = json.loads(board.read_text())
+        metadata = normalized_row(json.loads(board.read_text()))
         missing = []
         try:
             if require_inventory:

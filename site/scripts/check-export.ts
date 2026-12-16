@@ -12,7 +12,11 @@ assert.equal((html.match(/aria-label="Which task results"/g) ?? []).length, 1, "
 assert.equal((html.match(/<button[^>]*disabled=""[^>]*>Internet \+ Skills<\/button>/g) ?? []).length, 2, "Internet + Skills must be coming soon in both toggles.");
 assert.equal((html.match(/<button(?![^>]*disabled="")[^>]*>Model only<\/button>/g) ?? []).length, 2, "Model only must be selectable in both toggles.");
 assert.equal((html.match(/aria-checked="true"[^>]*>Internet<\/button>/g) ?? []).length, 2);
-assert.ok(existsSync("out/compare/index.html"));
+const comparison = readFileSync("out/compare/index.html", "utf8");
+for (const page of [html, comparison]) {
+  if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
+  else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Audit<\/button>/);
+}
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
 const tasksLink = tasks.match(/<a\b[^>]*href="\/evals\/"[^>]*>Tasks<\/a>/)?.[0];
@@ -22,6 +26,7 @@ assert.ok(how.includes("<h1>Automated, open tasks for AI on Ethereum</h1>"));
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(sections, ["hw-pipe", "hw-pillars", "hw-eval", "hw-run", "hw-add"]);
 const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-eval"'));
+assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Audit</h3>"));
 assert.ok(modes.includes('<h3>Three ways to run a task</h3>') && modes.includes('class="modes-grid"'));
 assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
 assert.ok(modes.includes('<article class="model-only">'));
@@ -51,11 +56,10 @@ if (expected === "demo") {
   assert.ok(html.includes("Task score 67%. Open details."));
   assert.ok(html.includes('aria-label="Concepts, Demo agent A / Demo model A. 83%.'), "The concepts pillar must show the rounded mean of 2/3 and 1/1.");
   assert.ok(!html.includes("$ / pass"));
-  const comparison = readFileSync("out/compare/index.html", "utf8");
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
   assert.ok(html.includes('<span class="eval-title">Units</span>'));
 } else {
-  assert.ok(html.includes("No agent trials yet") && html.includes("No tasks yet"));
+  assert.ok(html.includes("No agent trials yet") && html.includes('class="matrix"'));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
   assert.ok(!html.includes("mockllm/model"));
 }

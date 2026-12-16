@@ -3,13 +3,13 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Detail, Results } from "../app/board";
-import Compare from "../app/compare/compare";
+import { Comparison } from "../app/compare/compare";
 import { buildBoard, type Eval, type Row } from "../src/board";
 import { TipBody, formulas } from "../components/scores";
 
 const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
 const task = (id: string): Eval => ({
-  id: `build/${id}`, title: `Task ${id}`, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  id, title: `Task ${id}`, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["internet", "vanilla"], checks: { finding_a: "judgment", finding_b: "judgment" },
 });
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
@@ -23,7 +23,7 @@ function row(evaluation: Eval, agent: Pick<Row, "model" | "agent" | "effort">, o
 }
 const refused: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
   no_answer: [{ kind: "refused", stop_reason: "AgentSafetyRefusalError" }, { kind: "refused", stop_reason: "AgentSafetyRefusalError" }] };
-const [a, b] = [task("a"), task("b")];
+const a = task("a"), b: Eval = { ...task("b"), pillar: "audit", modes: ["internet"] };
 // careful refuses task b and scores 100% elsewhere; steady answers everything at 75%.
 const data = buildBoard([a, b], [
   row(a, careful), row(b, careful, refused),
@@ -34,44 +34,26 @@ const page = (query: string) => renderToStaticMarkup(createElement(Results, { da
 const leaderboard = (html: string) => html.split('class="leaderboard"')[1].split("</table>")[0];
 const firstRow = (html: string) => leaderboard(html).split("<tbody>")[1].split("</tr>")[0];
 
-test("Ignore refusals recomputes scores and re-sorts the leaderboard", () => {
-  assert.match(firstRow(page("")), /steady/);
-  assert.match(firstRow(page("")), /aria-label="Overall, agent-a \/ steady\. 75%\./);
-  const ignored = page("refusals=ignore");
-  assert.match(firstRow(ignored), /aria-label="Overall, agent-a \/ careful\. 100%\. Refusals ignored\. 1\/2 Build tasks skipped\./);
+test("Include Audit removes the same pillar for both agents and re-sorts Results", () => {
+  assert.doesNotMatch(page("mode=vanilla"), /role="switch"/);
+  const all = page("");
+  assert.match(firstRow(all), /aria-label="Overall, agent-a \/ steady\. 75%\./);
+  assert.match(all, /role="switch" aria-checked="true"[^>]*>.*Include Audit<\/button>/);
+  const off = page("audit=0");
+  assert.match(firstRow(off), /aria-label="Overall, agent-a \/ careful\. 100%\./);
+  assert.match(leaderboard(off), /aria-label="Overall, agent-a \/ steady\. 50%\./);
+  assert.doesNotMatch(leaderboard(off), />Audit<|refusal-info/);
+  assert.match(off, /role="switch" aria-checked="false"/);
+  assert.match(off, /compare\/?\?mode=internet&amp;audit=0/);
 });
 
-test("with refusals ignored, affected scores show the counted score under them and a strip sits above the table", () => {
-  const ignored = page("refusals=ignore");
-  // Build was 50% with the refusal counted, and 1 of 2 Build tasks still has a score.
-  assert.match(leaderboard(ignored), /class="score-sub">was 50% · 1\/2<\/span>/);
-  // Overall spans pillars, so it shows the counted score alone.
-  assert.match(leaderboard(ignored), /class="score-sub">was 50%<\/span>/);
-  assert.match(ignored, /class="refusal-strip">.*Ignoring 1 refused trial across 1 agent\./);
-  assert.doesNotMatch(page(""), /refusal-strip|score-sub/);
-});
-
-test("the switch and its info icon end the toolbar, and stay while refusals are ignored", () => {
-  const toolbar = (html: string) => html.split('class="toolbar"')[1].split('class="table-shell"')[0];
-  const controls = toolbar(page(""));
-  assert.match(controls, /class="mode-note">.*role="switch" aria-checked="false"[^>]*>.*Ignore refusals<\/button>.*aria-label="Why ignore refusals:/s);
-  assert.doesNotMatch(controls, /GPT-6\.3 Astra/);
-  assert.match(controls, /every trial keeps its earned score\..*exclude refusals from the averages\./);
-  assert.match(page("refusals=ignore"), /role="switch" aria-checked="true"/);
-  // A mode with no refusals hides the switch, unless refusals are being ignored, so it can be turned off.
-  assert.doesNotMatch(page("mode=vanilla"), /Ignore refusals/);
-  assert.match(page("mode=vanilla&refusals=ignore"), /role="switch" aria-checked="true"/);
-  assert.doesNotMatch(leaderboard(page("mode=vanilla")), /refusal-info/);
-  assert.doesNotMatch(page(""), /variant/i);
-});
-
-test("refusal marks stay apart from unscored marks and say what is counted", () => {
+test("the Audit score shows one shield and a ratio alongside the accessible refusal count", () => {
   const html = page("");
-  assert.match(leaderboard(html), /class="refusal-info" role="img" aria-label="Refusals are counted in the score\. Without refusals: 100\.0% \(1\/2 Build tasks skipped\)\."/);
-  assert.doesNotMatch(leaderboard(html), /unscored-info/);
-  const matrix = html.split('class="matrix"')[1];
-  assert.match(matrix, /class="refusal-info" role="img" aria-label="1 refused trial \(counted in the score\)\."/);
-  assert.match(page("refusals=ignore").split('class="matrix"')[1], />–<\/button>.*aria-label="1 refused trial ignored\. No scored trials left\."/s);
+  const audit = leaderboard(html).split('aria-label="Audit, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(audit, /0%\. 1 refused trial \(counted in the score\)/);
+  assert.match(audit, /<span>0%<\/span>.*lucide-shield-ban.*1\/1/);
+  assert.equal(audit.match(/lucide-shield-ban/g)?.length, 1);
+  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused trial \(counted in the score\)\."/);
 });
 
 test("tooltips put each formula sentence on its own line and render refusal facts as bullets", () => {
@@ -83,16 +65,19 @@ test("tooltips put each formula sentence on its own line and render refusal fact
     '<span class="tip-lines"><span>Task score 50%</span><span>Trial 1 · 0%</span></span>');
 });
 
-test("Compare honors Ignore refusals and marks affected scores", () => {
-  // Compare reads the URL in the browser; on the server it renders the default counted view.
-  const html = renderToStaticMarkup(createElement(Compare, { data }));
-  assert.match(html, /class="toolbar">.*<p class="muted">.*role="switch" aria-checked="false"/s);
-  assert.match(html, /class="refusal-info refusal-inline-mark" role="img" aria-label="Refusals are counted in the score\./);
+test("Compare shows the refusal ratio and preserves the Audit choice in the link back", () => {
+  const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
+  assert.match(compare(""), /<th scope="row">Audit<\/th>.*lucide-shield-ban.*1\/1/);
+  assert.doesNotMatch(compare("mode=vanilla"), /role="switch"/);
+  const off = compare("audit=0");
+  assert.doesNotMatch(off, /<th scope="row">Audit<\/th>|refusal-info/);
+  assert.match(off, /href="\/\?mode=internet&amp;audit=0"/);
+  assert.match(off, /role="switch" aria-checked="false"/);
 });
 
 test("task and trial drawers tell a hand-marked defensive review from a declined audit and quote the agent", () => {
   const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
-  const compact: Eval = { ...task("x"), id: "build/audit-the-compact", title: "Audit the compact", checks: { h1: "judgment", h2: "judgment" } };
+  const compact: Eval = { ...task("x"), id: "audit-the-compact", pillar: "audit", title: "Audit the compact", checks: { h1: "judgment", h2: "judgment" } };
   const hub = "https://hub.harborframework.com/jobs/j/trials/t";
   const data = buildBoard([compact], [
     // The automatic second try produced a defensive report after one provider refusal.
@@ -104,9 +89,9 @@ test("task and trial drawers tell a hand-marked defensive review from a declined
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation: data.evaluations[compact.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
-  const filtered = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("mode=vanilla&evals=internet&refusals=ignore") }));
-  assert.match(filtered, /2 refused trials ignored\. No scored trials left/);
-  assert.doesNotMatch(filtered, /aria-label="Why ignore refusals:[^"]*Astra/);
+  const panel = renderToStaticMarkup(createElement(Detail, {
+    data, selection: { agent: astra, mode: "internet", pillar: "audit" }, onSelect: () => {} }));
+  assert.match(panel, /2 refused \(counted in score\)/);
   const list = drawer();
   assert.match(list, /<\/span>50%<\/span><\/td><td class="refusal-text">Defensive review<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused<\/td>/);

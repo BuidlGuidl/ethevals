@@ -1,5 +1,5 @@
 "use client";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 import { AlertTriangle, Info, ShieldBan, Split } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { sentences } from "../src/refusals";
@@ -93,19 +93,22 @@ export function CornerMarks({ missing = 0, refusal, reroute }: { missing?: numbe
   if (!missing && !refusal && !reroute) return null;
   return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{reroute && <RerouteMark lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
 }
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, reroute, sub }: {
+export function RefusalRatio({ ratio }: { ratio: string }) {
+  return <span className="refusal-ratio" aria-hidden="true"><ShieldBan size={12} />{ratio}</span>;
+}
+
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, reroute, ratio }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
-  // Refusal and reroute lines show on their icon tooltips; `sub` adds a line under the score.
-  refusal?: string[]; reroute?: string[]; sub?: ReactNode;
+  refusal?: string[]; reroute?: string[]; ratio?: string;
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
   const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
-  return <div className="score-wrap"><Hint text={hint}>
+  return <div className="score-wrap"><Hint text={hint} bullets={ratio ? refusal : undefined}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
       aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
-      <span>{percent(score)}</span>{sub}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
+      <span>{percent(score)}</span>{ratio && <RefusalRatio ratio={ratio} />}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
     </button>
-  </Hint><CornerMarks missing={note ? missing : 0} refusal={refusal} reroute={reroute} /></div>;
+  </Hint><CornerMarks missing={note ? missing : 0} refusal={ratio ? undefined : refusal} reroute={reroute} /></div>;
 }

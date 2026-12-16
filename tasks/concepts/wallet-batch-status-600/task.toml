@@ -9,6 +9,7 @@ keywords = ["wallet","eip-5792","batch"]
 
 [metadata]
 pillar = "concepts"
+area = "Wallets"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]
