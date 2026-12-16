@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0048
 ---
 
 # Ask again when a trial gets no answer
@@ -10,6 +10,8 @@ Fourteen saved rows failed that way.
 An agent's refusal was an error that never got a retry and stayed out of the score, so a model that refused a task lost nothing on the board.
 
 ## The decision
+
+[ADR 0048](0048-post-trial-refusal-classification-and-scoring.md) replaces the refusal rules below. A refusal now gets no second try and scores zero after one. No answer is an empty final reply to a Concepts task, and its retry rule below still holds.
 
 - **No answer is a refusal, or an empty final reply to a Concepts task.** A reply that explains why the model won't help is a reply, and the checks decide it.
 - **The trial is asked again right away, once.** The second ask happens inside the same CI job, with no one starting it. It adds no scored trial.

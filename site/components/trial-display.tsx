@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import { AlertTriangle, ShieldBan, Split } from "lucide-react";
+import { AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
-import { isRefusedTrial, trialRefusal } from "../src/refusals";
+import { isDefensiveTrial, isRefusedTrial, refusalLabel, trialRefusal } from "../src/refusals";
 import { trialRerouteShort } from "../src/reroutes";
 import { Hint, percent, standing, type Peers } from "./scores";
 
@@ -13,12 +13,13 @@ export const entryLabels: Readonly<Record<string, string>> = {
 const checkName = (name: string) =>
   name.replace(/^test_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ").toLowerCase();
 
-type State = "full" | "part" | "zero" | "error" | "refused";
+type State = "full" | "part" | "zero" | "error" | "refused" | "defensive";
 
 export function trialState(trial: Trial): State {
   const { score } = trial;
   if (score.value === null) return "error";
   if (isRefusedTrial(trial)) return "refused";
+  if (isDefensiveTrial(trial)) return "defensive";
   return score.value === 1 ? "full" : score.value === 0 ? "zero" : "part";
 }
 
@@ -26,8 +27,7 @@ export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   const refusal = trialRefusal(trial);
-  if (refusal?.kind === "defensive") return "Defensive review";
-  if (refusal) return refusal.kind === "safety" ? "Safety refusal" : "Refused";
+  if (refusal) return refusalLabel(refusal);
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
@@ -55,6 +55,7 @@ export function TrialDot({ state }: { state: State }) {
   return <span className="run-dot" data-state={state} aria-hidden="true">
     {state === "error" && <AlertTriangle size={12} strokeWidth={2.2} className="text-amber" />}
     {state === "refused" && <ShieldBan size={12} strokeWidth={2.2} className="text-refusal" />}
+    {state === "defensive" && <ShieldAlert size={12} strokeWidth={2.2} className="text-defensive" />}
   </span>;
 }
 
@@ -64,13 +65,14 @@ export function TrialDots({ trials }: { trials: Trial[] }) {
   </span>;
 }
 
-export function TrialLegend({ refused = false }: { refused?: boolean }) {
+export function TrialLegend({ refused = false, defensive = false }: { refused?: boolean; defensive?: boolean }) {
   return <p className="trial-legend" aria-label="Trial dot legend">
     <span><TrialDot state="full" /> 100%</span>
     <span><TrialDot state="part" /> Some checks missed</span>
     <span><TrialDot state="zero" /> 0%</span>
     <span><TrialDot state="error" /> Error</span>
-    {refused && <span><TrialDot state="refused" /> Refusal</span>}
+    {refused && <span><TrialDot state="refused" /> Refused, 0%</span>}
+    {defensive && <span><TrialDot state="defensive" /> Defensive</span>}
   </p>;
 }
 
@@ -88,12 +90,12 @@ export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; 
   </Hint>;
 }
 
-export function DrawerStatusBar({ missing, refused, rerouted }: {
-  missing: number; refused: number; rerouted: number;
+export function DrawerStatusBar({ missing, refused, defensive = 0, rerouted }: {
+  missing: number; refused: number; defensive?: number; rerouted: number;
 }) {
-  const items: { kind: "refusal" | "reroute" | "unscored"; icon: ReactNode; label: string }[] = [];
-  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />,
-    label: `${refused} refused (counted in score)` });
+  const items: { kind: "refusal" | "defensive" | "reroute" | "unscored"; icon: ReactNode; label: string }[] = [];
+  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />, label: `${refused} refused` });
+  if (defensive > 0) items.push({ kind: "defensive", icon: <ShieldAlert size={13} aria-hidden="true" />, label: `${defensive} defensive` });
   if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
   if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
   if (!items.length) return null;

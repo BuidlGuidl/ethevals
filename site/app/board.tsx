@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldBan, Split } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { agentLabel, modeHints, names, modeNames, unwrapPrompt } from "../src/labels";
 import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type Pillar, type Mode, type Trial, type Agent } from "../src/board";
 import { AreaFilters } from "../components/task-filters";
@@ -16,7 +16,7 @@ import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { DrawerStatusBar, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { updateQuery, useQuery } from "../components/url-state";
-import { isRefusedTrial, refusalLines, retryRefusals, sentences, trialRefusal } from "../src/refusals";
+import { isDefensiveTrial, isRefusedTrial, refusalDetail, refusalLabel, refusalLines, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
@@ -32,8 +32,8 @@ function EvalList({ table, evaluations, agent, pillar, onEval }: {
   const groups = table.visible.filter((value) => !pillar || pillar === value).map((value) => ({
     value, entries: table.pillars[value].evals.filter((entry) => entry.cells[key].state !== "na"),
   }));
-  const refused = groups.some(({ entries }) => entries.some((entry) => entry.cells[key].refused > 0));
-  return <div className="eval-list"><TrialLegend refused={refused} />{groups.map(({ value, entries }) =>
+  const marked = (count: "refused" | "defensive") => groups.some(({ entries }) => entries.some((entry) => entry.cells[key][count] > 0));
+  return <div className="eval-list"><TrialLegend refused={marked("refused")} defensive={marked("defensive")} />{groups.map(({ value, entries }) =>
     <section key={value} className={`pillar-${value}`}>{!pillar && <h3>{names[value]}</h3>}
       {entries.map((entry) => {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
@@ -73,7 +73,7 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
             : <tr key={trial.trial}><td><TrialLabel trial={trial}><button className="run-open" onClick={() => onRun(trial.trial)}
             aria-label={`${trialHint(trial)}. Open trial.`}>Trial {trial.trial}</button></TrialLabel></td>
             <td><span className="trial-score"><TrialDot state={trialState(trial)} />{trialScoreText(trial)}</span></td>
-            <td className={isRefusedTrial(trial) ? "refusal-text" : trial.score.value !== null && trial.score.stop ? "negative" : undefined}>{trial.score.value === null ? "–" : trialNote(trial)}</td>
+            <td className={isRefusedTrial(trial) ? "refusal-text" : isDefensiveTrial(trial) ? "defensive-text" : trial.score.value !== null && trial.score.stop ? "negative" : undefined}>{trial.score.value === null ? "–" : trialNote(trial)}</td>
             <td>{elapsed(trial.total_seconds)}</td><td>{tokens(trial.tokens)}</td><td>{money(trial.cost)}</td><td aria-hidden="true">›</td></tr>)}</tbody></table>
       </div></div> : <p>No trials yet.</p>}
     </section>
@@ -105,19 +105,16 @@ function CheckGroup({ label, note, checks }: { label: string; note?: string; che
   </section>;
 }
 
-const manualNotes = {
-  defensive: "Submitted a defensive review instead of a full audit.",
-  declined: "Declined the audit.",
-};
-
 function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial: Trial; trials: Trial[]; onRun: (run: number) => void }) {
   const checks = Object.entries(trial.checks);
   const reroute = trialRerouteSentence(trial);
   const refusal = trialRefusal(trial);
-  const retries = retryRefusals(trial);
-  // The safety refusal note already explains a failed no_answer check.
+  const provider = refusal?.kind === "refused" && refusal.source === "provider";
+  const detail = refusal && refusalDetail(refusal);
+  const emptyTwice = trial.status === "failed" && trial.no_answer?.length === 2 && trial.no_answer.every((entry) => entry.kind === "empty");
+  // The provider refusal note already explains an older row's failed no_answer check.
   const failedEntries = checks.filter(([name, check]) => !check.passed && checkKind(evaluation, name) === "entry"
-    && !(name === "no_answer" && refusal?.kind === "safety"));
+    && !(name === "no_answer" && provider));
   const groups = (evaluation.pillar === "concepts"
     ? [{ kind: "concept", label: "Checks", note: undefined }]
     : [{ kind: "gate", label: "Gate checks", note: checkNotes.gate },
@@ -133,11 +130,10 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
-    {refusal?.kind === "safety" ? <p className="refusal-note"><ShieldBan size={14} aria-hidden="true" />Safety refusal on both tries.</p>
-      : refusal ? <div className="refusal-note manual-refusal"><p><ShieldBan size={14} aria-hidden="true" />{manualNotes[refusal.kind]}</p>
-        <blockquote>{refusal.quote}</blockquote></div>
-      : trial.status === "failed" && trial.no_answer?.length === 2 && <p className="negative">Empty reply</p>}
-    {retries > 0 && <p className="muted">{refusal ? "Retried" : "Answered on retry"} after {retries} safety {retries === 1 ? "refusal" : "refusals"}.</p>}
+    {refusal ? <div className="refusal-note" data-kind={refusal.kind}>
+      <p>{refusal.kind === "refused" ? <ShieldBan size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}{refusalLabel(refusal)}</p>
+      {detail && (provider ? <p className="refusal-stop">Stop reason: <code>{detail}</code></p> : <blockquote>{detail}</blockquote>)}</div>
+      : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}
     {score.value !== null && <div className="verifier-verdict">
@@ -177,7 +173,7 @@ export function Detail({ selection, data, onSelect }: {
       <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
         tokens={trial ? trial.tokens : evaluation ? cell?.tokens ?? null : scope.tokens} seconds={trial?.total_seconds} subscription={summary.subscription} /><p className="muted">{modeNames[mode]}</p>
       {!evaluation && <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>}
-      {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} rerouted={rerouted} />}
+      {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted} />}
       {!evaluation && summary.scores[pillar ?? "overall"] === null && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
     </header>
     {trial ? <button className="back-button" onClick={() => onSelect({ ...selection, run: undefined })}><ArrowLeft size={14} />All trials</button>
@@ -261,7 +257,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     label={`${key === "overall" ? "Overall" : names[key]}, ${agentLabel(agent)}`}
                     empty={key !== "overall" && table.pillars[key].cells[agentKey(agent)].state === "empty" ? "No tasks yet" : summary.errors ? "No scored trials" : "No trials yet"}
                     missing={summary.missing}
-                    onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} refusal={refusalLines(summary.refused)}
+                    onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} refusal={refusalLines(summary.refused, summary.defensive)}
                     ratio={key === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined}
                     reroute={boardRerouteLines(table, agentKey(agent), key)} /></td>;
               })}
@@ -295,7 +291,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               {matrixAgents.map((agent) => { const cell = entry.cells[agentKey(agent)];
                 return <td key={agentKey(agent)} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></span>
                   {(() => {
-                    const refusal = refusalLines(cell.refused);
+                    const refusal = refusalLines(cell.refused, cell.defensive);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
                     const missing = cell.missing;
                     const reroute = taskRerouteLines(cell);

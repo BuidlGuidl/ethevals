@@ -14,6 +14,7 @@
   --color-amber: #f2bf4f;
   --color-red: #ff7b7b;
   --color-refusal: #c39bff;
+  --color-defensive: #a9b4cc;
   --color-reroute: #ff9a52;
   --color-concepts: #8fa0ff;
   --color-build: #67c8f0;
@@ -147,17 +148,19 @@
   .refusal-ratio { @apply mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-medium leading-none tabular-nums text-refusal; }
   .comparison .refusal-ratio { @apply ml-1.5 mt-0 cursor-help align-middle; }
   .refusal-text { @apply text-refusal; }
-  .refusal-note { @apply flex items-center gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
+  .defensive-text { @apply text-defensive; }
+  .refusal-note { @apply flex flex-col items-start gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
   .refusal-note svg { @apply shrink-0; }
-  .manual-refusal { @apply flex-col items-start; }
-  .manual-refusal p { @apply flex items-center gap-2; }
-  .manual-refusal blockquote { @apply text-muted; }
+  .refusal-note p { @apply flex items-center gap-2; }
+  .refusal-note blockquote, .refusal-stop { @apply text-muted; }
+  .refusal-note[data-kind="defensive"] { @apply border-defensive/30 bg-defensive/5 text-defensive; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
   .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
   .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; }
   .drawer-status-item svg { @apply shrink-0; }
   .drawer-status-item[data-kind="refusal"] { @apply text-refusal; }
+  .drawer-status-item[data-kind="defensive"] { @apply text-defensive; }
   .drawer-status-item[data-kind="reroute"] { @apply text-reroute; }
   .drawer-status-item[data-kind="unscored"] { @apply text-amber; }
   .drawer-status-sep { @apply text-border-strong; }
@@ -257,11 +260,11 @@
   .run-dot[data-state="full"] { @apply bg-green; }
   .run-dot[data-state="part"] { @apply border-2 border-green bg-transparent; }
   .run-dot[data-state="zero"] { @apply bg-red; }
-  .run-dot[data-state="error"], .run-dot[data-state="refused"] { @apply h-3 w-3; }
+  .run-dot[data-state="error"], .run-dot[data-state="refused"], .run-dot[data-state="defensive"] { @apply h-3 w-3; }
   .trial-legend, .trial-legend > span { @apply flex items-center; }
   .trial-legend { @apply mb-3 flex-wrap gap-x-4 gap-y-1.5 text-[11px] leading-none text-muted; }
   .trial-legend > span { @apply gap-1.5; }
-  .trial-legend .run-dot[data-state="error"], .trial-legend .run-dot[data-state="refused"] { transform: translateY(-0.5px); }
+  .trial-legend .run-dot[data-state="error"], .trial-legend .run-dot[data-state="refused"], .trial-legend .run-dot[data-state="defensive"] { transform: translateY(-0.5px); }
   .heat-chip { @apply relative grid min-w-[84px] gap-0.5 px-3 py-1.5 text-center text-[15px] font-semibold; }
   .heat-chip-mark { @apply absolute right-1 top-1 flex text-reroute; }
   .heat-best { font-size: 10px; font-weight: 400; line-height: 1.1; color: var(--color-muted); }

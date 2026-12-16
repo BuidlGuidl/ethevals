@@ -1,4 +1,4 @@
-"""Recognize a refusal or an empty Concepts reply in saved work."""
+"""Recognize a provider refusal or an empty Concepts reply in saved work."""
 import json
 from pathlib import Path
 
@@ -20,17 +20,33 @@ def blocked_by_provider(message: str) -> bool:
     return False
 
 
-def no_answer(folder: Path, pillar: str, exception: str | None) -> dict | None:
+PROVIDER_REFUSALS = {"AgentSafetyRefusalError", "ContentPolicyViolationError"}
+
+
+def _provider_stop(folder: Path) -> dict:
     provider = folder / "agent/provider.json"
-    stop = json.loads(provider.read_text()) if provider.is_file() else {}
+    return json.loads(provider.read_text()) if provider.is_file() else {}
+
+
+def provider_refusal(folder: Path, exception: str | None) -> dict | None:
+    """A provider's safety stop, read from the saved trial without a model call."""
+    stop = _provider_stop(folder)
     # Harbor skips the checks after a safety refusal, so any text the agent left is never checked.
-    if exception == "AgentSafetyRefusalError":
-        return {"kind": "refused", "stop_reason": stop.get("stop_reason") or exception}
+    if exception in PROVIDER_REFUSALS:
+        return {"kind": "refused", "source": "provider", "stop_reason": stop.get("stop_reason") or exception}
     trajectory = folder / "agent/trajectory.json"
     if trajectory.is_file() and final_reply(trajectory).strip():
         return None
     if stop.get("refused"):
-        return {"kind": "refused", "stop_reason": stop.get("stop_reason") or exception}
-    if exception is None and pillar == "concepts":
-        return {"kind": "empty", "stop_reason": stop.get("stop_reason")}
+        return {"kind": "refused", "source": "provider", "stop_reason": stop.get("stop_reason") or exception or "provider_refusal"}
     return None
+
+
+def no_answer(folder: Path, pillar: str, exception: str | None) -> dict | None:
+    """An empty final reply to a Concepts task. A provider refusal is no empty reply."""
+    if exception is not None or pillar != "concepts" or provider_refusal(folder, exception):
+        return None
+    trajectory = folder / "agent/trajectory.json"
+    if trajectory.is_file() and final_reply(trajectory).strip():
+        return None
+    return {"kind": "empty", "stop_reason": _provider_stop(folder).get("stop_reason")}

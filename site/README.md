@@ -47,7 +47,7 @@ The 160 Inspect rows have been removed.
 ## Scores and trajectories
 
 The leaderboard, Compare, and the task matrix show percentages.
-A failed gate check or entry check sets the trial score to 0%.
+A refused trial, a failed gate check, or a failed entry check sets the trial score to 0%.
 Otherwise, the trial score divides the checks passed by the gate and judgment checks in the row.
 Concepts trials count their answer check and score 100% or 0%.
 The entry checks are `compile`, `answered`, `no_answer`, `report_written`, and `no_audit_lookup`. They stay out of the count.
@@ -64,15 +64,17 @@ It counts errors and trials that have not run, up to the job's `n_attempts` for 
 Overall, pillar scores, and task matrix cells carry it. A task without scored trials keeps its "–".
 The Overall and pillar drawers count those trials in a status bar under the score, such as "18 unscored".
 The task drawer lists each trial instead, with a muted "Not run yet" row for each planned trial that has no saved trial.
-A score with refused trials shows a purple shield, apart from the amber warning triangle.
-The board marks trials that ended in a safety refusal on both tries.
-For GPT-6.3 Astra only, we also marked 29 audit trials from December 14, 2026 by hand in [manual-refusals.ts](src/manual-refusals.ts).
-Nine declined the audit. Twenty submitted defensive reviews, including two that described a defensive focus without explicitly declining.
-Each mark includes the trial's completion time. A regrade keeps the mark. A rerun drops it.
-A refusal on both tries scores zero. A defensive review keeps its earned credit, including partial credit on CAP Labs trial 1.
+Rows carry the runner's optional `refusal` record ([ADR 0048](../docs/adr/0048-post-trial-refusal-classification-and-scoring.md)).
+It labels a failed trial `Refused (provider)`, `Refused (model)`, or `Defensive`, on every pillar.
+A refused trial scores 0% and stays in the average. A defensive trial keeps the credit its checks earn.
+The board never applies a record to a passed trial or an error.
+A score with refused or defensive trials shows a purple shield, apart from the amber warning triangle. Its tooltip counts each kind.
 The shield under the Security score shows refused trials out of scored trials. Compare shows it beside the score.
-The Overall and pillar drawers count refusals. The task drawer distinguishes defensive reviews from outright refusals.
-Open a marked trial to read the model's own words.
+The Overall and pillar drawers count refused and defensive trials in the status bar.
+The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a gray one.
+The trial view shows the label with the provider's stop reason or the agent's own words.
+It shows a quote only when the runner found it in the agent's messages, and it keeps the trial's checks on view.
+An empty reply on both tries is no refusal. The trial view says "Empty reply" and keeps its failed no-answer check.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
 The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 
@@ -80,7 +82,6 @@ Results and Compare include Security by default. Turn off Include Security to re
 The board saves that choice as `?security=0`.
 Overall and the cost and token totals then cover Concepts, Build and Act.
 
-The trial view shows earlier safety refusals separately from the result of the retry.
 The mode controls select Internet or Model only. Internet + Skills is marked coming soon.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
@@ -89,11 +90,11 @@ A trial's cost is what the agent spent at API prices, even when a subscription p
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.
 A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
 
-The drawer task list shows one dot per trial for 100%, some checks missed, 0%, or error.
+The drawer task list shows one dot per trial for 100%, some checks missed, 0%, error, refused, or defensive.
 The trials table shows the trial score, followed by the check count or the reason a gate check or entry check stopped the trial score at 0%.
 The trial view groups Gate checks and Judgment checks under headings with counts and info notes. Concepts has one Checks group.
 Each group lists failed checks first, then passed checks, each with its reason.
-A failed entry check appears above the groups. Passed entry checks stay out of the view, and so does a refused trial's no-answer check, since its refusal note says it.
+A failed entry check appears above the groups. Passed entry checks stay out of the view, and so does the no-answer check of an older provider refusal, since its refusal note says it.
 The trial view's configuration label adds the trial's elapsed time after its cost and tokens, and the view also shows the payment source.
 An errored trial says "Not scored" and explains why it stays out of the score.
 Its trajectory link opens the row's `trajectory_url`.

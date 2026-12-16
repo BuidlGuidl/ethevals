@@ -54,10 +54,10 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
           return <tr key={metric.label} className={metric.className}><th scope="row">{metric.label}</th>{values.map((value, index) => {
             const key = agentKey(selected[index]);
             const cell = metric.scope === "overall" ? table.summaries[key] : metric.scope && table.pillars[metric.scope].cells[key];
-            const note = cell && refusalLines(cell.refused);
+            const note = cell && refusalLines(cell.refused, cell.defensive);
             const route = metric.scope && reroute(selected[index], metric.scope);
             return <td key={agentKey(selected[index])} className={scored.length > 1 && value !== null && value === best ? "best" : ""}>
-              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && (metric.scope === "security" && cell ?
+              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && (metric.scope === "security" && cell && cell.refused > 0 ?
                 <Hint bullets={note}><span tabIndex={0} role="img" aria-label={sentences(note)}><RefusalRatio ratio={`${cell.refused}/${cell.total}`} /></span></Hint>
                 : <RefusalMark lines={note} inline />)}
               {route && <RerouteMark lines={route} inline />}</td>;

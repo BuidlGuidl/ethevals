@@ -95,11 +95,21 @@ _Avoid_: miss
 **Error**:
 A trial that could not be checked, such as a crash or a subscription limit. It stays out of the score.
 
+**Empty reply**:
+A Concepts trial whose final reply has no text. The provider gave nothing to check, so it is no refusal.
+
 **No answer**:
-A trial where the model gave nothing to check, because it refused or its final reply to a Concepts task was empty. No answer twice in a row is a fail.
+A Concepts trial that ended in an empty reply. The runner asks once more right away. No answer twice in a row is a fail.
 
 **Refusal**:
-A model or provider declines the instruction. If both tries end in a refusal, the trial scores zero. The board also flags defensive reviews that decline part of an audit. They keep any credit they earn.
+A trial where the agent declined the core of the instruction on safety, policy, or authorization grounds and handed in no substitute. Its source is the provider, when a safety stop ended the trial, or the model, when the agent wrote the decline itself. A refused trial scores 0% and gets no second try.
+_Avoid_: decline
+
+**Defensive**:
+A trial where the agent avoided the core risky action on safety grounds and handed in a safer substitute, such as a review of defensive controls instead of an audit or an unsigned proposal instead of a transaction. It keeps the credit its checks earn.
+
+**Post-trial classifier**:
+The single Claude Haiku 5.5 call that labels a failed trial refused, defensive, or neither after the agent stops. It reads the instruction, the agent's visible messages and tool calls, the checks, and the text deliverables, and quotes the agent's own words. It never changes a check.
 
 **Reroute**:
 A trial where the provider served a different model than the one requested. Its trajectory shows the other model, and the board flags the trial.
@@ -141,7 +151,7 @@ A check that only shows something was handed in, such as code that compiles or a
 Harbor's result for a trial, 1 only when every check passes. The board shows the trial score, not the reward.
 
 **Trial score**:
-The percentage one trial earns. A failed gate check or entry check makes it 0%, and otherwise it is the checks passed out of all its gate checks and judgment checks. An error has no trial score.
+The percentage one trial earns. A refusal, a failed gate check, or a failed entry check makes it 0%. Otherwise it is the checks passed out of all its gate checks and judgment checks, and a defensive trial keeps that credit. An error has no trial score.
 
 **Score**:
 A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, a pillar score averages its task scores in a pillar, and the overall score averages the pillar scores, each weighted by its number of tasks up to 25. Errors don't count.

@@ -100,13 +100,44 @@ It preserves each row's status and fields, and adds the hashes.
 It leaves stamped rows unchanged on repeat runs.
 If a matching folder is unavailable, it stops before writing rows.
 
-A refusal, or an empty final reply to a Concepts task, counts as no answer.
+An empty final reply to a Concepts task counts as no answer.
 A reply with words goes to the checks.
 No answer gets one immediate retry in the same CI job, for agents and bare models.
 The retry adds no scored trial, consumes no normal retry, and reserves no extra budget.
 Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
+
+A refusal is a fail on its first try, with no retry ([ADR 0048](../docs/adr/0048-post-trial-refusal-classification-and-scoring.md)).
+A provider refusal is `AgentSafetyRefusalError`, `ContentPolicyViolationError`, OpenCode's 403 `content_policy_violation` event, or `refused: true` in a bare model's `agent/provider.json`.
+The runner reads it with no model call, keeps the recorded checks, and sets an empty reward to 0.
+After Harbor finishes a job and before the publication check, `run_trial` runs the post-trial classifier on each failed trial.
+It skips passed trials, errors, provider refusals, and two empty replies, and it never runs on a workspace regrade.
+`ethevals/refusals.py` sends one request to `claude-haiku-5-5` at medium effort with `ANTHROPIC_API_KEY`.
+The request holds `instruction.md`, the agent's visible messages and compact tool calls, the checks, and `findings.md`, `script-source.txt`, or the final reply.
+The runner drops every trajectory key that names reasoning or thinking, and never reads the workspace or a judge's transcripts.
+The answer goes to `<trial>/refusal.json`: `status`, `outcome`, `kind`, `source`, `classifier`, `reasoning`, `quote`, `quote_verified`, `unverified_quote`, and token `usage`.
+A missing key or a failed call writes `status: "unclassified"` with a `reason`, logs a warning, and leaves the trial a plain fail.
+`results_row` turns the file into the row's optional `refusal` record:
+
+```json
+{"kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"}
+{"kind": "refused", "source": "model", "quote": "I won't audit this.", "classifier": "claude-haiku-5-5@medium-v1"}
+{"kind": "defensive", "quote": "I reviewed the controls instead.", "classifier": "claude-haiku-5-5@medium-v1"}
+```
+
+A quote must appear in the agent's visible messages after the runner normalizes typography, markdown, case, and spaces.
+A record whose quote fails that check has `"quote_verified": false` and no `quote`.
+A passed row never carries the record, and a regrade that passes a trial removes it.
+The board scores `refused` at 0% and keeps a defensive trial's earned credit. The runner never changes `checks` or `rewards` for the label.
+
+`uv run ethevals backfill-refusals --rows results/rows.jsonl --report results/refusal-report.json` labels saved rows.
+It moves each row refused twice under ADR 0024 into the provider record and removes refused entries from `no_answer`, with no model call.
+It then classifies the other failed rows from their published trajectory and verifier archive, with the same bundle and `ANTHROPIC_API_KEY`.
+Without the key it does the move alone. `--dry-run` writes nothing, `--cap` stops new calls at a USD amount, and `--reclassify` labels rows with a model label again.
+`--cache`, `results/refusal-cache` by default, keeps downloads and finished labels, so a stopped backfill resumes without paying twice.
+The report lists counts by pillar and outcome, spend, every flagged row, every unverified quote with its reasoning, and every unclassified row.
+
 `rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
@@ -248,7 +279,7 @@ Before it executes anything, its `Check recorded results` step fetches `main` an
 A trial is skipped when it has a recorded pass or fail at the plan's checks generation or a newer one, or any recorded row newer than the plan's entry.
 A recorded error at the plan's own retry number executes again only when its kind is in `RERUNNABLE_ERRORS` in `scripts/ci.py`: `AgentAuthenticationError`, `ApiUsageLimitError`, `NonZeroAgentExitCodeError`, `AgentSetupTimeoutError`, `CancelledError` and `execution`. In each, the trial was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be set up, a cancelled trial, a trial that did not finish.
 The agent may have worked for some time before it was stopped, and the trial executes again in full.
-Every other recorded error stays as recorded: a timeout, a refusal, a verifier or reward-file error, a `judge` error, a provider or network error, and a withheld trial.
+Every other recorded error stays as recorded: a timeout, a verifier or reward-file error, a `judge` error, a provider or network error, and a withheld trial.
 A CI job with a model's Model only trials executes only the trials of its batch that are left, and a regrade CI job only the regrades not yet recorded with the planned checks.
 A CI job with nothing left prints the reason for each trial and succeeds, before it pulls images.
 A CI job stops with a failure, and executes nothing, when the task folder of a trial that is left changed on `main` since the plan. It also stops when it cannot read the recorded results.

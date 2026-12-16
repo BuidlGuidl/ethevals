@@ -84,10 +84,13 @@ def test_a_damaged_trajectory_keeps_a_confirmed_refusal_row(tmp_path):
         "exception_type": "AgentSafetyRefusalError", "exception_message": "Refused.",
         "exception_traceback": "", "occurred_at": result["finished_at"],
     }
+    # Harbor skips the checks after a safety refusal.
+    result["verifier_result"] = None
     result_path.write_text(json.dumps(result))
+    shutil.rmtree(folder / "verifier")
     row = results_row(folder, metadata)
-    assert (row["error_kind"], row["rerouted_to"]) == ("no_answer", [])
-    assert row["no_answer"] == [{"kind": "refused", "stop_reason": "AgentSafetyRefusalError"}]
+    assert (row["status"], row["error_kind"], row["rerouted_to"]) == ("failed", None, [])
+    assert row["refusal"] == {"kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"}
 
 
 def recorded(tmp_path, *steps):

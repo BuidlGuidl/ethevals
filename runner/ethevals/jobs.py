@@ -22,6 +22,7 @@ from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
 from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
+from .refusals import classify_job_folder
 
 
 def task_entry(path: Path, config: JobSettings | None = None) -> dict:
@@ -105,6 +106,9 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
     if row.get("status") in {"passed", "failed"}:
         if row.get("checks_hash") == current["checks_hash"]:
             return {"action": "keep"}
+        # A provider safety stop has no agent work to regrade when checks change.
+        if row.get("status") == "failed" and (row.get("refusal") or {}).get("source") == "provider":
+            return carry
         before, after = row.get("checks_inputs", {}), current["checks_inputs"]
         changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
         if "@artifacts" in changed:
@@ -202,7 +206,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         decision = {"action": "rerun", "reason": f"On the redo list: {entry['reason']}"}
                     if recheck:
                         # A local screen decides saved passes and fails again with the current checks.
-                        if row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2:
+                        if (row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2
+                                or (row.get("refusal") or {}).get("source") == "provider"):
                             continue
                         decision = {"action": "regrade", "kind": "recheck", "judge_required": bool(judges)}
                     if decision["action"] == "keep":
@@ -401,6 +406,9 @@ async def run_trial(item, harbor, config, output, secrets, rows):
             environment=environment,
         ))
         await job.run()
+        if not replay:
+            # The label must be in the trial folder before the publication check fingerprints it.
+            classify_job_folder(destination, item, secrets=secrets)
     finally:
         check_output(output, secrets, require_inventory=True)
         rows = fold_rows(rows, recover_rows(output))

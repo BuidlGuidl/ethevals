@@ -57,12 +57,16 @@ test("the drawer labels the full Harbor Hub trial and the release fallback", () 
 
 const failure = { status: "failed", checks: { answer: { passed: false, reason: "The answer differs." } } } as const;
 
-const noAnswerTwice = (kind: "refused" | "empty"): Partial<Row> => ({ status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
-  no_answer: [{ kind, stop_reason: "stop" }, { kind, stop_reason: "stop" }] });
+const emptyTwice: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
+  no_answer: [{ kind: "empty", stop_reason: "stop" }, { kind: "empty", stop_reason: "stop" }] };
+// A row refused twice before ADR 0048 keeps its failed no_answer check after the backfill moves the refusal.
+const providerRefused: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
+  no_answer: [], refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } };
 
-test("the drawer names a safety refusal or an empty reply after two no-answer tries", () => {
-  for (const [kind, label] of [["refused", /class="refusal-note">.*Safety refusal on both tries\./], ["empty", /<p class="negative">Empty reply<\/p>/]] as const) {
-    const data = buildBoard([evaluation], [row(noAnswerTwice(kind))]);
+test("the drawer tells a provider refusal from an empty reply", () => {
+  for (const [rows, label] of [[providerRefused, /class="refusal-note" data-kind="refused">.*Refused \(provider\)<\/p>.*<code>AgentSafetyRefusalError<\/code>/],
+    [emptyTwice, /<p class="negative">Empty reply<\/p>/]] as const) {
+    const data = buildBoard([evaluation], [row(rows)]);
     const panel = renderToStaticMarkup(createElement(Detail, {
       data, selection: { evaluation, pillar: "concepts", agent, mode: "internet", run: 1 }, onSelect: () => {},
     }));
@@ -72,44 +76,43 @@ test("the drawer names a safety refusal or an empty reply after two no-answer tr
 });
 
 test("refused trials get their own label and dot", () => {
-  const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
+  const rows = [row(providerRefused), row({ trial: 2 })];
   const task = (data: ReturnType<typeof buildBoard>) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet" }, onSelect: () => {} }));
   const counted = task(buildBoard([evaluation], rows));
-  assert.match(counted, /data-state="refused"[^>]*><svg[^>]*lucide-shield-ban[^>]*>.*?<\/svg><\/span>0%<\/span><\/td><td class="refusal-text">Safety refusal<\/td>/);
+  assert.match(counted, /data-state="refused"[^>]*><svg[^>]*lucide-shield-ban[^>]*>.*?<\/svg><\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   assert.doesNotMatch(task(buildBoard([evaluation], [row({ trial: 2 })])), /refusal|data-state="refused"/);
 });
 
 test("only the Overall and pillar drawers carry the refusal status item; the task drawer's rows say it", () => {
-  const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
+  const rows = [row(providerRefused), row({ trial: 2 })];
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const data = buildBoard([evaluation], rows);
   for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
-    assert.match(drawer(data, selection), /data-kind="refusal">.*?1 refused \(counted in score\)/);
+    assert.match(drawer(data, selection), /data-kind="refusal">.*?1 refused<\/span>/);
   }
   const task = drawer(data, { evaluation, agent, mode: "internet" });
   assert.doesNotMatch(task, /drawer-status-bar/);
-  assert.match(task, /class="refusal-text">Safety refusal<\/td>/);
+  assert.match(task, /class="refusal-text">Refused \(provider\)<\/td>/);
 });
 
 test("a refused trial view gives the refusal note without repeating it as a no-answer check", () => {
   const view = (data: ReturnType<typeof buildBoard>) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
-  const refused = buildBoard([evaluation], [row(noAnswerTwice("refused"))]);
-  const html = view(refused);
-  assert.match(html, /class="refusal-note">/);
-  assert.doesNotMatch(html, /class="entry-check"|No answer twice\.|No checks counted/);
+  const html = view(buildBoard([evaluation], [row(providerRefused)]));
+  assert.match(html, /class="refusal-note" data-kind="refused">/);
+  assert.doesNotMatch(html, /class="entry-check"|No answer twice\.|No checks counted|Empty reply/);
   // An empty reply is not a refusal, so its no-answer check stays listed.
-  assert.match(view(buildBoard([evaluation], [row(noAnswerTwice("empty"))])), /class="entry-check">.*<b>No answer<\/b><small>No answer twice\.<\/small>/);
+  assert.match(view(buildBoard([evaluation], [row(emptyTwice)])), /class="entry-check">.*<b>No answer<\/b><small>No answer twice\.<\/small>/);
 });
 
-test("a trial answered on retry after a refusal keeps its score and says so in its trial view", () => {
-  const data = buildBoard([evaluation], [row({ no_answer: [{ kind: "refused", stop_reason: "stop" }] })]);
+test("a passed trial with a refusal record keeps its score and shows no refusal", () => {
+  const data = buildBoard([evaluation], [row({ refusal: { kind: "refused", source: "model", quote: "I won't.", classifier: "c" } })]);
   const view = renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
-  assert.match(view, /Answered on retry after 1 safety refusal\./);
-  assert.doesNotMatch(view, /refusal-note/);
+  assert.equal(data.tables.internet.summaries[agentKey(agent)].scores.overall, 1);
+  assert.doesNotMatch(view, /refusal|Refused/);
 });
 
 test("row parsing keeps the models a trial was rerouted to, and the board drops them from errors", () => {
@@ -272,14 +275,14 @@ test("the knowledge table and its panel data include only declared vanilla tasks
     [row({ mode: "vanilla", agent: null })]);
   assert.deepEqual(board.tables.vanilla.pillars.concepts.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables.vanilla.pillars.build.cells['["model-a",null,"high"]'],
-    { state: "empty", score: null, refused: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
+    { state: "empty", score: null, refused: 0, defensive: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
   assert.equal(board.tables.internet.pillars.build.evals[0].id, "token");
 });
 
 test("a pillar with no declared tasks for a mode differs from an unsupported task", () => {
   const board = buildBoard([evaluation, { ...evaluation, id: "check", pillar: "build", modes: ["vanilla"] }], [row()]);
   assert.deepEqual(board.tables.internet.pillars.act.cells[agentKey(agent)],
-    { state: "empty", score: null, refused: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
+    { state: "empty", score: null, refused: 0, defensive: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
   assert.equal(board.tables.internet.pillars.build.cells[agentKey(agent)].state, "empty");
   assert.equal(board.tables.internet.pillars.build.evals[0].cells[agentKey(agent)].state, "na");
   assert.equal(board.tables.internet.pillars.concepts.cells[agentKey(agent)].score, 1);
@@ -309,7 +312,7 @@ test("each label shows what the agents spent on the trials under it, errors and 
   // Agent costs and tokens only. Units: 0.25 + a refused trial 0.5 = 0.75, 100 + 200 tokens.
   // Mint: an error 1 + 2 = 3, 1,000 + 2,000 tokens. Row: 3.75 and 3,300 tokens.
   const rows = [row({ model_cost_usd: 0.25, judge_cost_usd: 0.5, total_tokens: 100 }),
-    row({ trial: 2, model_cost_usd: 0.5, judge_cost_usd: null, total_tokens: 200, ...noAnswerTwice("refused") }),
+    row({ trial: 2, model_cost_usd: 0.5, judge_cost_usd: null, total_tokens: 200, ...providerRefused }),
     row({ task_id: "mint", status: "error", model_cost_usd: 1, judge_cost_usd: null, total_tokens: 1000 }),
     row({ task_id: "mint", trial: 2, status: "failed", model_cost_usd: 2, judge_cost_usd: 0.25, total_tokens: 2000 })];
   const data = buildBoard([evaluation, build], rows);
@@ -335,7 +338,7 @@ test("unknown usage reads as one dash on the label, the drawer task list and the
   // Mint's trial really cost $0 and used no tokens. Swap has no trials yet.
   const mint: Eval = { ...evaluation, id: "mint", title: "Mint" };
   const swap: Eval = { ...evaluation, id: "swap", title: "Swap" };
-  const data = buildBoard([evaluation, mint, swap], [row({ model_cost_usd: null, total_tokens: 0, ...noAnswerTwice("refused") }),
+  const data = buildBoard([evaluation, mint, swap], [row({ model_cost_usd: null, total_tokens: 0, ...providerRefused }),
     row({ task_id: "mint", status: "error", model_cost_usd: 0, total_tokens: 0 })], false, 1);
   const detail = (selection: Omit<Selection, "agent" | "mode">) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent, mode: "internet", ...selection }, onSelect: () => {} }));

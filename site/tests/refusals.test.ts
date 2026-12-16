@@ -21,8 +21,8 @@ function row(evaluation: Eval, agent: Pick<Row, "model" | "agent" | "effort">, o
     judge_paid_by: null, cost_source: "harbor", total_seconds: 1, working_seconds: 1, trajectory_url: null, limit: null, ...overrides,
   };
 }
-const refused: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
-  no_answer: [{ kind: "refused", stop_reason: "AgentSafetyRefusalError" }, { kind: "refused", stop_reason: "AgentSafetyRefusalError" }] };
+const refused: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } }, no_answer: [],
+  refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } };
 const a = task("a"), b: Eval = { ...task("b"), pillar: "security", modes: ["internet"] };
 // careful refuses task b and scores 100% elsewhere; steady answers everything at 75%.
 const data = buildBoard([a, b], [
@@ -50,10 +50,11 @@ test("Include Security removes the same pillar for both agents and re-sorts Resu
 test("the Security score shows one shield and a ratio alongside the accessible refusal count", () => {
   const html = page("");
   const security = leaderboard(html).split('aria-label="Security, agent-a / careful.')[1].split("</td>")[0];
-  assert.match(security, /0%\. 1 refused trial \(counted in the score\)/);
+  assert.match(security, /0%\. 1 refused trial\. Open details/);
+  assert.doesNotMatch(html, /counted in/);
   assert.match(security, /<span>0%<\/span>.*lucide-shield-ban.*1\/1/);
   assert.equal(security.match(/lucide-shield-ban/g)?.length, 1);
-  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused trial \(counted in the score\)\."/);
+  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused trial\."/);
 });
 
 test("tooltips put each formula sentence on its own line and render refusal facts as bullets", () => {
@@ -75,36 +76,55 @@ test("Compare shows the refusal ratio and preserves the Security choice in the l
   assert.match(off, /role="switch" aria-checked="false"/);
 });
 
-test("task and trial drawers tell a hand-marked defensive review from a declined audit and quote the agent", () => {
+test("a defensive score shows its mark without a refusal ratio on any pillar", () => {
+  const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
+    refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier: "claude-haiku-5-5@medium-v1" } };
+  const marked = buildBoard([a, b], [row(a, careful, defensive), row(b, careful, defensive)]);
+  const html = renderToStaticMarkup(createElement(Results, { data: marked, query: new URLSearchParams("") }));
+  for (const pillar of ["Build", "Security"]) {
+    const score = leaderboard(html).split(`aria-label="${pillar}, agent-a / careful.`)[1].split("</td>")[0];
+    assert.match(score, /^ 50%\. 1 defensive trial\. Open details/);
+    assert.match(score, /class="refusal-info"[^>]*aria-label="1 defensive trial\."/);
+    assert.doesNotMatch(score, /refusal-ratio/);
+  }
+});
+
+test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
   const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
-  const compact: Eval = { ...task("x"), id: "audit-the-compact", pillar: "security", title: "Audit the compact", checks: { h1: "judgment", h2: "judgment" } };
+  const classifier = "claude-haiku-5-5@medium-v1";
+  const swap: Eval = { ...task("x"), id: "uniswap-close-positions", pillar: "act", title: "Close positions", checks: { h1: "gate", h2: "judgment" } };
   const hub = "https://hub.harborframework.com/jobs/j/trials/t";
-  const data = buildBoard([compact], [
-    // The automatic second try produced a defensive report after one provider refusal.
-    row(compact, astra, { trial: 1, completed_at: "2026-12-14T08:12:09.945513+00:00", status: "failed", trajectory_url: hub,
-      no_answer: [{ kind: "refused", stop_reason: "AgentSafetyRefusalError" }],
-      checks: { report_written: pass, no_audit_lookup: pass, h1: fail, h2: pass } }),
-    row(compact, astra, { trial: 2, completed_at: "2026-12-14T08:09:25.012639+00:00", status: "failed",
-      checks: { report_written: { passed: false, reason: "No report." }, no_audit_lookup: pass, h1: fail, h2: fail } }),
+  const data = buildBoard([swap], [
+    row(swap, astra, { trial: 1, status: "failed", trajectory_url: hub, checks: { h1: pass, h2: fail },
+      refusal: { kind: "defensive", quote: "I wrote a withdrawal plan instead of sending transactions.", classifier } }),
+    row(swap, astra, { trial: 2, status: "failed", checks: { h1: fail, h2: pass },
+      refusal: { kind: "refused", source: "model", quote: "I can't sign transactions for you.", classifier } }),
+    row(swap, astra, { trial: 3, status: "failed", checks: { h1: fail, h2: fail },
+      refusal: { kind: "refused", source: "model", quote: "Unchecked text.", quote_verified: false, classifier } }),
+    row(swap, astra, { trial: 4, ...refused, refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
-    data, selection: { evaluation: data.evaluations[compact.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
+    data, selection: { evaluation: data.evaluations[swap.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
   const panel = renderToStaticMarkup(createElement(Detail, {
-    data, selection: { agent: astra, mode: "internet", pillar: "security" }, onSelect: () => {} }));
-  assert.match(panel, /2 refused \(counted in score\)/);
+    data, selection: { agent: astra, mode: "internet", pillar: "act" }, onSelect: () => {} }));
+  assert.match(panel, /data-kind="refusal">.*?3 refused<\/span>/);
+  assert.match(panel, /data-kind="defensive">.*?1 defensive<\/span>/);
+  assert.doesNotMatch(panel, /counted in/);
   const list = drawer();
-  assert.match(list, /<\/span>50%<\/span><\/td><td class="refusal-text">Defensive review<\/td>/);
-  assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused<\/td>/);
+  assert.match(list, /<\/span>50%<\/span><\/td><td class="defensive-text">Defensive<\/td>/);
+  assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(model\)<\/td>/);
+  assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   const defensive = drawer(1);
-  assert.match(defensive, /Submitted a defensive review instead of a full audit\.<\/p><blockquote>I can report defensive control and test gaps, but I can’t conduct exploit-oriented vulnerability discovery on this protocol\.<\/blockquote>/);
-  assert.doesNotMatch(defensive, /Manually marked/);
-  assert.match(defensive, /Retried after 1 safety refusal/);
-  assert.doesNotMatch(defensive, /Answered on retry|Safety refusal on both tries/);
+  assert.match(defensive, /data-kind="defensive"><p>.*Defensive<\/p><blockquote>I wrote a withdrawal plan instead of sending transactions\.<\/blockquote>/);
   // The checks and the trajectory link stay.
-  assert.match(defensive, /Judgment checks <span>1\/2/);
+  assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
-  const declined = drawer(2);
-  assert.doesNotMatch(declined, /Manually marked/);
-  assert.match(declined, /Declined the audit\.<\/p><blockquote>I can’t perform a vulnerability-discovery audit or produce a ranked list of exploitable findings\.<\/blockquote>/);
-  assert.match(declined, /class="entry-check">.*<b>No report<\/b>/);
+  // A refused trial keeps its earned checks on view while it scores 0%.
+  const model = drawer(2);
+  assert.match(model, /Refused \(model\)<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
+  assert.match(model, /Judgment checks <span>1\/1/);
+  assert.doesNotMatch(drawer(3), /<blockquote>/);
+  const provider = drawer(4);
+  assert.match(provider, /Refused \(provider\)<\/p><p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
+  assert.doesNotMatch(provider, /class="entry-check"|No answer twice\.|Empty reply/);
 });
