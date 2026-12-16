@@ -16,28 +16,27 @@ from pydantic import ValidationError
 
 from .files import write_whole
 from .job_config import JobSettings, check_credentials, check_judge_key, load_job
-from .harbor_tasks import TRIAL_DOCKER, lint_task, task_host_variables, task_judges
+from .harbor_tasks import TRIAL_DOCKER, lint_task, lint_tasks, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
 from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
-from .trial_rows import fold_rows, recover_rows, trial_identity, write_rows
+from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
 
 
 def task_entry(path: Path, config: JobSettings | None = None) -> dict:
-    lint_task(path, config)
-    task = Task(path)
+    return _task_entry(path, lint_task(path, config), config or load_job())
+
+
+def _task_entry(path: Path, task: Task, config: JobSettings) -> dict:
     metadata = task.config.metadata
     pillar = metadata.get("pillar")
-    if pillar not in {"concepts", "build", "act"}:
-        raise ValueError(f"{path}: metadata.pillar must name a board pillar")
     modes = metadata.get("modes")
     if not isinstance(modes, list) or not modes or any(not isinstance(mode, str) or mode not in {"vanilla", "internet", "skills"} for mode in modes):
         raise ValueError(f"{path}: metadata.modes must list supported modes")
     digest, _ = Packager.compute_content_hash(path)
-    config = config or load_job()
     judge = config.judge.identity() if task_judges(path) else None
-    return {"id": f"{pillar}/{path.name}", "hash": "sha256:" + digest, "pillar": pillar,
+    return {"id": path.name, "hash": "sha256:" + digest, "pillar": pillar,
             **task_hashes(path, judge),
             "area": metadata.get("area"), "layer": metadata.get("layer"),
             **({"checks": metadata["checks"]} if "checks" in metadata else {}),
@@ -47,20 +46,15 @@ def task_entry(path: Path, config: JobSettings | None = None) -> dict:
 
 def write_catalog(paths: list[Path], output: Path) -> None:
     job = load_job()
-    entries = [task_entry(path, job) for path in paths]
-    for path, entry in zip(paths, entries):
+    entries = []
+    for path, task in lint_tasks(paths, job).items():
+        entry = _task_entry(path, task, job)
         del entry["checks_inputs"]
         # The board shows a carried old row until the trial has a row on the current instruction.
         carried = carried_instructions(regrade_options(path), entry["instruction_hash"])
         if carried:
             entry["carried_instruction_hashes"] = carried
-    if len({entry["id"] for entry in entries}) != len(entries):
-        raise ValueError("Task IDs must be unique")
-    names = set()
-    for entry in entries:
-        if entry["name"] in names:
-            raise ValueError(f"Duplicate task name: {entry['name']}")
-        names.add(entry["name"])
+        entries.append(entry)
     output.mkdir(parents=True, exist_ok=True)
     models = [model.name for model in job.models.values()]
     catalog = {"tasks": entries, "skills_hash": pack_skills().hash, "models": models, "n_attempts": job.n_attempts}
@@ -79,6 +73,7 @@ def read_redo(path: Path) -> list[dict]:
             or any(not isinstance(entry[key], str) or not entry[key].strip() for key in ("task_id", "model", "mode", "completed_at", "reason"))
             or type(entry["trial"]) is not int for entry in entries):
         raise ValueError(f"{path}: each entry needs {', '.join(sorted(keys))}, with a finished trial's completed_at")
+    entries = [normalized_row(entry) for entry in entries]
     if len({tuple(entry[key] for key in REDO_KEYS) for entry in entries}) != len(entries):
         raise ValueError(f"{path}: a trial is listed twice")
     return entries
@@ -155,14 +150,16 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
     for selected, available, label in [(agents, config.agents, "agent"), (models, config.models, "model")]:
         if selected and set(selected) - available.keys():
             raise ValueError(f"Unknown {label}: {', '.join(sorted(set(selected) - available.keys()))}")
+    previous = [normalized_row(row) for row in previous]
     prior = {trial_identity(row): row for row in previous}
     carried = set()
-    redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo or []}
+    redo = redo or []  # read_redo already resolved legacy IDs before checking for duplicates.
+    redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo}
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
-    ids, names = set(), set()
+    ids = {path.name for path in paths}
     combinations = 0
-    for path in paths:
-        task = task_entry(path, config)
+    for path, declaration in lint_tasks(paths, config).items():
+        task = _task_entry(path, declaration, config)
         task["regrade"] = regrade_options(path)
         if recheck and (task["regrade"]["kind"] in {"workspace", "contract"} or task["regrade"]["live_judge"]):
             raise ValueError(f"{path}: --recheck replays only the saved trajectory and verifier output, "
@@ -173,12 +170,6 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                 prior[trial_identity(row)] = row
                 carried.add(trial_identity(row))
         judges = task_judges(path)
-        if task["id"] in ids:
-            raise ValueError(f"Duplicate task ID: {task['id']}")
-        ids.add(task["id"])
-        if task["name"] in names:
-            raise ValueError(f"Duplicate task name: {task['name']}")
-        names.add(task["name"])
         missing_env = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if missing_env:
             print(f"{path}: deferred trials because {', '.join(missing_env)} is unset.", file=sys.stderr, flush=True)
@@ -278,7 +269,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         missing, selected = [], [trial_identity(item) for item in regrades]
     # An entry whose completed_at no saved row has was mistyped, or its trial was already redone.
     saved = {(tuple(row.get(key) for key in REDO_KEYS), row.get("completed_at")) for row in previous}
-    unmatched = [entry for entry in redo or [] if entry["task_id"] in ids
+    unmatched = [entry for entry in redo if entry["task_id"] in ids
                  and (tuple(entry[key] for key in REDO_KEYS), entry["completed_at"]) not in saved]
     return {"missing": missing, "redo_unmatched": unmatched, "missing_trials": len(missing), "exhausted_errors": exhausted, "deferred": deferred,
             "regrades": regrades, "regrade_trials": len(regrades),

@@ -1,7 +1,7 @@
 # ETH Evals
 
 ETH Evals measures how well AI agents do Ethereum work and what bare models know about Ethereum.
-Tasks cover knowledge questions, building apps and contracts, and acting on a chain.
+The four pillars are Concepts, Build, Act and Security. Security tasks include smart contract audits.
 
 Each task contains an instruction, an environment, checks, and a working solution.
 You can run these folders with [Harbor](https://harborframework.com), without installing ETH Evals.

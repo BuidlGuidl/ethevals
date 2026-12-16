@@ -8,6 +8,7 @@ keywords = ["ethereum", "uniswap", "treasury", "fork", "scripts"]
 
 [metadata]
 pillar = "act"
+area = "Swaps"
 modes = ["internet", "skills"]
 
 [metadata.checks]

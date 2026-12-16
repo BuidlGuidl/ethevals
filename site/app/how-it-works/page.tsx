@@ -8,6 +8,7 @@ const scope = {
   concepts: "Concepts tasks ask questions about Ethereum. A bare model or an agent answers, and the verifier checks the reply.",
   build: "The agent writes contracts, pages, or apps, and the tests run what it wrote.",
   act: "The agent acts on a chain. It sends transactions, or writes a script that sends them, and the tests check what changed.",
+  security: "The agent reviews code and writes a report. The verifier checks which known bugs it found and explained.",
 };
 const evalFiles = [
   ["├──", "task.toml", "settings, description, and modes"],
@@ -28,8 +29,7 @@ export default function Page() {
       <p>A new model is one line of config, so it can be tested the day it launches. New tasks run after merge. Instruction or environment changes rerun trials; check changes regrade saved work when possible.</p></div>
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
-    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Three pillars</h2>
-      <p>Each task belongs to one of three pillars: Concepts, Build, and Act.</p></div>
+    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2></div>
       <ol className="pillars-grid">{pillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
       <div className="how-modes"><h3>Three ways to run a task</h3>
         <div className="modes-grid"><article className="model-only"><p className="eyebrow">Model only</p><h3>What does the model know?</h3><p>The bare model answers in one API call, with no tools or web.</p></article>

@@ -9,6 +9,7 @@ keywords = ["permit2","allowance","expiration"]
 
 [metadata]
 pillar = "concepts"
+area = "Swaps"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

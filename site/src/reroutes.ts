@@ -1,19 +1,18 @@
-import { pillars, type EvalCell, type Pillar, type Table, type Trial } from "./board";
+import { type EvalCell, type Pillar, type Table, type Trial } from "./board";
 import { modelLabel, names } from "./labels";
 
-type RerouteTrial = Pick<Trial, "score" | "ignored" | "rerouted_to">;
+type RerouteTrial = Pick<Trial, "score" | "rerouted_to">;
 
 // A trial where another model answered for the agent. It counts in the score
 // like any other trial, because a user of the agent gets the same switch.
-export function isReroutedTrial({ score, ignored, rerouted_to }: RerouteTrial): boolean {
-  return score.value !== null && !ignored && (rerouted_to?.length ?? 0) > 0;
+export function isReroutedTrial({ score, rerouted_to }: RerouteTrial): boolean {
+  return score.value !== null && (rerouted_to?.length ?? 0) > 0;
 }
-
-const scopePillars = (scope: Pillar | "overall") => pillars.filter((pillar) => scope === "overall" || scope === pillar);
 
 function reroutedScope(table: Table, key: string, scope: Pillar | "overall") {
   let trials = 0, tasks = 0, total = 0;
-  for (const pillar of scopePillars(scope)) {
+  for (const pillar of table.visible) {
+    if (scope !== "overall" && scope !== pillar) continue;
     for (const entry of table.pillars[pillar].evals) {
       const cell = entry.cells[key];
       if (cell.state === "na") continue;

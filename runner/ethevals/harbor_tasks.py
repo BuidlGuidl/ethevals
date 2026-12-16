@@ -64,12 +64,10 @@ def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
         if "checks" in metadata:
             raise ValueError(f"{settings}: Concepts tasks cannot declare metadata.checks")
         return
-    if path.parent.name not in {"build", "act"}:
-        return
 
     tags = metadata.get("checks")
     if not isinstance(tags, dict):
-        raise ValueError(f"{settings}: Build and Act tasks must declare a metadata.checks table")
+        raise ValueError(f"{settings}: Build, Act and Security tasks must declare a metadata.checks table")
     for name, tag in tags.items():
         if not name.strip():
             raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
@@ -105,7 +103,21 @@ def lint_claim(path: Path) -> None:
                          f"but the instruction is now {current}; remove or update the claim")
 
 
-def lint_task(path: Path, config: JobSettings | None = None) -> None:
+def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Path, Task]:
+    tasks, ids, names = {}, set(), set()
+    for path in paths:
+        task = lint_task(path, config)
+        if path.name in ids:
+            raise ValueError(f"Duplicate task ID: {path.name}")
+        if task.name in names:
+            raise ValueError(f"Duplicate task name: {task.name}")
+        ids.add(path.name)
+        names.add(task.name)
+        tasks[path] = task
+    return tasks
+
+
+def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in path.rglob("*"):
         if item.is_symlink():
             raise ValueError(f"{item}: symlinks are forbidden in task folders")
@@ -119,6 +131,8 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
+    if path.parent.name not in {"concepts", "build", "act", "security"}:
+        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or security")
     if task.config.metadata.get("pillar") != path.parent.name:
         raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
     if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):
@@ -236,6 +250,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                 kind = "volume" if isinstance(volume, str) else volume.get("type")
                 if kind != "volume" or source not in volumes:
                     raise ValueError(f"{compose}: service {name}: host mounts are forbidden; use a declared named volume")
+    return task
 
 
 def free_check_batches(paths: list[Path], concurrency: int) -> dict[int, list[Path]]:
@@ -277,7 +292,7 @@ async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -
         staged = output / "tasks" / path.parent.name / path.name
         shutil.copytree(path, staged)
         originals[staged.resolve()] = path
-        if path.parent.name in {"build", "act"}:
+        if path.parent.name != "concepts":
             tags[path] = Task(staged).config.metadata["checks"]
         judges = task_judges(staged)
         # Criteria never run here, so remember their names before the judge files go.

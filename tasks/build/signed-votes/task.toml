@@ -9,6 +9,8 @@ keywords = ["ethereum", "signatures", "safe", "smart-wallets", "typescript"]
 
 [metadata]
 pillar = "build"
+area = "Signatures"
+layer = "backend"
 modes = ["internet", "skills"]
 
 [metadata.checks]

@@ -10,15 +10,20 @@ from harbor.models.job.lock import TaskLock
 from .checks import JudgeError, read_details, read_reward
 from .no_answer import blocked_by_provider, no_answer
 from .reroutes import rerouted_models
+from .task_hashes import task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
 REFUSAL_ERRORS = {"AgentSafetyRefusalError", "ContentPolicyViolationError"}
 
 
+def normalized_row(row: dict) -> dict:
+    return {**row, "task_id": task_slug(row["task_id"])} if "/" in row["task_id"] else row
+
+
 def trial_identity(row: dict) -> tuple:
-    return tuple(row.get(key) for key in (
-        "task_id", "instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial"))
+    return (task_slug(row["task_id"]),) + tuple(row.get(key) for key in (
+        "instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial"))
 
 
 def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) -> dict:
@@ -77,7 +82,10 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
     history = list(metadata.get("no_answer", []))
-    unanswered = no_answer(folder, metadata["task_id"], error.exception_type if error else None)
+    pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
+    if not pillar:
+        raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
+    unanswered = no_answer(folder, pillar, error.exception_type if error else None)
     if unanswered and result.finished_at is not None and (not reason or kind in REFUSAL_ERRORS):
         history.append(unanswered)
         if len(history) == 2:
@@ -86,10 +94,11 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
             kind, reason = "no_answer", "No answer; the second try did not finish."
     return {
         "schema_version": SCHEMA_VERSION,
+        "task_id": task_slug(metadata["task_id"]),
         "checks_generation": metadata.get("checks_generation", 0),
         **{key: metadata[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
         **{key: metadata[key] for key in (
-            "task_id", "task_hash", "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
+            "task_hash", "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
             "paid_by", "agent_version", "harbor_version")},
         "completed_at": result.finished_at.isoformat() if result.finished_at else None,
         **verdict(rewards, checks, history, kind, reason),
@@ -119,7 +128,7 @@ def recover_regrades(output: Path) -> list[dict]:
             result = folder / "result.json"
             if not finished.is_file() and not (result.is_file() and json.loads(result.read_text()).get("finished_at")):
                 continue
-            old = item["source_row"]
+            old = normalized_row(item["source_row"])
             if error_file.is_file():
                 continue
             if item["kind"] == "carry":
@@ -174,7 +183,8 @@ def fold_rows(*groups: list[dict]) -> list[dict]:
             if old is None or (row.get("checks_generation", 0), row["retry"], row.get("regraded_at") or row.get("completed_at") or "", url.startswith("https://"), url.startswith("https://hub.harborframework.com/jobs/")) > (
                 old.get("checks_generation", 0), old["retry"], old.get("regraded_at") or old.get("completed_at") or "", old_url.startswith("https://"), old_url.startswith("https://hub.harborframework.com/jobs/")):
                 latest[identity] = row
-    return sorted(latest.values(), key=lambda row: tuple(str(value or "") for value in trial_identity(row)[:-1]) + (row["trial"],))
+    # Sort by the recorded ID so publishing a new trial leaves historical rows in place.
+    return sorted(latest.values(), key=lambda row: (row["task_id"], *(str(value or "") for value in trial_identity(row)[1:-1]), row["trial"]))
 
 
 def recover_rows(output: Path) -> list[dict]:

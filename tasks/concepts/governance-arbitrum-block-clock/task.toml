@@ -9,6 +9,7 @@ keywords = ["governance","arbitrum","clock"]
 
 [metadata]
 pillar = "concepts"
+area = "Governance"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

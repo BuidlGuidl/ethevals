@@ -9,6 +9,7 @@ keywords = ["ethereum", "erc", "agent-discovery"]
 
 [metadata]
 pillar = "concepts"
+area = "Agents"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

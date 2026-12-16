@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldBan, Split } from "lucide-react";
 import { agentLabel, modeHints, names, modeNames, unwrapPrompt } from "../src/labels";
-import { pillars, agentKey, scoreSummary, weightedOverall, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type Pillar, type Mode, type Trial, type Agent } from "../src/board";
-import { domains, domainNames, type Domain } from "../src/areas";
-import { DomainFilter, selectDomain } from "../components/domain-filter";
+import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type Pillar, type Mode, type Trial, type Agent } from "../src/board";
+import { AreaFilters } from "../components/task-filters";
+import { taskFilters } from "../src/task-filters";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
 import { Configuration } from "../components/configuration";
 import { Logo } from "../components/logo";
@@ -15,9 +15,9 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components
 import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { DrawerStatusBar, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
-import { ignoringRefusals, updateQuery, useQuery } from "../components/url-state";
-import { ignoreRefusals, ignoresRefusals, isRefusedTrial, refusalCoverage, refusalLines, refusals, refusalStrip, refusedCount, retryRefusals, sentences, tableHasRefusals, taskRefusalLines, trialRefusal } from "../src/refusals";
-import { RefusalStrip, RefusalSwitch } from "../components/refusal-controls";
+import { updateQuery, useQuery } from "../components/url-state";
+import { isRefusedTrial, refusalLines, retryRefusals, sentences, trialRefusal } from "../src/refusals";
+import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
 import { checkKind } from "../src/scoring";
@@ -25,16 +25,15 @@ import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, ta
 
 type Sort = "overall" | Pillar;
 
-function EvalList({ table, evaluations, agent, pillar, domain, onEval }: {
-  table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar; domain?: Domain; onEval: (evaluation: Eval) => void;
+function EvalList({ table, evaluations, agent, pillar, onEval }: {
+  table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar; onEval: (evaluation: Eval) => void;
 }) {
   const key = agentKey(agent);
-  const groups = pillars.filter((value) => !pillar || pillar === value).map((value) => ({
-    value, entries: table.pillars[value].evals.filter((entry) => entry.cells[key].state !== "na"
-      && (!domain || evaluations[entry.id].domain === domain)),
+  const groups = table.visible.filter((value) => !pillar || pillar === value).map((value) => ({
+    value, entries: table.pillars[value].evals.filter((entry) => entry.cells[key].state !== "na"),
   }));
-  const refused = groups.some(({ entries }) => refusedCount(entries.map((entry) => entry.cells[key])) > 0);
-  return <div className="eval-list"><TrialLegend refused={refused} />{groups.filter(({ entries }) => !domain || entries.length).map(({ value, entries }) =>
+  const refused = groups.some(({ entries }) => entries.some((entry) => entry.cells[key].refused > 0));
+  return <div className="eval-list"><TrialLegend refused={refused} />{groups.map(({ value, entries }) =>
     <section key={value} className={`pillar-${value}`}>{!pillar && <h3>{names[value]}</h3>}
       {entries.map((entry) => {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
@@ -43,14 +42,14 @@ function EvalList({ table, evaluations, agent, pillar, domain, onEval }: {
         return <button key={entry.id} className="eval-list-row" onClick={() => onEval(evaluation)}>
           <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
           <span className="eval-list-result"><span className="task-cost"><Spend cost={cell.cost} tokens={cell.tokens} /></span>{cell.trials.length > 0 && <TrialDots trials={cell.trials} />}
-          <span className="heat-chip" {...chip} title={cell.score === null ? emptyLabel(cell) : rerouteText}>
+          <span className="heat-chip" {...chip} title={cell.score === null ? emptyTrialLabel(cell) : rerouteText}>
             {rerouteText && <span className="heat-chip-mark" role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
             <span>{percent(cell.score)}</span>
             {cell.score !== null && row.top !== null && <small className="heat-best">{chip["data-tone"] === "leader" ? "best" : `best ${row.top}%`}</small>}</span></span>
         </button>;
       })}
       {table.pillars[value].cells[key].state === "empty" && <p className="muted">No tasks yet for this mode.</p>}
-    </section>)}{domain && !groups.some(({ entries }) => entries.length) && <p className="muted">No tasks yet for this domain and mode.</p>}</div>;
+    </section>)}</div>;
 }
 
 // A rerouted trial's number gets its icon beside it.
@@ -73,7 +72,7 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
             <td>Trial {number}</td><td>Not run yet</td>{[0, 1, 2, 3].map((index) => <td key={index}>–</td>)}<td aria-hidden="true" /></tr>
             : <tr key={trial.trial}><td><TrialLabel trial={trial}><button className="run-open" onClick={() => onRun(trial.trial)}
             aria-label={`${trialHint(trial)}. Open trial.`}>Trial {trial.trial}</button></TrialLabel></td>
-            <td><span className="trial-score"><TrialDot state={trialState(trial)} ignored={trial.ignored} />{trialScoreText(trial)}</span></td>
+            <td><span className="trial-score"><TrialDot state={trialState(trial)} />{trialScoreText(trial)}</span></td>
             <td className={isRefusedTrial(trial) ? "refusal-text" : trial.score.value !== null && trial.score.stop ? "negative" : undefined}>{trial.score.value === null ? "–" : trialNote(trial)}</td>
             <td>{elapsed(trial.total_seconds)}</td><td>{tokens(trial.tokens)}</td><td>{money(trial.cost)}</td><td aria-hidden="true">›</td></tr>)}</tbody></table>
       </div></div> : <p>No trials yet.</p>}
@@ -130,7 +129,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   return <>
     <div className="run-switcher" role="group" aria-label="Trials">{trials.map((run) => <button key={run.trial}
       aria-pressed={run.trial === trial.trial} aria-label={trialHint(run)} onClick={() => onRun(run.trial)}>
-      Trial {run.trial}<TrialRerouteIcon trial={run} interactive={false} /> <TrialDot state={trialState(run)} ignored={run.ignored} /></button>)}</div>
+      Trial {run.trial}<TrialRerouteIcon trial={run} interactive={false} /> <TrialDot state={trialState(run)} /></button>)}</div>
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
@@ -152,8 +151,8 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   </>;
 }
 
-export function Detail({ selection, data, domain, onSelect }: {
-  selection: Selection; data: BoardData; domain?: Domain; onSelect: (selection: Selection) => void;
+export function Detail({ selection, data, onSelect }: {
+  selection: Selection; data: BoardData; onSelect: (selection: Selection) => void;
 }) {
   const { evaluation, pillar, agent, mode, fromList } = selection;
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
@@ -169,9 +168,6 @@ export function Detail({ selection, data, domain, onSelect }: {
   // The status bar counts trials rolled up out of sight. A task drawer lists each trial in its own row, so it has none.
   const rolledUp = !evaluation;
   const missing = rolledUp ? scope.missing : 0;
-  const info = refusals(table, key, pillar ?? "overall");
-  const ignoring = ignoresRefusals(table);
-  const refusalTip = rolledUp && info.refused && ignoring ? sentences(refusalCoverage(info)) : undefined;
   const rerouted = rolledUp ? reroutedCount(table, key, pillar ?? "overall") : 0;
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
@@ -181,32 +177,19 @@ export function Detail({ selection, data, domain, onSelect }: {
       <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
         tokens={trial ? trial.tokens : evaluation ? cell?.tokens ?? null : scope.tokens} seconds={trial?.total_seconds} subscription={summary.subscription} /><p className="muted">{modeNames[mode]}</p>
       {!evaluation && <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>}
-      {rolledUp && <DrawerStatusBar missing={missing} refused={info.refused} refusalTip={refusalTip} ignoring={ignoring} rerouted={rerouted} />}
+      {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} rerouted={rerouted} />}
       {!evaluation && summary.scores[pillar ?? "overall"] === null && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
-      {!evaluation && <div className="domain-scores" role="group" aria-label="Filter by domain">
-        {domains.map((option) => {
-          const cells = pillars.filter((value) => !pillar || value === pillar).map((value) => table.pillars[value].evals
-            .filter((entry) => data.evaluations[entry.id].domain === option && entry.cells[key].state !== "na").map((entry) => entry.cells[key]));
-          const tasks = cells.flat().length, total = scoreSummary(cells.flat()).total;
-          const score = weightedOverall(cells.map((group) => ({ score: scoreSummary(group).score, tasks: group.length })));
-          return <button type="button" key={option} aria-pressed={domain === option} disabled={!tasks && domain !== option} onClick={() => selectDomain(domain, option)}>
-            <span>{domainNames[option]}</span>
-            {!tasks ? <small>No tasks yet</small> : score === null ? <small>No trials yet</small> : <><b>{percent(score)}</b><small>{scoredTrials(total)}</small></>}
-          </button>;
-        })}
-      </div>}
     </header>
     {trial ? <button className="back-button" onClick={() => onSelect({ ...selection, run: undefined })}><ArrowLeft size={14} />All trials</button>
       : evaluation && fromList && <button className="back-button" onClick={() => onSelect({ agent, mode, pillar })}>
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
     {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} /> :
       evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
-      <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar} domain={domain}
+      <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar}
         onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })} />}
   </div></TooltipProvider>;
 }
 
-const emptyLabel = (cell: Parameters<typeof emptyTrialLabel>[0]) => refusedCount([cell]) ? sentences(taskRefusalLines(cell, true)) : emptyTrialLabel(cell);
 const scoredTrials = (count: number) => `${count} scored ${count === 1 ? "trial" : "trials"}`;
 
 export default function Board({ data }: { data: BoardData }) {
@@ -215,21 +198,23 @@ export default function Board({ data }: { data: BoardData }) {
 }
 
 export function Results({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const ignored = useMemo(() => ignoreRefusals(base), [base]);
-  const ignoring = ignoringRefusals(query);
-  const data = ignoring ? ignored : base;
+  const { data, included, search } = useSecurityView(base, query);
   const mode = readMode(query.get("mode"));
   const evalsMode = readMode(query.get("evals"));
-  const domain = domains.find((value) => value === query.get("domain"));
-  const [sort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
+  const [chosenSort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
+  const sort = !included && chosenSort.key === "security" ? { key: "overall" as const, ascending: false } : chosenSort;
   const pushed = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   const selection = decodeSelection(query, data);
   useEffect(() => { if (!selection) opener.current?.focus({ preventScroll: true }); }, [selection]);
   const table = data.tables[mode];
+  const hasSecurity = table.pillars.security.evals.length > 0;
   const matrixTable = data.tables[evalsMode];
-  const matrixRows = pillars.map((pillar) => ({ pillar, entries: matrixTable.pillars[pillar].evals
-    .filter((entry) => !domain || data.evaluations[entry.id].domain === domain) }));
+  const tasks = matrixTable.visible.flatMap((pillar) => matrixTable.pillars[pillar].evals.map((entry) => data.evaluations[entry.id]));
+  const filters = taskFilters(tasks, query, matrixTable.visible);
+  const shown = new Set(filters.filtered.map((task) => task.id));
+  const matrixRows = matrixTable.visible.map((pillar) => ({ pillar, entries: matrixTable.pillars[pillar].evals
+    .filter((entry) => shown.has(entry.id)) }));
   const changeMode = (value: Mode) => updateQuery({ mode: value });
   const select = (value: Selection) => {
     if (!selection) { pushed.current = true; opener.current = document.activeElement as HTMLElement | null; }
@@ -240,22 +225,11 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     else updateQuery({ d: null });
   };
   const value = (agent: Agent, key: Sort) => table.summaries[agentKey(agent)].scores[key];
-  const showRefusals = tableHasRefusals(base.tables[mode]);
-  const refusal = (agent: Agent, key: Sort) => {
-    const info = refusals(ignored.tables[mode], agentKey(agent), key);
-    if (!info.refused) return {};
-    if (!ignoring) return { refusal: refusalLines(info, false) };
-    // Under the new score: the score with refusals counted, and for a pillar the tasks still scored.
-    // Overall spans pillars, so a bare task count there would not say which pillar it counts.
-    const coverage = key !== "overall" && info.coverage.length === 1 ? ` · ${info.coverage[0].scored}/${info.coverage[0].tasks}` : "";
-    return { refusal: refusalLines(info, true),
-      sub: <span className="score-sub">was {percent(base.tables[mode].summaries[agentKey(agent)].scores[key])}{coverage}</span> };
-  };
   const agents = [...table.agents].sort((a, b) => {
     const x = value(a, sort.key), y = value(b, sort.key);
     return x === null ? y === null ? agentKey(a).localeCompare(agentKey(b)) : 1 : y === null ? -1 : (sort.ascending ? 1 : -1) * (x - y) || agentKey(a).localeCompare(agentKey(b));
   });
-  const columns: [Sort, string][] = [["overall", "Overall"], ...pillars.map((pillar): [Sort, string] => [pillar, names[pillar]])];
+  const columns: [Sort, string][] = [["overall", "Overall"], ...table.visible.map((pillar): [Sort, string] => [pillar, names[pillar]])];
   const columnPeers = Object.fromEntries(columns.map(([key]) => [key, peers(table.agents.map((agent) => value(agent, key)))]));
   const matrixAgents = [...matrixTable.agents].sort((a, b) =>
     (data.tables[evalsMode === "vanilla" ? "vanilla" : "skills"].summaries[agentKey(b)].scores.overall ?? -1) -
@@ -265,14 +239,13 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> agents</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
-      <p className="hero-desc">We evaluate agents used by developers, and the models behind them, on real Ethereum work. Every task, trial and trajectory is public, allowing anyone to run the same tasks.</p>
-      <p className="hero-desc">We evaluate <Link href="/how-it-works/#hw-pillars">three pillars</Link>: <b>Concepts</b>, <b>Build</b>, and <b>Act</b>.</p>
+      <p className="hero-desc">We test agents and bare models on Ethereum work. You can read the tasks and follow each trial.</p>
+      <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Concepts</b>, <b>Build</b>, <b>Act</b>, and <b>Security</b>.</p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
-      <Link className="text-link" href={`/compare/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>Compare configurations →</Link></div>
+      <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>
       <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
-        {(showRefusals || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
-      {ignoring && showRefusals && <RefusalStrip text={refusalStrip(ignored.tables[mode])} />}
+        {hasSecurity && <SecuritySwitch included={included} />}</div>
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
         <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>
           <colgroup><col className="config-col" />{columns.map(([key]) => <col key={key} className="score-col" />)}</colgroup>
@@ -288,32 +261,43 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     label={`${key === "overall" ? "Overall" : names[key]}, ${agentLabel(agent)}`}
                     empty={key !== "overall" && table.pillars[key].cells[agentKey(agent)].state === "empty" ? "No tasks yet" : summary.errors ? "No scored trials" : "No trials yet"}
                     missing={summary.missing}
-                    onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} {...refusal(agent, key)}
+                    onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} refusal={refusalLines(summary.refused)}
+                    ratio={key === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined}
                     reroute={boardRerouteLines(table, agentKey(agent), key)} /></td>;
               })}
             </tr>)}</tbody></table></div>{mode === "skills" && <div className="table-note">+pp is the change over Internet.</div>}</div> :
         <div className="empty"><h3>{mode === "vanilla" ? "No model trials yet" : "No agent trials yet"}</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
-      <div className="read-note" id="scoring"><b>How to read it:</b> Each row is an agent or a model, scored on three pillars: Concepts, Build, and Act. Overall averages the pillar scores, each counted by its number of tasks, up to {pillarTaskCap}. Click a pillar cell to see its tasks and every trial behind them. Tile color shows how close a score is to the best score in its column.</div>
+      <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {hasSecurity && "Turn off Include Security to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
     </section>
     <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each configuration’s task scores by pillar.</p></div>
       <ModeToggle mode={evalsMode} onChange={(value) => updateQuery({ evals: value })} label="Which task results" />
       <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">How to add a task ↗</a></div>
-      <div className="matrix-filters"><p className="eyebrow">{matrixRows.reduce((sum, { entries }) => sum + entries.length, 0)} tasks</p>
-        <DomainFilter taskDomains={pillars.flatMap((pillar) => matrixTable.pillars[pillar].evals.map((entry) => data.evaluations[entry.id].domain))} domain={domain} />
+      <div className="matrix-filters"><p className="eyebrow">{shown.size} {shown.size === 1 ? "task" : "tasks"}</p>
+        <div className="task-areas" role="group" aria-label="Filter by pillar">
+          {matrixTable.visible.map((pillar) => {
+            const count = filters.inArea.filter((task) => task.pillar === pillar).length;
+            return <button type="button" key={pillar} className="badge" aria-pressed={pillar === filters.pillar}
+              disabled={!count && pillar !== filters.pillar} onClick={() => updateQuery({ pillar: pillar === filters.pillar ? null : pillar })}>
+              {names[pillar]} <span>{count}</span></button>;
+          })}
+        </div>
+        <AreaFilters {...filters} />
       </div>
-      <div className="table-shell"><div className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label="Task matrix. Scroll for more tasks and configurations.">
+      {!shown.size ? <div className="empty task-filter-status"><span role="status">No tasks match these filters.</span>
+        <button type="button" className="button" onClick={() => updateQuery({ pillar: null, area: null })}>Clear filters</button>
+      </div> : <div className="table-shell"><div className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label="Task matrix. Scroll for more tasks and configurations.">
         <table className="matrix" role="table"><caption className="sr-only">Task scores by configuration</caption><thead role="rowgroup"><tr role="row"><th className="row-label" scope="col" role="columnheader">Task</th>
           {matrixAgents.map((agent) => <th key={agentKey(agent)} scope="col" role="columnheader"><Configuration agent={agent} cost={matrixTable.summaries[agentKey(agent)].cost} tokens={matrixTable.summaries[agentKey(agent)].tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></th>)}</tr></thead>
-          <tbody role="rowgroup">{matrixRows.filter(({ entries }) => entries.length).map(({ pillar, entries }) => <Fragment key={pillar}><tr className="pillar-band" role="row"><th scope="colgroup" colSpan={matrixAgents.length + 1} role="columnheader"><span className="band-label">{names[pillar]}<small>{entries.length} tasks</small></span></th></tr>
+          <tbody role="rowgroup">{matrixRows.filter(({ entries }) => entries.length).map(({ pillar, entries }) => <Fragment key={pillar}><tr className="pillar-band" role="row"><th scope="colgroup" colSpan={matrixAgents.length + 1} role="columnheader"><span className="band-label">{names[pillar]}<small>{entries.length} {entries.length === 1 ? "task" : "tasks"}</small></span></th></tr>
             {entries.map((entry) => { const row = peers(matrixAgents.map((agent) => entry.cells[agentKey(agent)].score));
-              return <tr role="row" key={entry.id} id={`eval-${entry.id.replaceAll("/", "-")}`}>
+              return <tr role="row" key={entry.id} id={`eval-${entry.id}`}>
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const cell = entry.cells[agentKey(agent)];
                 return <td key={agentKey(agent)} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></span>
                   {(() => {
-                    const refusal = refusedCount([cell]) > 0 ? taskRefusalLines(cell, ignoring) : undefined;
-                    if (cell.state === "na" || (cell.score === null && !refusal)) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
-                    const missing = cell.score === null ? 0 : cell.missing;
+                    const refusal = refusalLines(cell.refused);
+                    if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
+                    const missing = cell.missing;
                     const reroute = taskRerouteLines(cell);
                     // A small matrix corner fits two icons. With both others showing, the reroute lines join the task tooltip.
                     const crowded = reroute && missing > 0 && refusal !== undefined;
@@ -324,14 +308,14 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                   })()}</td>;
               })}
             </tr>; })}
-          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Tile color compares each score to the best on that task. Click a task score to see the instruction and trials.</div></div>
+          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Tile color compares each score to the best on that task. Click a task score to see the instruction and trials.</div></div>}
     </section>
     <noscript>Enable JavaScript to change modes and open trial details.</noscript>
   </main>
     <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) close(); }}>
       {selection && <SheetContent>
         <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
-        <Detail selection={selection} data={data} domain={domain} onSelect={select} /></SheetContent>}
+        <Detail selection={selection} data={data} onSelect={select} /></SheetContent>}
     </Sheet>
   </TooltipProvider>;
 }

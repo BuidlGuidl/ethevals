@@ -1,31 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
-import { agentKey, pillars, type BoardData, type Agent, type Pillar } from "../../src/board";
+import { agentKey, type BoardData, type Agent, type Pillar } from "../../src/board";
 import { readMode } from "../../src/modes";
 import { Configuration } from "../../components/configuration";
 import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
-import { Hint, RefusalMark, RerouteMark, formulas, percent, pp } from "../../components/scores";
-import { ignoreRefusals, refusalLines, refusals, tableHasRefusals } from "../../src/refusals";
-import { RefusalSwitch } from "../../components/refusal-controls";
+import { Hint, RefusalMark, RefusalRatio, RerouteMark, formulas, percent, pp } from "../../components/scores";
+import { refusalLines, sentences } from "../../src/refusals";
+import { SecuritySwitch, useSecurityView } from "../../components/security-switch";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
-import { ignoringRefusals, updateQuery, useQuery } from "../../components/url-state";
+import { updateQuery, useQuery } from "../../components/url-state";
 import { boardRerouteLines } from "../../src/reroutes";
 
-export default function Compare({ data: base }: { data: BoardData }) {
-  const query = useQuery();
-  const ignored = useMemo(() => ignoreRefusals(base), [base]);
-  const ignoring = ignoringRefusals(query);
-  const data = ignoring ? ignored : base;
+export default function Compare({ data }: { data: BoardData }) {
+  return <Comparison data={data} query={useQuery()} />;
+}
+
+export function Comparison({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
+  const { data, included, search } = useSecurityView(base, query);
   const mode = readMode(query.get("mode"));
   const table = data.tables[mode];
-  const refusal = (agent: Agent, scope: "overall" | Pillar) => {
-    const info = refusals(ignored.tables[mode], agentKey(agent), scope);
-    return info.refused ? refusalLines(info, ignoring) : undefined;
-  };
   const reroute = (agent: Agent, scope: "overall" | Pillar) => boardRerouteLines(table, agentKey(agent), scope);
   // Each label stands for its whole row, so it shows the row's total.
   const rowCost = (agent: Agent) => ({ cost: table.summaries[agentKey(agent)].cost, tokens: table.summaries[agentKey(agent)].tokens, subscription: table.summaries[agentKey(agent)].subscription });
@@ -35,14 +31,14 @@ export default function Compare({ data: base }: { data: BoardData }) {
   const selected = chosen.map((key) => table.agents.find((agent) => agentKey(agent) === key)!);
   const metrics: { label: string; formula: string[]; value: (agent: Agent) => number | null; format: (value: number | null) => string; className?: string; scope?: "overall" | Pillar }[] = [
     { label: "Overall", formula: formulas.overall, value: (agent) => table.summaries[agentKey(agent)].scores.overall, format: percent, scope: "overall" },
-    ...pillars.map((pillar) => ({ label: names[pillar], formula: formulas.pillar, value: (agent: Agent) => table.summaries[agentKey(agent)].scores[pillar], format: percent, className: `pillar-${pillar}`, scope: pillar })),
+    ...table.visible.map((pillar) => ({ label: names[pillar], formula: formulas.pillar, value: (agent: Agent) => table.summaries[agentKey(agent)].scores[pillar], format: percent, className: `pillar-${pillar}`, scope: pillar })),
     ...(mode === "skills" ? [{ label: "Lift from skills", formula: formulas.lift, value: (agent: Agent) => data.lifts[agentKey(agent)]?.overall ?? null, format: pp }] : []),
   ];
   return <TooltipProvider delayDuration={200}><main id="main" className="page compare-page">
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
-    <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${ignoring ? "&refusals=ignore" : ""}`}>← Back to results</Link></div>
+    <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${search}`}>← Back to results</Link></div>
     <div className="toolbar"><ModeToggle mode={mode} onChange={(value) => updateQuery({ mode: value, pick: JSON.stringify(chosen) })} />
-      <p className="muted">{modeHints[mode]}</p>{(tableHasRefusals(base.tables[mode]) || ignoring) && <RefusalSwitch ignoring={ignoring} />}</div>
+      <p className="muted">{modeHints[mode]}</p>{table.pillars.security.evals.length > 0 && <SecuritySwitch included={included} />}</div>
     {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length}/5 selected</span></summary>
       <ToggleGroup type="multiple" className="configuration-picks grid border-0" value={chosen}
       onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Configurations to compare">
@@ -56,10 +52,14 @@ export default function Compare({ data: base }: { data: BoardData }) {
           const values = selected.map(metric.value), scored = values.filter((value): value is number => value !== null);
           const best = Math.max(...scored);
           return <tr key={metric.label} className={metric.className}><th scope="row">{metric.label}</th>{values.map((value, index) => {
-            const note = metric.scope && refusal(selected[index], metric.scope);
+            const key = agentKey(selected[index]);
+            const cell = metric.scope === "overall" ? table.summaries[key] : metric.scope && table.pillars[metric.scope].cells[key];
+            const note = cell && refusalLines(cell.refused);
             const route = metric.scope && reroute(selected[index], metric.scope);
             return <td key={agentKey(selected[index])} className={scored.length > 1 && value !== null && value === best ? "best" : ""}>
-              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && <RefusalMark lines={note} inline />}
+              <Hint text={metric.formula}><span tabIndex={0}>{metric.format(value)}</span></Hint>{note && (metric.scope === "security" && cell ?
+                <Hint bullets={note}><span tabIndex={0} role="img" aria-label={sentences(note)}><RefusalRatio ratio={`${cell.refused}/${cell.total}`} /></span></Hint>
+                : <RefusalMark lines={note} inline />)}
               {route && <RerouteMark lines={route} inline />}</td>;
           })}</tr>;
         })}</tbody></table></div><div className="table-note">Highest scores are highlighted when at least two configurations have scores. Missing scores show –.</div></div> :

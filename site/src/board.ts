@@ -1,10 +1,10 @@
 import type { Row } from "./rows";
-import { taskDomain, type Domain } from "./areas";
+import { isRefusedTrial } from "./refusals";
 import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
 import { manualRefusal, type ManualRefusal } from "./manual-refusals";
 export type { Row } from "./rows";
 
-export const pillars = ["concepts", "build", "act"] as const;
+export const pillars = ["concepts", "build", "act", "security"] as const;
 export type Pillar = (typeof pillars)[number];
 export type Mode = "vanilla" | "internet" | "skills";
 export const layers = ["contracts", "frontend", "backend"] as const;
@@ -27,7 +27,7 @@ export interface Eval {
   instruction: string;
   modes: Mode[];
 }
-export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash" | "carried_instruction_hashes"> & { domain: Domain };
+export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash" | "carried_instruction_hashes">;
 
 export interface Agent {
   model: string;
@@ -43,9 +43,6 @@ export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
   // and a missing count is saved as 0, so only the missing cost tells "unknown" from a real zero.
   tokens: number | null;
   score: TrialScore;
-  // Set on a refused trial while the board ignores refusals. It stays listed but leaves the averages.
-  ignored?: true;
-  // A mark changes which trials the filter excludes. It never changes the trial score.
   manualRefusal?: ManualRefusal;
   issue: string;
   trajectoryUrl: string | null;
@@ -53,6 +50,7 @@ export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
 
 interface Counts {
   score: number | null;
+  refused: number;
   passed: number;
   total: number;
   errors: number;
@@ -77,19 +75,14 @@ export interface PillarRow {
   cells: Record<string, PillarCell>;
 }
 export interface Table {
+  visible: readonly Pillar[];
   agents: Agent[];
   pillars: Record<Pillar, PillarRow>;
   summaries: Record<string, ConfigurationSummary>;
 }
-export interface ConfigurationSummary {
+export interface ConfigurationSummary extends Omit<Counts, "score"> {
   scores: Record<Pillar | "overall", number | null>;
   medianTokens: number | null;
-  passed: number;
-  total: number;
-  errors: number;
-  missing: number;
-  cost: number | null;
-  tokens: number | null;
   // A subscription paid for some trial, so its cost is what the API would have charged.
   subscription: boolean;
 }
@@ -101,7 +94,7 @@ export interface BoardData {
   counts: { evals: number; agents: number; runs: number };
 }
 
-export function meanScore(scores: (number | null)[]): number | null {
+function meanScore(scores: (number | null)[]): number | null {
   const scored = scores.filter((score): score is number => score !== null);
   return scored.length ? scored.reduce((sum, score) => sum + score, 0) / scored.length : null;
 }
@@ -111,18 +104,19 @@ export const pillarTaskCap = 25;
 
 // Overall from pillar scores. `tasks` counts the pillar's tasks in the view, the same for every configuration.
 // Pillars without a score are skipped.
-export function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
+function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
   const scored = parts.filter((part): part is { score: number; tasks: number } => part.score !== null);
   const weight = scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap), 0);
   return weight ? scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap) * part.score, 0) / weight : null;
 }
 
 // Tasks in a pillar row that apply to the table's mode.
-export const pillarTasks = (row: PillarRow, key: string) => row.evals.filter((entry) => entry.cells[key].state !== "na").length;
+const pillarTasks = (row: PillarRow, key: string) => row.evals.filter((entry) => entry.cells[key].state !== "na").length;
 
-export function scoreSummary(cells: Counts[]): Counts {
+function scoreSummary(cells: Counts[]): Counts {
   return {
     score: meanScore(cells.map((cell) => cell.score)),
+    refused: cells.reduce((sum, cell) => sum + cell.refused, 0),
     passed: cells.reduce((sum, cell) => sum + cell.passed, 0),
     total: cells.reduce((sum, cell) => sum + cell.total, 0),
     errors: cells.reduce((sum, cell) => sum + cell.errors, 0),
@@ -133,7 +127,7 @@ export function scoreSummary(cells: Counts[]): Counts {
 }
 
 // Adds known costs or token counts. Null only when none is known.
-export function knownTotal(values: (number | null)[]): number | null {
+function knownTotal(values: (number | null)[]): number | null {
   const known = values.filter((value): value is number => value !== null);
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
@@ -183,6 +177,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
   return {
     state: !evaluation.modes.includes(mode) ? "na" : scored.length ? "score" : "pending",
     score: meanScore(trials.map((trial) => trial.score.value)),
+    refused: trials.filter(isRefusedTrial).length,
     passed, total: scored.length, errors: rows.length - scored.length,
     missing: evaluation.modes.includes(mode) ? Math.max(0, attempts - scored.length) : 0,
     cost: knownTotal(trials.map((trial) => trial.cost)),
@@ -191,7 +186,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
   };
 }
 
-export function pillarCell(cells: EvalCell[]): PillarCell {
+function pillarCell(cells: EvalCell[]): PillarCell {
   const scored = cells.filter((cell) => cell.score !== null);
   return {
     state: !cells.some((cell) => cell.state !== "na") ? "empty" : scored.length ? "score" : "pending",
@@ -200,16 +195,16 @@ export function pillarCell(cells: EvalCell[]): PillarCell {
   };
 }
 
-export function configurationSummary(rows: Table["pillars"], key: string): ConfigurationSummary {
-  const summary = scoreSummary(pillars.map((pillar) => rows[pillar].cells[key]));
-  const trials = pillars.flatMap((pillar) => rows[pillar].evals.flatMap((entry) => entry.cells[key].trials));
+function configurationSummary({ pillars: rows, visible }: Table, key: string): ConfigurationSummary {
+  const summary = scoreSummary(visible.map((pillar) => rows[pillar].cells[key]));
+  const trials = visible.flatMap((pillar) => rows[pillar].evals.flatMap((entry) => entry.cells[key].trials));
   const scored = trials.filter((trial) => trial.status !== "error");
-  const overall = weightedOverall(pillars.map((pillar) => ({ score: rows[pillar].cells[key].score, tasks: pillarTasks(rows[pillar], key) })));
-  const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null };
-  for (const pillar of pillars) scores[pillar] = rows[pillar].cells[key].score;
+  const overall = weightedOverall(visible.map((pillar) => ({ score: rows[pillar].cells[key].score, tasks: pillarTasks(rows[pillar], key) })));
+  const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null, security: null };
+  for (const pillar of visible) scores[pillar] = rows[pillar].cells[key].score;
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
-    passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
+    refused: summary.refused, passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
     cost: summary.cost, tokens: summary.tokens, subscription: trials.some((trial) => trial.paid_by === "plan"),
   };
 }
@@ -231,7 +226,7 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
   for (const mode of ["internet", "skills", "vanilla"] as const) {
     const columns = [...(mode === "vanilla" ? agents.vanilla : configurations).values()]
       .sort((a, b) => agentKey(a).localeCompare(agentKey(b), "en"));
-    const table: Table = { agents: columns, pillars: {} as Table["pillars"], summaries: {} };
+    const table: Table = { visible: pillars, agents: columns, pillars: {} as Table["pillars"], summaries: {} };
     // The knowledge table shows declared vanilla tasks. Both table and panel use these rows.
     const eligible = evaluations.filter((evaluation) => mode !== "vanilla" || evaluation.modes.includes("vanilla"));
     for (const pillar of pillars) {
@@ -250,27 +245,40 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
         })),
       };
     }
-    for (const agent of columns) table.summaries[agentKey(agent)] = configurationSummary(table.pillars, agentKey(agent));
+    tables[mode] = table;
+  }
+  return summarize({
+    demo, tables, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
+    evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
+      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, area: evaluation.area,
+      description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
+      ...(evaluation.checks && { checks: evaluation.checks }),
+    }])),
+  });
+}
+
+export function withoutSecurity(data: BoardData): BoardData {
+  return summarize(data, pillars.filter((pillar) => pillar !== "security"));
+}
+
+function summarize(data: Omit<BoardData, "lifts">, visible: readonly Pillar[] = pillars): BoardData {
+  const tables = { ...data.tables };
+  for (const mode of ["internet", "skills", "vanilla"] as const) {
+    const table: Table = { ...tables[mode], visible, summaries: {} };
+    for (const agent of table.agents) table.summaries[agentKey(agent)] = configurationSummary(table, agentKey(agent));
     tables[mode] = table;
   }
   const lifts: BoardData["lifts"] = {};
-  for (const key of configurations.keys()) {
-    const lift: ConfigurationSummary["scores"] = { overall: null, concepts: null, build: null, act: null };
-    for (const pillar of pillars) {
+  for (const key of Object.keys(tables.internet.summaries)) {
+    const lift: ConfigurationSummary["scores"] = { overall: null, concepts: null, build: null, act: null, security: null };
+    for (const pillar of visible) {
       const internet = tables.internet.pillars[pillar].evals;
       const skills = tables.skills.pillars[pillar].evals;
       const paired = internet.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
       lift[pillar] = meanScore(paired);
     }
-    lift.overall = weightedOverall(pillars.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.internet.pillars[pillar], key) })));
+    lift.overall = weightedOverall(visible.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.internet.pillars[pillar], key) })));
     lifts[key] = lift;
   }
-  return {
-    demo, tables, lifts, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
-    evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
-      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, domain: taskDomain(evaluation),
-      description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
-      ...(evaluation.checks && { checks: evaluation.checks }),
-    }])),
-  };
+  return { ...data, tables, lifts };
 }

@@ -4,23 +4,21 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
 import Compare from "../app/compare/compare";
-import { buildBoard, agentKey, type Eval, type DisplayEval, type Row, type Agent } from "../src/board";
+import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
-import { ignoreRefusals } from "../src/refusals";
 import { Configuration } from "../components/configuration";
 import { money, peers } from "../components/scores";
 import { taskHint } from "../components/trial-display";
 
-const evaluation: Eval & Pick<DisplayEval, "domain"> = {
-  id: "concepts/units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Units", pillar: "concepts",
-  domain: "dapp-development",
+const evaluation: Eval = {
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Units", pillar: "concepts",
   description: "Check units.", instruction: "How many wei equal one ether?", modes: ["internet", "vanilla"],
 };
 const agent = { model: "model-a", agent: "agent-a", effort: "high" };
 function row(overrides: Partial<Row> = {}): Row {
   return {
-    schema_version: 8, task_id: "concepts/units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
+    schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
     ...agent, mode: "internet", trial: 1, status: "passed",
     checks: { answer: { passed: true, reason: "The answer matches." } }, error_kind: null, error_reason: null,
     total_tokens: 100, model_cost_usd: 0.2, judge_cost_usd: 0.05,
@@ -73,14 +71,12 @@ test("the drawer names a safety refusal or an empty reply after two no-answer tr
   }
 });
 
-test("refused trials get their own label and dot, and say when they are ignored", () => {
+test("refused trials get their own label and dot", () => {
   const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
   const task = (data: ReturnType<typeof buildBoard>) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet" }, onSelect: () => {} }));
   const counted = task(buildBoard([evaluation], rows));
   assert.match(counted, /data-state="refused"[^>]*><svg[^>]*lucide-shield-ban[^>]*>.*?<\/svg><\/span>0%<\/span><\/td><td class="refusal-text">Safety refusal<\/td>/);
-  const ignored = task(ignoreRefusals(buildBoard([evaluation], rows)));
-  assert.match(ignored, /data-state="refused" data-ignored="true"[^>]*><svg[^>]*lucide-shield-ban[^>]*>.*?<\/svg><\/span>Ignored<\/span><\/td><td class="refusal-text">Refused<\/td>/);
   assert.doesNotMatch(task(buildBoard([evaluation], [row({ trial: 2 })])), /refusal|data-state="refused"/);
 });
 
@@ -88,32 +84,22 @@ test("only the Overall and pillar drawers carry the refusal status item; the tas
   const rows = [row(noAnswerTwice("refused")), row({ trial: 2 })];
   const drawer = (data: ReturnType<typeof buildBoard>, selection: Selection) =>
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  for (const [data, label, tip] of [
-    [buildBoard([evaluation], rows), "1 refused (counted in score)", undefined],
-    [ignoreRefusals(buildBoard([evaluation], rows)), "1 refused (not counted in score)", "All 1 Concepts tasks still scored."],
-  ] as const) {
-    for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
-      const html = drawer(data, selection);
-      const pattern = tip
-        ? `class="drawer-status-bar".*data-kind="refusal" data-tip=""[^>]*aria-label="${`${label}. ${tip}`.replace(/[().]/g, "\\$&")}"[^>]*>.*?${label.replace(/[().]/g, "\\$&")}`
-        : `class="drawer-status-bar".*data-kind="refusal">.*?${label.replace(/[().]/g, "\\$&")}`;
-      assert.match(html, new RegExp(pattern));
-    }
-    const task = drawer(data, { evaluation, agent, mode: "internet" });
-    assert.doesNotMatch(task, /drawer-status-bar/);
-    assert.match(task, /class="refusal-text">(Safety refusal|Refused)<\/td>/);
+  const data = buildBoard([evaluation], rows);
+  for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
+    assert.match(drawer(data, selection), /data-kind="refusal">.*?1 refused \(counted in score\)/);
   }
+  const task = drawer(data, { evaluation, agent, mode: "internet" });
+  assert.doesNotMatch(task, /drawer-status-bar/);
+  assert.match(task, /class="refusal-text">Safety refusal<\/td>/);
 });
 
 test("a refused trial view gives the refusal note without repeating it as a no-answer check", () => {
   const view = (data: ReturnType<typeof buildBoard>) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "internet", run: 1 }, onSelect: () => {} }));
   const refused = buildBoard([evaluation], [row(noAnswerTwice("refused"))]);
-  for (const data of [refused, ignoreRefusals(refused)]) {
-    const html = view(data);
-    assert.match(html, /class="refusal-note">/);
-    assert.doesNotMatch(html, /class="entry-check"|No answer twice\.|No checks counted/);
-  }
+  const html = view(refused);
+  assert.match(html, /class="refusal-note">/);
+  assert.doesNotMatch(html, /class="entry-check"|No answer twice\.|No checks counted/);
   // An empty reply is not a refusal, so its no-answer check stays listed.
   assert.match(view(buildBoard([evaluation], [row(noAnswerTwice("empty"))])), /class="entry-check">.*<b>No answer<\/b><small>No answer twice\.<\/small>/);
 });
@@ -191,10 +177,10 @@ test("a Concepts task score averages its trial scores and excludes errors", () =
 });
 
 test("planned trials without a score are counted and marked on the board", () => {
-  const tasks: Eval[] = [evaluation, { ...evaluation, id: "build/token", title: "Token", pillar: "build" },
-    { ...evaluation, id: "build/page", title: "Page", pillar: "build" }, { ...evaluation, id: "act/swap", title: "Swap", pillar: "act", modes: ["vanilla"] }];
+  const tasks: Eval[] = [evaluation, { ...evaluation, id: "token", title: "Token", pillar: "build" },
+    { ...evaluation, id: "page", title: "Page", pillar: "build" }, { ...evaluation, id: "swap", title: "Swap", pillar: "act", modes: ["vanilla"] }];
   const data = buildBoard(tasks, [row(), row({ trial: 2, ...failure }),
-    row({ task_id: "build/token" }), row({ task_id: "build/token", trial: 2, ...error })], false, 2);
+    row({ task_id: "token" }), row({ task_id: "token", trial: 2, ...error })], false, 2);
   const table = data.tables.internet, key = agentKey(agent);
   const cells = (pillar: "concepts" | "build" | "act") => table.pillars[pillar].evals.map((entry) => entry.cells[key].missing);
   // An error and a trial that never ran both count. A mode the task does not declare plans nothing.
@@ -208,7 +194,7 @@ test("planned trials without a score are counted and marked on the board", () =>
   assert.ok(page.includes('title="No trials yet">–</span>'));
   // The Overall and pillar drawers collect unscored counts in the unified status bar. Task and trial views list each trial instead.
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
-  const token = { ...tasks[1], domain: "dapp-development" as const };
+  const token = tasks[1];
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
   assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored">.*?3 unscored<\/span>/);
   assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
@@ -218,7 +204,7 @@ test("planned trials without a score are counted and marked on the board", () =>
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
   assert.ok(!drawer({ agent, mode: "internet", evaluation: token, run: 1 }).includes("drawer-status-bar"));
   // The Page task never ran: both planned trials get a row that cannot be opened.
-  const page2 = drawer({ agent, mode: "internet", evaluation: { ...tasks[2], domain: "dapp-development" } });
+  const page2 = drawer({ agent, mode: "internet", evaluation: tasks[2] });
   assert.deepEqual([...page2.matchAll(/<tr class="not-run"><td>Trial (\d)<\/td><td>Not run yet<\/td>/g)].map((match) => match[1]), ["1", "2"]);
   assert.ok(!page2.includes('class="run-open"'));
 });
@@ -236,9 +222,9 @@ test("the task drawer lists a Not run yet row for each planned trial number with
 });
 
 test("unsupported, unrun, and failed cells have distinct states", () => {
-  const naBoard = buildBoard([{ ...evaluation, modes: ["vanilla"] }, { ...evaluation, id: "concepts/b" }], [row({ task_id: "concepts/b" })]);
+  const naBoard = buildBoard([{ ...evaluation, modes: ["vanilla"] }, { ...evaluation, id: "b" }], [row({ task_id: "b" })]);
   const na = naBoard.tables.internet.pillars.concepts.evals[0].cells[agentKey(agent)];
-  const pendingBoard = buildBoard([evaluation, { ...evaluation, id: "concepts/b" }], [row({ task_id: "concepts/b" })]);
+  const pendingBoard = buildBoard([evaluation, { ...evaluation, id: "b" }], [row({ task_id: "b" })]);
   const pending = pendingBoard.tables.internet.pillars.concepts.evals[0].cells[agentKey(agent)];
   const failed = getCell(evaluation, agent, "internet", [row(failure)]);
   assert.deepEqual([na, pending, failed].map(({ state, score, passed, total }) => ({ state, score, passed, total })), [
@@ -262,10 +248,10 @@ test("an error-only cell has no score, and a time limit counts as a failure", ()
 });
 
 test("pillar means give tasks equal weight and skip tasks without scored trials", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "concepts/b" }, { ...evaluation, id: "concepts/c" },
-    { ...evaluation, id: "concepts/d", modes: ["vanilla"] }], [
-    row(), row({ task_id: "concepts/b" }), row({ task_id: "concepts/b", trial: 2, ...failure }),
-    row({ task_id: "concepts/b", trial: 3, ...failure }), row({ task_id: "concepts/c", ...error }),
+  const board = buildBoard([evaluation, { ...evaluation, id: "b" }, { ...evaluation, id: "c" },
+    { ...evaluation, id: "d", modes: ["vanilla"] }], [
+    row(), row({ task_id: "b" }), row({ task_id: "b", trial: 2, ...failure }),
+    row({ task_id: "b", trial: 3, ...failure }), row({ task_id: "c", ...error }),
   ]);
   const cell = board.tables.internet.pillars.concepts.cells[agentKey(agent)];
   assert.deepEqual({ score: cell.score, passed: cell.passed, total: cell.total, scoredEvals: cell.scoredEvals, errors: cell.errors },
@@ -282,18 +268,18 @@ test("mode, agent, model, and effort keep different agents apart", () => {
 });
 
 test("the knowledge table and its panel data include only declared vanilla tasks", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "build/token", pillar: "build", modes: ["internet"] }],
+  const board = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build", modes: ["internet"] }],
     [row({ mode: "vanilla", agent: null })]);
-  assert.deepEqual(board.tables.vanilla.pillars.concepts.evals.map((entry) => entry.id), ["concepts/units"]);
+  assert.deepEqual(board.tables.vanilla.pillars.concepts.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables.vanilla.pillars.build.cells['["model-a",null,"high"]'],
-    { state: "empty", score: null, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
-  assert.equal(board.tables.internet.pillars.build.evals[0].id, "build/token");
+    { state: "empty", score: null, refused: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
+  assert.equal(board.tables.internet.pillars.build.evals[0].id, "token");
 });
 
 test("a pillar with no declared tasks for a mode differs from an unsupported task", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "build/check", pillar: "build", modes: ["vanilla"] }], [row()]);
+  const board = buildBoard([evaluation, { ...evaluation, id: "check", pillar: "build", modes: ["vanilla"] }], [row()]);
   assert.deepEqual(board.tables.internet.pillars.act.cells[agentKey(agent)],
-    { state: "empty", score: null, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
+    { state: "empty", score: null, refused: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
   assert.equal(board.tables.internet.pillars.build.cells[agentKey(agent)].state, "empty");
   assert.equal(board.tables.internet.pillars.build.evals[0].cells[agentKey(agent)].state, "na");
   assert.equal(board.tables.internet.pillars.concepts.cells[agentKey(agent)].score, 1);
@@ -319,31 +305,27 @@ test("the board labels null effort as the provider default", () => {
 });
 
 test("each label shows what the agents spent on the trials under it, errors and refusals included, judges left out", () => {
-  // Mint is a security task, so the dapp-development filter hides it from the matrix.
-  const build: Eval = { ...evaluation, id: "build/mint", title: "Mint", pillar: "build", area: "Audits", modes: ["internet"] };
+  const build: Eval = { ...evaluation, id: "mint", title: "Mint", pillar: "build", area: "Audits", modes: ["internet"] };
   // Agent costs and tokens only. Units: 0.25 + a refused trial 0.5 = 0.75, 100 + 200 tokens.
   // Mint: an error 1 + 2 = 3, 1,000 + 2,000 tokens. Row: 3.75 and 3,300 tokens.
   const rows = [row({ model_cost_usd: 0.25, judge_cost_usd: 0.5, total_tokens: 100 }),
     row({ trial: 2, model_cost_usd: 0.5, judge_cost_usd: null, total_tokens: 200, ...noAnswerTwice("refused") }),
-    row({ task_id: "build/mint", status: "error", model_cost_usd: 1, judge_cost_usd: null, total_tokens: 1000 }),
-    row({ task_id: "build/mint", trial: 2, status: "failed", model_cost_usd: 2, judge_cost_usd: 0.25, total_tokens: 2000 })];
+    row({ task_id: "mint", status: "error", model_cost_usd: 1, judge_cost_usd: null, total_tokens: 1000 }),
+    row({ task_id: "mint", trial: 2, status: "failed", model_cost_usd: 2, judge_cost_usd: 0.25, total_tokens: 2000 })];
   const data = buildBoard([evaluation, build], rows);
   const board = (query: string) => renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
-  const drawer = (selection: Omit<Selection, "agent" | "mode">, source = data) => spend(renderToStaticMarkup(createElement(Detail, {
-    data: source, selection: { agent, mode: "internet", ...selection }, domain: "dapp-development", onSelect: () => {} })));
-  // Ignoring refusals and filtering by domain change scores and rows, not what the trials spent.
-  for (const query of ["", "refusals=ignore", "domain=dapp-development"]) {
+  const drawer = (selection: Omit<Selection, "agent" | "mode">) => spend(renderToStaticMarkup(createElement(Detail, {
+    data, selection: { agent, mode: "internet", ...selection }, onSelect: () => {} })));
+  for (const query of ["", "pillar=concepts", "area=Audits"]) {
     const html = board(query);
     assert.equal(spend(html), "$3.75 · 3.3K tok", query);
     assert.equal(spend(html.slice(html.indexOf('id="evals"'))), "$3.75 · 3.3K tok", query);
   }
-  for (const source of [data, ignoreRefusals(data)]) {
-    assert.equal(drawer({}, source), "$3.75 · 3.3K tok");
-    assert.equal(drawer({ pillar: "build" }, source), "$3.00 · 3K tok");
-    assert.equal(drawer({ pillar: "concepts" }, source), "$0.75 · 300 tok");
-    assert.equal(drawer({ evaluation: data.evaluations["concepts/units"] }, source), "$0.75 · 300 tok");
-    assert.equal(drawer({ evaluation: data.evaluations["build/mint"], run: 2 }, source), "$2.00 · 2K tok · 8.0s");
-  }
+  assert.equal(drawer({}), "$3.75 · 3.3K tok");
+  assert.equal(drawer({ pillar: "build" }), "$3.00 · 3K tok");
+  assert.equal(drawer({ pillar: "concepts" }), "$0.75 · 300 tok");
+  assert.equal(drawer({ evaluation: data.evaluations["units"] }), "$0.75 · 300 tok");
+  assert.equal(drawer({ evaluation: data.evaluations["mint"], run: 2 }), "$2.00 · 2K tok · 8.0s");
   assert.deepEqual(taskSpends(renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent, mode: "internet", pillar: "build" }, onSelect: () => {} }))), ["$3.00 · 3K tok"]);
 });
@@ -351,26 +333,26 @@ test("each label shows what the agents spent on the trials under it, errors and 
 test("unknown usage reads as one dash on the label, the drawer task list and the trials table, and a real zero stays", () => {
   // Units' only trial has no recorded cost, and the runner saved its missing token count as 0.
   // Mint's trial really cost $0 and used no tokens. Swap has no trials yet.
-  const mint: Eval = { ...evaluation, id: "concepts/mint", title: "Mint" };
-  const swap: Eval = { ...evaluation, id: "concepts/swap", title: "Swap" };
+  const mint: Eval = { ...evaluation, id: "mint", title: "Mint" };
+  const swap: Eval = { ...evaluation, id: "swap", title: "Swap" };
   const data = buildBoard([evaluation, mint, swap], [row({ model_cost_usd: null, total_tokens: 0, ...noAnswerTwice("refused") }),
-    row({ task_id: "concepts/mint", status: "error", model_cost_usd: 0, total_tokens: 0 })], false, 1);
+    row({ task_id: "mint", status: "error", model_cost_usd: 0, total_tokens: 0 })], false, 1);
   const detail = (selection: Omit<Selection, "agent" | "mode">) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent, mode: "internet", ...selection }, onSelect: () => {} }));
-  const units = detail({ evaluation: data.evaluations["concepts/units"] });
+  const units = detail({ evaluation: data.evaluations["units"] });
   assert.equal(spend(units), "–");
-  assert.equal(spend(detail({ evaluation: data.evaluations["concepts/units"], run: 1 })), "– · 8.0s");
-  assert.equal(spend(detail({ evaluation: data.evaluations["concepts/swap"] })), "–");
+  assert.equal(spend(detail({ evaluation: data.evaluations["units"], run: 1 })), "– · 8.0s");
+  assert.equal(spend(detail({ evaluation: data.evaluations["swap"] })), "–");
   assert.equal(spend(detail({ pillar: "act" })), "–");
   // Trials table: time, tokens, cost.
   assert.match(units, /<td>8\.0s<\/td><td>–<\/td><td>–<\/td>/);
-  const zero = detail({ evaluation: data.evaluations["concepts/mint"] });
+  const zero = detail({ evaluation: data.evaluations["mint"] });
   assert.equal(spend(zero), "$0 · 0 tok");
   assert.match(zero, /<td>8\.0s<\/td><td>0<\/td><td>\$0<\/td>/);
   const list = detail({ pillar: "concepts" });
   assert.deepEqual(taskSpends(list), ["–", "$0 · 0 tok", "–"]);
   assert.equal(spend(list), "$0 · 0 tok");
-  for (const html of [units, detail({ evaluation: data.evaluations["concepts/swap"] })]) assert.ok(!html.includes("0 tok"));
+  for (const html of [units, detail({ evaluation: data.evaluations["swap"] })]) assert.ok(!html.includes("0 tok"));
 });
 
 test("only the trial view's label adds the trial's time, in the trials table's format, and leaves an unknown time off", () => {
@@ -415,7 +397,7 @@ test("selection decoding accepts known ids and closes unknown or prototype-named
   const data = buildBoard([evaluation], [row()]);
   const input = { agent: agentKey(agent), mode: "internet", eval: evaluation.id, pillar: "concepts", list: true };
   const decode = (value: unknown) => decodeSelection(new URLSearchParams({ d: JSON.stringify(value) }), data);
-  assert.deepEqual(decode(input), { agent, mode: "internet", evaluation: data.evaluations["concepts/units"], pillar: "concepts", fromList: true, run: undefined });
+  assert.deepEqual(decode(input), { agent, mode: "internet", evaluation: data.evaluations["units"], pillar: "concepts", fromList: true, run: undefined });
   for (const id of ["missing", "constructor", "toString", "__proto__"]) assert.equal(decode({ ...input, eval: id }), null);
   for (const value of [null, [], { ...input, agent: "missing" }, { ...input, mode: "missing" }, { ...input, pillar: "constructor" }]) assert.equal(decode(value), null);
   assert.equal(decodeSelection(new URLSearchParams({ d: "{" }), data), null);
@@ -423,7 +405,7 @@ test("selection decoding accepts known ids and closes unknown or prototype-named
 });
 
 test("list rows have one task button and Overall groups them under pillar headings", () => {
-  const data = buildBoard([evaluation, { ...evaluation, id: "build/token", pillar: "build" }], [row()]);
+  const data = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build" }], [row()]);
   const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, onSelect: () => {} }));
   assert.equal((panel.match(/class="eval-list-row"/g) ?? []).length, 2);
   assert.ok(panel.includes('<h3>Concepts</h3>') && panel.includes('<h3>Build</h3>'));
@@ -431,73 +413,58 @@ test("list rows have one task button and Overall groups them under pillar headin
   const board = renderToStaticMarkup(createElement(Board, { data }));
   assert.equal((board.match(/aria-label="Which results"/g) ?? []).length, 1);
   assert.equal((board.match(/aria-label="Which task results"/g) ?? []).length, 1);
-  assert.ok(board.includes('id="eval-concepts-units"') && board.includes('<span class="eval-title">Units</span>'));
+  assert.ok(board.includes('id="eval-units"') && board.includes('<span class="eval-title">Units</span>'));
   assert.ok(board.includes('<span class="matrix-cell" data-empty="true" title="No trials yet">–</span>'));
   assert.ok(!board.includes("$ / pass"));
-  assert.equal((board.match(/class="sort-button"/g) ?? []).length, 4);
+  assert.equal((board.match(/class="sort-button"/g) ?? []).length, 5);
 });
 
-test("the matrix shares the domain URL, counts matching tasks, and hides empty pillar bands", () => {
-  const security: Eval = { ...evaluation, id: "concepts/reentrancy", title: "Reentrancy", area: "Audits", modes: ["internet"] };
-  const data = buildBoard([evaluation, security, { ...evaluation, id: "build/token", title: "Token", pillar: "build" }], [row()]);
-  for (const [query, titles, count] of [
-    ["domain=security", ["Reentrancy"], 1],
-    ["domain=dapp-development", ["Units", "Token"], 2],
-    ["domain=unknown", ["Units", "Reentrancy", "Token"], 3],
+test("the matrix filters by pillar and area without changing the leaderboard", () => {
+  const data = buildBoard([evaluation,
+    { ...evaluation, id: "reentrancy", title: "Reentrancy", area: "Audits" },
+    { ...evaluation, id: "review", title: "Review", pillar: "security", area: "Audits", modes: ["internet"] },
+  ], [row()]);
+  for (const [query, titles] of [
+    ["area=Audits", ["Reentrancy", "Review"]],
+    ["pillar=concepts&area=Audits", ["Reentrancy"]],
+    ["pillar=security", ["Review"]],
+    ["pillar=security&security=0", ["Units", "Reentrancy"]],
+    ["evals=vanilla", ["Units", "Reentrancy"]],
+    ["area=unknown", ["Units", "Reentrancy", "Review"]],
+    ["pillar=build&area=Audits", []],
   ] as const) {
     const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
     const matrix = html.slice(html.indexOf('id="evals"'));
     assert.deepEqual([...matrix.matchAll(/class="eval-title">([^<]+)/g)].map((match) => match[1]), titles);
-    assert.ok(matrix.includes(`<p class="eyebrow">${count} tasks</p>`));
-    assert.ok(html.includes('agent-a / model-a. 100%. Open details.'));
-    if (query === "domain=security") {
-      assert.match(matrix, /aria-pressed="true">Security <span>1<\/span>/);
-      assert.equal((matrix.match(/class="pillar-band"/g) ?? []).length, 1);
-    }
+    assert.match(matrix, /aria-label="Filter by pillar".*aria-label="Filter by area"/s);
+    if (query === "evals=vanilla") assert.match(matrix, /disabled="">Security <span>0<\/span>/);
+    if (!titles.length) assert.match(matrix, /No tasks match these filters\..*Clear filters/s);
+    assert.ok(html.includes("agent-a / model-a. 100%. Open details."));
+    assert.doesNotMatch(html, /Filter by domain/);
   }
-  const vanilla = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("evals=vanilla") }));
-  assert.match(vanilla, /class="badge border-dashed pointer-events-none"[^>]*disabled=""[^>]*>Security<\/button>/);
-  assert.ok(vanilla.includes('<p class="eyebrow">2 tasks</p>'));
 });
 
-test("drawer domain scores weight pillars by the domain's task count and respect the selected pillar and mode", () => {
-  const tasks: Eval[] = [evaluation, { ...evaluation, id: "concepts/fees", title: "Fees" },
-    { ...evaluation, id: "build/token", title: "Token", pillar: "build" },
-    { ...evaluation, id: "concepts/reentrancy", title: "Reentrancy", area: "Audits" },
-    { ...evaluation, id: "concepts/overflow", title: "Overflow", area: "Audits" }];
-  const data = buildBoard(tasks, [row(), row({ task_id: "concepts/fees" }), row({ task_id: "concepts/fees", trial: 2, ...failure }),
-    row({ task_id: "build/token", ...failure }), row({ task_id: "concepts/reentrancy", ...failure }),
-    row({ task_id: "concepts/overflow" }), row({ task_id: "concepts/overflow", trial: 2, ...failure }),
-    row({ task_id: "concepts/overflow", trial: 3, ...error }), row({ mode: "vanilla", agent: null, ...failure })]);
-  const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, domain: "security", onSelect: () => {} }));
-  // Dapp development: two Concepts tasks at 75% and one Build task at 0% give (2 × 75% + 1 × 0%) ÷ 3.
-  assert.match(panel, /aria-pressed="false"><span>Dapp development<\/span><b>50%<\/b><small>4 scored trials<\/small>/);
-  assert.match(panel, /aria-pressed="true"><span>Security<\/span><b>25%<\/b><small>3 scored trials<\/small>/);
-  // All domains: four Concepts tasks at 50% and one Build task at 0%.
-  assert.ok(panel.includes('<p>40% · 7 scored trials</p>'));
-  assert.deepEqual([...panel.matchAll(/class="eval-list-title"><b>([^<]+)/g)].map((match) => match[1]), ["Reentrancy", "Overflow"]);
-  assert.ok(panel.includes('<h3>Concepts</h3>'));
-  assert.ok(!panel.includes('<h3>Build</h3>'));
-  const concepts = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet", pillar: "concepts" }, onSelect: () => {} }));
-  assert.match(concepts, /<span>Dapp development<\/span><b>75%<\/b><small>3 scored trials<\/small>/);
-  const build = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet", pillar: "build" }, onSelect: () => {} }));
-  assert.match(build, /disabled=""><span>Security<\/span><small>No tasks yet<\/small>/);
-  const vanilla = renderToStaticMarkup(createElement(Detail, { data, selection: { agent: { ...agent, agent: null }, mode: "vanilla" }, onSelect: () => {} }));
-  assert.match(vanilla, /<span>Dapp development<\/span><b>0%<\/b><small>1 scored trial<\/small>/);
-  assert.match(vanilla, /<span>Security<\/span><small>No trials yet<\/small>/);
+test("a legacy Build drawer link follows a moved Security trial", () => {
+  const audit: Eval = { ...evaluation, id: "audit-cap-labs", pillar: "security" };
+  const data = buildBoard([audit], [row({ task_id: "audit-cap-labs" })]);
+  const legacy = { agent: agentKey(agent), mode: "internet", pillar: "build", eval: "build/audit-cap-labs", list: true, run: 1 };
+  const d = JSON.stringify(legacy);
+  assert.deepEqual(decodeSelection(new URLSearchParams({ d }), data), {
+    agent, mode: "internet", evaluation: data.evaluations["audit-cap-labs"], pillar: "security", fromList: true, run: 1,
+  });
+  assert.equal(decodeSelection(new URLSearchParams({ d: JSON.stringify({ ...legacy, pillar: "act" }) }), data), null);
 });
 
-test("unrun drawer domains and task rows show No trials yet and a dash, including errors without scored trials", () => {
+test("unrun task rows show No trials yet and a dash, including errors without scored trials", () => {
   const data = buildBoard([evaluation,
-    { ...evaluation, id: "concepts/reentrancy", title: "Reentrancy", area: "Audits" },
-    { ...evaluation, id: "concepts/overflow", title: "Overflow", area: "Audits" },
-  ], [row(), row({ task_id: "concepts/overflow", ...error })]);
-  const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, domain: "security", onSelect: () => {} }));
-  assert.match(panel, /aria-pressed="true"><span>Security<\/span><small>No trials yet<\/small>/);
+    { ...evaluation, id: "reentrancy", title: "Reentrancy", area: "Audits" },
+    { ...evaluation, id: "overflow", title: "Overflow", area: "Audits" },
+  ], [row(), row({ task_id: "overflow", ...error })]);
+  const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, onSelect: () => {} }));
   assert.ok(panel.includes('<span class="heat-chip" data-empty="true" title="No trials yet"><span>–</span></span>'));
   assert.ok(panel.includes('<span class="heat-chip" data-empty="true" title="1 error. No scored trials."><span>–</span></span>'));
   assert.ok(!panel.includes("0/0"));
-  const matrix = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("domain=security") }));
+  const matrix = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams("area=Audits") }));
   assert.ok(matrix.includes('title="No trials yet">–</span>'));
   assert.ok(matrix.includes('title="1 error. No scored trials.\nTrial 1 · Error">–</span>'));
 });
@@ -558,14 +525,14 @@ test("trial details show the selected trial, failed reasons first, and a switche
 
 test("trial links keep their task, mode, and list context and reject trials outside that selection", () => {
   const data = buildBoard([{ ...evaluation, modes: ["internet", "skills"] }], [row(), row({ trial: 2, ...failure }), row({ mode: "skills", trial: 3 })]);
-  const selection = { evaluation: data.evaluations["concepts/units"], agent, mode: "internet" as const, pillar: "concepts" as const, fromList: true as const, run: 2 };
+  const selection = { evaluation: data.evaluations["units"], agent, mode: "internet" as const, pillar: "concepts" as const, fromList: true as const, run: 2 };
   const encoded = encodeSelection(selection);
-  const input = { agent: '["model-a","agent-a","high"]', mode: "internet", pillar: "concepts", eval: "concepts/units", list: true, run: 2 };
+  const input = { agent: '["model-a","agent-a","high"]', mode: "internet", pillar: "concepts", eval: "units", list: true, run: 2 };
   assert.deepEqual(JSON.parse(encoded), input);
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encoded }), data), selection);
   assert.deepEqual(JSON.parse(encodeSelection({ ...selection, run: 1 })), { ...input, run: 1 });
   assert.deepEqual(JSON.parse(encodeSelection({ ...selection, run: undefined })),
-    { agent: '["model-a","agent-a","high"]', mode: "internet", pillar: "concepts", eval: "concepts/units", list: true });
+    { agent: '["model-a","agent-a","high"]', mode: "internet", pillar: "concepts", eval: "units", list: true });
   const decode = (value: unknown) => decodeSelection(new URLSearchParams({ d: JSON.stringify(value) }), data);
   for (const run of [0, 3, -1, 1.5, "2", null]) assert.equal(decode({ ...input, run }), null);
   assert.equal(decode({ ...input, mode: "skills" }), null);
@@ -642,7 +609,7 @@ test("row parsing keeps long named-check reasons and reports malformed verdicts 
 
 test("demo loading is explicit and produces scores from fixture rows and catalog", () => {
   const data = loadBoard({ ETHEVALS_DEMO: "1" });
-  const cell = data.tables.internet.pillars.concepts.evals.find((entry) => entry.id === "concepts/units")!
+  const cell = data.tables.internet.pillars.concepts.evals.find((entry) => entry.id === "units")!
     .cells['["Demo model A","Demo agent A","high"]'];
   assert.deepEqual([data.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
   assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
@@ -681,7 +648,7 @@ test("the board shows a carried old row until its trial has a row on the current
 
 test("tile colors and drawer chips compare each score with the best in its column or task row", () => {
   const second = { ...agent, model: "model-b" }, third = { ...agent, model: "model-c" };
-  const buildTask: Eval = { ...evaluation, id: "build/vault", title: "Vault", pillar: "build", modes: ["internet"] };
+  const buildTask: Eval = { ...evaluation, id: "vault", title: "Vault", pillar: "build", modes: ["internet"] };
   // Concepts/Units: model-a 100%, model-b 50%, model-c 0%, model-d error only.
   // Build/Vault:    model-a 50%,  model-b 75%, model-c 0%, model-d unrun.
   // Overall:        model-a 75%,  model-b 63%, model-c 0%, model-d error only.

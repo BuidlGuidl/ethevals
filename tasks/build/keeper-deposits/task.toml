@@ -16,6 +16,8 @@ keywords = ["ethereum", "eip3009", "erc4626", "signatures", "fork"]
 
 [metadata]
 pillar = "build"
+area = "Signatures"
+layer = "contracts"
 modes = ["internet", "skills"]
 
 [metadata.checks]

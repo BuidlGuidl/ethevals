@@ -115,8 +115,9 @@ Use a fresh output directory for each job.
 The command lints every folder under `tasks/` that contains `task.toml`.
 Each task has a `[task]` table with a unique `buidlguidl/NAME`, a description, authors, and keywords.
 Lint requires the name and a nonempty description.
-Pillar and modes stay in `[metadata]`.
-It then runs Harbor's oracle and nop agents, one trial at a time.
+Set the pillar and modes in `[metadata]`. Add an area there if the task has one.
+Only Build tasks can specify a layer. The task ID is the folder name alone, without the pillar.
+After lint, the free check runs Harbor's oracle and nop agents, one trial at a time.
 Use `--tasks` to select task folders.
 `uv run ethevals lint` runs the lint alone.
 
@@ -135,10 +136,10 @@ RewardKit alone writes `reward.json` and `reward-details.json` under `/logs/veri
 Rows and free checks read those files; additional reward dimensions remain available.
 The free check requires every oracle check to pass and at least one nop check to fail.
 Both runs must report the same check names.
-For Build and Act tasks, each reported check needs a tag in `[metadata.checks]`, except entry checks.
+For Build, Act and Security tasks, each reported check needs a tag in `[metadata.checks]`, except entry checks.
 The free check removes criteria, so it checks only the names other tools report. Lint checks the criteria names.
 A tag that matches no reported check and no criterion fails the free check.
-On a Build or Act task, the nop run must fail a gate check or an entry check, so a trial that does nothing scores 0%.
+On a Build, Act or Security task, the nop run must fail a gate check or an entry check.
 If a host variable is unset, the free check skips both runs for that task.
 Missing records, execution errors, or rewards that disagree with checks fail the command.
 
@@ -238,7 +239,7 @@ Both commands require an empty output directory.
 The export copies exactly the files Harbor's packager counts, with their bytes unchanged.
 The board's task hash is Harbor's `sha256:` package digest.
 Saved board trials must carry the same digest in `lock.json` as their plan.
-Published folders combine the pillar and directory name under `tasks/`.
+Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/security--audit-cap-labs/`.
 Registry entries use `[task].name`, which Harbor also reads from the copied task.
 Harbor 0.28.0 discovers immediate children there when `--repo` has no dataset selector.
 `registry.json` also supplies the explicit `ethevals@1.0` dataset entry.

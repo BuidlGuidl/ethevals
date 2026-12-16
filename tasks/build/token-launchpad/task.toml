@@ -9,6 +9,8 @@ keywords = ["ethereum", "solidity", "uniswap", "bonding-curve", "launchpad", "re
 
 [metadata]
 pillar = "build"
+area = "Tokens"
+layer = "contracts"
 modes = ["internet", "skills"]
 
 [metadata.checks]

@@ -27,7 +27,7 @@ def test_catalog_lists_the_jobs_model_names(tmp_path):
     assert catalog["n_attempts"] == load_job().n_attempts
 
 
-@pytest.mark.parametrize("pillar", ["security", "transactions", "building"])
+@pytest.mark.parametrize("pillar", ["audit", "transactions", "building"])
 def test_catalog_refuses_removed_pillars(tmp_path, pillar):
     task = task_folder(tmp_path)
     settings = task / "task.toml"
@@ -37,7 +37,7 @@ def test_catalog_refuses_removed_pillars(tmp_path, pillar):
     task.rename(renamed)
     result = in_process("-m", "ethevals.cli", "catalog", "--tasks", renamed, "--output", tmp_path / "catalog")
     assert result.returncode == 2
-    assert "metadata.pillar must name a board pillar" in result.stderr
+    assert "the task folder must sit under concepts, build, act or security" in result.stderr
 
 
 def test_row_builder_refuses_a_saved_trial_with_a_different_lock_digest(tmp_path):
@@ -185,14 +185,14 @@ def test_vanilla_plans_only_declared_tasks_and_configured_models(tmp_path):
     report = json.loads(result.stdout)
     assert [(row["task_id"], row["agent_key"], row["mode"], row["model"])
             for row in report["missing"]] == [
-        ("concepts/question", "local", "internet", "local/model"),
-        ("concepts/quiz", "local", "internet", "local/model"),
-        ("concepts/quiz", "bare", "vanilla", "local/model")]
+        ("question", "local", "internet", "local/model"),
+        ("quiz", "local", "internet", "local/model"),
+        ("quiz", "bare", "vanilla", "local/model")]
     assert report["worst_case_usd"] == 18
     selected = in_process("-m", "ethevals.cli", "plan", *args, "--agents", "bare", "--modes", "vanilla")
     assert selected.returncode == 0, selected.stderr
     assert [(row["task_id"], row["paid_by"]) for row in json.loads(selected.stdout)["missing"]] == [
-        ("concepts/quiz", "api_key")]
+        ("quiz", "api_key")]
 
 
 def test_row_builder_reads_a_recorded_real_trial(tmp_path):
@@ -202,7 +202,7 @@ def test_row_builder_reads_a_recorded_real_trial(tmp_path):
     metadata = json.loads((folder / "board.json").read_text())
     row = results_row(folder, metadata, trajectory_url="https://example.org/trajectory.json")
     assert (row["task_id"], row["status"], row["paid_by"], row["model_cost_usd"], row["total_tokens"]) == (
-        "concepts/question", "passed", "free", 0, 0)
+        "question", "passed", "free", 0, 0)
     assert row["checks"] == {"unit": {"passed": True, "reason": "The final reply matches."}}
     assert row["trajectory_url"] == "https://example.org/trajectory.json"
     assert row["total_seconds"] > 0
@@ -222,7 +222,7 @@ def test_recovery_skips_unreadable_metadata_and_keeps_current_trials(tmp_path):
         (job / "board.json").write_text(json.dumps(metadata))
     rows = recover_rows(tmp_path)
     assert [(row["task_id"], row["retry"], row["status"]) for row in rows] == [
-        ("concepts/question", 0, "passed")]
+        ("question", 0, "passed")]
 
 
 def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
@@ -451,7 +451,7 @@ def test_catalog_contains_only_public_task_fields(tmp_path):
     entry = catalog["tasks"][0]
     assert {key: value for key, value in entry.items() if key not in {
         "hash", "instruction_hash", "environment_hash", "checks_hash"}} == {
-        "id": "concepts/question", "pillar": "concepts", "area": None, "layer": None,
+        "id": "question", "pillar": "concepts", "area": None, "layer": None,
         "name": "buidlguidl/question", "description": "Check a reply.",
         "instruction": "Name a unit.\n", "modes": ["internet"]}
     assert entry["hash"] == "sha256:" + Packager.compute_content_hash(task)[0]
@@ -464,11 +464,24 @@ def build_task_folder(tmp_path, layer):
     return task
 
 
+@pytest.mark.parametrize("command", ["lint", "export-hf"])
+def test_duplicate_slugs_fail_even_with_distinct_registry_names(tmp_path, command):
+    concepts = task_folder(tmp_path)
+    build = task_folder(tmp_path, pillar="build")
+    settings = build / "task.toml"
+    settings.write_text(settings.read_text().replace("buidlguidl/question", "buidlguidl/page"))
+    output = ["--output", tmp_path / "out"] if command == "export-hf" else []
+    result = in_process("-m", "ethevals.cli", command, "--tasks", concepts, build, *output)
+    assert result.returncode == 2
+    assert "Duplicate task ID: question" in result.stderr
+
+
 def test_catalog_carries_a_tasks_area_and_build_layer(tmp_path):
     concepts = task_folder(tmp_path)
     settings = concepts / "task.toml"
     settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\narea = "Tokens"'))
     build = build_task_folder(tmp_path, '"frontend"')
+    build = build.rename(build.with_name("page"))
     settings = build / "task.toml"
     settings.write_text(settings.read_text().replace('name = "buidlguidl/question"', 'name = "buidlguidl/page"'))
     output = tmp_path / "catalog"
@@ -476,7 +489,7 @@ def test_catalog_carries_a_tasks_area_and_build_layer(tmp_path):
     assert result.returncode == 0, result.stderr
     entries = json.loads((output / "catalog.json").read_text())["tasks"]
     assert {entry["id"]: (entry["area"], entry["layer"]) for entry in entries} == {
-        "concepts/question": ("Tokens", None), "build/question": (None, "frontend")}
+        "question": ("Tokens", None), "page": (None, "frontend")}
 
 
 def test_catalog_carries_check_tags(tmp_path):

@@ -12,6 +12,11 @@ import pathspec
 UNHASHED_METADATA = ("pillar", "area", "layer", "modes", "checks")
 
 
+def task_slug(task_id: str) -> str:
+    """Older trial IDs include the pillar folder."""
+    return task_id.rsplit("/", 1)[-1]
+
+
 def digest(value) -> str:
     return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 

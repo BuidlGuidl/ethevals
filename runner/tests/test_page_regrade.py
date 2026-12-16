@@ -252,4 +252,4 @@ def test_ci_schedules_eighteen_page_regrades_as_eighteen_jobs(tmp_path):
         (0, [number]) for number in range(1, 19)]
     values = dict(line.split("=", 1) for line in emitted.read_text().splitlines())
     assert json.loads(values["regrade_matrix"]) == {"include": [
-        {"index": index, "task_id": "build/question", "judge": False, "workspace": True} for index in range(18)]}
+        {"index": index, "task_id": "question", "judge": False, "workspace": True} for index in range(18)]}

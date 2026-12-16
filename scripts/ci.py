@@ -59,6 +59,7 @@ def result_record(own_rows=()):
     for ref in (f"refs/remotes/origin/{BASE_BRANCH}", f"refs/remotes/origin/{RESULTS_BRANCH}"):
         content = stored_file(ref, "results/rows.jsonl") or ""
         stored = stamp_rows([json.loads(line) for line in content.splitlines() if line.strip()], Path.cwd())
+        # fold_rows compares slugs but keeps the recorded IDs for republication.
         rows = fold_rows(rows, [row for row in stored if row.get("schema_version") == SCHEMA_VERSION])
     return fold_rows(rows, own_rows)
 

@@ -16,7 +16,7 @@ from test_jobs import job_config
 from test_regrade import saved_trial
 
 ROOT = Path(__file__).resolve().parents[2]
-TASK = ROOT / "tasks/build/audit-the-compact"
+TASK = ROOT / "tasks/security/audit-the-compact"
 CLAIM = json.loads((TASK / "tests/regrade-from.json").read_text())
 OLD_INSTRUCTION, = CLAIM["instructions"]
 OLD_CHECKS = "sha256:c5f002184baf5c069e3b87597a793d34aabf573e653240c99fb2fd7dd23ed244"
@@ -36,7 +36,7 @@ def old_audit_row(tmp_path):
     item, = plan([TASK], config, [], n_attempts=1)["missing"]
     recorded_trial(tmp_path / "saved", TASK)
     row = results_row(tmp_path / "saved", item)
-    row.update(status="passed", instruction_hash=OLD_INSTRUCTION, checks_hash=OLD_CHECKS,
+    row.update(task_id="build/audit-the-compact", status="passed", instruction_hash=OLD_INSTRUCTION, checks_hash=OLD_CHECKS,
                checks_inputs={"tests/test.sh": "old", "@artifacts": ["/workspace/findings.md"]})
     return config, item, row
 
@@ -64,7 +64,7 @@ def test_a_local_recheck_decides_saved_passes_and_fails_again_with_the_current_c
     with pytest.raises(ValueError, match="regrade command"):
         plan([TASK], config, [row], n_attempts=1, recheck=True)
     gone = {**row, "trial": 2, "trajectory_file": None, "trajectory_url": None}
-    with pytest.raises(ValueError, match="cannot fetch the saved work of: build/audit-the-compact .* trial 2"):
+    with pytest.raises(ValueError, match="cannot fetch the saved work of: audit-the-compact .* trial 2"):
         plan([TASK], config, [row, gone], n_attempts=2, saved_work=tmp_path / "cache", regrades_only=True, recheck=True)
 
 
@@ -82,7 +82,7 @@ def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_
 
 def edited_task(tmp_path, name, line):
     """A scratch copy of the-compact with one more line in one file."""
-    task = tmp_path / "tasks/build/audit-the-compact"
+    task = tmp_path / "tasks/security/audit-the-compact"
     shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__"))
     (task / name).write_text((task / name).read_text() + line)
     return task
@@ -117,7 +117,9 @@ def redo_entry(row, **changes):
 def test_a_redo_entry_plans_one_fresh_trial_until_a_newer_row_lands(tmp_path):
     task, config, row = saved_trial(tmp_path)
     row = {**row, "retry": 1}
-    report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2, redo=[redo_entry(row)])
+    path = tmp_path / "redo.json"
+    path.write_text(json.dumps([redo_entry(row, task_id="build/question")]))
+    report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2, redo=read_redo(path))
     redo, = report["missing"]
     assert (redo["trial"], redo["retry"], redo["rerun_reason"]) == (1, 0, "On the redo list: Looked up the published report.")
     fresh = {**row, "retry": redo["retry"], "checks_generation": redo["checks_generation"],
@@ -130,8 +132,9 @@ def test_a_redo_entry_plans_one_fresh_trial_until_a_newer_row_lands(tmp_path):
 def test_the_plan_lists_redo_entries_that_match_no_saved_row(tmp_path):
     task, config, row = saved_trial(tmp_path)
     typo = redo_entry({**row, "trial": 2}, completed_at="2026-01-01T00:00:00Z")
-    report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2,
-                  redo=[redo_entry(row), typo, redo_entry({**row, "task_id": "concepts/other"})])
+    path = tmp_path / "redo.json"
+    path.write_text(json.dumps([redo_entry(row, task_id="build/question"), typo, redo_entry(row, task_id="concepts/other")]))
+    report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2, redo=read_redo(path))
     assert (len(report["missing"]), report["redo_unmatched"]) == (1, [typo])
 
 
@@ -141,7 +144,7 @@ def test_the_redo_list_needs_a_finished_trial(tmp_path):
     path.write_text(json.dumps([redo_entry(row, completed_at=None)]))
     with pytest.raises(ValueError, match="completed_at"):
         read_redo(path)
-    path.write_text(json.dumps([redo_entry(row)] * 2))
+    path.write_text(json.dumps([redo_entry(row), redo_entry(row, task_id="build/question")]))
     with pytest.raises(ValueError, match="twice"):
         read_redo(path)
     assert read_redo(tmp_path / "absent.json") == []

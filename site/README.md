@@ -1,8 +1,7 @@
 # ETH Evals board
 
 The site builds a static board from Harbor task declarations and results rows.
-It groups tasks into three pillars: Concepts, Build, and Act.
-Concepts holds questions, Build holds builds, and Act holds tasks where the agent acts on a chain.
+The four pillars are Concepts, Build, Act and Security. Security tasks ask the agent to review code for vulnerabilities.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -13,13 +12,10 @@ The build writes `out/` for a static file host.
 It refreshes `.catalog/catalog.json` through `ethevals catalog`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
-The Tasks page at `/evals/` shows catalog counts by domain, pillar, and area without results data.
-Select a domain, pillar, and area to filter tasks. With Build selected, a layer filter appears too.
-Copy the URL to keep those filters. Domains without tasks have dashed borders and a coming soon tooltip.
-The board's task matrix and trial drawer use the same `?domain=` filter as the Tasks page.
-Use `dapp-development` or `security`; omit the parameter to show all tasks.
-Click the selected domain again to clear it.
-`src/areas.ts` maps areas to domains. Tasks without a mapped area belong to Dapp development, including demo tasks.
+The Tasks page at `/evals/` shows counts from the catalog without loading results.
+The task matrix and Tasks page filter by pillar and area. Copy the URL to keep both filters.
+Select Build on the Tasks page to filter by layer too.
+Each task can set its area and Build layer in `task.toml`. The Audits area includes both questions and code reviews.
 Expand a task to read its instruction and open its README on GitHub.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
@@ -37,11 +33,12 @@ A missing default file produces an empty board.
 A missing explicit file fails the build.
 Malformed rows and duplicate trials fail with their file and line.
 The loader accepts schema version 8 and skips older rows.
-The loader stamps rows without hashes from task history. It leaves the results file unchanged.
+The loader skips rows without trial hashes. The runner can recover those hashes from task history.
+The loader reads `build/audit-cap-labs` and `audit-cap-labs` as the same task. It leaves the results file unchanged.
 It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash.
 A row on an old instruction that the task's `tests/regrade-from.json` carries to the current one counts too, until that trial has a row on the current instruction.
 A row keeps its last result while its checks hash is behind.
-If a Build or Act row has the current checks hash, every non-entry check in the row needs a tag.
+If a Build, Act or Security row has the current checks hash, every non-entry check in the row needs a tag.
 A missing tag fails the build with the task, check name, and row location.
 It also drops trials numbered past the job's `n_attempts`.
 It shows only models listed in the job settings.
@@ -72,19 +69,23 @@ The board marks trials that ended in a safety refusal on both tries.
 For GPT-6.3 Astra only, we also marked 29 audit trials from December 14, 2026 by hand in [manual-refusals.ts](src/manual-refusals.ts).
 Nine declined the audit. Twenty submitted defensive reviews, including two that described a defensive focus without explicitly declining.
 Each mark includes the trial's completion time. A regrade keeps the mark. A rerun drops it.
-The default view keeps every earned score, including partial credit on CAP Labs trial 1.
+A refusal on both tries scores zero. A defensive review keeps its earned credit, including partial credit on CAP Labs trial 1.
+The shield under the Security score shows refused trials out of scored trials. Compare shows it beside the score.
 The Overall and pillar drawers count refusals. The task drawer distinguishes defensive reviews from outright refusals.
 Open a marked trial to read the model's own words.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
 The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
-The "Ignore refusals" switch (`?refusals=ignore`) excludes refused trials from task, pillar, and Overall averages and re-sorts the leaderboard.
-While it is on, an affected score shows the score with refusals counted and, for a pillar, how many tasks still have a score.
+
+Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
+The board saves that choice as `?security=0`.
+Overall and the cost and token totals then cover Concepts, Build and Act.
+
 The trial view shows earlier safety refusals separately from the result of the retry.
 The mode controls select Internet or Model only. Internet + Skills is marked coming soon.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
 Every configuration label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
-A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Errored and refused trials count, and filters never change a cost.
+A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.
 A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
 
@@ -107,12 +108,11 @@ The browser never receives host paths.
 No Inspect viewer or log download runs during the build.
 
 The drawer's `d` query parameter keeps its task, mode, configuration, and trial selection.
-The separate `domain` parameter keeps the task filter when a drawer opens from the matrix.
-The drawer's domain boxes show scores for its mode and pillar, and filter its task list.
-Its main score stays across all domains. Tasks without scored trials show "–" with their trial status.
+Old links that include a pillar folder still open the trial in its current pillar.
+Tasks without scored trials show "–" with their trial status.
 Browser Back closes a drawer opened from the board.
-The loader computes cells and summaries once for all pages.
-Run `pnpm exec tsx scripts/scoring-table.ts` to print Internet Overall and pillar scores after a build generates the catalog.
+The switch reuses task and pillar scores to calculate new totals.
+Run `pnpm exec tsx scripts/scoring-table.ts` to print both Internet rankings after a build generates the catalog.
 
 ## Checks
 

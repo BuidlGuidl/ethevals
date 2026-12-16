@@ -11,7 +11,7 @@ from threading import Lock
 from urllib.request import urlopen
 
 from .checks import read_details
-from .task_hashes import digest
+from .task_hashes import digest, task_slug
 
 _downloads = Lock()
 
@@ -83,6 +83,11 @@ def ci_trial(row: dict, cache: Path) -> Path:
     match = re.fullmatch(r"https://github.com/([^/]+/[^/]+)/releases/download/results-([0-9]+)/.*", row.get("verifier_url") or "")
     if not match:
         raise SavedWorkGone("No saved work is published")
+
+    def matches(item):
+        return task_slug(item["task_id"]) == task_slug(row["task_id"]) and all(
+            item.get(key) == row.get(key) for key in ("task_hash", "agent", "model", "effort", "mode", "trial", "retry"))
+
     repo, run_id = match.groups()
     root = cache / f"ci-{run_id}"
     # Rows from one run share its plan and artifact cache.
@@ -94,9 +99,7 @@ def ci_trial(row: dict, cache: Path) -> Path:
         if not files:
             raise ValueError("The saved CI plan is unavailable")
         indices = sorted({index for file in files for index, batch in enumerate(json.loads(file.read_text()))
-                   if any(all(item.get(key) == row.get(key) for key in (
-                       "task_id", "task_hash", "agent", "model", "effort", "mode", "trial", "retry"))
-                          for item in batch["missing"])})
+                          if any(matches(item) for item in batch["missing"])})
         failures = []
         for index in indices:
             folder = root / str(index)
@@ -108,8 +111,7 @@ def ci_trial(row: dict, cache: Path) -> Path:
                     continue
             for board in folder.rglob("board.json"):
                 metadata = json.loads(board.read_text())
-                if all(metadata.get(key) == row.get(key) for key in (
-                        "task_id", "task_hash", "agent", "model", "effort", "mode", "trial", "retry")):
+                if matches(metadata):
                     for result in board.parent.glob("*/result.json"):
                         record = json.loads(result.read_text())
                         url = row.get("trajectory_url") or ""

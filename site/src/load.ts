@@ -4,7 +4,7 @@ import { z } from "zod";
 import { buildBoard, layers, pillars, agentKey, type BoardData, type Eval } from "./board";
 import { rowSchema, type Row } from "./rows";
 import { siteRoot } from "./paths";
-import { taskTags } from "./areas";
+import { taskSlug } from "./task-id";
 import { checkKind, checkKinds } from "./scoring";
 
 // This checks the JSON transport. The runner owns task declarations and hashes.
@@ -13,7 +13,7 @@ const catalogSchema = z.object({
   models: z.array(z.string().min(1)),
   n_attempts: z.number().int().positive(),
   tasks: z.array(z.object({
-    id: z.string().min(1), hash: z.string().min(1), pillar: z.enum(pillars),
+    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(pillars),
     instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
     carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
     checks: z.record(z.string().refine((name) => name.trim().length > 0), z.enum(checkKinds)).optional(),
@@ -31,9 +31,8 @@ export function loadCatalog(filename: string) {
       models: catalog.models,
       n_attempts: catalog.n_attempts,
       evals: catalog.tasks.map((entry) => {
-        const name = entry.id.split("/").at(-1)!.replace(/[-_]/g, " ");
-        const area = entry.area ?? taskTags[entry.id]?.area, layer = entry.layer ?? taskTags[entry.id]?.layer;
-        return { ...entry, ...(area && { area }), ...(layer && { layer }), title: name.charAt(0).toUpperCase() + name.slice(1) };
+        const name = entry.id.replace(/[-_]/g, " ");
+        return { ...entry, title: name.charAt(0).toUpperCase() + name.slice(1) };
       }),
     };
   } catch (error) {
@@ -59,6 +58,8 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
       // A CI run planned before the hashes existed writes rows without them; the runner stamps them when it next publishes.
       if (!value.instruction_hash || !value.environment_hash || !value.checks_hash) return [];
       const row = rowSchema.parse(value);
+      // Every row enters the board with a bare slug, including rows from older pillars.
+      row.task_id = taskSlug(row.task_id);
       if (row.mode !== "vanilla" && !row.agent) throw new Error("Agent rows require an agent.");
       if (row.mode === "vanilla" && row.agent !== null) throw new Error("Vanilla rows cannot have an agent.");
       const evaluation = current.get(row.task_id);

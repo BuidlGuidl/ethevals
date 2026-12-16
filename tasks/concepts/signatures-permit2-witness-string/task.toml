@@ -9,6 +9,7 @@ keywords = ["ethereum", "permit2", "eip-712"]
 
 [metadata]
 pillar = "concepts"
+area = "Signatures"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

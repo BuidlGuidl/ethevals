@@ -7,12 +7,12 @@ The root `pyproject.toml` installs `ethevals` from this directory.
 ## Task folders
 
 Write tasks directly in Harbor's format under `tasks/PILLAR/NAME/`.
-Tasks belong to three pillars: Concepts, Build, and Act.
-Concepts holds questions, Build holds builds, and Act holds tasks where the agent acts on a chain.
+The four pillars are Concepts, Build, Act and Security. Security tasks ask the agent to review existing code.
+Use a unique folder name across all pillars. Lint checks the name and the pillar in `task.toml`.
 Each folder has `task.toml`, `instruction.md`, `environment/`, `tests/`, and `solution/`.
 Copy a task with similar needs, then run the [free check](../docs/harbor.md#free-checks).
 
-`ethevals lint` requires a `[metadata.checks]` table on Build and Act tasks.
+`ethevals lint` requires a `[metadata.checks]` table on Build, Act and Security tasks.
 The table maps each check name to `gate` for a gate check or `judgment` for a judgment check.
 Lint rejects tags for entry checks and rejects the table on Concepts tasks.
 Lint reads names from judge criteria and Forge tests and requires a tag for each of them.
@@ -69,6 +69,11 @@ Use `ethevals upload-hub --output results/local` to upload saved, checked jobs w
 Pass the same `--config` when the run used separate job settings.
 
 ## Identity and no answer
+
+The task ID is the folder name, such as `audit-cap-labs`.
+The runner reads older IDs like `build/audit-cap-labs` by folder name in results, redo entries and saved trials.
+Published rows keep their original IDs. New rows use the folder name alone.
+Changing only the pillar, area or layer leaves the instruction, environment and checks hashes unchanged.
 
 A trial's identity includes its task ID, instruction hash, environment hash, agent, model, effort, mode, and trial number.
 Skills-mode identities also include the skills hash.
@@ -142,7 +147,7 @@ See [ADR 0029](../docs/adr/0029-regrade-pages-from-saved-work.md).
 The agent restores files and installs dependencies from the saved lockfile without calling a model.
 It keeps the fresh chain context link and RPC URL, and restores saved public setup values where available.
 Older check output can supply matching public context fields through `fixture.json`.
-Partly saved Build tasks and Act tasks still plan reruns.
+If no regrade applies, the planner schedules a rerun for Security, Act and partly saved Build tasks.
 Saved work with no address, an HTTP 404 or 410, or expired CI artifacts plans a rerun.
 The plan lists each rerun and its reason.
 Other fetch errors defer the regrade until the next CI run and reserve nothing.
@@ -364,7 +369,7 @@ Adding `--publish` uploads it through `gh` and saves a receipt under `DIR/publis
 
 `ethevals export-hf --output DIR` copies every Harbor task folder to an empty directory.
 It writes `registry.json`, Harbor metadata in `eval.yaml`, and the dataset card.
-Task files remain unchanged. Published folders combine pillar and directory name under `tasks/`.
+Task files remain unchanged. Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/security--audit-cap-labs/`.
 Registry entries use each task's `[task].name`.
 `--hf-repo` and `--license` set dataset card values.
 `scripts/ci.py release` previews the HF upload; `--publish` performs it.

@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentKey, buildBoard, type Eval, type Row } from "./board";
-import { ignoreRefusals } from "./refusals";
+import { agentKey, buildBoard, withoutSecurity, type Eval, type Row } from "./board";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence, trialRerouteShort } from "./reroutes";
 
 const agent = { model: "anthropic/claude-fable-5-2", agent: "claude-code", effort: "high" };
 const key = agentKey(agent);
 const build = (id: string): Eval => ({
-  id: `build/${id}`, title: id, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  id, title: id, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["internet"], checks: { finding: "judgment" },
 });
-const concepts: Eval = { ...build("units"), id: "concepts/units", pillar: "concepts", checks: undefined };
+const concepts: Eval = { ...build("units"), id: "units", pillar: "concepts", checks: undefined };
 const pass = { passed: true, reason: "Yes." };
 
 function row(task: Eval, trial: number, overrides: Partial<Row> = {}): Row {
@@ -45,12 +44,11 @@ test("a rerouted trial is one that kept its score and names another model", () =
   assert.deepEqual(cell("concepts", 0).trials.map(isReroutedTrial), [false, false]);
 });
 
-test("a refused trial that was rerouted stops counting as rerouted while refusals are ignored", () => {
-  const refused = buildBoard([x], [row(x, 1, { ...refusedTwice, ...opus })]);
-  assert.equal(isReroutedTrial(refused.tables.internet.pillars.build.evals[0].cells[key].trials[0]), true);
-  const ignored = ignoreRefusals(refused).tables.internet.pillars.build.evals[0].cells[key].trials[0];
-  assert.equal(isReroutedTrial(ignored), false);
-  assert.equal(trialRerouteShort(ignored), undefined);
+test("removing Security removes its reroutes from Overall", () => {
+  const security: Eval = { ...x, pillar: "security" };
+  const data = buildBoard([security, concepts], [row(security, 1, { ...refusedTwice, ...opus }), row(concepts, 1)]);
+  assert.equal(reroutedCount(data.tables.internet, key, "overall"), 1);
+  assert.equal(reroutedCount(withoutSecurity(data).tables.internet, key, "overall"), 0);
 });
 
 test("board lines say how many tasks in the scope had a reroute, then that reroutes count", () => {

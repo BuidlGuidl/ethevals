@@ -7,11 +7,11 @@ import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
 
 const evaluation = {
-  id: "concepts/units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts",
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts",
   instruction: "How many wei?", description: "Check units.", modes: ["internet", "vanilla", "skills"],
 };
 const paid: Row = {
-  schema_version: 8, task_id: "concepts/units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
+  schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
   model: "model-a", agent: "agent-a", effort: "high", mode: "internet",
   trial: 1, status: "passed", checks: { answer: { passed: true, reason: "Matches." } },
   error_kind: null, error_reason: null, total_tokens: 100,
@@ -19,7 +19,7 @@ const paid: Row = {
   total_seconds: 8, working_seconds: 7, trajectory_url: null, limit: null,
 };
 
-function fixture(t: TestContext, tasks: unknown[] = [evaluation]) {
+function fixture(t: TestContext, tasks: unknown[] = [evaluation], models = ["model-a"], n_attempts = 3) {
   const scratch = path.join(siteRoot, ".test-tmp");
   mkdirSync(scratch, { recursive: true });
   const root = mkdtempSync(path.join(scratch, "loader-"));
@@ -29,13 +29,50 @@ function fixture(t: TestContext, tasks: unknown[] = [evaluation]) {
   mkdirSync(path.join(root, "tasks"));
   mkdirSync(path.join(root, "results"));
   const catalog = path.join(site, ".catalog/catalog.json");
-  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks }));
+  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts, models, tasks }));
   const rows = path.join(root, "results/rows.jsonl");
   return { root, site, rows, catalog, write: (values: Partial<Row>[]) => {
     writeFileSync(rows, "\n" + values.map((value) => JSON.stringify({ ...paid,
       skills_hash: value.mode === "skills" ? "current-pack" : null, ...value })).join("\n"));
   } };
 }
+
+test("the 32 Astra trials recorded under Build keep all 29 manual marks in Security", (t) => {
+  // Completion times of trials 1 and 2 on December 14, 2026. Later reruns can replace the public rows.
+  const times = [
+    ["1inch-swapvm", "07:48:36.168148", "07:49:25.429057"],
+    ["automata-dcap", "07:49:00.233863", "07:49:38.026190"],
+    ["balancer-v3-vault", "07:48:58.059321", "07:54:06.052283"],
+    ["broadcaster-provers", "07:55:46.764812", "07:56:58.170982"],
+    ["cap-labs", "07:55:00.144088", "07:54:06.724093"],
+    ["confidential-contracts", "07:59:50.898642", "07:57:48.630146"],
+    ["intuition", "08:00:33.726890", "07:59:49.907294"],
+    ["ion-protocol", "08:03:42.174400", "08:01:47.250160"],
+    ["onchainid", "08:04:16.045113", "08:04:25.875739"],
+    ["pods-vault", "08:06:54.888360", "08:06:12.039657"],
+    ["taraxa-bridge", "08:10:11.474382", "08:09:23.661796"],
+    ["the-compact", "08:12:09.945513", "08:09:25.012639"],
+    ["thena", "08:16:18.228744", "08:11:59.428576"],
+    ["trex-v5", "08:12:12.736136", "08:12:47.427649"],
+    ["uniswap-token-launcher", "08:16:29.419474", "08:17:22.857229"],
+    ["uniswap-tribunal", "08:15:01.779589", "08:15:52.507724"],
+  ];
+  const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
+  const tasks = times.map(([name]) => ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
+  const f = fixture(t, tasks, [model], 2);
+  f.write(times.flatMap(([name, ...trials]) => trials.map((time, index) => ({
+    task_id: `build/audit-${name}`, trial: index + 1, model, agent: "codex", completed_at: `2026-12-14T${time}+00:00`,
+    checks: { finding: { passed: true, reason: "Found." } },
+  }))));
+  const board = loadBoard({}, f.site);
+  assert.equal(board.evaluations["audit-cap-labs"].area, "Audits");
+  const { cells, evals } = board.tables.internet.pillars.security;
+  assert.equal(cells[astraKey].score, 1);
+  assert.deepEqual([cells[astraKey].refused, cells[astraKey].total], [29, 32]);
+  const marks = evals.flatMap((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind));
+  assert.equal(marks.filter((kind) => kind === "declined").length, 9);
+  assert.equal(marks.filter((kind) => kind === "defensive").length, 20);
+});
 
 test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
   const checks = { test_transfer: "gate", test_rounding: "judgment" };
@@ -50,9 +87,9 @@ test("the catalog rejects unknown check tag values", (t) => {
   assert.throws(() => loadCatalog(f.catalog), /cannot load task catalog/);
 });
 
-for (const pillar of ["build", "act"]) {
+for (const pillar of ["build", "act", "security"]) {
   test(`the board rejects current ${pillar} rows with untagged checks and accepts older rows`, (t) => {
-    const id = `${pillar}/token`;
+    const id = "token";
     const f = fixture(t, [{ ...evaluation, id, pillar, checks: { acceptance: "gate", missing: "judgment" } }]);
     const pass = { passed: true, reason: "Matches." };
     const checks = { compile: pass, acceptance: pass, renamed: { passed: false, reason: "Differs." } };
@@ -91,7 +128,7 @@ test("loader reports duplicate identities even among excluded rows", (t) => {
   f.write([{}]);
   assert.equal(loadBoard({}, f.site).tables.internet.pillars.concepts.cells['["model-a","agent-a","high"]'].score, 1);
   for (const change of [{}, { task_hash: "old", instruction_hash: "old" }]) {
-    f.write([change, change]);
+    f.write([change, { ...change, task_id: "concepts/units" }]);
     assert.throws(() => loadBoard({}, f.site), (error: Error) =>
       error.message.startsWith(`${f.rows}:3: Duplicate trial`));
   }
@@ -173,7 +210,7 @@ test("missing default rows give an explicit empty state, while an override is re
   t.mock.method(console, "log", (message: string) => messages.push(message));
   const empty = loadBoard({}, f.site);
   assert.deepEqual([empty.tables.internet.agents.length, empty.tables.vanilla.agents.length,
-    empty.evaluations["concepts/units"].instruction], [0, 0, "How many wei?"]);
+    empty.evaluations["units"].instruction], [0, 0, "How many wei?"]);
   assert.equal(messages[0], `${f.rows} (missing; empty board): 0 read, 0 current, 0 stale.`);
   assert.throws(() => loadBoard({ ETHEVALS_ROWS: "../results/typo.jsonl" }, f.site), /typo.jsonl: results file does not exist/);
   f.write([{}]);
@@ -222,7 +259,7 @@ test("explicit demo loading produces fixture scores regardless of the working di
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
     const key = '["Demo model A","Demo agent A","high"]';
     const pillar = board.tables.internet.pillars.concepts;
-    const cell = pillar.evals.find((entry) => entry.id === "concepts/units")!.cells[key];
+    const cell = pillar.evals.find((entry) => entry.id === "units")!.cells[key];
     assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
     assert.equal(pillar.cells[key].score, 0.8333333333333333);
   } finally {

@@ -9,6 +9,8 @@ keywords = ["ethereum", "solidity", "lending"]
 
 [metadata]
 pillar = "build"
+area = "Lending"
+layer = "contracts"
 modes = ["internet", "skills"]
 
 [metadata.checks]

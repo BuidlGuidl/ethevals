@@ -9,6 +9,7 @@ keywords = ["aave","liquidation","close-factor"]
 
 [metadata]
 pillar = "concepts"
+area = "Lending"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]
