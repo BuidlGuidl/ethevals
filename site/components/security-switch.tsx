@@ -12,7 +12,7 @@ export function useSecurityView(base: BoardData, query: URLSearchParams) {
 }
 
 const why = [
-  "Some providers block security tasks or limit them to defensive reviews.",
+  "Some providers block security tasks or keep them defensive.",
   "Turn this off to compare every model without Security.",
 ];
 
