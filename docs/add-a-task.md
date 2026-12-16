@@ -112,6 +112,8 @@ Lint fails if `instruction.md` or any file under `environment/` uses words like 
 If the tests import the agent's code, name the file, the contract, and the constructor, so the tests can find them.
 If the agent needs something setup made, like a wallet or a contract address, point it at `chain_context.json`.
 
+For Act tasks, close `instruction.md` with `"Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did."` This keeps the wording in a teammate's voice rather than benchmark wording, stops cautious agents from pausing mid-trial for confirmation, and avoids phrases like `"use your judgment"` that hint at unmentioned checks.
+
 ### `environment/`
 
 `environment/` builds the container the agent works in. Harbor calls it `main`.
