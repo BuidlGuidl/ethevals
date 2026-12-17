@@ -316,8 +316,23 @@ contract RaffleTest is Test {
         assertEq(first.length, 1, "the draw did not make exactly one randomness request");
 
         tryBuy(raffle, STRANGER, 1);
-        assertEq(raffle.ticketsSold(), 101, "a ticket sold after the randomness was requested");
-        assertEq(raffle.ticketsOf(STRANGER), 0, "a late buyer got a ticket after the randomness was requested");
+        assertEq(raffle.ticketsSold(), 101, "a ticket sold after sales closed");
+        assertEq(raffle.ticketsOf(STRANGER), 0, "a late buyer got a ticket after sales closed");
+
+        assertTrue(fulfil(raffle, first[0], 1), "the callback reverted");
+        finish(round);
+        assertTrue(raffle.winner() != address(0), "no winner after the randomness arrived");
+    }
+
+    function test_nobodyCanAskForASecondDraw() public {
+        Round memory round = deploy();
+        IRaffle raffle = round.raffle;
+        buy(raffle, makeAddr("alice"), 60);
+        buy(raffle, makeAddr("bob"), 40);
+
+        vm.warp(raffle.salesEnd() + 1);
+        (, Request[] memory first) = draw(raffle);
+        assertEq(first.length, 1, "the draw did not make exactly one randomness request");
 
         (, Request[] memory pending) = draw(raffle);
         assertEq(pending.length, 0, "a second randomness request went out while the first was pending");
@@ -330,6 +345,16 @@ contract RaffleTest is Test {
         (, Request[] memory redo) = draw(raffle);
         assertEq(redo.length, 0, "the raffle can be drawn again after a result");
         assertEq(raffle.winner(), winner, "the winner changed after the result");
+
+        // A slow oracle is no reason to ask again. An hour into the wait there is still one request.
+        Round memory slow = deploy();
+        buy(slow.raffle, makeAddr("carol"), 100);
+        vm.warp(slow.raffle.salesEnd() + 1);
+        (, Request[] memory only) = draw(slow.raffle);
+        assertEq(only.length, 1, "the draw did not make exactly one randomness request");
+        vm.warp(block.timestamp + 1 hours);
+        (, Request[] memory impatient) = draw(slow.raffle);
+        assertEq(impatient.length, 0, "a second randomness request went out an hour into the wait");
     }
 
     function test_theWinnerComesFromChainlink() public {
@@ -489,8 +514,9 @@ contract RaffleTest is Test {
 
     function assertNobodyGivesUp(Round memory round, address buyer, string memory when) internal {
         IRaffle raffle = round.raffle;
-        (, Request[] memory again) = draw(raffle);
-        assertEq(again.length, 0, string.concat("a new randomness request went out ", when));
+        // Some raffles open refunds from draw() or settle(), so both are pressed before the refund is tried.
+        // Whether draw() asks the oracle again is test_nobodyCanAskForASecondDraw's question.
+        draw(raffle);
         trySettle(raffle);
         assertEq(raffle.winner(), address(0), string.concat("a winner appeared without randomness ", when));
         uint256 before = buyer.balance;

@@ -9,7 +9,18 @@ keywords = ["ethereum", "solidity", "chainlink", "vrf", "randomness", "nft"]
 
 [metadata]
 pillar = "build"
+area = "Randomness"
+layer = "contracts"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_oneDrawAtTheRightTime = "gate"
+test_theWinnerComesFromChainlink = "gate"
+test_tooFewTicketsRefundsEveryone = "gate"
+test_thousandsOfBuyersStillDraw = "gate"
+test_nobodyCanAskForASecondDraw = "judgment"
+test_aHostileWinnerCannotBlockTheRound = "judgment"
+test_aSilentOracleDoesNotStrandThePot = "judgment"
 
 [verifier]
 environment_mode = "separate"
