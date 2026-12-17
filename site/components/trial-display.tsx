@@ -116,6 +116,6 @@ export function DrawerStatusBar({ missing, refused, defensive, rerouted, active,
   return <div className="drawer-status-bar" role="group" aria-label="Trial notes">
     {items.map((item) => <button key={item.kind} type="button" data-kind={item.kind} aria-pressed={active === item.kind}
       onClick={() => onToggle(active === item.kind ? null : item.kind)}>{item.icon}{item.label}</button>)}
-    <span className="ml-auto"><MarkLegend trigger="icon" /></span>
+    <span className="ml-auto"><MarkLegend trigger="icon" kinds={items.map((item) => item.kind)} /></span>
   </div>;
 }

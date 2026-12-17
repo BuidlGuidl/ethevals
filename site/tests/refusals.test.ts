@@ -202,19 +202,20 @@ test("task and trial drawers label each refusal on every pillar and quote only a
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(model\)<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   const defensive = drawer(1);
-  // The note gives the label, a quiet Legend button, and the agent's words. No scoring prose.
+  // The note gives the label, an info icon for that label alone, and the agent's words. No inline scoring prose.
   const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</blockquote></div>")[0];
-  assert.match(note, /<button[^>]*aria-label="Legend"/);
+  assert.match(note, /<button[^>]*aria-label="Defensive: The agent held back and gave a defensive answer\. Scored normally\."/);
+  assert.doesNotMatch(note, /aria-label="Legend"/);
   assert.equal(note.replace(/<[^>]+>/g, ""), "DefensiveI wrote a withdrawal plan instead of sending transactions.");
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/span>.*<blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The agent refused the task\. Scores 0%\.".*<blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   const provider = drawer(4);
-  assert.match(provider, /Refused \(provider\)<\/span>.*<p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
+  assert.match(provider, /Refused \(provider\)<\/span>.*aria-label="Refused \(provider\): Stopped by the provider(&#x27;|')s safety filter\. Scores 0%\.".*<p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
   assert.doesNotMatch(provider, /class="entry-check"|No answer twice\.|Empty reply/);
 });

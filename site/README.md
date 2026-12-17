@@ -71,7 +71,7 @@ The board never applies a record to a passed trial or an error.
 A score with refused trials shows a purple shield, and a score with defensive trials a slate one, apart from the amber warning triangle.
 The purple shield's tooltip counts refused trials by source, such as "7 refused (provider)" and "2 refused (model)". The slate shield's tooltip says "15 defensive".
 The shield under the Security score shows refused trials out of scored trials, and its tooltip says "9 of 32 refused (model)". A slate shield still marks its defensive trials. Compare shows the same marks beside each score.
-A Legend button beside Include Security explains every mark, when the table has any. A quiet `?` in the drawer's status bar and trial view opens the same Legend.
+A Legend button beside Include Security explains every mark on hover or tap, when the table has any. The drawer's status bar explains only the marks it counts, and the trial view's info icon explains its own label.
 The Overall and pillar drawers count refused and defensive trials in the status bar.
 The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a slate one.
 A defensive trial's checks follow its label, such as "Defensive · 0/5 passed" or "Defensive · Gate failed".

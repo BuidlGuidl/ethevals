@@ -176,8 +176,8 @@
   .toolbar-end { @apply ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1; }
   .mark-legend-toolbar { @apply inline-flex min-h-[34px] items-center gap-1.5 text-xs text-muted; }
   .mark-legend-icon { @apply inline-grid size-6 place-items-center text-muted; }
-  :is(.mark-legend-toolbar, .mark-legend-icon):is(:hover, [aria-expanded="true"]) { @apply text-ink; }
-  .mark-legend-popover { @apply z-[60] grid w-[min(380px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-popover-content-available-height)); }
+  :is(.mark-legend-toolbar, .mark-legend-icon):is(:hover, [data-state="delayed-open"], [data-state="instant-open"]) { @apply text-ink; }
+  .mark-legend-popover { @apply z-[60] grid w-[min(380px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-tooltip-content-available-height)); }
   .mark-legend-popover li { @apply grid grid-cols-[auto_1fr] items-start gap-3 border-b border-border py-2; }
   .mark-legend-popover li:last-child { @apply border-b-0; }
   .mark-legend-popover b { @apply block font-medium; }
