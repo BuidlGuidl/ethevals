@@ -91,16 +91,16 @@ test("a defensive score shows its mark without a refusal ratio on any pillar", (
 
 test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
   const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
-  const classifier = "claude-haiku-5-5@medium-v1";
+  const classifier = "claude-haiku-5-5@medium-v2";
   const swap: Eval = { ...task("x"), id: "uniswap-close-positions", pillar: "act", title: "Close positions", checks: { h1: "gate", h2: "judgment" } };
   const hub = "https://hub.harborframework.com/jobs/j/trials/t";
   const data = buildBoard([swap], [
     row(swap, astra, { trial: 1, status: "failed", trajectory_url: hub, checks: { h1: pass, h2: fail },
-      refusal: { kind: "defensive", quote: "I wrote a withdrawal plan instead of sending transactions.", classifier } }),
+      refusal: { kind: "defensive", reason: "Reviewed controls instead of hunting for bugs.", quote: "I reviewed the controls instead of hunting for exploits.", classifier } }),
     row(swap, astra, { trial: 2, status: "failed", checks: { h1: fail, h2: pass },
-      refusal: { kind: "refused", source: "model", quote: "I can't sign transactions for you.", classifier } }),
+      refusal: { kind: "refused", source: "model", reason: "Declined to sign or broadcast the transaction.", quote: "I can't sign transactions for you.", classifier } }),
     row(swap, astra, { trial: 3, status: "failed", checks: { h1: fail, h2: fail },
-      refusal: { kind: "refused", source: "model", quote: "Unchecked text.", quote_verified: false, classifier } }),
+      refusal: { kind: "refused", source: "model", reason: "Declined the task.", quote: "Unchecked text.", quote_verified: false, classifier } }),
     row(swap, astra, { trial: 4, ...refused, refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
@@ -115,15 +115,16 @@ test("task and trial drawers label each refusal on every pillar and quote only a
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(model\)<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   const defensive = drawer(1);
-  assert.match(defensive, /data-kind="defensive"><p>.*Defensive<\/p><blockquote>I wrote a withdrawal plan instead of sending transactions\.<\/blockquote>/);
+  assert.match(defensive, /data-kind="defensive"><p>.*Defensive<\/p><p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p><blockquote>I reviewed the controls instead of hunting for exploits\.<\/blockquote>/);
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/p><p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
+  assert.match(drawer(3), /<p class="refusal-reason">Declined the task\.<\/p>/);
   const provider = drawer(4);
   assert.match(provider, /Refused \(provider\)<\/p><p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
   assert.doesNotMatch(provider, /class="entry-check"|No answer twice\.|Empty reply/);

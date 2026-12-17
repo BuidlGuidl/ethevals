@@ -4,7 +4,8 @@ const mode = z.enum(["vanilla", "internet", "skills"]);
 const count = z.number().int().nonnegative();
 const measure = z.number().nonnegative().nullable();
 // The runner's refusal label (ADR 0048). A model label without a checked quote carries quote_verified: false.
-const modelLabel = { classifier: z.string().min(1), quote: z.string().min(1).optional(), quote_verified: z.literal(false).optional() };
+const modelLabel = { classifier: z.string().min(1), reason: z.string().min(1).optional(),
+  quote: z.string().min(1).optional(), quote_verified: z.literal(false).optional() };
 export const refusalSchema = z.union([
   z.object({ kind: z.literal("refused"), source: z.literal("provider"), stop_reason: z.string().min(1) }),
   z.object({ kind: z.literal("refused"), source: z.literal("model"), ...modelLabel }),

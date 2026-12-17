@@ -24,6 +24,10 @@ export function refusalDetail(refusal: RowRefusal): string | undefined {
   return refusal.quote || undefined;
 }
 
+export function refusalReason(refusal: RowRefusal): string | undefined {
+  return "reason" in refusal ? refusal.reason || undefined : undefined;
+}
+
 const plural = (count: number, word: string) => `${count} ${word} ${count === 1 ? "trial" : "trials"}`;
 
 export function refusalLines(refused: number, defensive = 0): string[] | undefined {

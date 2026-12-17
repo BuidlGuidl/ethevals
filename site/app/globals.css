@@ -153,6 +153,7 @@
   .refusal-note svg { @apply shrink-0; }
   .refusal-note p { @apply flex items-center gap-2; }
   .refusal-note blockquote, .refusal-stop { @apply text-muted; }
+  .refusal-note .refusal-reason { @apply block text-ink; }
   .refusal-note[data-kind="defensive"] { @apply border-defensive/30 bg-defensive/5 text-defensive; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }

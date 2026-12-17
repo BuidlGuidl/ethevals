@@ -72,7 +72,7 @@ A score with refused or defensive trials shows a purple shield, apart from the a
 The shield under the Security score shows refused trials out of scored trials. Compare shows it beside the score.
 The Overall and pillar drawers count refused and defensive trials in the status bar.
 The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a gray one.
-The trial view shows the label with the provider's stop reason or the agent's own words.
+The trial view shows the label with the provider's stop reason, or the classifier's one-sentence reason and the agent's own words.
 It shows a quote only when the runner found it in the agent's messages, and it keeps the trial's checks on view.
 An empty reply on both tries is no refusal. The trial view says "Empty reply" and keeps its failed no-answer check.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.

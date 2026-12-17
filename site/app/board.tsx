@@ -16,7 +16,7 @@ import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { DrawerStatusBar, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { updateQuery, useQuery } from "../components/url-state";
-import { isDefensiveTrial, isRefusedTrial, refusalDetail, refusalLabel, refusalLines, sentences, trialRefusal } from "../src/refusals";
+import { isDefensiveTrial, isRefusedTrial, refusalDetail, refusalLabel, refusalLines, refusalReason, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
@@ -110,6 +110,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   const reroute = trialRerouteSentence(trial);
   const refusal = trialRefusal(trial);
   const provider = refusal?.kind === "refused" && refusal.source === "provider";
+  const reason = refusal && refusalReason(refusal);
   const detail = refusal && refusalDetail(refusal);
   const emptyTwice = trial.status === "failed" && trial.no_answer?.length === 2 && trial.no_answer.every((entry) => entry.kind === "empty");
   // The provider refusal note already explains an older row's failed no_answer check.
@@ -132,6 +133,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
     {refusal ? <div className="refusal-note" data-kind={refusal.kind}>
       <p>{refusal.kind === "refused" ? <ShieldBan size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}{refusalLabel(refusal)}</p>
+      {reason && <p className="refusal-reason">{reason}</p>}
       {detail && (provider ? <p className="refusal-stop">Stop reason: <code>{detail}</code></p> : <blockquote>{detail}</blockquote>)}</div>
       : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
