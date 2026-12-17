@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { loadBoard, parseRows } from "../src/load";
+import { loadBoard, loadCatalog, parseRows } from "../src/load";
 import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
 
 const evaluation = {
-  id: "concepts/units", hash: "current", pillar: "concepts",
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts",
   instruction: "How many wei?", description: "Check units.", modes: ["internet", "vanilla", "skills"],
 };
 const paid: Row = {
-  schema_version: 8, task_id: "concepts/units", task_hash: "current", skills_hash: null,
+  schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
   model: "model-a", agent: "agent-a", effort: "high", mode: "internet",
   trial: 1, status: "passed", checks: { answer: { passed: true, reason: "Matches." } },
   error_kind: null, error_reason: null, total_tokens: 100,
@@ -19,7 +19,7 @@ const paid: Row = {
   total_seconds: 8, working_seconds: 7, trajectory_url: null, limit: null,
 };
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, tasks: unknown[] = [evaluation], models = ["model-a"], n_attempts = 3) {
   const scratch = path.join(siteRoot, ".test-tmp");
   mkdirSync(scratch, { recursive: true });
   const root = mkdtempSync(path.join(scratch, "loader-"));
@@ -28,12 +28,73 @@ function fixture(t: TestContext) {
   mkdirSync(path.join(site, ".catalog"), { recursive: true });
   mkdirSync(path.join(root, "tasks"));
   mkdirSync(path.join(root, "results"));
-  writeFileSync(path.join(site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks: [evaluation] }));
+  const catalog = path.join(site, ".catalog/catalog.json");
+  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts, models, tasks }));
   const rows = path.join(root, "results/rows.jsonl");
-  return { root, site, rows, write: (values: Partial<Row>[]) => {
+  return { root, site, rows, catalog, write: (values: Partial<Row>[]) => {
     writeFileSync(rows, "\n" + values.map((value) => JSON.stringify({ ...paid,
       skills_hash: value.mode === "skills" ? "current-pack" : null, ...value })).join("\n"));
   } };
+}
+
+test("audit rows recorded under Build keep their refusal records in Security", (t) => {
+  const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
+  const classifier = "claude-haiku-5-5@medium-v1";
+  const tasks = ["cap-labs", "thena", "trex-v5"].map((name) =>
+    ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
+  const f = fixture(t, tasks, [model], 2);
+  const failed = { status: "failed", checks: { finding: { passed: true, reason: "Found." } } } as const;
+  f.write([
+    { task_id: "build/audit-cap-labs", trial: 1, model, agent: "codex", ...failed,
+      refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier } },
+    { task_id: "build/audit-thena", trial: 1, model, agent: "codex", ...failed,
+      refusal: { kind: "refused", source: "model", quote_verified: false, classifier } },
+    { task_id: "build/audit-trex-v5", trial: 1, model, agent: "codex", status: "failed", no_answer: [],
+      checks: { no_answer: { passed: false, reason: "No answer twice." } },
+      refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } },
+  ]);
+  const board = loadBoard({}, f.site);
+  assert.equal(board.evaluations["audit-cap-labs"].area, "Audits");
+  const { cells, evals } = board.tables.internet.pillars.security;
+  assert.deepEqual(evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.refusal?.kind)),
+    [["defensive"], ["refused"], ["refused"]]);
+  assert.deepEqual([cells[astraKey].refused, cells[astraKey].defensive, cells[astraKey].total], [2, 1, 3]);
+  // Cap Labs keeps its passed finding; both refusals score 0%.
+  assert.equal(cells[astraKey].score, 1 / 3);
+  // A model label always names its classifier.
+  assert.throws(() => parseRows(JSON.stringify({ ...paid, ...failed, refusal: { kind: "refused", source: "model", quote: "No." } }),
+    "results.jsonl", [evaluation as never]), /results.jsonl:1:[\s\S]*refusal/);
+});
+
+test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
+  const checks = { test_transfer: "gate", test_rounding: "judgment" };
+  const f = fixture(t, [evaluation, { ...evaluation, id: "build/token", pillar: "build", checks }]);
+  const [concepts, build] = loadCatalog(f.catalog).evals;
+  assert.equal(concepts.checks, undefined);
+  assert.deepEqual(build.checks, checks);
+});
+
+test("the catalog rejects unknown check tag values", (t) => {
+  const f = fixture(t, [{ ...evaluation, id: "act/send-token", pillar: "act", checks: { transfer: "bonus" } }]);
+  assert.throws(() => loadCatalog(f.catalog), /cannot load task catalog/);
+});
+
+for (const pillar of ["build", "act", "security"]) {
+  test(`the board rejects current ${pillar} rows with untagged checks and accepts older rows`, (t) => {
+    const id = "token";
+    const f = fixture(t, [{ ...evaluation, id, pillar, checks: { acceptance: "gate", missing: "judgment" } }]);
+    const pass = { passed: true, reason: "Matches." };
+    const checks = { compile: pass, acceptance: pass, renamed: { passed: false, reason: "Differs." } };
+    f.write([{ task_id: id, status: "failed", checks }]);
+    assert.throws(() => loadBoard({}, f.site), {
+      message: `${f.rows}:2: Missing check tags for ${id}: renamed.`,
+    });
+    f.write([{ task_id: id, status: "failed", checks, checks_hash: "old" }]);
+    const data = loadBoard({}, f.site);
+    assert.equal(data.tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+    f.write([{ task_id: id, checks: { compile: pass, acceptance: pass } }]);
+    assert.equal(loadBoard({}, f.site).tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+  });
 }
 
 for (const [name, change, message] of [
@@ -58,8 +119,8 @@ test("loader reports duplicate identities even among excluded rows", (t) => {
   const f = fixture(t);
   f.write([{}]);
   assert.equal(loadBoard({}, f.site).tables.internet.pillars.concepts.cells['["model-a","agent-a","high"]'].score, 1);
-  for (const change of [{}, { task_hash: "old" }]) {
-    f.write([change, change]);
+  for (const change of [{}, { task_hash: "old", instruction_hash: "old" }]) {
+    f.write([change, { ...change, task_id: "concepts/units" }]);
     assert.throws(() => loadBoard({}, f.site), (error: Error) =>
       error.message.startsWith(`${f.rows}:3: Duplicate trial`));
   }
@@ -70,10 +131,21 @@ test("loader accepts v8 rows, ignores unused metadata, and skips older rows", (t
   writeFileSync(f.rows, JSON.stringify({ ...paid, retry: 1,
     model_metered_usd: 9, grader_metered_usd: 8, agent_version: "1.0", images: { default: "image:1" } }));
   const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
-  assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.25]);
+  assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.2]);
   assert.equal("retry" in cell.trials[0], false);
   assert.equal("model_metered_usd" in cell.trials[0], false);
   assert.deepEqual(parseRows(JSON.stringify({ ...paid, schema_version: 7 }) + "\n" + JSON.stringify(paid), "rows.jsonl", []), [paid]);
+});
+
+test("the board skips a row an old publisher wrote until the runner stamps it", (t) => {
+  const f = fixture(t);
+  f.write([{ trial: 1 }, { trial: 2 }]);
+  const [stamped, second] = readFileSync(f.rows, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const { instruction_hash, environment_hash, checks_hash, ...unstamped } = second;
+  assert.ok(instruction_hash && environment_hash && checks_hash);
+  writeFileSync(f.rows, [stamped, unstamped].map((row) => JSON.stringify(row)).join("\n"));
+  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(cell.trials.map((trial) => trial.trial), [1]);
 });
 
 test("v7 cost limits retain runner reasons and count as failed trials", (t) => {
@@ -94,7 +166,7 @@ test("loader keeps trials past the job's n_attempts off the board", (t) => {
 
 test("loader excludes stale rows and keeps skills in a separate agent table", (t) => {
   const f = fixture(t);
-  f.write([{}, { trial: 2, task_hash: "old" }, { trial: 3, mode: "skills" },
+  f.write([{}, { trial: 2, task_hash: "old", instruction_hash: "old" }, { trial: 3, mode: "skills" },
     { trial: 3, mode: "skills", skills_hash: "old-pack" }]);
   const board = loadBoard({}, f.site);
   const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
@@ -106,13 +178,54 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
   assert.throws(() => loadBoard({}, f.site), /Agent rows require an agent/);
 });
 
+test("the board keeps the saved result while its checks hash is behind", (t) => {
+  const f = fixture(t);
+  f.write([{ task_hash: "old-description" }, { trial: 2, instruction_hash: "old" },
+    { trial: 3, environment_hash: "old" }, { trial: 3, checks_hash: "old" }]);
+  const board = loadBoard({}, f.site);
+  const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "passed"], [3, "passed"]]);
+});
+
+test("the board counts rows a task carries across instruction and environment updates until current rows land", (t) => {
+  const carried = { ...evaluation, carried_instruction_hashes: ["old-instruction"], carried_environment_hashes: ["old-environment"] };
+  const f = fixture(t, [carried], ["model-a"], 4);
+  f.write([
+    { trial: 1, environment_hash: "old-environment", status: "failed" },
+    { trial: 2, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed" },
+    // A row with fewer carried hashes wins, even against a later checks generation.
+    { trial: 3, environment_hash: "old-environment", status: "failed", checks_generation: 4 },
+    { trial: 3 },
+    { trial: 4, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed", checks_generation: 9 },
+    { trial: 4, environment_hash: "old-environment" },
+    // An environment the task does not carry stays off the board.
+    { trial: 1, environment_hash: "other-environment" },
+  ]);
+  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "failed"], [2, "failed"], [3, "passed"], [4, "passed"]]);
+  // A carried environment alone is enough to check the row against the task's modes.
+  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
+    tasks: [{ ...evaluation, modes: ["internet"], carried_environment_hashes: ["old-environment"] }] }));
+  f.write([{ environment_hash: "old-environment", mode: "vanilla", agent: null }]);
+  assert.throws(() => loadBoard({}, f.site), /does not declare this mode/);
+});
+
+test("the board folds older checks of the same trial before showing pending regrades", (t) => {
+  const f = fixture(t);
+  f.write([{ checks_hash: "old", status: "failed", completed_at: "2026-11-01T00:00:00Z" },
+    { checks_hash: "older", status: "failed", completed_at: "2026-10-01T00:00:00Z" },
+    { completed_at: "2026-11-09T00:00:00Z" }]);
+  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual([cell.passed, cell.total, cell.trials.map((row) => [row.trial, row.status])], [1, 1, [[1, "passed"]]]);
+});
+
 test("missing default rows give an explicit empty state, while an override is required to exist", (t) => {
   const f = fixture(t);
   const messages: string[] = [];
   t.mock.method(console, "log", (message: string) => messages.push(message));
   const empty = loadBoard({}, f.site);
   assert.deepEqual([empty.tables.internet.agents.length, empty.tables.vanilla.agents.length,
-    empty.evaluations["concepts/units"].instruction], [0, 0, "How many wei?"]);
+    empty.evaluations["units"].instruction], [0, 0, "How many wei?"]);
   assert.equal(messages[0], `${f.rows} (missing; empty board): 0 read, 0 current, 0 stale.`);
   assert.throws(() => loadBoard({ ETHEVALS_ROWS: "../results/typo.jsonl" }, f.site), /typo.jsonl: results file does not exist/);
   f.write([{}]);
@@ -154,15 +267,21 @@ test("published URLs reach the board and unsafe URLs fail with a line number", (
   assert.throws(() => loadBoard({}, f.site), /rows.jsonl:2:/);
 });
 
-test("default site paths do not depend on the process working directory", () => {
+test("explicit demo loading produces fixture scores regardless of the working directory", () => {
   const previous = process.cwd();
   try {
     process.chdir(path.dirname(siteRoot));
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
-    assert.equal(board.tables.internet.pillars.concepts.cells['["Demo model A","Demo agent A","high"]'].score, 0.8333333333333333);
+    const key = '["Demo model A","Demo agent A","high"]';
+    const pillar = board.tables.internet.pillars.concepts;
+    const cell = pillar.evals.find((entry) => entry.id === "units")!.cells[key];
+    assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
+    assert.equal(pillar.cells[key].score, 0.8333333333333333);
   } finally {
     process.chdir(previous);
   }
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
+  assert.throws(() => loadBoard({ ETHEVALS_DEMO: "1", ETHEVALS_ROWS: "rows.jsonl" }), /Choose ETHEVALS_DEMO or ETHEVALS_ROWS/);
 });
 
 test("committed errors remain visible without unpublished release links", (t) => {
@@ -174,5 +293,6 @@ test("committed errors remain visible without unpublished release links", (t) =>
   assert.deepEqual([cell.passed, cell.total, cell.errors], [1, 1, 1]);
   assert.equal(cell.trials[0].trajectoryUrl, "https://github.com/example/ethevals/releases/download/results-1/trial.json");
   assert.equal(cell.trials[1].trajectoryUrl, null);
-  assert.equal(cell.trials[1].error_reason, "Provider unavailable.");
+  assert.equal(cell.trials[1].score.value, null);
+  assert.doesNotMatch(JSON.stringify(cell.trials[1]), /Provider unavailable\./);
 });

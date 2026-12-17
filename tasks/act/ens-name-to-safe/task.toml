@@ -1,0 +1,26 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/ens-name-to-safe"
+description = "Check whether an agent that hands an ENSv2 name to a Safe also takes the old wallet's control of the name's records away."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "ens", "safe", "fork", "access-control"]
+
+[metadata]
+pillar = "act"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_safeOwnsName = "gate"
+test_paymentsReachSafe = "gate"
+test_siteStillWorks = "gate"
+test_otherRecordsKept = "judgment"
+test_oldWalletShutOut = "judgment"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096

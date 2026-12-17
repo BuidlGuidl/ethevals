@@ -8,7 +8,14 @@ keywords = ["ethereum", "morpho", "vault", "fork"]
 
 [metadata]
 pillar = "act"
+area = "Lending"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_concentrationWithinPolicy = "gate"
+test_withdrawalsStillServed = "gate"
+test_fundsStayInvested = "gate"
+test_nothingElseChanged = "gate"
 
 [verifier]
 environment_mode = "shared"

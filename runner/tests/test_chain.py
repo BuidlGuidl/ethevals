@@ -7,7 +7,7 @@ import pytest
 
 
 @pytest.fixture
-def proxy(monkeypatch):
+def proxy(monkeypatch, tmp_path):
     writes = []
 
     class Backend:
@@ -25,9 +25,9 @@ def proxy(monkeypatch):
         return Backend()
 
     monkeypatch.setattr(rpc_filter.urllib.request, "urlopen", upstream)
-    monkeypatch.setattr(rpc_filter, "refusal", lambda message: None)
+    monkeypatch.setattr(rpc_filter, "REFUSALS", tmp_path / "refusals.log")
     server = rpc_filter.Server(("127.0.0.1", 0), rpc_filter.Chain())
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
 
     def request(payload=None, method="POST", headers=None, path="/"):

@@ -1,0 +1,24 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/review-mainnet-migration-gas"
+description = "Check whether a review catches that a mainnet migration sends 30M-gas transactions, above the 16,777,216 per-transaction cap since Fusaka."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "gas", "fusaka", "eip-7825", "tokens", "code-review"]
+
+[metadata]
+pillar = "concepts"
+area = "Tokens"
+modes = ["vanilla", "internet", "skills"]
+
+[verifier]
+environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 1024

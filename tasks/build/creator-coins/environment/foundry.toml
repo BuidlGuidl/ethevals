@@ -3,5 +3,5 @@ src = "src"
 test = "test"
 libs = ["lib"]
 solc = "0.8.30"
-remappings = ["forge-std/=/opt/solidity/lib/forge-std/src/"]
+remappings = ["forge-std/=lib/forge-std/src/"]
 ffi = false

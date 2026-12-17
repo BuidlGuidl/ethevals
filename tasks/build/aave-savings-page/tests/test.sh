@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
+# RewardKit lives in a root-only virtual environment, after the system Python on the path.
+export PATH="$PATH:/root/verifier/.venv/bin"
+python3 /tests/judge_credentials.py
 started_at=$(date +%s)
 mkdir -p /logs/verifier
 chmod 700 /tests /logs/verifier
@@ -7,13 +10,14 @@ chmod 700 /tests /logs/verifier
 python3 /tests/stop-agent.py
 cd /workspace
 build_status=0
-env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY \
-  runuser -u agent -- pnpm build > /logs/verifier/build.log 2>&1 || build_status=$?
+env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN \
+  runuser -u dev -- pnpm build > /logs/verifier/build.log 2>&1 || build_status=$?
 typecheck_status=0
-env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY \
-  runuser -u agent -- pnpm exec tsc --noEmit > /logs/verifier/typecheck.log 2>&1 || typecheck_status=$?
+env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN \
+  runuser -u dev -- pnpm exec tsc --noEmit > /logs/verifier/typecheck.log 2>&1 || typecheck_status=$?
 python3 /tests/stop-agent.py
-BUILD_STATUS="$build_status" TYPECHECK_STATUS="$typecheck_status" python3 - <<'PY'
+cd /
+BUILD_STATUS="$build_status" TYPECHECK_STATUS="$typecheck_status" python3 -I - <<'PY'
 import json
 import os
 from pathlib import Path
@@ -30,12 +34,11 @@ Path("/logs/verifier/checks.json").write_text(
     json.dumps({"compile": {"passed": passed, "reason": reason}}) + "\n"
 )
 PY
-cp /opt/check_records.py /tests/check_records.py
+cp /root/verifier/check_records.py /tests/check_records.py
 export PLAYWRIGHT_BROWSERS_PATH=/root/savings-browsers
-node /tests/browser.mjs /workspace /logs/verifier > /logs/verifier/browser.log 2>&1
-python3 /tests/source_snapshot.py /workspace /logs/verifier/project-source.txt
-rewardkit /tests
-STARTED_AT="$started_at" python3 - <<'PY'
+chmod 700 /tests/bin/*
+/root/verifier/.venv/bin/python3 /tests/run_reward.py
+STARTED_AT="$started_at" python3 -I - <<'PY'
 import json
 import os
 import time

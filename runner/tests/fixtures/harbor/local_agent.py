@@ -54,6 +54,12 @@ Path('/logs/agent/skills.json').write_text(json.dumps({{'directory': {self.skill
         await super().run(instruction, environment, context)
 
 
+class WritingAgent(LocalAgent):
+    async def run(self, instruction, environment, context):
+        await environment.exec(command="printf metre > answer.txt")
+        await super().run(instruction, environment, context)
+
+
 class LeakingAgent(LocalAgent):
     async def run(self, instruction, environment, context):
         await super().run(instruction, environment, context)

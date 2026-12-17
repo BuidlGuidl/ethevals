@@ -1,29 +1,41 @@
-harbor_version: 0.24.0
+harbor_version: 0.28.0
 n_attempts: 2
 retry:
   max_retries: 1
+# Harbor's record & replay: save the agent's file changes in its environment where Harbor supports it.
+record: true
 hub:
   org: buidlguidl
   key_env: HARBOR_API_KEY
 judge:
+  program: claude-code
   model: anthropic/claude-opus-5-5
   effort: high
-  paid_by: api_key
+  paid_by: plan
   cost_limit_usd: 2.0
-  key_env: ANTHROPIC_API_KEY
+  key_env: CLAUDE_CODE_OAUTH_TOKEN
 modes: [vanilla, internet, skills]
 models:
   opus-5.5:
     name: anthropic/claude-opus-5-5
     effort: high
-  fable-5.1:
-    name: anthropic/claude-fable-5-1
+  fable-5.2:
+    name: anthropic/claude-fable-5-2
     effort: high
   gpt-6.1-sol:
     name: openai/gpt-6.1-sol
     effort: high
   gpt-6-astra:
     name: openai/gpt-6-astra
+    effort: high
+  gpt-6.2-astra:
+    name: openai/gpt-6.2-astra
+    effort: high
+  gpt-6.3-astra:
+    name: openai/gpt-6.3-astra
+    effort: high
+  gpt-6.2-sol:
+    name: openai/gpt-6.2-sol
     effort: high
   kimi-k3.1-pro:
     name: openrouter/moonshotai/kimi-k3.1-pro
@@ -34,17 +46,32 @@ models:
   deepseek-v4.1-flash-1017:
     name: openrouter/deepseek/deepseek-v4.1-flash-1017
     effort: high
-  grok-4.7:
-    name: openrouter/x-ai/grok-4.7
+  deepseek-v4.1-flash-1214:
+    name: openrouter/deepseek/deepseek-v4.1-flash-1214
     effort: high
   gemini-4-argon:
     name: openrouter/google/gemini-4-argon
+    effort: high
+  gemini-4-neon:
+    name: openrouter/google/gemini-4-neon
+    effort: high
+  ergo-1.0:
+    name: openrouter/amazon/ergo-1.0
     effort: high
 agents:
   vanilla-opus-5.5:
     name: ethevals.vanilla:VanillaAgent
     version: 0.1.0
     model: opus-5.5
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
+  vanilla-fable-5.2:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: fable-5.2
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
@@ -59,19 +86,37 @@ agents:
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-fable-5.1:
-    name: ethevals.vanilla:VanillaAgent
-    version: 0.1.0
-    model: fable-5.1
-    modes: [vanilla]
-    paid_by: api_key
-    cost_limit_usd: 2.0
-    env:
-      ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
   vanilla-gpt-6-astra:
     name: ethevals.vanilla:VanillaAgent
     version: 0.1.0
     model: gpt-6-astra
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
+  vanilla-gpt-6.2-astra:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: gpt-6.2-astra
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
+  vanilla-gpt-6.3-astra:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: gpt-6.3-astra
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
+  vanilla-gpt-6.2-sol:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: gpt-6.2-sol
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
@@ -104,10 +149,10 @@ agents:
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-grok-4.7:
+  vanilla-deepseek-v4.1-flash-1214:
     name: ethevals.vanilla:VanillaAgent
     version: 0.1.0
-    model: grok-4.7
+    model: deepseek-v4.1-flash-1214
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
@@ -122,6 +167,29 @@ agents:
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  vanilla-gemini-4-neon:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: gemini-4-neon
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # OpenRouter tries Google AI Studio's flex tier first, then falls back to the standard endpoints.
+          provider: &neon-flex-first {order: [google-ai-studio/flex]}
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  vanilla-ergo-1.0:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: ergo-1.0
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   claude-code-opus-5.5:
     name: claude-code
     version: 2.1.284
@@ -130,18 +198,16 @@ agents:
     paid_by: plan
     cost_limit_usd: 20.0
     env:
-      # Harbor 0.24.0 redacts AUTH values; uppercase preserves JSON numbers and booleans.
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
-  claude-code-fable-5.1:
+  claude-code-fable-5.2:
     name: claude-code
-    version: 2.1.284
-    model: fable-5.1
+    version: 2.1.290
+    model: fable-5.2
     modes: [internet, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
-      # Harbor 0.24.0 redacts AUTH values; uppercase preserves JSON numbers and booleans.
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
   codex-gpt-6.1-sol:
@@ -172,6 +238,48 @@ agents:
     required_files:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
+  codex-gpt-6.2-astra:
+    name: codex
+    version: 0.169.1
+    model: gpt-6.2-astra
+    modes: [internet, skills]
+    paid_by: plan
+    cost_limit_usd: 20.0
+    env:
+      CODEX_FORCE_AUTH_JSON: "YES"
+      # CI writes the credential file; reserve its input name and clear the raw JSON.
+      CODEX_AUTH_JSON: ""
+    required_files:
+      - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
+        policy: plan_tokens
+  codex-gpt-6.3-astra:
+    name: codex
+    version: 0.177.1
+    model: gpt-6.3-astra
+    modes: [internet, skills]
+    paid_by: plan
+    cost_limit_usd: 20.0
+    env:
+      CODEX_FORCE_AUTH_JSON: "YES"
+      # CI writes the credential file; reserve its input name and clear the raw JSON.
+      CODEX_AUTH_JSON: ""
+    required_files:
+      - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
+        policy: plan_tokens
+  codex-gpt-6.2-sol:
+    name: codex
+    version: 0.169.1
+    model: gpt-6.2-sol
+    modes: [internet, skills]
+    paid_by: plan
+    cost_limit_usd: 20.0
+    env:
+      CODEX_FORCE_AUTH_JSON: "YES"
+      # CI writes the credential file; reserve its input name and clear the raw JSON.
+      CODEX_AUTH_JSON: ""
+    required_files:
+      - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
+        policy: plan_tokens
   opencode-kimi-k3.1-pro:
     name: opencode
     import_path: ethevals.opencode:OpenCode
@@ -184,7 +292,7 @@ agents:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
-      # Harbor 0.24.0 redacts TOKEN values; the plus sign keeps that off JSON numbers.
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-glm-5.3:
     name: opencode
@@ -198,7 +306,7 @@ agents:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
-      # Harbor 0.24.0 redacts TOKEN values; the plus sign keeps that off JSON numbers.
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-deepseek-v4.1-flash-1017:
     name: opencode
@@ -212,13 +320,13 @@ agents:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
-      # Harbor 0.24.0 redacts TOKEN values; the plus sign keeps that off JSON numbers.
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
-  opencode-grok-4.7:
+  opencode-deepseek-v4.1-flash-1214:
     name: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
-    model: grok-4.7
+    model: deepseek-v4.1-flash-1214
     modes: [internet, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
@@ -226,7 +334,7 @@ agents:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
-      # Harbor 0.24.0 redacts TOKEN values; the plus sign keeps that off JSON numbers.
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-4-argon:
     name: opencode
@@ -240,5 +348,41 @@ agents:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
-      # Harbor 0.24.0 redacts TOKEN values; the plus sign keeps that off JSON numbers.
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-gemini-4-neon:
+    name: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: gemini-4-neon
+    modes: [internet, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              google/gemini-4-neon:
+                options:
+                  provider: *neon-flex-first
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-ergo-1.0:
+    name: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: ergo-1.0
+    modes: [internet, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'

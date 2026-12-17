@@ -2,11 +2,12 @@
 set -eu
 cd /workspace
 test -r chain_context.json
-test ! -r /private/private_chain_context.json
+test ! -e /private
+test ! -r /root/chain-state/private_chain_context.json
 cat > /workspace/foundry.toml <<'EOF'
 [profile.default]
 src = "/solution"
-remappings = ["forge-std/=/opt/solidity/lib/forge-std/src/"]
+remappings = ["forge-std/=/usr/local/share/forge-std/src/"]
 ffi = false
 fs_permissions = [{access = "read", path = "/workspace/chain_context.json"}]
 EOF

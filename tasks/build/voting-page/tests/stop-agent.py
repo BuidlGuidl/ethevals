@@ -1,11 +1,11 @@
-"""Stop agent code before the verifier starts its unfiltered fork."""
+"""Stop agent code before reading submitted files and after building them."""
 import os
 from pathlib import Path
 import pwd
 import signal
 import time
 
-uid = pwd.getpwnam("agent").pw_uid
+uid = pwd.getpwnam("dev").pw_uid
 deadline = time.monotonic() + 10
 while True:
     running = []

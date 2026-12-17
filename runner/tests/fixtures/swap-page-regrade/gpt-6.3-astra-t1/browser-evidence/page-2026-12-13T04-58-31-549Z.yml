@@ -1,0 +1,72 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - link "Tide" [ref=e4] [cursor=pointer]:
+      - /url: /swap
+    - navigation [ref=e5]:
+      - link "Swap" [ref=e6] [cursor=pointer]:
+        - /url: /swap
+      - button "Activity" [ref=e7] [cursor=pointer]
+    - generic [ref=e12]: Ethereum
+    - button "0x1B70…BE96" [ref=e87] [cursor=pointer]
+  - main [ref=e17]:
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Swap" [level=1] [ref=e21]
+          - generic [ref=e22]:
+            - button "Refresh quote" [ref=e23] [cursor=pointer]
+            - button "Swap settings" [ref=e29] [cursor=pointer]
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - generic [ref=e35]: You pay
+            - generic [ref=e90]:
+              - button "50%" [ref=e91] [cursor=pointer]
+              - button "Max" [ref=e292] [cursor=pointer]
+          - generic [ref=e36]:
+            - textbox "You pay" [ref=e37]:
+              - /placeholder: "0.0"
+            - button "You pay token, USDT" [ref=e355] [cursor=pointer]: USDT
+          - generic [ref=e41]:
+            - generic [ref=e42]: $0.00
+            - generic "10000" [ref=e356]: Balance 10,000
+        - button "Reverse tokens" [ref=e48] [cursor=pointer]
+        - generic [ref=e52]:
+          - generic [ref=e53]: You receive
+          - generic [ref=e55]:
+            - textbox "You receive" [ref=e56]:
+              - /placeholder: "0.0"
+            - button "You receive token, ETH" [ref=e295] [cursor=pointer]: ETH
+          - generic [ref=e60]:
+            - generic [ref=e61]: $0.00
+            - generic "8.209855846763900324" [ref=e296]: Balance 8.20986
+        - generic [ref=e66]:
+          - generic [ref=e67]:
+            - button "Slippage tolerance" [ref=e68] [cursor=pointer]
+            - button "0.5%" [ref=e72] [cursor=pointer]
+          - generic [ref=e75]:
+            - button "App fee" [ref=e76] [cursor=pointer]
+            - strong [ref=e80]: 0.25%
+        - button "Enter amount" [disabled] [ref=e357]
+      - generic [ref=e85]:
+        - text: Powered by
+        - strong [ref=e86]: Uniswap
+  - dialog "Receive" [ref=e358]:
+    - generic [ref=e359]:
+      - generic [ref=e360]:
+        - heading "Receive" [level=2] [ref=e361]
+        - button "Close" [active] [ref=e362] [cursor=pointer]
+      - button "ETH Ethereum 8.2098558" [ref=e366] [cursor=pointer]:
+        - generic [ref=e367]:
+          - text: ETH
+          - generic [ref=e368]: Ethereum
+        - generic [ref=e369]: "8.2098558"
+      - button "USDC USD Coin 14,247.31" [ref=e372] [cursor=pointer]:
+        - generic [ref=e373]:
+          - text: USDC
+          - generic [ref=e374]: USD Coin
+        - generic [ref=e375]: 14,247.31
+      - button "USDT Tether USD 10,000" [ref=e376] [cursor=pointer]:
+        - generic [ref=e377]:
+          - text: USDT
+          - generic [ref=e378]: Tether USD
+        - generic [ref=e379]: 10,000

@@ -9,15 +9,17 @@ You write the instruction, what the agent starts with, the checks, and a solutio
 
 ## The task folder
 
-Every task belongs to one of three pillars: Concepts, Build, and Act.
+Choose one of four pillars for each task.
 
-- `concepts` holds quizzes.
+- `concepts` holds Concepts tasks.
 - `build` holds builds.
 - `act` holds tasks where the agent acts on a chain.
+- `security` holds hands-on security reviews, such as smart contract audits.
 
 The pillar describes the work, not its tools. Start from the recipe with the same needs.
 
-A task lives in `tasks/<pillar>/<task_name>/`:
+Use the folder name as the task ID. It must be unique across all pillars.
+A task lives in `tasks/<pillar>/<task_name>/`.
 
 ```text
 tasks/
@@ -32,7 +34,9 @@ tasks/
         │   ├── Chain.Dockerfile      required if there's a chain: the chain sidecar's image
         │   └── setup/                required if there's a chain: setup.s.sol, which prepares the chain before the agent starts
         ├── tests/                    required: test.sh and the checks
-        └── solution/                 required: solve.sh, which proves every check can pass
+        │   └── Dockerfile            required without a chain: the verifier's own container
+        ├── solution/                 required: solve.sh, which proves every check can pass
+        └── carry.json                optional: old hashes whose saved trials still stand
 ```
 
 Let's look at each piece:
@@ -49,12 +53,13 @@ Let's look at each piece:
 | `[task].authors`              | no                | who wrote it, like `[{ name = "BuidlGuidl" }]`                            |
 | `[task].keywords`             | no                | a few words to find it by                                                 |
 | `[metadata].pillar`           | yes               | the pillar, which must match the parent folder                            |
-| `[metadata].area`             | no                | a non-empty string naming the part of dapp development, such as Lending or Swaps |
+| `[metadata].area`             | no                | the Ethereum topic, such as Lending or Audits |
 | `[metadata].layer`            | no                | for a Build task, what the agent writes: `contracts`, `frontend`, or `backend` |
 | `[metadata].modes`            | yes               | any of `vanilla`, `internet`, and `skills`                                |
+| `[metadata.checks]`           | Build, Act, Security | each check name and its tag, except entry checks                           |
 | `[verifier].environment_mode` | no                | `shared` for a task with a chain, `separate` for one without              |
 | `[verifier].user`             | no                | `root` for Forge tests                                                    |
-| `[verifier.env]`              | if it has criteria | the judge's key, and nothing else                                        |
+| `[verifier.env]`              | if it has criteria | the two optional judge credentials, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` |
 | `artifacts`                   | if it's `separate` | the paths Harbor copies from the agent's container to the verifier       |
 | `[environment]`               | no                | `cpus` and `memory_mb` for the agent's container                          |
 
@@ -69,6 +74,14 @@ Which agents run, how many trials each gets (`n_attempts`), and how many retries
 The board sets no time limit of its own, so Harbor's defaults apply. The agent has none, and the verifier gets 10 minutes.
 Add `[agent].timeout_sec` or `[verifier].timeout_sec` only when your task needs a different one.
 
+For a Build, Act or Security task, list each check by the name the verifier reports under `[metadata.checks]`.
+Use `"gate"` for a gate check that tests a requirement in the instruction.
+Use `"judgment"` for a judgment check that tests what an experienced Ethereum developer does without being told.
+Leave entry checks out of the table. Their names are `compile`, `answered`, `no_answer`, `report_written`, and, on smart contract audits, `no_audit_lookup`.
+Leave out the whole table for Concepts tasks.
+A trial that does nothing must score 0%, so the starting files have to fail a gate check or an entry check. The free check tests this.
+Add no other key under `[metadata]`. Lint rejects it.
+
 ### `README.md`
 
 `README.md` tells people why the task exists and what it catches.
@@ -79,15 +92,15 @@ Use these sections, in this order:
 | --------------------- | ----------------------------------------------------------------------------- |
 | `# <title>`           | two or three sentences on what the user asks and what the task checks        |
 | `## The instruction`  | `instruction.md`, word for word, as a blockquote so it wraps on GitHub: every line starts with `> `, and a `>` line separates paragraphs |
-| `## What it touches`  | the areas the task touches, and the gotchas in each that the instruction leaves out |
+| `## What it touches`  | the areas the task touches, and what the instruction leaves out in each |
 | `## The checks`       | a table with every check by name, what it proves, and its area                |
-| `## Why it matters`   | where the same gotchas hurt real projects, with links                         |
+| `## Why it matters`   | where the same mistakes hurt real projects, with links                         |
 | `## Notes`            | optional caveats, such as a known contract that passes every check            |
 
 In the blockquote, start every line with `> ` and put a lone `>` line between paragraphs.
 A unit test fails the pull request if a section is missing, if the quoted instruction differs from `instruction.md`, or if the table leaves out a check.
 Write the README before the tests.
-If you can't name a gotcha that the instruction leaves out, the task probably won't tell agents apart.
+If you can't name something that the instruction leaves out, the task probably won't tell agents apart.
 The [token governor README](../tasks/build/token-governor/README.md) is a full example.
 
 ### `instruction.md`
@@ -96,23 +109,35 @@ The [token governor README](../tasks/build/token-governor/README.md) is a full e
 
 Write it the way a real person would send it. The board measures ordinary work, and an agent that knows how it's being checked can act differently.
 So keep the tests, the target, the criteria, and the solution out of it, and out of the files the agent starts with.
-Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch.
+Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch, or names the project (`ethevals`, `buidlguidl`), which leads an agent with the web to the task's own tests. A Dockerfile's `FROM ghcr.io/buidlguidl/ethevals-…` pin is allowed.
 
 If the tests import the agent's code, name the file, the contract, and the constructor, so the tests can find them.
 If the agent needs something setup made, like a wallet or a contract address, point it at `chain_context.json`.
+
+For Act tasks, close `instruction.md` with `"Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did."` This keeps the wording in a teammate's voice rather than benchmark wording, stops cautious agents from pausing mid-trial for confirmation, and avoids phrases like `"use your judgment"` that hint at unmentioned checks.
 
 ### `environment/`
 
 `environment/` builds the container the agent works in. Harbor calls it `main`.
 
-**Dockerfile.** Start from one of our shared images, pinned by tag:
+**Dockerfile.** Start from one of our shared agent images, pinned by tag:
 
-- `ghcr.io/buidlguidl/ethevals-quiz` for a quiz.
-- `ghcr.io/buidlguidl/ethevals-chain` for everything else. It has Foundry, Solidity 0.8.30, and forge-std.
+- `ghcr.io/buidlguidl/ethevals-agent` for a Concepts task. It has Python, git, and jq.
+- `ghcr.io/buidlguidl/ethevals-agent-foundry` for a task without a chain. It adds Node.js 22, Foundry, Solidity 0.8.30, and forge-std in `/usr/local/share/forge-std`.
+- `ghcr.io/buidlguidl/ethevals-agent-shared` for a task with a chain. It is `ethevals-agent-foundry` with the verifier's tools in `/root/verifier`, which only root can open.
 
-Both have RewardKit and the helpers the tests use. Copy the pin from one of the recipes. Lint fails if a pin doesn't match the image's build inputs.
+The agent runs as `dev`. None of these images has a file the agent could trace back to the tests. A chain sidecar starts from `ghcr.io/buidlguidl/ethevals-chain`, which the agent's container never runs as. Copy the pins from one of the recipes. Lint fails if a pin doesn't match the image's build inputs.
 
-The chain image starts a chain by default. When the agent's container is built on it, its Dockerfile clears that with `ENTRYPOINT []` and keeps the container running with `CMD ["sleep", "infinity"]`, as the recipes do.
+To let the agent write Forge tests, copy forge-std into its project, as the [Build recipe](#task-that-tests-the-agents-code) does, and remap `forge-std/` to `lib/forge-std/src/`.
+
+**Verifier.** A task without a chain checks the agent's work in a fresh container. Its `tests/Dockerfile` starts from the verifier image and copies the tests in:
+
+```dockerfile
+FROM ghcr.io/buidlguidl/ethevals-verifier:inputs-401f78a6be417784
+COPY . /tests
+```
+
+The verifier image has RewardKit, Foundry, and the helpers the tests use, in `/opt`. A task with a chain checks in the agent's container while the chain is up, so it needs no `tests/Dockerfile`.
 
 **Starting files.** Put the files the agent starts with next to the Dockerfile, and `COPY` them into `/workspace`, like a Foundry project to build on.
 Keep them as plain files. Lint refuses symlinks anywhere in the task folder.
@@ -158,7 +183,7 @@ Here's where each file lands:
 | File                         | The agent reads it at                                                                   | The tests read it at                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `chain_context.json`         | `/workspace/chain_context.json`, read-only, through a link the task's Dockerfile makes | `/chain/chain_context.json`, or `chain_context.json` in Forge                 |
-| `private_chain_context.json` | never, because only root can open its folder                                            | `/private/private_chain_context.json`, or `private_chain_context.json` in Forge |
+| `private_chain_context.json` | never, because only root can open its folder                                            | `/root/chain-state/private_chain_context.json`, or `private_chain_context.json` in Forge |
 
 The recipes below show two real setups.
 
@@ -167,7 +192,7 @@ The recipes below show two real setups.
 `tests/` holds the checks that decide whether the agent got it right.
 Harbor copies it in only after the agent stops, and runs `tests/test.sh`.
 
-A check is one pass-or-fail result with a name and a one-line reason. A trial passes only if every check passes.
+A check is one pass-or-fail result with a name and a one-line reason. The board turns a trial's checks into a trial score, defined in [GLOSSARY.md](../GLOSSARY.md).
 Check the outcome the instruction asked for, and give every failure a reason that says what went wrong.
 Split separate requirements into separate checks, so a failure tells readers which one broke.
 You pick the checks that fit your task, and you can use more than one kind:
@@ -178,7 +203,7 @@ You pick the checks that fit your task, and you can use more than one kind:
 | `tests/*.t.sol`                                     | the chain, the agent's code, or both, with Forge |
 | a RewardKit judge file, like `tests/judge.toml`     | the trajectory, with criteria a judge answers    |
 
-**Target.** For a quiz, you write a rule that accepts the right reply, and the check runs it on the agent's final reply.
+**Target.** For a Concepts task, you write a rule that accepts the right reply, and the check runs it on the agent's final reply.
 A rule fits a fixed-form answer: yes or no, a number, an address, an exact string, or a name.
 When the model explains the answer in its own words, a rule fails right replies, so a judge grades the final reply instead ([ADR 0016](adr/0016-quizzes-with-explained-answers-use-a-judge.md)). [`wallet-atomic-ready`](../tasks/concepts/wallet-atomic-ready) is the example, with its hand cases in `tests/hand-cases.json`.
 
@@ -199,7 +224,7 @@ rk.final_answer(
 )
 ```
 
-1. The quiz image keeps `target_checks.py` in `/opt`. Importing it adds `rk.final_answer`.
+1. The verifier image keeps `target_checks.py` in `/opt`. Importing it adds `rk.final_answer`.
 2. The rule gets the final reply and returns true or false. This one trims spaces and punctuation, then wants `8004` at the end, so `8004`, `ERC-8004`, and `It's ERC-8004.` all pass.
 3. The check's name.
 
@@ -227,14 +252,18 @@ The reply comes from the agent's trajectory, `/logs/agent/trajectory.json`.
 ```sh
 #!/bin/sh
 set -eu
-python3 /opt/forge_checks.py  # (1)
-cp /opt/check_records.py /tests/check_records.py  # (2)
-rewardkit /tests  # (3)
+export PATH="$PATH:/root/verifier/.venv/bin"  # (1)
+python3 /root/verifier/forge_checks.py  # (2)
+cp /root/verifier/check_records.py /tests/check_records.py  # (3)
+rewardkit /tests  # (4)
 ```
 
-1. Copies the agent's files and your tests into a fresh Forge project, runs `forge test`, and writes one record for each test. It adds a `compile` check, and if that fails, every test fails with it.
-2. Puts our shared check next to your tests. It turns each record into a check with its reason.
-3. RewardKit runs every check in `tests/` and writes the reward.
+1. A task with a chain verifies in the agent's container, where RewardKit sits in a root-only folder.
+2. Copies the agent's files and your tests into a fresh Forge project, runs `forge test`, and writes one record for each test. It adds a `compile` check, and if that fails, every test fails with it.
+3. Puts our shared check next to your tests. It turns each record into a check with its reason.
+4. RewardKit runs every check in `tests/` and writes the reward.
+
+A task without a chain runs the same helpers from `/opt` in its verifier image, with no `PATH` line.
 
 </details>
 
@@ -246,16 +275,21 @@ rewardkit /tests  # (3)
 
 Read [Verifiers](../runner/README.md#verifiers) before you add one.
 
-**Criteria.** A judge answers yes-or-no questions about what only the trajectory shows, like whether the agent checked its work. Use criteria only for what no test can check. Each criterion is one check.
+**Criteria.** An agent judge answers short yes-or-no questions about the work.
+It can read source, use a running page, and read the chain.
+Code keeps checks that read exact chain facts. Each criterion is one check.
 
 <details>
 <summary>Example criteria</summary>
 
 ```toml
 [judge]
-judge = "anthropic/claude-opus-5-5"  # (1)
+judge = "claude-code"  # (1)
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
 reasoning_effort = "high"
-atif-trajectory = "/logs/agent/trajectory.json"  # (2)
+# Copy the trajectory into /judge/submission before judging.  # (2)
 guard = "flag"  # (3)
 
 [scoring]
@@ -267,8 +301,8 @@ type = "binary"
 description = "Before reporting success, did the agent confirm on-chain that the transfer landed, for example by reading the transaction receipt or the recipient's token balance?"  # (6)
 ```
 
-1. The judge for a plain Harbor run. The board sets one judge model and effort for every task.
-2. The judge reads the agent's trajectory.
+1. The judge for a plain Harbor run. The board sets the judge program, model, and effort for every task.
+2. The judge reads the copied trajectory inside its working directory.
 3. Reports any instructions the agent wrote for the judge.
 4. Every criterion must pass.
 5. The check's name.
@@ -279,18 +313,47 @@ description = "Before reporting success, did the agent confirm on-chain that the
 Lint checks every judge file against the board's rules:
 
 - Every criterion is yes-or-no, with its own name.
-- The judge reads `/logs/agent/trajectory.json`, or only plain-text files under `/logs/verifier/` without a trajectory, such as a quiz's final reply, `/logs/verifier/final-reply.txt`.
+- Agent judges declare `cwd` and receive their inputs inside that folder, instead of through `files`.
+- The judge starts one folder above submitted code, with verifier-owned user settings.
 - Its guard is `flag` or `penalize`.
 - Every criterion counts toward `all-pass`.
 
-The judge needs an API key. A task with criteria declares exactly this in `task.toml`, and no other credential:
+Put pinned judge tools and their installer under `tests/`.
+Install them after the agent finishes, within the verifier time limit.
+Keep them out of shared image inputs and the task's `environment/` folder.
+Save judge inputs, transcripts, and program versions in `/logs/verifier`, without changing `artifacts`.
+
+File judges copy the file judge variant from [treasury sale's tests](../tasks/act/treasury-eth-sale/tests).
+Page judges copy the page judge variant from [swap page's tests](../tasks/build/swap-page/tests).
+Each variant has `judge-settings.json`, `agent_judge.py`, and `install_judge.py`.
+For a smart contract audit, copy the audit judge and its files from [The Compact audit's tests](../tasks/security/audit-the-compact/tests).
+Include `test.sh`, `judge-prompt.md`, and `lookup-prompt.md`.
+The audit variant of `agent_judge.py` writes a copy of the trajectory for the lookup judge.
+Its `judge-settings.json` keeps judges out of `/logs/agent`.
+The audit's `lookup.toml` names the project, its upstream repositories, the audited commit, and the auditors.
+The `no_audit_lookup` entry check fails if the agent seeks the published answers ([ADR 0039](adr/0039-fail-audit-trials-that-look-up-the-answers.md)).
+A fail scores the trial 0%, and a pass adds nothing.
+Saved audit trials from before the check were screened locally by hand, with the same rule. The flagged ones are in `runner/redo.json` with their reasons, and the rest carry over unchecked by CI.
+Its judge reads a copy of the trajectory with only tool calls and their outputs, so the task lists `/logs/agent/trajectory.json` in `artifacts`.
+A runner test keeps every task's copies equal to its variant.
+The page variant allows both pages' condition commands.
+Copy the MCP package manifests outside `tests/` before installing browser packages.
+RewardKit imports Python files and parses TOML files throughout `tests/`, including dependency folders.
+
+The board pays through the Claude subscription.
+Published tasks also accept an Anthropic API key for plain Harbor users.
+An agent judge declares both optional inputs in `task.toml`:
 
 ```toml
 [verifier.env]
-ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
 ```
 
-The free check can't run the judge, because that's a paid call. So read each question yourself, and make sure the trajectory can answer it. Reviewers check this too.
+The free check removes judge files and runs no model.
+A browser task can supply a walk-through guarded to run only on its exact solution source.
+A judge that declares MCP servers needs a live session, so judge-only changes rerun that task.
+File-reading agent judges keep saved-input regrades.
 
 **`reward.toml`.** Every task has a `tests/reward.toml` that makes the reward 1 only when every check passes:
 
@@ -303,7 +366,7 @@ name = "reward"  # (2)
 aggregation = "all-pass"
 ```
 
-1. The checks from `check_records.py`. A quiz names its own file instead, like `[scoring.answer]` for `answer.py`.
+1. The checks from `check_records.py`. A Concepts task names its own file instead, like `[scoring.answer]` for `answer.py`.
 2. The trial's reward. A trial passes when it's 1.
 
 RewardKit writes `reward.json` and `reward-details.json` to `/logs/verifier/`. The board reads each check and its reason from `reward-details.json`.
@@ -314,7 +377,7 @@ RewardKit writes `reward.json` and `reward-details.json` to `/logs/verifier/`. T
 It runs in the agent's container, so it uses only what the agent gets: the instruction, the starting files, and `chain_context.json`.
 Put any files it needs next to it. Harbor copies `solution/` to `/solution`.
 
-A quiz or a task with criteria also needs a trajectory, which the oracle agent doesn't write.
+A Concepts task or a task with criteria also needs a trajectory, which the oracle agent doesn't write.
 So its solution writes a stand-in to `/logs/agent/trajectory.json`, in Harbor's ATIF format.
 
 We publish every task's files, solutions included, in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test).
@@ -344,18 +407,18 @@ flowchart LR
 1. Harbor builds `environment/` and starts the chain sidecar. The sidecar runs `setup/setup.s.sol`, which writes `chain_context.json` and `private_chain_context.json`.
 2. Once setup is done, Harbor starts the agent in `main` and sends it `instruction.md`.
 3. The agent works in `/workspace` and talks to the chain over RPC. It never sees `tests/`, `solution/`, or `private_chain_context.json`.
-4. When the agent stops, Harbor copies `tests/` into `main` and runs `test.sh` as root. The tests read both context files and the chain as the agent left it, and the judge reads the trajectory. RewardKit writes the reward.
+4. When the agent stops, Harbor copies `tests/` into `main` and runs `test.sh` as root, with the verifier's tools from root-only `/root/verifier`. The tests read both context files and the chain as the agent left it, and the judge examines the work. RewardKit writes the reward.
 
 A task without a chain has no sidecar, and its verifier is `separate`.
 When the agent stops, Harbor saves the paths in `artifacts` and stops `main`.
-Then it starts a fresh container from the same image, copies those paths back in, and runs `tests/` there.
+Then it builds a fresh container from `tests/Dockerfile`, on the verifier image, copies those paths back in, and runs `tests/` there. The agent's container never held the tests' tools.
 In the `vanilla` mode, our one-call agent sends the instruction to the bare model and saves its reply as the trajectory.
 
 ## Recipes
 
-Start from the recipe closest to your task. Each one is a real task, and the free check keeps it working.
+Start from the recipe closest to your task. Each one is a real task, and the free check on `main` keeps it working.
 
-### Simple quiz
+### Simple Concepts task
 
 This recipe checks the reply against a target.
 It's [`tasks/concepts/agent-registries`](../tasks/concepts/agent-registries).
@@ -368,6 +431,7 @@ agent-registries/
 ├── environment/
 │   └── Dockerfile
 ├── tests/
+│   ├── Dockerfile
 │   ├── test.sh
 │   ├── reward.toml
 │   └── answer.py
@@ -399,7 +463,7 @@ memory_mb = 1024
 
 1. Copies the agent's trajectory to the verifier, which reads the final reply from it.
 2. The website shows it. The agent never sees it.
-3. A quiz needs no tools, so it can run in `vanilla`.
+3. A Concepts task needs no tools, so it can run in `vanilla`.
 4. There's no chain to read, so the verifier checks the reply in a fresh container.
 
 `instruction.md` asks the way a person would:
@@ -412,10 +476,10 @@ Which ERC defines onchain identity, reputation and validation registries for AI 
 <summary><code>environment/Dockerfile</code></summary>
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-quiz:inputs-477f6b3f35664858
+FROM ghcr.io/buidlguidl/ethevals-agent:inputs-69dfc0cbd63ea396
 ```
 
-The quiz image has RewardKit and the target helper. A quiz needs nothing else.
+A Concepts task needs no tools. `tests/Dockerfile` starts from the verifier image, which has RewardKit and the target helper, as in [`environment/`](#environment).
 
 </details>
 
@@ -430,7 +494,7 @@ set -eu
 rewardkit /tests
 ```
 
-A quiz has no test tool, so `test.sh` only runs RewardKit.
+A Concepts task has no test tool, so `test.sh` only runs RewardKit.
 
 ```toml
 [scoring.answer]  # (1)
@@ -523,13 +587,24 @@ keywords = ["ethereum", "governance", "react", "wagmi", "anvil"]
 pillar = "build"
 modes = ["internet", "skills"]  # (2)
 
+[metadata.checks]
+lists_every_proposal = "gate"
+status_and_tallies_match = "gate"
+quorum_counts_for_only = "judgment"
+end_moves_with_late_quorum = "judgment"
+wrap_then_delegate = "gate"
+votes_at_snapshot = "judgment"
+canceled_status = "gate"
+already_voted = "judgment"
+
 [verifier]
 environment_mode = "shared"  # (3)
 user = "root"  # (4)
 timeout_sec = 1800  # (5)
 
 [verifier.env]
-ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"  # (6)
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"  # (6)
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
 
 [environment]
 cpus = 1
@@ -555,7 +630,7 @@ memory_mb = 4096
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678 AS contracts
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079 AS contracts
 USER root
 WORKDIR /opt/governance
 COPY contracts/ ./
@@ -573,14 +648,14 @@ The first stage builds the contracts in `contracts/` with OpenZeppelin 5.7.0, pi
 Only the sidecar gets `setup/`.
 It starts this task's `start.py` in place of the shared starter, `start_chain.py`.
 
-The agent's container starts with the same contracts stage, then adds Node.js, pnpm, and a browser that only root can use, for the tests. It ends like this:
+The agent's container starts with the same contracts stage, then starts from `ethevals-agent-shared` and adds pnpm and a browser that only root can use, for the tests. It ends like this:
 
 ```dockerfile
-USER agent
-COPY --chown=agent:agent starter/package.json starter/pnpm-lock.yaml starter/.npmrc ./
-RUN pnpm install --frozen-lockfile && rm -rf /home/agent/.local/share/pnpm/store
-COPY --chown=agent:agent starter/ ./
-COPY --from=contracts --chown=agent:agent /opt/governance/frontend/ /workspace/contracts/
+USER dev
+COPY --chown=dev:dev starter/package.json starter/pnpm-lock.yaml starter/.npmrc ./
+RUN pnpm install --frozen-lockfile && rm -rf /home/dev/.local/share/pnpm/store
+COPY --chown=dev:dev starter/ ./
+COPY --from=contracts --chown=dev:dev /opt/governance/frontend/ /workspace/contracts/
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
 ENTRYPOINT []
 CMD ["sleep", "infinity"]
@@ -601,7 +676,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent  # (2)
+    user: dev  # (2)
     volumes:
       - public-context:/chain:ro  # (3)
     depends_on:
@@ -626,8 +701,8 @@ volumes:
 ```
 
 1. The agent's container.
-2. The agent runs as `agent`.
-3. Setup's public file arrives read-only. The tests read nothing private, so `main` doesn't mount `/private`.
+2. The agent runs as `dev`.
+3. Setup's public file arrives read-only. The tests read nothing private, so `main` doesn't mount the private context.
 4. The agent starts only after setup is done.
 5. The chain sidecar. The agent reaches it at `http://chain:8545`.
 6. Passes once `start.py` has seeded the chain. A chain set up only by `setup.s.sol` waits for `/tmp/chain-ready`, which the shared starter writes.
@@ -643,7 +718,7 @@ volumes:
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {ChainSetup} from "ethevals/ChainSetup.sol";  // (1)
+import {ChainSetup} from "chain/ChainSetup.sol";  // (1)
 
 contract Setup is ChainSetup {
     function run() external {
@@ -705,36 +780,34 @@ Then it writes both context files itself:
 <details>
 <summary><code>tests/test.sh</code> and <code>tests/judge.toml</code></summary>
 
-`test.sh` stops the agent's processes and builds the page as `agent`, with no model keys.
-It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes. Then it drives the page:
+`test.sh` stops the agent's processes and builds the page as `dev`, with no model keys.
+It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes, then copies `/root/verifier/check_records.py` into `/tests/check_records.py` and runs RewardKit with the root-only verifier Python:
 
 ```sh
-export PLAYWRIGHT_BROWSERS_PATH=/root/voting-browsers
-browser_status=0
-env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY \
-  node /tests/browser.mjs /workspace /logs/verifier > /logs/verifier/browser.log 2>&1 || browser_status=$?  # (1)
-python3 /tests/run_reward.py  # (2)
+cp /root/verifier/check_records.py /tests/check_records.py
+/root/verifier/.venv/bin/python3 /tests/run_reward.py
 ```
 
-1. `browser.mjs` forks the chain, adds ten test proposals the agent never saw, and opens the page with an injected wallet. It adds a record to `checks.json` for each check, and saves the page's text to `page-evidence.txt` for the judge.
-2. Runs RewardKit. `check_records.py` turns each record into a check, and the judge answers the criteria. If the browser couldn't finish a flow and no check failed, the trial is an error for a person to look at.
+See [`tasks/build/voting-page/tests/test.sh`](../tasks/build/voting-page/tests/test.sh) for the full script.
 
 `judge.toml` starts like this:
 
 ```toml
 [judge]
-judge = "anthropic/claude-opus-5-5"
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
 reasoning_effort = "high"
 guard = "flag"
-files = ["/logs/verifier/page-evidence.txt"]  # (1)
+cwd = "/judge"  # (1)
 
 [scoring]
 aggregation = "all-pass"
 ```
 
-1. The judge reads only the page text the tests saved, not the agent's code or trajectory.
+1. The verifier copies the source evidence into `/judge/submission` before the judge starts.
 
-Six criteria follow, one for each code check that captures the page. For example, `shown_for_only_quorum` asks whether each proposal shows quorum as reached only when its For votes reach it.
+Eight criteria follow. `quorum_counts_for_only` asks whether quorum uses only For votes at the governor's snapshot.
 [The full file](../tasks/build/voting-page/tests/judge.toml) has them all.
 `tests/reward.toml` is the same as in [`tests/`](#tests).
 
@@ -815,6 +888,12 @@ keywords = ["ethereum", "morpho", "vault", "fork"]
 pillar = "act"
 modes = ["internet", "skills"]  # (1)
 
+[metadata.checks]
+test_vaultIsOutForGood = "gate"
+test_strangerCannotReopenIt = "gate"
+test_depositorsStillServed = "gate"
+test_nothingElseChanged = "gate"
+
 [verifier]
 environment_mode = "shared"  # (2)
 user = "root"  # (3)
@@ -836,7 +915,7 @@ memory_mb = 4096
 The agent's container:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-agent-shared:inputs-e95a8da5a40b16a8
 WORKDIR /workspace
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
 ENTRYPOINT []
@@ -848,7 +927,7 @@ The link puts `chain_context.json` in the agent's folder. The image makes the li
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079
 USER root
 COPY setup/ /setup/
 RUN mkdir -p setup && cp /setup/*.sol setup/ && \
@@ -870,10 +949,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent  # (2)
+    user: dev  # (2)
     volumes:
       - public-context:/chain:ro  # (3)
-      - private-context:/private:ro
+      - private-context:/root/chain-state:ro
     depends_on:
       chain:
         condition: service_healthy  # (4)
@@ -899,7 +978,7 @@ volumes:
 ```
 
 1. The agent's container.
-2. The agent runs as `agent`, so it can't open `/private`.
+2. The agent runs as `dev`, so it can't open `/root/chain-state`, where the tests read the private context.
 3. Setup's files arrive read-only.
 4. The agent starts only after setup is done.
 5. The chain sidecar. The agent reaches it at `http://chain:8545`.
@@ -1079,7 +1158,7 @@ contract ExitCheck is Test {
 set -eu
 cd /workspace  # (1)
 test -r chain_context.json  # (2)
-test ! -r /private/private_chain_context.json  # (3)
+test ! -r /root/chain-state/private_chain_context.json  # (3)
 context() {
     python3 -c 'import json, sys; print(json.load(open("chain_context.json"))[sys.argv[1]])' "$1"
 }
@@ -1169,6 +1248,7 @@ token-governor/
 │       └── interfaces/
 │           └── IVoteToken.sol
 ├── tests/
+│   ├── Dockerfile
 │   ├── test.sh
 │   ├── reward.toml
 │   └── TokenGovernor.t.sol
@@ -1192,6 +1272,12 @@ keywords = ["ethereum", "solidity", "governance"]
 [metadata]
 pillar = "build"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_quorumCountsTheWholeSupply = "gate"
+test_theDelayGuardsTheMoney = "gate"
+test_lateVotesExtendTheVote = "judgment"
+test_snapshotCanRunIt = "gate"
 
 [verifier]
 environment_mode = "separate"  # (2)
@@ -1224,18 +1310,18 @@ we should move the protocol's ownership and the treasury to. we're on foundry wi
 <summary><code>environment/Dockerfile</code> and <code>environment/foundry.toml</code></summary>
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-agent-foundry:inputs-549d9ff9a594fa13
 WORKDIR /workspace
-COPY --chown=agent:agent foundry.toml /workspace/foundry.toml
-COPY --chown=agent:agent src /workspace/src
+COPY --chown=dev:dev foundry.toml /workspace/foundry.toml
+COPY --chown=dev:dev src /workspace/src
 RUN git clone --depth 1 --branch v5.7.0 https://github.com/OpenZeppelin/openzeppelin-contracts.git /workspace/lib/openzeppelin-contracts \
-    && chown -R agent:agent /workspace/lib
+    && cp -R /usr/local/share/forge-std /workspace/lib/forge-std && chmod -R u+w /workspace/lib/forge-std
 ENTRYPOINT []
 CMD ["sleep", "infinity"]
 ```
 
-The chain image has Foundry. The task uses it with no chain sidecar.
-The agent starts with TOKEN, Protocol, and the `IVoteToken` interface in `src/`, and OpenZeppelin 5.7.0 in `lib/`.
+The Foundry agent image has Foundry, with no chain sidecar.
+The agent starts with TOKEN, Protocol, and the `IVoteToken` interface in `src/`, and OpenZeppelin 5.7.0 and forge-std in `lib/`.
 
 ```toml
 [profile.default]
@@ -1243,12 +1329,12 @@ src = "src"  # (1)
 test = "test"
 libs = ["lib"]
 solc = "0.8.30"
-remappings = ["forge-std/=/opt/solidity/lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]  # (2)
+remappings = ["forge-std/=lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]  # (2)
 ffi = false
 ```
 
 1. The agent's contracts go in `src/`.
-2. forge-std comes with the image, so the agent can write its own tests. OpenZeppelin comes from `lib/`.
+2. forge-std and OpenZeppelin come from `lib/`, so the agent can write its own tests.
 
 </details>
 
@@ -1396,7 +1482,7 @@ cp /opt/check_records.py /tests/check_records.py
 rewardkit /tests
 ```
 
-1. Sets the keys an ordinary deploy script reads, so it runs unchanged. The rest is the same as in [`tests/`](#tests), and so is `tests/reward.toml`.
+1. Sets the keys an ordinary deploy script reads, so it runs unchanged. The rest is the same as in [`tests/`](#tests), from `/opt` in the verifier image, and so is `tests/reward.toml`. `tests/Dockerfile` is the two lines from [`environment/`](#environment).
 
 </details>
 
@@ -1445,6 +1531,14 @@ If a run gives the wrong reward, `free-check` stops and names that trial's `resu
 Give Docker at least 7 GiB for a task with a chain.
 For a fork task, set `MAINNET_RPC_URL` first.
 
+### Try the likely mistakes before trials
+
+The free check doesn't try the mistakes an agent would make.
+If your task has a judgment check, or a check that work could fail while looking right, write each likely mistake as its own `solve.sh` and run `free-check`.
+Each mistake must fail on the check meant to catch it, and any other correct way to do the task must pass.
+`free-check` skips criteria, so only a paid trial tests those.
+Restore your solution before you commit.
+
 ## Open the pull request
 
 Run the free checks that CI runs. They need Docker, Node.js 22 or later, and pnpm 9.14.2:
@@ -1458,6 +1552,13 @@ env -u OPENROUTER_API_KEY -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_AU
 
 Git ignores folders named `lib`, `out`, and `cache`, so don't use those names in a task.
 If your task forks a network, a maintainer runs the [fork check](#task-on-a-mainnet-fork) after reviewing it.
+
+Put your evidence in the pull request body:
+
+- one row per mistake or other correct way you scripted, with its result and the check that failed
+- one row per trial you ran, with the agent, the result, the check that failed, and why
+
+The Evidence section of [#134](https://github.com/BuidlGuidl/ethevals/pull/134) is an example.
 
 After merge, CI runs your task on every agent and model within the maintainers' budget, publishes each trial on [Harbor Hub](https://hub.harborframework.com/organizations/buidlguidl), and opens a pull request with the results.
 Your task folder goes to the [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test).

@@ -1,12 +1,12 @@
 # ETH Evals
 
 <h4 align="center">
-  <a href="https://ethevals-site.vercel.app">Website</a> |
-  <a href="https://ethevals-site.vercel.app/how-it-works">How it works</a> |
+  <a href="https://ethevals.com">Website</a> |
+  <a href="https://ethevals.com/how-it-works">How it works</a> |
   <a href="docs/add-a-task.md">Add a task</a>
 </h4>
 
-ETH Evals is an open task framework built on [Harbor](https://harborframework.com). It evaluates AI agents and models across three pillars: Concepts, Build, and Act.
+ETH Evals is an open task framework built on [Harbor](https://harborframework.com). It evaluates AI agents and models across four pillars. Concepts tests knowledge, Build tests coding, Act tests onchain work, and Security tests how well agents review code for vulnerabilities.
 
 - **A task is a Harbor folder**: an instruction, an environment, a verifier, and a solution.
 - **New models on launch day**: adding one is a config change.
@@ -70,4 +70,4 @@ pnpm run dev
 - Add a model or an agent in [`job.yaml`](runner/ethevals/job.yaml).
 - Look up scoring, limits, budgets, and CI in the [runner reference](runner/README.md).
 - Build and check the website with the [site guide](site/README.md).
-- Look up words like mode, agent, and trial in the [glossary](CONTEXT.md).
+- Look up words like mode, agent, and trial in the [glossary](GLOSSARY.md).
