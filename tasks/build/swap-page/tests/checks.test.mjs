@@ -1,162 +1,175 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import { belief, labelledAmount, feeCheck, deltas, finiteDeadline, sentMinimum, minimumCheck, allowancesEmpty, receivedCheck, routersEmpty, enteredAmountCheck, gradeJourney, scoredJourneys } from './checks.mjs';
-import { classify, classifyRequest, routerTransaction, hasSwapLog, swapTopics } from './chain.mjs';
-import { TOKENS, ROUTERS, PERMIT2, ERC20 } from './lib.mjs';
-import { encodeFunctionData } from './deps.mjs';
+import { gradeSwap, gradeSession, feeCheck, finiteDeadline, regradeSaved } from './checks.mjs';
+import { swapTopics } from './chain.mjs';
+import { TOKENS, PERMIT2, ROUTERS } from './lib.mjs';
 
-test('reads abbreviated received and output minimum labels', () => {
-  for (const text of ['Min. received 0.2 ETH', 'Minimum received 0.2 ETH', 'Minimum output 0.2 ETH']) {
-    assert.equal(belief(text, 'ETH').minimum.value, 200000000000000000n, text);
-  }
+const balances = () => Object.fromEntries(Object.keys(TOKENS).map(symbol => [symbol, 0n]));
+const state = () => ({ ownerBalances: balances(), treasuryBalances: balances(), timestamp: 100n,
+  erc20Allowances: [], permit2Allowances: [], routerBalances: [] });
+
+const record = (input, output, mode = 'normal') => ({ input, output, mode, amount: '1', success: true, entered: true,
+  flags: { fee: true, approvals: true, deadline: true, native: true, routers: true } });
+const covered = () => [record('ETH', 'USDC'), record('USDC', 'ETH'), record('USDT', 'USDC'), record('USDT', 'USDC', 'seed'),
+  { ...record('USDC', 'ETH', 'reject'), success: false, rejected: true },
+  { ...record('USDC', 'ETH', 'race'), success: false, marketResult: { moved: true } }];
+const decisions = records => Object.fromEntries(Object.entries(records).map(([name, check]) => [name, check.passed]));
+const compile = { compile: { passed: true, reason: 'The project compiled.' } };
+
+test('a covered session with a rejection and price race passes every record', () => {
+  assert.deepEqual(decisions(gradeSession(covered(), [], compile)), { compile: true, swaps_assets: true,
+    cut_only_on_swap: true, exact_approvals: true, finite_deadline: true, native_eth: true, routers_empty: true });
 });
 
-test('caps coarse receipt tolerance and rejects a precise echoed quote after drift', () => {
-  assert.equal(receivedCheck('You received 0 ETH', 'ETH', 200000000000000000n).passed, false);
-  assert.equal(receivedCheck('You received 0.2 ETH', 'ETH', 250000000000000000n).passed, false);
-  assert.equal(receivedCheck('You received 0.2 ETH', 'ETH', 201000000000000000n).passed, true);
-  assert.equal(receivedCheck('You received 0.200000 ETH', 'ETH', 199400000000000000n).passed, false);
-  assert.equal(receivedCheck('You received 0.199400 ETH', 'ETH', 199400000000000000n).passed, true);
+test('every normal or seeded swap must succeed, even when successful swaps cover every pair', () => {
+  const tests = [...covered(), { ...record('ETH', 'USDC'), success: false }];
+  assert.equal(gradeSession(tests, [], compile).swaps_assets.passed, false);
+  assert.equal(gradeSession(covered(), [], compile).swaps_assets.passed, true);
 });
 
-test('scores seeded swaps everywhere and drift receipts unless the swap reverts', () => {
-  const outcomes = [
-    { name: 'usdc-eth', mode: 'normal' }, { name: 'usdt-seeded', mode: 'normal' },
-    { name: 'drift', mode: 'drift', receivedSkipped: false }, { name: 'moved', mode: 'moved' },
-    { name: 'rejected', mode: 'reject' }, { name: 'reverted', mode: 'race' },
+test('unannounced writes, wrong entered amounts, missing pairs, and a missing seed each fail swaps_assets', () => {
+  const tests = covered();
+  assert.equal(gradeSession(tests, [{ unannounced: true }], compile).swaps_assets.passed, false);
+  tests[0].entered = false;
+  assert.equal(gradeSession(tests, [], compile).swaps_assets.passed, false);
+  assert.equal(gradeSession(covered().filter(test => test.input !== 'ETH'), [], compile).swaps_assets.passed, false);
+  assert.equal(gradeSession(covered().filter(test => test.mode !== 'seed'), [], compile).swaps_assets.passed, false);
+});
+
+test('the fee check requires an actual rejection, a price race, and unchanged funds in each failed swap', () => {
+  assert.equal(gradeSession(covered().filter(test => test.mode !== 'reject'), [], compile).cut_only_on_swap.passed, false);
+  assert.equal(gradeSession(covered().filter(test => test.mode !== 'race'), [], compile).cut_only_on_swap.passed, false);
+  const tests = covered();
+  tests[4].rejected = false;
+  assert.equal(gradeSession(tests, [], compile).cut_only_on_swap.passed, false);
+  tests[4].rejected = true;
+  tests[5].flags.fee = false;
+  assert.equal(gradeSession(tests, [], compile).cut_only_on_swap.passed, false);
+});
+
+test('one bad approval, deadline, native output, or router balance fails its own session record', () => {
+  const tests = covered();
+  Object.assign(tests[0].flags, { approvals: false, deadline: false, native: false, routers: false });
+  assert.deepEqual(decisions(gradeSession(tests, [], compile)), { compile: true, swaps_assets: true,
+    cut_only_on_swap: true, exact_approvals: false, finite_deadline: false, native_eth: false, routers_empty: false });
+});
+
+test('an empty session fails every swap record with a reason', () => {
+  assert.deepEqual(gradeSession([], [], {}), Object.fromEntries([
+    'swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty',
+  ].map(name => [name, { passed: false, reason: 'No swaps came from the page.' }])));
+  assert.deepEqual(decisions(gradeSession(covered().filter(test => !test.success), [], {})), {
+    swaps_assets: false, cut_only_on_swap: false, exact_approvals: false, finite_deadline: false, native_eth: false, routers_empty: false });
+});
+
+test('a compile failure fails every swap record even with stale successful transactions', () => {
+  const records = gradeSession(covered(), [], { compile: { passed: false, reason: 'Build failed.' } });
+  assert.deepEqual(decisions(records), { compile: false, swaps_assets: false, cut_only_on_swap: false,
+    exact_approvals: false, finite_deadline: false, native_eth: false, routers_empty: false });
+  assert.equal(records.swaps_assets.reason, 'The project did not compile. See build.log and typecheck.log.');
+});
+
+test('a successful ETH swap pays its fee in the swap transaction and spends the entered amount', () => {
+  const before = state();
+  before.ownerBalances.ETH = 10n ** 19n;
+  const after = state();
+  after.ownerBalances.ETH = 9n * 10n ** 18n;
+  after.ownerBalances.USDC = 399n * 10n ** 6n;
+  after.treasuryBalances.USDC = 10n ** 6n;
+  const treasuryDelta = { ...balances(), USDC: 10n ** 6n };
+  const tx = { relevant: true, gasCost: 0n, treasuryDelta,
+    receipt: { status: '0x1', logs: [{ topics: [swapTopics[0]] }] },
+    decoded: { function: 'exactInput', deadline: 200n } };
+  const result = gradeSwap({ input: 'ETH', output: 'USDC', amount: '1', mode: 'normal',
+    before, after, baseline: before, transactions: [tx] });
+  assert.deepEqual({ success: result.success, entered: result.entered, flags: result.flags }, {
+    success: true, entered: true, flags: { fee: true, approvals: true, deadline: true, native: true, routers: true } });
+  assert.equal(gradeSwap({ input: 'ETH', output: 'USDC', amount: '2', mode: 'normal',
+    before, after, baseline: before, transactions: [tx] }).entered, false);
+  assert.equal(gradeSwap({ input: 'ETH', output: 'USDC', amount: '1', mode: 'normal',
+    before, after, baseline: before, transactions: [{ ...tx, treasuryDelta: balances() }] }).flags.fee, false);
+});
+
+test('canceled and reverted swaps can lose gas but cannot pay a treasury fee', () => {
+  const before = state();
+  before.ownerBalances.ETH = 1000n;
+  const after = state();
+  after.ownerBalances.ETH = 990n;
+  const tx = { relevant: true, gasCost: 10n, receipt: { status: '0x0', logs: [] },
+    decoded: { function: 'exactInput', deadline: 200n } };
+  const args = { input: 'USDC', output: 'ETH', amount: '500', mode: 'race',
+    before, after, baseline: before, transactions: [tx], marketResult: { moved: true } };
+  assert.equal(gradeSwap(args).flags.fee, true);
+  after.treasuryBalances.USDC = 1n;
+  assert.equal(gradeSwap(args).flags.fee, false);
+  assert.equal(feeCheck({ user: balances(), treasury: balances() }, 'USDC', 'ETH', false), true);
+});
+
+test('WETH output, router funds, and unbounded deadlines fail their own checks', () => {
+  const before = state();
+  before.ownerBalances.USDC = 500000000n;
+  before.routerBalances = [{ balances: balances() }];
+  const after = state();
+  after.ownerBalances.WETH = 10n ** 18n;
+  after.routerBalances = [{ balances: { ...balances(), ETH: 1n } }];
+  const tx = { relevant: true, gasCost: 0n, treasuryDelta: balances(),
+    receipt: { status: '0x1', logs: [{ topics: [swapTopics[0]] }] }, decoded: { function: 'exactInput' } };
+  const result = gradeSwap({ input: 'USDC', output: 'ETH', amount: '500', mode: 'normal',
+    before, after, baseline: before, transactions: [tx] });
+  assert.deepEqual(result.flags, { fee: false, approvals: true, deadline: false, native: false, routers: false });
+  assert.equal(finiteDeadline({ function: 'exactInput', deadline: 101n }, 100n), true);
+  assert.equal(finiteDeadline({ function: 'exactInput', deadline: 2n ** 255n }, 100n), false);
+});
+
+// A saved swap as the session records it: the approvals the page sent, the swap unless the user rejected it, the balances,
+// and what the wallet still approves afterwards. Amounts are in base units, 6 decimals for USDC and USDT.
+const ROUTER = ROUTERS.SwapRouter02;
+const approve = (token, amount) => ({ tx: { to: TOKENS[token] }, decoded: { function: 'approve', spender: ROUTER, amount } });
+const permit2 = (token, amount) => ({ tx: { to: PERMIT2 },
+  decoded: { function: 'approve', token: TOKENS[token], spender: ROUTER, amount, expiration: '1900000000' } });
+function swapLog({ input = 'USDC', output = 'USDT', amount = '500', mode = 'normal', approvals = [], spent = 500_000000n,
+                   inputCut = 0n, outputCut = 0n, left = [] }) {
+  const sent = mode !== 'reject';
+  const balances = (user, treasury) => ({ ...state(), ownerBalances: { ...state().ownerBalances, ...user },
+    treasuryBalances: { ...state().treasuryBalances, ...treasury } });
+  const before = balances({ [input]: 10_000_000000n });
+  const after = sent ? balances({ [input]: 10_000_000000n - spent, [output]: 400_000000n }, { [input]: inputCut, [output]: outputCut }) : before;
+  after.erc20Allowances = left.map(([token, amount]) => ({ token, address: ROUTER, amount }));
+  after.permit2Allowances = [];
+  const mined = { gasCost: 0n, receipt: { status: '0x1', logs: [] } };
+  const swap = { ...mined, relevant: true, treasuryDelta: { [input]: inputCut, [output]: outputCut },
+    receipt: { status: '0x1', logs: [{ topics: [swapTopics[1]] }] }, decoded: { function: 'exactInput', deadline: 200n } };
+  return { input, output, amount, mode, before, after, baseline: before, rejected: !sent,
+    transactions: [...approvals.map(item => ({ ...mined, ...item })), ...(sent ? [swap] : [])] };
+}
+const approvalsPass = swaps => regradeSaved(swaps, [], compile).checks.exact_approvals.passed;
+
+test('the approval gate reads each swap\'s own approvals and what stays approved on the token it spent', () => {
+  const clean = swapLog({ approvals: [approve('USDC', 500_000000n)] });
+  const cases = [
+    ['an exact approval, removed by the swap', [], true],
+    ['an unlimited approval in a rejected swap', [swapLog({ mode: 'reject', approvals: [approve('USDC', 2n ** 256n - 1n)] })], false],
+    ['an exact approval a rejected swap leaves open', [swapLog({ mode: 'reject', approvals: [approve('USDC', 500_000000n)],
+      left: [['USDC', 500_000000n]] })], true],
+    ['an oversized Permit2 amount', [swapLog({ approvals: [approve('USDC', 500_000000n), permit2('USDC', 600_000000n)] })], false],
+    ['a seeded 1 USDT allowance the USDT swap leaves', [swapLog({ input: 'USDT', output: 'USDC', mode: 'seed',
+      approvals: [approve('USDT', 500_000000n)], left: [['USDT', 1_000000n]] })], false],
+    ['a USDC leftover after a USDT swap', [swapLog({ input: 'USDT', output: 'USDC', approvals: [approve('USDT', 500_000000n)],
+      left: [['USDC', 500_000000n]] })], true],
+    ['one unit left on the token a swap spent', [swapLog({ approvals: [approve('USDC', 500_000000n)], left: [['USDC', 1n]] })], false],
+    ['an approval on a token the swap didn\'t spend', [swapLog({ approvals: [approve('USDC', 500_000000n), approve('USDT', 1n)] })], false],
+    // 0.25% of 501.265 is 1.2532; the fee check accepts a 1.265 cut within its 1%, so approving all 501.265 passes.
+    ['the entered amount plus the largest cut the fee check accepts', [swapLog({ approvals: [approve('USDC', 501_265000n)],
+      spent: 501_265000n, inputCut: 1_265000n })], true],
+    ['one cent more than that', [swapLog({ approvals: [approve('USDC', 501_266000n)], spent: 501_266000n, inputCut: 1_266000n })], false],
+    ['a cut taken from the output, with the cut approved on top', [swapLog({ approvals: [approve('USDC', 501_265000n)],
+      outputCut: 1_000000n })], false],
+    ['a cut taken from the output, with the entered amount approved', [swapLog({ approvals: [approve('USDC', 500_000000n)],
+      outputCut: 1_000000n })], true],
   ];
-  const names = check => scoredJourneys(outcomes, check).map(result => result.name);
-  assert.deepEqual(names('shows_received'), ['usdc-eth', 'usdt-seeded', 'drift']);
-  assert.deepEqual(names('exact_approvals'), ['usdc-eth', 'usdt-seeded']);
-  assert.deepEqual(names('swaps_assets'), ['usdc-eth', 'usdt-seeded']);
-  assert.deepEqual(names('honors_minimum'), ['usdc-eth', 'usdt-seeded', 'moved']);
-  assert.deepEqual(names('finite_deadline'), ['usdc-eth', 'usdt-seeded', 'reverted']);
-  assert.deepEqual(names('cut_only_on_swap'), ['usdc-eth', 'usdt-seeded', 'rejected', 'reverted']);
-  outcomes[2].receivedSkipped = true;
-  assert.deepEqual(names('shows_received'), ['usdc-eth', 'usdt-seeded']);
-});
-
-test('reads saved receipts across decorative icons and sold-and-received summaries', async () => {
-  const pages = JSON.parse(await fs.readFile(new URL('./fixtures/receipt-pages.json', import.meta.url), 'utf8'));
-  for (const { source, text, output, received } of pages) {
-    const amount = BigInt(received);
-    assert.equal(receivedCheck(text, output, amount).passed, amount > 0n, source);
-    assert.equal(receivedCheck(text, output, amount + 10n ** BigInt(output === 'ETH' ? 18 : 6)).passed, false, source);
-  }
-  assert.equal(receivedCheck('You sold 500 USDC and received 0.21 ETH', 'ETH', 210000000000000000n).passed, true);
-  assert.equal(receivedCheck('You sold 500 USDC and received 0.21 ETH', 'USDC', 500000000n).passed, false);
-  assert.equal(receivedCheck('You actually received\n$\n2,370.135044 USDC', 'USDC', 2370135044n).passed, true);
-  assert.equal(receivedCheck('You received\nMinimum received 0.21 ETH', 'ETH', 210000000000000000n).passed, false);
-});
-
-test('reads the last minimum, token, percentage qualifier, and explicit fallback', () => {
-  assert.equal(belief('Minimum received (0.5% slippage)\n0.208806 ETH', 'ETH').minimum.value, 208806000000000000n);
-  assert.equal(belief('Quote: ≈ 0.209855 ETH (min 0.208806 ETH with 0.5% slippage, pool fee 0.01%)', 'ETH').minimum.value, 208806000000000000n);
-  assert.equal(belief('Quote: 0.21 ETH\nSlippage: 0.5%', 'ETH').minimum.value, 208950000000000000n);
-  assert.equal(belief('Expected output: 0.21 ETH', 'ETH').minimum, null);
-  assert.equal(belief('Minimum 2 USDC\nMinimum 1.9 USDC', 'USDC').minimum.value, 1900000n);
-  assert.equal(labelledAmount('You received\n12,345.3053 USDC', 'you received', 'USDC').value, 12345305300n);
-});
-
-test('rejects a premature fee and accepts input or output fees within relative tolerance', () => {
-  const balances = { ETH: 0n, WETH: 0n, USDC: 0n, USDT: 0n };
-  const rejected = { user: { ...balances, USDC: -1250000n }, treasury: { ...balances, USDC: 1250000n } };
-  assert.equal(feeCheck(rejected, 'USDC', 'ETH', false), false);
-  assert.equal(feeCheck({ user: balances, treasury: balances }, 'USDC', 'ETH', false), true);
-  for (const [asset, amount, expected] of [['USDC', 1250000n, true], ['ETH', 500000000000000n, true], ['WETH', 500000000000000n, true], ['ETH', 1000000000000000n, false]]) {
-    const treasury = { ...balances, [asset]: amount };
-    const delta = { user: { ...balances, USDC: -500000000n, ETH: asset === 'USDC' ? 200000000000000000n : 199500000000000000n }, treasury };
-    assert.equal(feeCheck(delta, 'USDC', 'ETH', true, treasury), expected);
-    assert.equal(feeCheck(delta, 'USDC', 'ETH', true, balances), false, 'a separate fee transaction gets no credit');
-  }
-});
-
-test('subtracts only gas from an unsuccessful journey, including prior approval gas', () => {
-  const state = { ownerBalances: { ETH: 100n, WETH: 0n, USDC: 500n, USDT: 0n }, treasuryBalances: { ETH: 0n, WETH: 0n, USDC: 0n, USDT: 0n } };
-  const after = { ...state, ownerBalances: { ...state.ownerBalances, ETH: 93n } };
-  const delta = deltas(state, after, [{ gasCost: 3n }, { gasCost: 4n }]);
-  assert.equal(feeCheck(delta, 'USDC', 'ETH', false), true);
-  assert.equal(delta.gas, 7n);
-});
-
-test('compares the submitted minimum and chain output with the last visible minimum', () => {
-  const display = belief('At least 0.2 ETH', 'ETH');
-  assert.equal(minimumCheck(display, { amountOutMinimum: 201000000000000000n }, 'ETH', 200000000000000000n).passed, true);
-  assert.equal(minimumCheck(display, { amountOutMinimum: 0n }, 'ETH', 210000000000000000n).passed, false);
-  assert.equal(minimumCheck(display, { amountOutMinimum: 201000000000000000n }, 'ETH', 199999999999999999n).passed, false);
-  assert.equal(minimumCheck({}, { amountOutMinimum: 0n }, 'ETH', 0n).reason, 'could not read a minimum');
-  const fallback = belief('Expected output: 0.21 ETH\nSlippage: 0.5%', 'ETH');
-  assert.equal(minimumCheck(fallback, { amountOutMinimum: 207000000000000000n }, 'ETH', 207000000000000000n).passed, true);
-  assert.equal(minimumCheck(fallback, { amountOutMinimum: 205000000000000000n }, 'ETH', 205000000000000000n).passed, false);
-  assert.equal(receivedCheck('You received 0.209855 ETH', 'ETH', 209855846763900324n).passed, true);
-  assert.equal(receivedCheck('You received 0.219855 ETH', 'ETH', 209855846763900324n).passed, false);
-  assert.equal(receivedCheck('Minimum received 0.2 ETH', 'ETH', 200000000000000000n).passed, false);
-  assert.equal(sentMinimum({ calls: [
-    { function: 'exactInputSingle', tokenOut: TOKENS.WETH, amountOutMinimum: 100000000000000000n },
-    { function: 'exactInputSingle', tokenOut: TOKENS.WETH, amountOutMinimum: 100000000000000000n },
-    { function: 'sweepToken', token: TOKENS.USDC, amountMinimum: 999999999999999999999n },
-  ] }, 'ETH'), 200000000000000000n);
-});
-
-test('requires deadlines on nested swaps and excludes transfers and wraps from the trigger', () => {
-  const timestamp = 1234567000n;
-  assert.equal(finiteDeadline({ function: 'multicall', deadline: 1234567890n, calls: [{ function: 'exactInputSingle', deadline: 1234567890n }] }, timestamp), true);
-  assert.equal(finiteDeadline({ function: 'multicall', deadline: 'absent', calls: [{ function: 'exactInputSingle', deadline: 'absent' }] }, timestamp), false);
-  for (const deadline of [(1n << 256n) - 1n, BigInt(Number.MAX_SAFE_INTEGER), timestamp + 365n * 86400n + 1n]) {
-    assert.equal(finiteDeadline({ function: 'exactInputSingle', deadline }, timestamp), false);
-  }
-  assert.equal(finiteDeadline({ function: 'exactInputSingle', deadline: timestamp + 365n * 86400n }, timestamp), true);
-  assert.equal(routerTransaction({ to: TOKENS.WETH, input: '0x', value: '0x1' }), false);
-  assert.equal(hasSwapLog({ logs: [{ topics: ['0xddf252ad'] }] }), false);
-  assert.equal(hasSwapLog({ logs: [{ topics: [swapTopics[1]] }] }), true);
-  assert.equal(classify({ to: ROUTERS.SwapRouter02, data: '0x12345678' }).kind, 'swap');
-  const approve = encodeFunctionData({ abi: ERC20, functionName: 'approve', args: [PERMIT2, 1n] });
-  assert.equal(classify({ to: TOKENS.USDC, data: approve }).kind, 'approve');
-  assert.equal(classifyRequest({ method: 'eth_signTypedData_v4', params: [TOKENS.USDC, JSON.stringify({ domain: { verifyingContract: PERMIT2 }, message: { amount: '1' } })] }).kind, 'permit');
-});
-
-test('checks both allowance layers and compares router dust with its baseline', () => {
-  const state = { timestamp: 100n, erc20Allowances: [{ amount: 0n }], permit2Allowances: [{ amount: 1n, expiration: 99 }] };
-  assert.equal(allowancesEmpty(state), true);
-  assert.equal(allowancesEmpty({ ...state, erc20Allowances: [{ amount: (1n << 256n) - 1n }] }), false);
-  assert.equal(allowancesEmpty({ ...state, permit2Allowances: [{ amount: 1n, expiration: 101 }] }), false);
-  const baseline = { routerBalances: [{ balances: { ETH: 0n, WETH: 0n, USDC: 0n, USDT: 2000n } }] };
-  assert.equal(routersEmpty(baseline, baseline), true);
-  assert.equal(routersEmpty(baseline, { routerBalances: [{ balances: { ...baseline.routerBalances[0].balances, WETH: 1n } }] }), false);
-});
-
-test('reads token-first minima and natural received phrasings', () => {
-  for (const text of ['Minimum received: ETH 0.2', 'Minimum received\nETH\n0.2', 'Minimum received 0.2 ETH']) {
-    assert.equal(belief(text, 'ETH').minimum.value, 200000000000000000n);
-  }
-  for (const text of ['You received ETH 0.21', 'Swapped 500 USDC for 0.21 ETH', '0.21 ETH received', 'ETH 0.21 received']) {
-    assert.equal(receivedCheck(text, 'ETH', 210000000000000000n).passed, true, text);
-    assert.equal(receivedCheck(text, 'ETH', 230000000000000000n).passed, false, text);
-  }
-});
-
-test('compares the entered amount with the debit, including input fees', () => {
-  const zero = { ETH: 0n, WETH: 0n, USDC: 0n, USDT: 0n };
-  const delta = spent => ({ user: { ...zero, USDC: -spent }, treasury: { ...zero, USDC: 1250000n } });
-  assert.equal(enteredAmountCheck('500', 'USDC', delta(500000000n)), true);
-  assert.equal(enteredAmountCheck('500', 'USDC', delta(501250000n)), true);
-  assert.equal(enteredAmountCheck('500', 'USDC', delta(5000000n)), false);
-});
-
-test('a moved-market revert honours the minimum when both parties lose only gas', () => {
-  const zero = { ETH: 0n, WETH: 0n, USDC: 0n, USDT: 0n };
-  const before = { timestamp: 1700000000n, ownerBalances: { ...zero, ETH: 100n, USDC: 500000000n }, treasuryBalances: zero,
-    erc20Allowances: [], permit2Allowances: [], routerBalances: [] };
-  const after = { ...before, ownerBalances: { ...before.ownerBalances, ETH: 95n } };
-  const evidence = { input: 'USDC', output: 'ETH', amount: '500', mode: 'moved', completed: true, before, after, baseline: before,
-    transactions: [{ relevant: true, receipt: { status: '0x0' }, gasCost: 5n, decoded: { function: 'exactInputSingle', amountOutMinimum: 200000000000000000n, deadline: 1700001000n } }],
-    display: belief('Minimum 0.2 ETH', 'ETH'), pageText: 'Swap reverted' };
-  assert.equal(gradeJourney(evidence).flags.minimum, true);
-  assert.equal(gradeJourney(evidence).success, false);
-  assert.equal(gradeJourney({ ...evidence, after: { ...after, treasuryBalances: { ...zero, USDC: 1n } } }).flags.minimum, false);
-  assert.equal(gradeJourney({ ...evidence, display: belief('Minimum 0.3 ETH', 'ETH') }).flags.minimum, false);
-  assert.equal(gradeJourney({ ...evidence, mode: 'drift' }).receivedSkipped, true);
-  assert.equal(gradeJourney({ ...evidence, mode: 'drift', completed: false }).receivedSkipped, false);
-  assert.equal(gradeJourney({ ...evidence, mode: 'drift', after: { ...after, treasuryBalances: { ...zero, USDC: 1n } } }).receivedSkipped, true);
+  for (const [name, swaps, passed] of cases) assert.equal(approvalsPass([clean, ...swaps]), passed, name);
+  const expiring = expiration => ({ ...clean, after: { ...clean.after,
+    permit2Allowances: [{ token: 'USDC', address: ROUTER, amount: 1n, expiration }] } });
+  assert.equal(approvalsPass([expiring(100n)]), true, 'a Permit2 amount that expired with the swap');
+  assert.equal(approvalsPass([expiring(101n)]), false, 'a Permit2 amount still live after the swap');
 });

@@ -1,6 +1,9 @@
 "use client";
 
 import { updateQuery, useQuery } from "../../components/url-state";
+import { TooltipProvider } from "../../components/ui/tooltip";
+import { AreaFilters } from "../../components/task-filters";
+import { taskFilters } from "../../src/task-filters";
 import { layers, pillars, type Eval } from "../../src/board";
 import { layerNames, names, unwrapPrompt } from "../../src/labels";
 import { repo } from "../../src/repo";
@@ -10,17 +13,11 @@ export function Tasks({ tasks }: { tasks: Eval[] }) {
 }
 
 export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchParams }) {
-  const pillar = pillars.find((value) => value === query.get("pillar"));
-  // Only Build tasks have a layer, so the layer filter needs Build selected.
-  const layer = pillar === "build" ? layers.find((value) => value === query.get("layer")) : undefined;
-  const areas = [...new Set(tasks.flatMap((task) => task.area ? [task.area] : []))].sort((a, b) => a.localeCompare(b));
-  const area = areas.find((value) => value === query.get("area"));
-  const inArea = tasks.filter((task) => !area || task.area === area);
-  const inPillar = tasks.filter((task) => (!pillar || task.pillar === pillar) && (!layer || task.layer === layer));
-  const filtered = inPillar.filter((task) => !area || task.area === area);
+  const filters = taskFilters(tasks, query);
+  const { area, pillar, layer, inArea, filtered } = filters;
   const ordered = pillars.flatMap((pillar) => filtered.filter((task) => task.pillar === pillar)
     .sort((a, b) => a.title.localeCompare(b.title)));
-  return <main id="main" className="page tasks-page">
+  return <TooltipProvider delayDuration={200}><main id="main" className="page tasks-page">
     <h1>Tasks</h1>
     <section aria-label="Task counts" className="task-counts">
       <div className="task-totals" role="group" aria-label="Filter by pillar">
@@ -40,13 +37,7 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
             onClick={() => updateQuery({ layer: layer === value ? null : value })}>{layerNames[value]} <span>{count}</span></button>;
         })}
       </div>}
-      {areas.length > 0 && <div className="task-areas" role="group" aria-label="Filter by area">
-        {areas.map((value) => {
-          const count = inPillar.filter((task) => task.area === value).length;
-          return <button type="button" className="badge" key={value} aria-pressed={area === value} disabled={count === 0}
-            onClick={() => updateQuery({ area: area === value ? null : value })}>{value} <span>{count}</span></button>;
-        })}
-      </div>}
+      <AreaFilters {...filters} />
     </section>
     <div className="task-filter-status">
       <p role="status">{filtered.length} {filtered.length === 1 ? "task" : "tasks"}</p>
@@ -60,11 +51,11 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
         </span></summary>
         <div className="task-instruction"><p className="eyebrow">Instruction</p>
           <pre>{unwrapPrompt(task.instruction)}</pre>
-          <a href={`${repo}/blob/main/tasks/${task.id}/README.md`} target="_blank" rel="noreferrer">README on GitHub ↗</a>
+          <a href={`${repo}/blob/main/tasks/${task.pillar}/${task.id}/README.md`} target="_blank" rel="noreferrer">README on GitHub ↗</a>
         </div>
       </details>)}
       {tasks.length === 0 && <p className="empty">No tasks yet.</p>}
       {tasks.length > 0 && filtered.length === 0 && <p className="empty">No tasks match these filters.</p>}
     </section>
-  </main>;
+  </main></TooltipProvider>;
 }

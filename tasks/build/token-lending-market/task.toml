@@ -9,7 +9,17 @@ keywords = ["ethereum", "solidity", "lending"]
 
 [metadata]
 pillar = "build"
+area = "Lending"
+layer = "contracts"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_marketWorksAndBooksBalance = "gate"
+test_interestChargedBeforeTheAction = "judgment"
+test_strayTokensChangeNothing = "judgment"
+test_roundingFavoursMarket = "judgment"
+test_liquidationFinishes = "gate"
+test_badDebtWrittenOffAgainstLenders = "judgment"
 
 [verifier]
 environment_mode = "separate"

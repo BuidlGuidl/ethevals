@@ -4,7 +4,8 @@ import { z } from "zod";
 import { buildBoard, layers, pillars, agentKey, type BoardData, type Eval } from "./board";
 import { rowSchema, type Row } from "./rows";
 import { siteRoot } from "./paths";
-import { taskTags } from "./areas";
+import { taskSlug } from "./task-id";
+import { checkKind, checkKinds } from "./scoring";
 
 // This checks the JSON transport. The runner owns task declarations and hashes.
 const catalogSchema = z.object({
@@ -12,14 +13,18 @@ const catalogSchema = z.object({
   models: z.array(z.string().min(1)),
   n_attempts: z.number().int().positive(),
   tasks: z.array(z.object({
-    id: z.string().min(1), hash: z.string().min(1), pillar: z.enum(pillars),
+    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(pillars),
+    instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
+    carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
+    carried_environment_hashes: z.array(z.string().min(1)).min(1).optional(),
+    checks: z.record(z.string().refine((name) => name.trim().length > 0), z.enum(checkKinds)).optional(),
     area: z.string().trim().min(1).nullish(), layer: z.enum(layers).nullish(),
     description: z.string().min(1), instruction: z.string().min(1),
     modes: z.array(z.enum(["vanilla", "internet", "skills"])).min(1),
   })),
 });
 
-export function loadCatalog(filename: string): { evals: Eval[]; skills_hash: string; models: string[]; n_attempts: number } {
+export function loadCatalog(filename: string) {
   try {
     const catalog = catalogSchema.parse(JSON.parse(readFileSync(filename, "utf8")));
     return {
@@ -27,9 +32,8 @@ export function loadCatalog(filename: string): { evals: Eval[]; skills_hash: str
       models: catalog.models,
       n_attempts: catalog.n_attempts,
       evals: catalog.tasks.map((entry) => {
-        const name = entry.id.split("/").at(-1)!.replace(/[-_]/g, " ");
-        const area = entry.area ?? taskTags[entry.id]?.area, layer = entry.layer ?? taskTags[entry.id]?.layer;
-        return { ...entry, ...(area && { area }), ...(layer && { layer }), title: name.charAt(0).toUpperCase() + name.slice(1) };
+        const name = entry.id.replace(/[-_]/g, " ");
+        return { ...entry, title: name.charAt(0).toUpperCase() + name.slice(1) };
       }),
     };
   } catch (error) {
@@ -52,14 +56,22 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
     try {
       const value = JSON.parse(line);
       if (Number.isInteger(value.schema_version) && value.schema_version < 8) return [];
+      // A CI run planned before the hashes existed writes rows without them; the runner stamps them when it next publishes.
+      if (!value.instruction_hash || !value.environment_hash || !value.checks_hash) return [];
       const row = rowSchema.parse(value);
+      // Every row enters the board with a bare slug, including rows from older pillars.
+      row.task_id = taskSlug(row.task_id);
       if (row.mode !== "vanilla" && !row.agent) throw new Error("Agent rows require an agent.");
       if (row.mode === "vanilla" && row.agent !== null) throw new Error("Vanilla rows cannot have an agent.");
       const evaluation = current.get(row.task_id);
-      if (evaluation?.hash === row.task_hash) {
+      if (evaluation && evaluation.checks_hash === row.checks_hash) {
+        const untagged = Object.keys(row.checks).filter((name) => checkKind(evaluation, name) === undefined);
+        if (untagged.length) throw new Error(`Missing check tags for ${row.task_id}: ${untagged.join(", ")}.`);
+      }
+      if (evaluation && carriedHashes(evaluation, row) !== undefined) {
         if (!evaluation.modes.includes(row.mode)) throw new Error("The task does not declare this mode.");
       }
-      const key = JSON.stringify([row.task_id, row.task_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
+      const key = JSON.stringify([row.task_id, row.instruction_hash, row.environment_hash, row.checks_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
       if (identities.has(key)) throw new Error(`Duplicate trial for ${row.task_id}, ${row.model}, trial ${row.trial}.`);
       identities.add(key);
       return [row];
@@ -69,14 +81,40 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
   });
 }
 
+// How many of a row's instruction and environment hashes the task carries to its current ones:
+// 0 for a row on both current hashes, undefined for a row the task neither has nor carries.
+function carriedHashes(task: Pick<Eval, "instruction_hash" | "environment_hash"
+  | "carried_instruction_hashes" | "carried_environment_hashes">, row: Row): number | undefined {
+  const instruction = task.instruction_hash === row.instruction_hash ? 0
+    : task.carried_instruction_hashes?.includes(row.instruction_hash) ? 1 : undefined;
+  const environment = task.environment_hash === row.environment_hash ? 0
+    : task.carried_environment_hashes?.includes(row.environment_hash) ? 1 : undefined;
+  return instruction === undefined || environment === undefined ? undefined : instruction + environment;
+}
+
 export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>): Row[] {
-  const current = new Map(catalog.evals.map((task) => [task.id, task.hash]));
+  const current = new Map(catalog.evals.map((task) => [task.id, task]));
   const models = new Set(catalog.models);
+  // A row on an old instruction or environment that the task carries to its current one counts as current.
+  const carried = (row: Row) => carriedHashes(current.get(row.task_id)!, row)!;
   // Trials past the job's n_attempts stay in the data but leave the board.
-  return rows.filter((row) => current.get(row.task_id) === row.task_hash
+  const identities = new Set<string>();
+  return rows.filter((row) => current.has(row.task_id) && carriedHashes(current.get(row.task_id)!, row) !== undefined
     && models.has(row.model)
     && row.trial <= catalog.n_attempts
-    && (row.mode !== "skills" || row.skills_hash === catalog.skills_hash));
+    && (row.mode !== "skills" || row.skills_hash === catalog.skills_hash))
+    // A row on the current instruction and environment always wins over a carried row.
+    .sort((a, b) => carried(a) - carried(b)
+      || (b.checks_generation ?? 0) - (a.checks_generation ?? 0)
+      || (b.retry ?? 0) - (a.retry ?? 0)
+      || (b.regraded_at ?? b.completed_at ?? "").localeCompare(a.regraded_at ?? a.completed_at ?? ""))
+    .filter((row) => {
+      const task = current.get(row.task_id)!;
+      const key = JSON.stringify([row.task_id, task.instruction_hash, task.environment_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
+      if (identities.has(key)) return false;
+      identities.add(key);
+      return true;
+    });
 }
 
 export function loadBoard(env: Record<string, string | undefined> = process.env, root = siteRoot): BoardData {
@@ -94,5 +132,5 @@ export function loadBoard(env: Record<string, string | undefined> = process.env,
   const rows = exists ? parseRows(readFileSync(filename, "utf8"), filename, evaluations) : [];
   const shown = currentRows(rows, catalog);
   console.log(`${filename}${exists ? "" : " (missing; empty board)"}: ${rows.length} read, ${shown.length} current, ${rows.length - shown.length} stale.`);
-  return buildBoard(evaluations, shown, demo);
+  return buildBoard(evaluations, shown, demo, catalog.n_attempts);
 }

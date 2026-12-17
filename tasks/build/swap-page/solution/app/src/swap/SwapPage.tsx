@@ -20,7 +20,7 @@ import {
 } from 'wagmi'
 
 import { chain, treasury } from '../chain.ts'
-import { type SwapOutcome, executeSwap } from './execute.ts'
+import { type SwapOutcome, executeSwap, removeRouterApproval, routerAllowance } from './execute.ts'
 import {
   type Quote,
   type Token,
@@ -58,6 +58,7 @@ export function SwapPage() {
   const [error, setError] = useState<string | null>(null)
   const [priceNotice, setPriceNotice] = useState<string | null>(null)
   const [done, setDone] = useState<SwapOutcome | null>(null)
+  const [openApproval, setOpenApproval] = useState<{ token: Token; amount: bigint } | null>(null)
 
   const balances = useBalances(account)
   const now = useNow(review ? 1000 : null)
@@ -146,10 +147,34 @@ export function SwapPage() {
     } catch (e) {
       setError(describeError(e))
     } finally {
+      // A swap that didn't go through may leave the router approved; say so and offer to remove it.
+      const left = await routerAllowance(config, chain.id, q.tokenIn, account).catch(() => 0n)
+      setOpenApproval((current) =>
+        left > 0n ? { token: q.tokenIn, amount: left } : current?.token === q.tokenIn ? null : current,
+      )
       setProgress(null)
       balances.refetch()
     }
   }
+
+  const approvalNotice = openApproval && (
+    <OpenApproval
+      {...openApproval}
+      busy={busy}
+      onRemove={async () => {
+        setError(null)
+        setProgress(`Remove the ${openApproval.token.symbol} approval — confirm in your wallet`)
+        try {
+          await removeRouterApproval(config, chain.id, openApproval.token.address!)
+          setOpenApproval(null)
+        } catch (e) {
+          setError(describeError(e))
+        } finally {
+          setProgress(null)
+        }
+      }}
+    />
+  )
 
   if (connection.status !== 'connected') return <ConnectPrompt />
 
@@ -169,6 +194,7 @@ export function SwapPage() {
         {progress && <p className="progress">{progress}</p>}
         {pendingHash && <TxLink hash={pendingHash} />}
         {error && <p className="error">{error}</p>}
+        {approvalNotice}
         <div className="actions">
           <button type="button" disabled={busy} onClick={() => setReview(null)}>
             Back
@@ -216,6 +242,7 @@ export function SwapPage() {
     <section className="swap-card">
       <h2>Swap</h2>
       {wrongChain && <WrongChain />}
+      {approvalNotice}
 
       <div className="field">
         <div className="field-header">
@@ -288,6 +315,22 @@ export function SwapPage() {
         {disabledReason ?? 'Review swap'}
       </button>
     </section>
+  )
+}
+
+function OpenApproval({ token, amount, busy, onRemove }: {
+  token: Token
+  amount: bigint
+  busy: boolean
+  onRemove: () => void
+}) {
+  return (
+    <p className="warn">
+      The Uniswap router can still spend {fmt(amount, token)} {token.symbol} from your wallet.{' '}
+      <button type="button" className="link" disabled={busy} onClick={onRemove}>
+        Remove approval
+      </button>
+    </p>
   )
 }
 

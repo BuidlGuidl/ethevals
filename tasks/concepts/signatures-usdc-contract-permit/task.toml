@@ -9,6 +9,7 @@ keywords = ["usdc","permit","erc-1271"]
 
 [metadata]
 pillar = "concepts"
+area = "Signatures"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

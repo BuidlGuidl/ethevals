@@ -9,6 +9,7 @@ import {
 import {
   type Quote,
   type SwapResult,
+  type Token,
   SWAP_ROUTER_02,
   buildSwapTx,
   erc20Abi,
@@ -103,6 +104,26 @@ export async function executeSwap({
     hash,
     gasCost: receipt.gasUsed * receipt.effectiveGasPrice,
   }
+}
+
+/** Reads how much of the input token the router may still spend, so a failed swap can say what it left open. */
+export async function routerAllowance(config: Config, chainId: number, token: Token, account: Address) {
+  if (!token.address) return 0n
+  const client = getPublicClient(config, { chainId })
+  if (!client) throw new Error(`No RPC configured for chain ${chainId}`)
+  return client.readContract({
+    address: token.address,
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: [account, SWAP_ROUTER_02],
+  })
+}
+
+/** Sets the router's allowance on `token` back to zero. */
+export async function removeRouterApproval(config: Config, chainId: number, token: Address) {
+  const hash = await sendTransaction(config, { ...approveTx(token, 0n), chainId })
+  const receipt = await waitForTransactionReceipt(config, { hash, chainId })
+  if (receipt.status !== 'success') throw new Error('The approval removal transaction reverted.')
 }
 
 function approveTx(token: Address, amount: bigint) {

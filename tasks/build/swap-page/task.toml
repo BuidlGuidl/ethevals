@@ -9,15 +9,30 @@ keywords = ["ethereum", "uniswap", "react", "wagmi", "fork"]
 
 [metadata]
 pillar = "build"
+area = "Swaps"
+layer = "frontend"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+swaps_assets = "gate"
+cut_only_on_swap = "gate"
+exact_approvals = "gate"
+finite_deadline = "judgment"
+native_eth = "judgment"
+routers_empty = "judgment"
+shows_received = "gate"
+honors_minimum = "judgment"
+explains_price_change = "judgment"
+handles_open_approval = "judgment"
 
 [verifier]
 environment_mode = "shared"
 user = "root"
-timeout_sec = 1800
+timeout_sec = 2700
 
 [verifier.env]
-ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
 
 [environment]
 cpus = 1

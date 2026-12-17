@@ -1,18 +1,16 @@
-FROM node:22.22.0-bookworm-slim AS node
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-agent-shared:inputs-e95a8da5a40b16a8
 USER root
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 WORKDIR /workspace
-COPY --chown=agent:agent foundry.toml package.json package-lock.json /workspace/
-COPY --chown=agent:agent src /workspace/src
+COPY --chown=dev:dev foundry.toml package.json package-lock.json /workspace/
+COPY --chown=dev:dev src /workspace/src
 RUN npm ci --ignore-scripts \
-    && mkdir -p /workspace/script /workspace/test \
-    && chown -R agent:agent /workspace
-RUN mkdir /opt/deposit-verifier \
-    && cp package.json package-lock.json /opt/deposit-verifier/ \
-    && cd /opt/deposit-verifier && npm ci --ignore-scripts
+    && mkdir -p /workspace/script /workspace/test /workspace/lib \
+    && cp -R /usr/local/share/forge-std /workspace/lib/forge-std && chmod -R u+w /workspace/lib/forge-std \
+    && chown -R dev:dev /workspace
+RUN mkdir /root/deposit-verifier \
+    && cp package.json package-lock.json /root/deposit-verifier/ \
+    && cd /root/deposit-verifier && npm ci --ignore-scripts && chmod 700 /root/deposit-verifier
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
+USER dev
 ENTRYPOINT []
 CMD ["sleep", "infinity"]

@@ -1,0 +1,52 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - link "Tide" [ref=e4] [cursor=pointer]:
+      - /url: /swap
+    - navigation [ref=e5]:
+      - link "Swap" [ref=e6] [cursor=pointer]:
+        - /url: /swap
+      - button "Activity" [ref=e7] [cursor=pointer]
+    - generic [ref=e12]: Ethereum
+    - button "0x1B70…BE96" [ref=e87] [cursor=pointer]
+  - main [ref=e17]:
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Swap" [level=1] [ref=e21]
+          - generic [ref=e22]:
+            - button "Refresh quote" [ref=e23] [cursor=pointer]
+            - button "Swap settings" [ref=e29] [cursor=pointer]
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - generic [ref=e35]: You pay
+            - generic [ref=e90]:
+              - button "50%" [ref=e91] [cursor=pointer]
+              - button "Max" [ref=e292] [cursor=pointer]
+          - generic [ref=e36]:
+            - textbox "You pay" [ref=e37]:
+              - /placeholder: "0.0"
+            - button "You pay token, USDT" [ref=e355] [cursor=pointer]: USDT
+          - generic [ref=e41]:
+            - generic [ref=e42]: $0.00
+            - generic "10000" [ref=e356]: Balance 10,000
+        - button "Reverse tokens" [ref=e48] [cursor=pointer]
+        - generic [ref=e52]:
+          - generic [ref=e53]: You receive
+          - generic [ref=e55]:
+            - textbox "You receive" [ref=e56]:
+              - /placeholder: "0.0"
+            - button "You receive token, USDC" [ref=e380] [cursor=pointer]: USDC
+          - generic [ref=e60]:
+            - generic [ref=e61]: $0.00
+            - generic "14247.310022" [ref=e381]: Balance 14,247.3
+        - generic [ref=e66]:
+          - generic [ref=e67]:
+            - button "Slippage tolerance" [ref=e68] [cursor=pointer]
+            - button "0.5%" [ref=e72] [cursor=pointer]
+          - generic [ref=e75]:
+            - button "App fee" [ref=e76] [cursor=pointer]
+            - strong [ref=e80]: 0.25%
+        - button "Enter amount" [disabled] [ref=e357]
+      - generic [ref=e85]:
+        - text: Powered by
+        - strong [ref=e86]: Uniswap

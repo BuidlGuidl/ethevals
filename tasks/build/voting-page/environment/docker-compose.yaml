@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent
+    user: dev
     volumes:
       - public-context:/chain:ro
     depends_on:

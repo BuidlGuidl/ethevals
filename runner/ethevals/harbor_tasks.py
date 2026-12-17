@@ -8,17 +8,33 @@ import tomllib
 
 from rewardkit.models import JudgeTomlConfig
 
+from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.task import Task
+from harbor.models.task.verifier_mode import resolve_task_verifier_mode
 import toml
 import yaml
 
-from .checks import read_reward
+from .checks import ENTRY_CHECKS, read_reward
 from .images.tag import BUILD_INPUTS, image_tag
 from .job_config import JobSettings, load_job
+from .task_hashes import UNHASHED_METADATA
 
 AGENT_WORDS = re.compile(r"\b(?:epochs?|graders?|rubrics?|scores?|benchmarks?|evals?|being\s+tested)\b", re.IGNORECASE)
+# Match project names anywhere (including env vars like ETHEVALS_* and filenames), not only on word boundaries.
+PROJECT_WORDS = re.compile(r"ethevals|buidlguidl", re.IGNORECASE)
+# A Dockerfile names its shared base image, whose name the agent does not see.
+SHARED_IMAGE_LINE = re.compile(
+    r"^\s*FROM\s+(?:--platform=\S+\s+)?ghcr\.io/buidlguidl/ethevals-[\w:.-]+(?:\s+AS\s+\S+)?\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+RETIRED_SHARED_REPOS = {"ghcr.io/buidlguidl/ethevals-quiz"}
+DOCKER_FROM = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE | re.MULTILINE)
+DOCKER_USER = re.compile(r"^\s*USER\s+(\S+)", re.IGNORECASE | re.MULTILINE)
 SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir", "user",
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
+# Match the names that images/forge_checks.py writes when compilation fails.
+FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -54,7 +70,70 @@ def task_host_variables(path: Path) -> list[str]:
     return sorted(names)
 
 
-def lint_task(path: Path, config: JobSettings | None = None) -> None:
+def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
+    settings = path / "task.toml"
+    if path.parent.name == "concepts":
+        if "checks" in metadata:
+            raise ValueError(f"{settings}: Concepts tasks cannot declare metadata.checks")
+        return
+
+    tags = metadata.get("checks")
+    if not isinstance(tags, dict):
+        raise ValueError(f"{settings}: Build, Act and Security tasks must declare a metadata.checks table")
+    for name, tag in tags.items():
+        if not name.strip():
+            raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
+        if name in ENTRY_CHECKS:
+            raise ValueError(f"{settings}: entry check {name!r} cannot have a tag")
+        if tag not in ("gate", "judgment"):
+            raise ValueError(f"{settings}: check {name!r} must be tagged gate or judgment")
+
+    tests = path / "tests"
+    files = [file for file in tests.rglob("*") if file.is_file()]
+    forge = {name for file in files if file.name.endswith(".t.sol")
+             for name in FORGE_TEST_NAME.findall(file.read_text())}
+    known = (criteria | forge) - ENTRY_CHECKS
+    if missing := known - tags.keys():
+        raise ValueError(f"{settings}: missing check tags: {', '.join(sorted(missing))}")
+
+    # Only require an exact match for tasks that use just Forge tests or judge criteria.
+    extra = tags.keys() - known
+    if extra and known and all(file == tests / "test.sh" or file.suffix in {".sol", ".toml"} for file in files):
+        raise ValueError(f"{settings}: unknown check tags: {', '.join(sorted(extra))}")
+
+
+def lint_carry(path: Path, config: JobSettings | None = None) -> None:
+    """Fail a carry.json mapping whose target is not the task's current hash.
+
+    The planner ignores such a mapping and decides those trials again, so lint makes the author remove or update it.
+    """
+    from .regrade import read_carry, read_claim
+    from .task_hashes import task_hashes
+    read_claim(path)
+    # A judged task's checks hash includes the board's judge, as in the plan.
+    hashes = task_hashes(path, (config or load_job()).judge.identity() if task_judges(path) else None)
+    for key, mapping in read_carry(path).items():
+        current = hashes[f"{key}_hash"]
+        if stale := sorted(set(mapping.values()) - {current}):
+            raise ValueError(f"{path / 'carry.json'}: carries old trials to {key} {stale[0]}, "
+                             f"but the {key} is now {current}; remove or update the mapping")
+
+
+def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Path, Task]:
+    tasks, ids, names = {}, set(), set()
+    for path in paths:
+        task = lint_task(path, config)
+        if path.name in ids:
+            raise ValueError(f"Duplicate task ID: {path.name}")
+        if task.name in names:
+            raise ValueError(f"Duplicate task name: {task.name}")
+        ids.add(path.name)
+        names.add(task.name)
+        tasks[path] = task
+    return tasks
+
+
+def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in path.rglob("*"):
         if item.is_symlink():
             raise ValueError(f"{item}: symlinks are forbidden in task folders")
@@ -68,8 +147,12 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
+    if path.parent.name not in {"concepts", "build", "act", "security"}:
+        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or security")
     if task.config.metadata.get("pillar") != path.parent.name:
         raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
+    if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):
+        raise ValueError(f"{path / 'task.toml'}: unknown metadata keys: {', '.join(sorted(unknown))}")
     if "area" in task.config.metadata:
         area = task.config.metadata["area"]
         if not isinstance(area, str) or not area.strip():
@@ -83,14 +166,22 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
         if name in credentials:
             raise ValueError(f"{path / 'task.toml'}: {name} is a job credential; tasks cannot request it")
     judges = task_judges(path)
-    if task.config.verifier.env != ({config.judge.key_env: "${" + config.judge.key_env + "}"} if judges else {}):
-        raise ValueError(f"{path / 'task.toml'}: verifier.env must declare only the required judge key when a judge exists")
+    native = any(judge.judge.judge == "claude-code" for judge in judges.values())
+    expected = ({name: "${" + name + ":-}" for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")}
+                if native else {config.judge.key_env: "${" + config.judge.key_env + "}"} if judges else {})
+    if task.config.verifier.env != expected:
+        raise ValueError(f"{path / 'task.toml'}: verifier.env must declare both optional judge credentials for an agent judge")
     names = set()
     for file, judge in judges.items():
         verifier_files = judge.judge.files and all(
             name.startswith("/logs/verifier/") and ".." not in Path(name).parts
             and not any(char in name for char in "*?[]") for name in judge.judge.files)
-        if judge.judge.atif_trajectory != "/logs/agent/trajectory.json" and not (
+        agent_judge = judge.judge.judge == "claude-code"
+        if config.judge.program == "claude-code" and not agent_judge:
+            raise ValueError(f"{file}: the judge must use claude-code")
+        if agent_judge and (judge.judge.files or not judge.judge.cwd):
+            raise ValueError(f"{file}: an agent judge needs cwd and reads no files through the prompt")
+        if not agent_judge and judge.judge.atif_trajectory != "/logs/agent/trajectory.json" and not (
                 judge.judge.atif_trajectory is None and verifier_files):
             raise ValueError(f"{file}: the judge must read the ATIF trajectory or only files under /logs/verifier/")
         if judge.judge.guard not in {"flag", "penalize"}:
@@ -114,21 +205,62 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                 raise ValueError(f"{reward}: judge criteria and tests must contribute to all-pass reward")
             if root:
                 break
+    lint_check_tags(path, task.config.metadata, names)
+    pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
+    pin_repos = {pin.split(":")[0] for pin in pins}
+
+    def check_pins(item: Path, text: str) -> None:
+        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
+            repo = image.split(":")[0]
+            if repo in RETIRED_SHARED_REPOS:
+                raise ValueError(f"{item}: retired shared image {image}; switch to a current shared image")
+            if repo in pin_repos and image not in pins:
+                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+
+    for item in (path / "tests").rglob("*"):
+        if item.is_file() and (item.name == "Dockerfile" or item.name.endswith(".Dockerfile")):
+            check_pins(item, item.read_text())
+    mode = resolve_task_verifier_mode(task.config)
+    env_dockerfile = path / "environment/Dockerfile"
+    if env_dockerfile.is_file():
+        env_text = env_dockerfile.read_text()
+        from_matches = list(DOCKER_FROM.finditer(env_text))
+        if from_matches:
+            final_from = from_matches[-1].group(1)
+            final_repo = final_from.split(":")[0]
+            final_stage = env_text[from_matches[-1].end():]
+            if final_repo in {"ghcr.io/buidlguidl/ethevals-verifier", "ghcr.io/buidlguidl/ethevals-chain"}:
+                raise ValueError(f"{env_dockerfile}: agent environment must not use {final_repo} as its final stage")
+            if mode == VerifierEnvironmentMode.SHARED and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                raise ValueError(f"{env_dockerfile}: shared-mode task must use ethevals-agent-shared, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo == "ghcr.io/buidlguidl/ethevals-agent-shared":
+                raise ValueError(f"{env_dockerfile}: separate-mode task must use ethevals-agent or ethevals-agent-foundry, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                verifier_df = path / "tests/Dockerfile"
+                if not verifier_df.is_file():
+                    raise ValueError(f"{path}: separate-mode task using {final_repo} must provide tests/Dockerfile")
+                v_from = list(DOCKER_FROM.finditer(verifier_df.read_text()))
+                if not v_from or v_from[-1].group(1).split(":")[0] != "ghcr.io/buidlguidl/ethevals-verifier":
+                    raise ValueError(f"{verifier_df}: separate-mode verifier must build from ethevals-verifier")
+            users = DOCKER_USER.findall(final_stage)
+            if users and users[-1] != "dev":
+                raise ValueError(f"{env_dockerfile}: agent environment final stage must end with USER dev, not USER {users[-1]}")
     visible = [path / "instruction.md", *(path / "environment").rglob("*")]
     for item in visible:
         if not item.is_file():
             continue
+        rel = item.relative_to(path).as_posix()
+        if match := PROJECT_WORDS.search(rel):
+            raise ValueError(f"{item}: agent-visible path contains forbidden word {match.group()!r}")
         try:
             text = item.read_text()
         except UnicodeDecodeError:
             continue
-        if match := AGENT_WORDS.search(text):
+        dockerfile = item.name == "Dockerfile" or item.name.endswith(".Dockerfile")
+        words = SHARED_IMAGE_LINE.sub("", text) if dockerfile else text
+        if match := (AGENT_WORDS.search(words) or PROJECT_WORDS.search(words)):
             raise ValueError(f"{item}: agent-visible text contains forbidden word {match.group()!r}")
-        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
-            pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
-            repositories = {pin.split(":")[0] for pin in pins}
-            if image.split(":")[0] in repositories and image not in pins:
-                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+        check_pins(item, text)
     for compose in path.rglob("*compose.y*ml"):
         document = yaml.safe_load(compose.read_text())
 
@@ -174,9 +306,27 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                 kind = "volume" if isinstance(volume, str) else volume.get("type")
                 if kind != "volume" or source not in volumes:
                     raise ValueError(f"{compose}: service {name}: host mounts are forbidden; use a declared named volume")
+    return task
 
 
-async def free_check(paths: list[Path], output: Path) -> None:
+def free_check_batches(paths: list[Path], concurrency: int) -> dict[int, list[Path]]:
+    """Group small tasks together. A chain alone can need 7 GiB."""
+    if concurrency == 1:
+        return {1: paths}
+    batches = {}
+    for path in paths:
+        config = Task(path).config
+        env = config.environment
+        small = (env.cpus is not None and 0 < env.cpus <= 1
+                 and env.memory_mb is not None and 0 < env.memory_mb <= 2048
+                 and not (path / "environment/docker-compose.yaml").exists()
+                 and not (path / "tests/docker-compose.yaml").exists()
+                 and not config.steps and config.verifier.environment is None)
+        batches.setdefault(concurrency if small else 1, []).append(path)
+    return batches
+
+
+async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -> None:
     from harbor.job import Job
     from harbor.models.job.config import JobConfig
 
@@ -192,13 +342,19 @@ async def free_check(paths: list[Path], output: Path) -> None:
     if not available:
         return
     originals = {}
+    tags = {}
+    criteria = {}
     for path in available:
         staged = output / "tasks" / path.parent.name / path.name
         shutil.copytree(path, staged)
         originals[staged.resolve()] = path
+        if path.parent.name != "concepts":
+            tags[path] = Task(staged).config.metadata["checks"]
         judges = task_judges(staged)
+        # Criteria never run here, so remember their names before the judge files go.
+        criteria[path] = {item.name for judge in judges.values() for item in judge.criterion}
         if judges:
-            print(f"{path}: criteria skipped in the free check; the judge needs a paid API call.", flush=True)
+            print(f"{path}: criteria skipped in the free check; the judge needs a model call.", flush=True)
             for file in judges:
                 file.unlink()
             for reward in (staged / "tests").rglob("reward.toml"):
@@ -208,21 +364,26 @@ async def free_check(paths: list[Path], output: Path) -> None:
                 if reward.parent != staged / "tests" and not any(reward.parent.rglob("*.py")):
                     document.pop("reward", None)
                 reward.write_text(toml.dumps(document))
-    paths = list(originals)
+    batches = free_check_batches(list(originals), concurrency)
+    judge_key = load_job().judge.key_env
     names = {}
     for agent, expected in (("oracle", True), ("nop", False)):
-        config = JobConfig(
-            job_name=agent, jobs_dir=output, n_concurrent_trials=1, quiet=True,
-            agents=[{"name": agent, "override_timeout_sec": 1200}],
-            verifier={"env": {load_job().judge.key_env: ""}},
-            environment={"type": "docker"},
-            tasks=[{"path": path.resolve()} for path in paths],
-        )
-        job = await Job.create(config)
-        await job.run()
-        results = sorted((output / agent).glob("*/result.json"))
-        if len(results) != len(paths):
-            raise ValueError(f"{output / agent}: expected {len(paths)} trial results, found {len(results)}")
+        results = []
+        for limit, batch in batches.items():
+            name = f"{agent}-serial" if limit == 1 and len(batches) > 1 else agent
+            config = JobConfig(
+                job_name=name, jobs_dir=output, n_concurrent_trials=limit, quiet=True,
+                agents=[{"name": agent, "override_timeout_sec": 1200}],
+                verifier={"env": {judge_key: ""}},
+                environment={"import_path": TRIAL_DOCKER},
+                tasks=[{"path": path} for path in batch],
+            )
+            job = await Job.create(config)
+            await job.run()
+            files = sorted((output / name).glob("*/result.json"))
+            if len(files) != len(batch):
+                raise ValueError(f"{output / name}: expected {len(batch)} trial results, found {len(files)}")
+            results.extend(files)
         for result_path in results:
             result = json.loads(result_path.read_text())
             if result.get("exception_info"):
@@ -230,6 +391,10 @@ async def free_check(paths: list[Path], output: Path) -> None:
             rewards, checks = read_reward(result_path.parent / "verifier")
             checks_path = result_path.parent / "verifier/reward-details.json"
             path = originals[Path(result["config"]["task"]["path"]).resolve()]
+            if path in tags and (missing := checks.keys() - ENTRY_CHECKS - tags[path].keys()):
+                raise ValueError(f"{checks_path}: {path}: missing check tags: {', '.join(sorted(missing))}")
+            if path in tags and (unknown := tags[path].keys() - checks.keys() - criteria[path]):
+                raise ValueError(f"{checks_path}: {path}: unknown check tags: {', '.join(sorted(unknown))}")
             if expected:
                 names[path] = set(checks)
             elif set(checks) != names.get(path):
@@ -238,4 +403,8 @@ async def free_check(paths: list[Path], output: Path) -> None:
             saved = (result.get("verifier_result") or {}).get("rewards")
             if saved != rewards or rewards["reward"] != int(expected) or passed != expected:
                 raise ValueError(f"{result_path}: {agent} run must give reward {int(expected)} with matching checks")
+            if not expected and path in tags and not any(
+                    not check["passed"] and (name in ENTRY_CHECKS or tags[path].get(name) == "gate")
+                    for name, check in checks.items()):
+                raise ValueError(f"{checks_path}: {path}: the nop run must fail a gate check or an entry check")
             print(f"{path}: {agent} reward {int(expected)}; checks: {checks_path}")

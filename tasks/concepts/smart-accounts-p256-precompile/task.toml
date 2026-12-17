@@ -9,6 +9,7 @@ keywords = ["p256","precompile","eip-7951"]
 
 [metadata]
 pillar = "concepts"
+area = "Smart accounts"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]

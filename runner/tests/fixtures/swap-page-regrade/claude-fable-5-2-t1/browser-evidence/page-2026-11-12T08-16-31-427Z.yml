@@ -1,0 +1,65 @@
+- generic [ref=e2]:
+  - navigation [ref=e3]:
+    - link "Wallet" [ref=e4] [cursor=pointer]:
+      - /url: "#/"
+    - link "Swap" [ref=e5] [cursor=pointer]:
+      - /url: "#/swap"
+  - generic [ref=e7]:
+    - heading "Swap" [level=2] [ref=e8]
+    - paragraph [ref=e33]: "Connected: 0x24FB…8B4D"
+    - paragraph [ref=e586]:
+      - text: The Uniswap router is still approved to spend
+      - generic "500 USDC" [ref=e587]
+      - text: from your wallet.
+      - button "Revoke" [ref=e588]
+    - generic [ref=e593]:
+      - generic [ref=e594]:
+        - generic [ref=e595]: You pay
+        - generic [ref=e596]:
+          - textbox "You pay" [active] [ref=e597]:
+            - /placeholder: "0.0"
+            - text: "500"
+          - combobox "Token to pay" [ref=e598]:
+            - option "ETH"
+            - option "USDC" [selected]
+            - option "USDT"
+        - generic [ref=e599]:
+          - text: "Balance:"
+          - generic "16240.03422 USDC" [ref=e600]: 16,240.03422 USDC
+          - button "Max" [ref=e601] [cursor=pointer]
+      - button "Switch tokens" [ref=e602]: ↓↑
+      - generic [ref=e603]:
+        - generic [ref=e604]: You receive (estimated)
+        - generic [ref=e605]:
+          - textbox "You receive (estimated)" [ref=e606]:
+            - /placeholder: "0.0"
+            - text: "0.205153"
+          - combobox "Token to receive" [ref=e607]:
+            - option "ETH" [selected]
+            - option "USDC"
+            - option "USDT"
+        - generic [ref=e608]:
+          - text: "Balance:"
+          - generic "8.209855846763900324 ETH" [ref=e609]: 8.209855 ETH
+      - generic [ref=e610]:
+        - generic [ref=e611]: Slippage tolerance
+        - generic [ref=e612]:
+          - button "0.1%" [ref=e613]
+          - button "0.5%" [pressed] [ref=e614]
+          - button "1%" [ref=e615]
+          - textbox "Custom slippage tolerance in percent" [ref=e616]:
+            - /placeholder: Custom %
+      - generic [ref=e617]:
+        - term [ref=e618]: Rate
+        - definition [ref=e619]:
+          - text: 1 USDC ≈
+          - generic "0.000410306493549361 ETH" [ref=e620]: 0.00041 ETH
+        - term [ref=e621]: Minimum you receive (0.5% slippage)
+        - definition [ref=e622]:
+          - generic "0.204127480540807583 ETH" [ref=e623]: 0.204127 ETH
+        - term [ref=e624]: Fee (0.25%, already deducted)
+        - definition [ref=e625]:
+          - generic "0.000514168538282408 ETH" [ref=e626]: 0.000514 ETH
+        - term [ref=e627]: Route
+        - definition [ref=e628]: Uniswap v3 · USDC/ETH 0.01% pool
+      - button "Review swap" [ref=e629]

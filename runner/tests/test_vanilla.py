@@ -1,9 +1,6 @@
 import asyncio
-from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-from threading import Thread
 
 from harbor.agents.factory import AgentFactory
 from harbor.models.agent.context import AgentContext
@@ -11,43 +8,7 @@ from harbor.models.trial.config import AgentConfig
 from harbor.models.trajectories import Trajectory
 import pytest
 
-from support import cli
-
-
-@contextmanager
-def stand_in(reply="metre", status=200, host="127.0.0.1"):
-    requests = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append(request)
-            payload = {"id": "local-completion", "object": "chat.completion", "created": 1,
-                       "model": request["model"], "choices": [{"index": 0, "finish_reason": "stop",
-                       "message": {"role": "assistant", "content": reply(request) if callable(reply) else reply}}],
-                       "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110,
-                                 "prompt_tokens_details": {"cached_tokens": 40}}}
-            if status != 200:
-                payload = {"error": {"message": "Local stand-in refused the request.", "type": "server_error"}}
-            body = json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer((host, 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield {"api_base": f"http://127.0.0.1:{server.server_port}/v1", "api_key": "local-stand-in"}, requests
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
+from support import cli, stand_in
 
 
 @pytest.mark.parametrize("model", ["openai/first-model", "openai/another-model"])
@@ -67,6 +28,18 @@ def test_bare_model_gets_one_instruction_without_tools_or_environment(tmp_path, 
     assert (trajectory.agent.model_name, trajectory.agent.tool_definitions) == (model, [])
     assert (agent.version(), trajectory.agent.version) == ("9.8.7", "9.8.7")
     assert (context.n_input_tokens, context.n_cache_tokens, context.n_output_tokens, context.cost_usd) == (100, 40, 10, None)
+    assert json.loads((tmp_path / "provider.json").read_text()) == {"stop_reason": "stop", "refused": False}
+
+
+def test_bare_model_saves_a_provider_refusal(tmp_path):
+    with stand_in(reply=None, finish_reason="content_filter") as (completion, requests):
+        agent = AgentFactory.create_agent_from_config(AgentConfig(
+            name="ethevals.vanilla:VanillaAgent", model_name="openai/first-model",
+            kwargs={"completion": completion}), logs_dir=tmp_path)
+        asyncio.run(agent.run("Name a unit.", object(), AgentContext()))
+    assert len(requests) == 1
+    assert json.loads((tmp_path / "provider.json").read_text()) == {"stop_reason": "content_filter", "refused": True}
+    assert Trajectory.model_validate_json((tmp_path / "trajectory.json").read_text()).steps[-1].message == ""
 
 
 def test_model_error_does_not_retry_or_write_a_reply(tmp_path):
@@ -103,7 +76,7 @@ def test_vanilla_quiz_through_harbor_and_board_rows(tmp_path, model):
     output, config = tmp_path / "out", tmp_path / "job.json"
     with stand_in(reply="metre") as (completion, requests):
         config.write_text(json.dumps({
-            "harbor_version": "0.24.0", "n_attempts": 1, "modes": ["vanilla"],
+            "harbor_version": "0.28.0", "n_attempts": 1, "modes": ["vanilla"],
             "models": {"configured": {"name": model, "effort": "high", "kwargs": {"completion": completion}}},
             "agents": {"bare": {"name": "ethevals.vanilla:VanillaAgent", "version": "0.1.0",
                                   "model": "configured", "modes": ["vanilla"], "paid_by": "free", "cost_limit_usd": 0}}}))

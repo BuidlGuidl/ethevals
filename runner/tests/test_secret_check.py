@@ -12,7 +12,7 @@ from ethevals.jobs import budget_check, plan, run
 from ethevals.publish import publish_logs
 from ethevals.secret_check import check_folder, check_output, remember_secrets, require_checked, secret_values, stage_artifact
 from ethevals.trial_rows import recover_rows
-from test_jobs import job_config, task_folder
+from support import ci_script, job_config, task_folder
 
 
 @pytest.mark.parametrize("location", ["agent/trajectory.json", "verifier/reward-details.json"])
@@ -49,7 +49,7 @@ def test_local_run_withholds_secret_files_and_keeps_a_safe_error_row(tmp_path, m
 @pytest.mark.parametrize("location", [None, "agent/trajectory.json", "result.json"])
 def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_path, monkeypatch, capsys, caplog, location):
     import yaml
-    from test_ci import ci
+    ci = ci_script()
 
     config = load_job(job_config(tmp_path, "free"))
     config.agents["local"].name = "oracle"
@@ -72,7 +72,7 @@ def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_p
 
     monkeypatch.setattr(Job, "run", interrupted)
     workflow = yaml.safe_load((Path(ci.__file__).parents[1] / ".github/workflows/results.yml").read_text())
-    uploads = [step for step in workflow["jobs"]["matrix"]["steps"]
+    uploads = [step for step in workflow["jobs"]["api-trials"]["steps"]
                if step.get("uses", "").startswith("actions/upload-artifact@")]
     assert len(uploads) == 1
     output = tmp_path / "results/ci-run"
@@ -97,6 +97,7 @@ def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_p
     ("auth", "CODEX_AUTH_JSON.tokens.refresh_token", "offline-refresh-token-value"),
     ("auth_override", "CODEX_AUTH_JSON.tokens.refresh_token", "offline-overridden-token-value"),
     ("judge", "CUSTOM_JUDGE_KEY", "offline-judge-key-value"),
+    ("judge", "CLAUDE_CODE_OAUTH_TOKEN", "offline-plan-judge-token"),
     ("literal", "AGENT_ACCESS_TOKEN", "offline-literal-token-value"),
 ])
 def test_whole_job_check_withholds_artifact_and_release_for_declared_secrets(tmp_path, monkeypatch, source, label, value):

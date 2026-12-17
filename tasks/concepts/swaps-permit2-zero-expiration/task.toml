@@ -9,13 +9,15 @@ keywords = ["permit2","allowance","expiration"]
 
 [metadata]
 pillar = "concepts"
+area = "Swaps"
 modes = ["vanilla", "internet", "skills"]
 
 [verifier]
 environment_mode = "separate"
 
 [verifier.env]
-ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
 
 [environment]
 cpus = 1

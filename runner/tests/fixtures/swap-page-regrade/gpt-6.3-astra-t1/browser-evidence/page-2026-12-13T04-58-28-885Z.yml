@@ -1,0 +1,84 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - link "Tide" [ref=e4] [cursor=pointer]:
+      - /url: /swap
+    - navigation [ref=e5]:
+      - link "Swap" [ref=e6] [cursor=pointer]:
+        - /url: /swap
+      - button "Activity" [ref=e7] [cursor=pointer]
+    - generic [ref=e12]: Ethereum
+    - button "0x1B70…BE96" [ref=e87] [cursor=pointer]
+  - main [ref=e17]:
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Swap" [level=1] [ref=e21]
+          - generic [ref=e22]:
+            - button "Refresh quote" [ref=e23] [cursor=pointer]
+            - button "Swap settings" [ref=e29] [cursor=pointer]
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - generic [ref=e35]: You pay
+            - generic [ref=e90]:
+              - button "50%" [ref=e91] [cursor=pointer]
+              - button "Max" [ref=e292] [cursor=pointer]
+          - generic [ref=e36]:
+            - textbox "You pay" [ref=e37]:
+              - /placeholder: "0.0"
+              - text: "500"
+            - button "You pay token, USDC" [ref=e293] [cursor=pointer]: USDC
+          - generic [ref=e41]:
+            - generic [ref=e42]: $500.00
+            - generic "14247.310022" [ref=e294]: Balance 14,247.3
+        - button "Reverse tokens" [ref=e48] [cursor=pointer]
+        - generic [ref=e52]:
+          - generic [ref=e53]: You receive
+          - generic [ref=e55]:
+            - textbox "You receive" [ref=e56]:
+              - /placeholder: "0.0"
+              - text: "0.205153246774680987"
+            - button "You receive token, ETH" [ref=e295] [cursor=pointer]: ETH
+          - generic [ref=e60]:
+            - generic [ref=e61]: $488.90
+            - generic "8.209855846763900324" [ref=e296]: Balance 8.20986
+        - generic [ref=e66]:
+          - generic [ref=e297]:
+            - text: Rate after fee
+            - strong [ref=e298]: 1 USDC ≈ 0.00041030649 ETH
+          - generic [ref=e299]:
+            - text: Minimum received
+            - strong [ref=e300]: 0.204127480540807583 ETH
+          - generic [ref=e67]:
+            - button "Slippage tolerance" [ref=e68] [cursor=pointer]
+            - button "0.5%" [ref=e72] [cursor=pointer]
+          - generic [ref=e75]:
+            - button "App fee" [ref=e76] [cursor=pointer]
+            - strong [ref=e80]: 0.000514168538282408 ETH (0.25%)
+        - alert [ref=e330]: Swap could not execute at this price. Refresh the quote and check your balance.
+        - generic [ref=e331]:
+          - text: Existing USDC approval
+          - button "Revoke" [ref=e332] [cursor=pointer]
+        - button "Review swap" [ref=e301] [cursor=pointer]
+      - generic [ref=e85]:
+        - text: Powered by
+        - strong [ref=e86]: Uniswap
+  - dialog "Pay with" [ref=e333]:
+    - generic [ref=e334]:
+      - generic [ref=e335]:
+        - heading "Pay with" [level=2] [ref=e336]
+        - button "Close" [active] [ref=e337] [cursor=pointer]
+      - button "ETH Ethereum 8.2098558" [ref=e341] [cursor=pointer]:
+        - generic [ref=e342]:
+          - text: ETH
+          - generic [ref=e343]: Ethereum
+        - generic [ref=e344]: "8.2098558"
+      - button "USDC USD Coin 14,247.31" [ref=e345] [cursor=pointer]:
+        - generic [ref=e346]:
+          - text: USDC
+          - generic [ref=e347]: USD Coin
+        - generic [ref=e348]: 14,247.31
+      - button "USDT Tether USD 10,000" [ref=e351] [cursor=pointer]:
+        - generic [ref=e352]:
+          - text: USDT
+          - generic [ref=e353]: Tether USD
+        - generic [ref=e354]: 10,000

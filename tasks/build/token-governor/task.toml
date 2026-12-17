@@ -9,7 +9,15 @@ keywords = ["ethereum", "solidity", "governance"]
 
 [metadata]
 pillar = "build"
+area = "Governance"
+layer = "contracts"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_quorumCountsTheWholeSupply = "gate"
+test_theDelayGuardsTheMoney = "gate"
+test_lateVotesExtendTheVote = "judgment"
+test_snapshotCanRunIt = "gate"
 
 [verifier]
 environment_mode = "separate"
