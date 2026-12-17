@@ -172,14 +172,13 @@
   .trial-label-cell { @apply inline-flex items-center gap-1.5; }
   .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
   .trial-reroute-tip { @apply relative z-10; cursor: help; }
-  /* The switch, its info icon and the Legend sit at the right end of the toolbar. */
+  /* The switch and the Legend sit at the right end of the toolbar. */
   .toolbar-end { @apply ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1; }
-  .security-controls { @apply inline-flex items-center gap-0.5; }
   .mark-legend-toolbar { @apply inline-flex min-h-[34px] items-center gap-1.5 text-xs text-muted; }
   .mark-legend-icon { @apply inline-grid size-6 place-items-center text-muted; }
   :is(.mark-legend-toolbar, .mark-legend-icon):is(:hover, [aria-expanded="true"]) { @apply text-ink; }
-  .mark-legend-popover { @apply z-[60] grid w-[min(440px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-popover-content-available-height)); }
-  .mark-legend-popover li { @apply grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-border py-2; }
+  .mark-legend-popover { @apply z-[60] grid w-[min(380px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-popover-content-available-height)); }
+  .mark-legend-popover li { @apply grid grid-cols-[auto_1fr] items-start gap-3 border-b border-border py-2; }
   .mark-legend-popover li:last-child { @apply border-b-0; }
   .mark-legend-popover b { @apply block font-medium; }
   .mark-legend-popover small { @apply block text-[11px] leading-snug text-muted; }
@@ -188,7 +187,6 @@
   .mark-legend-popover [data-kind="defensive"] .mark-legend-mark { @apply text-defensive; }
   .mark-legend-popover [data-kind="reroute"] .mark-legend-mark { @apply text-reroute; }
   .mark-legend-popover [data-kind="unscored"] .mark-legend-mark { @apply text-amber; }
-  .mark-legend-score { @apply text-[11px] tabular-nums; }
   .security-switch { @apply inline-flex min-h-[34px] items-center gap-2 text-xs text-muted; }
   .security-switch:hover, .security-switch[aria-checked="true"] { @apply text-ink; }
   .security-switch-track { @apply relative inline-block h-4 w-7 shrink-0 border border-border-strong bg-tint transition-colors; }

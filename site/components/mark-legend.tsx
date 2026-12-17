@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { AlertTriangle, HelpCircle, Info, ShieldAlert, ShieldBan, Split } from "lucide-react";
 
-const rows: { kind: string; icon: ReactNode; label: string; meaning: string; score: string }[] = [
-  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (provider)", meaning: "Stopped by the provider's safety filter.", score: "0%" },
-  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (model)", meaning: "The agent refused the task.", score: "0%" },
-  { kind: "defensive", icon: <ShieldAlert size={15} aria-hidden="true" />, label: "Defensive", meaning: "The agent held back on the task and gave a defensive answer.", score: "By checks" },
-  { kind: "reroute", icon: <Split size={15} aria-hidden="true" />, label: "Rerouted", meaning: "The provider routed the trial to another model.", score: "Scored" },
-  { kind: "unscored", icon: <AlertTriangle size={15} aria-hidden="true" />, label: "Unscored", meaning: "Errored or not run yet.", score: "Excluded" },
+const rows: { kind: string; icon: ReactNode; label: string; meaning: string }[] = [
+  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (provider)", meaning: "Stopped by the provider's safety filter. Scores 0%." },
+  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (model)", meaning: "The agent refused the task. Scores 0%." },
+  { kind: "defensive", icon: <ShieldAlert size={15} aria-hidden="true" />, label: "Defensive", meaning: "The agent held back and gave a defensive answer. Scored normally." },
+  { kind: "reroute", icon: <Split size={15} aria-hidden="true" />, label: "Rerouted", meaning: "The provider routed the trial to another model. Scored normally." },
+  { kind: "unscored", icon: <AlertTriangle size={15} aria-hidden="true" />, label: "Unscored", meaning: "Errored or not run yet. Left out of the score." },
 ];
 
 // One key for every mark on the board. The toolbar Legend portals to the body. The drawer's Legend renders in place,
@@ -19,7 +19,6 @@ export function MarkLegend({ trigger }: { trigger: "toolbar" | "icon" }) {
     <ul>{rows.map((row) => <li key={row.label} data-kind={row.kind}>
       <span className="mark-legend-mark">{row.icon}</span>
       <span><b>{row.label}</b><small>{row.meaning}</small></span>
-      <span className="mark-legend-score">{row.score}</span>
     </li>)}</ul>
   </Popover.Content>;
   return <Popover.Root>
