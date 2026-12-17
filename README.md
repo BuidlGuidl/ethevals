@@ -66,6 +66,7 @@ pnpm run dev
 
 **What's next**
 
+- Find a task worth adding with the [find-a-task guide](docs/find-a-task.md).
 - Write your own task with the [add-a-task guide](docs/add-a-task.md).
 - Add a model or an agent in [`job.yaml`](runner/ethevals/job.yaml).
 - Look up scoring, limits, budgets, and CI in the [runner reference](runner/README.md).
