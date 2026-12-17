@@ -443,10 +443,13 @@ def reach_host(task: Path) -> None:
     """Map host.docker.internal to the host, which Docker on Linux doesn't do by itself."""
     import yaml
 
-    compose = task / "environment/docker-compose.yaml"
-    data = yaml.safe_load(compose.read_text()) if compose.exists() else {"services": {}}
-    data["services"].setdefault("main", {}).setdefault("extra_hosts", []).append("host.docker.internal:host-gateway")
-    compose.write_text(yaml.safe_dump(data, sort_keys=False))
+    targets = [task / "environment/docker-compose.yaml"]
+    if (task / "tests/Dockerfile").is_file() or (task / "tests/docker-compose.yaml").is_file():
+        targets.append(task / "tests/docker-compose.yaml")
+    for compose in targets:
+        data = yaml.safe_load(compose.read_text()) if compose.exists() else {"services": {}}
+        data["services"].setdefault("main", {}).setdefault("extra_hosts", []).append("host.docker.internal:host-gateway")
+        compose.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
 @pytest.mark.docker
