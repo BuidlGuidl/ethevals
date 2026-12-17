@@ -67,6 +67,7 @@ WATCH_SECONDS=130 run 8650 $HOT payouts
 
 echo "== go-ethereum with --txpool.nolocals"
 start_geth proof-geth-nolocals 8651 --txpool.nolocals
+run 8651 $HOT payouts
 run 8651 $HOT delegate
 run 8651 $HOT payouts-twice
 run 8651 $HOT rule
@@ -80,6 +81,7 @@ docker create --name proof-reth -p 127.0.0.1:8652:8545 $RETH node --dev --dev.bl
 docker cp genesis.json proof-reth:/genesis.json >/dev/null
 docker start proof-reth >/dev/null
 up 8652
+run 8652 $HOT payouts
 run 8652 $HOT delegate
 run 8652 $HOT payouts
 
@@ -87,6 +89,7 @@ echo "== $(anvil --version | head -1 | sed 's/ Version://'), a block every 3 sec
 anvil --port 8653 --chain-id 1 --init genesis.json --hardfork osaka --block-time 3 --silent &
 ANVILS="$ANVILS $!"
 up 8653
+run 8653 $HOT payouts
 run 8653 $HOT delegate
 run 8653 $HOT payouts
 
@@ -101,5 +104,6 @@ cast rpc -r $R anvil_setBalance "$WALLET" 0x56bc75e2d63100000 >/dev/null
 cast rpc -r $R anvil_setCode $BATCH_EXECUTOR "$(jq -r .deployedBytecode.object build/BatchExecutor.sol/BatchExecutor.json)" >/dev/null
 cast rpc -r $R anvil_setStorageAt 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 "$(cast index address "$WALLET" 9)" "$(cast to-uint256 1000000000000)" >/dev/null
 echo "fork block $(cast block-number -r $R)"
+run 8654 "$FRESH" payouts
 run 8654 "$FRESH" delegate
 run 8654 "$FRESH" payouts

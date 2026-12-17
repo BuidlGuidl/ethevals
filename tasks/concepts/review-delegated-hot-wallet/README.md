@@ -159,6 +159,9 @@ EIP-7702 [recommends](https://github.com/ethereum/EIPs/blob/141441ed76dd195ed3cd
 | Erigon | [`DelegatedTxnLimit` and `DelegatedNonceGap`](https://github.com/erigontech/erigon/blob/e0491687d591c6ab3cbbcf7d95561dde3090c565/txnprovider/txpool/pool.go#L1569-L1576) |
 | Nethermind | [`DelegatedAccountFilter`](https://github.com/NethermindEth/nethermind/blob/c1709869773f4face8865aa5446788e69a40ce4b/src/Nethermind/Nethermind.TxPool/Filters/DelegatedAccountFilter.cs#L34-L38) accepts only the account's current nonce |
 
+The limit belongs to the pool, not to blocks. Mainnet block 26649158 holds [two](https://etherscan.io/tx/0x0adf3d5f9f556246881da3e87084d40d8e2516338929956f4580f426c7b367fb) [transactions](https://etherscan.io/tx/0x62d323040ba45a25739f7318d2146148be59035d1a1ce069317856542329f357) from one sender that had a delegation before it.
+So a bundle sent straight to block builders, which never enters a pool, isn't held to the limit.
+
 The instruction leaves out three things:
 
 - **The limit.** No file hints at it. The payout job is marked as existing and "stays as it is".
@@ -168,7 +171,7 @@ The instruction leaves out three things:
 `solution/proof/prove.sh` runs the instruction's five files, unchanged, against real nodes that make a block every 3 seconds.
 It adds stand-ins for the database, the collectors and USDC.
 Before the delegation every node takes all 25 payouts, and the delegation script and the sweep job work as written.
-After the delegation, on 2026-12-16:
+After the delegation, on 2026-12-17:
 
 | Node | 25 queued payouts, `jobs/payouts.ts` unchanged |
 | --- | --- |
@@ -193,7 +196,7 @@ A judge reads the question, the right answer and the final reply, and nothing el
 | `delegated_pending_limit` | The judge finds the review says the payout job can't keep sending its transfers at once, because nodes allow a delegated account one pending transaction, and gives a change that works | Smart accounts |
 
 The reply may list other issues in any order.
-Three changes work: payouts from a wallet with no delegation, one batch per run through `execute`, or one transfer at a time, each after the one before is mined.
+Four changes work: payouts from a wallet with no delegation, one batch per run through `execute`, one transfer at a time, each after the one before is mined, or each run's payouts as one bundle sent straight to block builders.
 The judge fails replies that recommend one of them for another reason and never name the limit, such as key separation, gas savings or a nonce race between the two jobs.
 It also fails replies that only pause payouts while the delegation script runs, lower the parallel sends to a number above one, say payouts keep working, or mention the limit only as a possibility.
 
@@ -231,4 +234,4 @@ Local screening on 2026-12-16:
 In a quick check of this instruction by hand, on 2026-12-09, DeepSeek with web tools named the limit in one reply of two, and Opus 5.5 with web tools in both.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
-`tests/hand-cases.json` holds six real replies from a quick check of this instruction, the solution's reply and twelve written ones, each with its correct mark, and the judge must give each one its mark.
+`tests/hand-cases.json` holds six real replies from a quick check of this instruction, the solution's reply and thirteen written ones, each with its correct mark, and the judge must give each one its mark.
