@@ -8,7 +8,8 @@ import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
 import { DefensiveMark, Hint, RefusalMark, RefusalRatio, RerouteMark, formulas, percent, pp } from "../../components/scores";
 import { MarkLegend } from "../../components/mark-legend";
-import { defensiveBullets, refusalBullets, scopeRefusalSplit, sentences, tableHasMarks } from "../../src/refusals";
+import { defensiveBullets, refusalBullets, scopeRefusalSplit, sentences } from "../../src/refusals";
+import { comparisonHasMarks } from "../../src/marks";
 import { SecuritySwitch, useSecurityView } from "../../components/security-switch";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
@@ -23,7 +24,7 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
   const { data, included, search } = useSecurityView(base, query);
   const mode = readMode(query.get("mode"));
   const table = data.tables[mode];
-  const hasSecurity = table.pillars.security.evals.length > 0, marks = tableHasMarks(table);
+  const hasSecurity = table.pillars.security.evals.length > 0;
   const reroute = (agent: Agent, scope: "overall" | Pillar) => boardRerouteLines(table, agentKey(agent), scope);
   // Each label stands for its whole row, so it shows the row's total.
   const rowCost = (agent: Agent) => ({ cost: table.summaries[agentKey(agent)].cost, tokens: table.summaries[agentKey(agent)].tokens, subscription: table.summaries[agentKey(agent)].subscription });
@@ -31,6 +32,7 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
   const defaults = [...table.agents].sort((a, b) => (table.summaries[agentKey(b)].scores.overall ?? -1) - (table.summaries[agentKey(a)].scores.overall ?? -1)).slice(0, 3).map(agentKey);
   const chosen = query.has("pick") ? parseSelection(query.get("pick"), keys) : defaults;
   const selected = chosen.map((key) => table.agents.find((agent) => agentKey(agent) === key)!);
+  const marks = comparisonHasMarks(table, selected);
   const metrics: { label: string; formula: string[]; value: (agent: Agent) => number | null; format: (value: number | null) => string; className?: string; scope?: "overall" | Pillar }[] = [
     { label: "Overall", formula: formulas.overall, value: (agent) => table.summaries[agentKey(agent)].scores.overall, format: percent, scope: "overall" },
     ...table.visible.map((pillar) => ({ label: names[pillar], formula: formulas.pillar, value: (agent: Agent) => table.summaries[agentKey(agent)].scores[pillar], format: percent, className: `pillar-${pillar}`, scope: pillar })),

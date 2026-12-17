@@ -2,7 +2,8 @@ import { type ReactNode } from "react";
 import { AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
 import { isDefensiveTrial, isRefusedTrial, refusalLabel, trialRefusal } from "../src/refusals";
-import { isReroutedTrial, trialRerouteShort } from "../src/reroutes";
+import { trialRerouteShort } from "../src/reroutes";
+import type { StatusKind } from "../src/marks";
 import { Hint, percent, standing, type Peers } from "./scores";
 import { MarkLegend } from "./mark-legend";
 
@@ -29,24 +30,22 @@ export function trialNote(trial: Trial): string {
   if (score.value === null) return "Error";
   const refusal = trialRefusal(trial);
   if (refusal?.kind === "defensive") {
-    const summary = defensiveCheckSummary(trial);
-    return summary ? `Defensive · ${summary}` : "Defensive";
+    const outcome = checkOutcome(trial, true);
+    return outcome ? `Defensive · ${outcome}` : "Defensive";
   }
   if (refusal) return refusalLabel(refusal);
+  return checkOutcome(trial) ?? "No checks counted";
+}
+
+// What the checks say about a scored trial. Short leaves a failed gate check unnamed: the trial view names it.
+export function checkOutcome({ score }: Trial, short = false): string | undefined {
+  if (score.value === null) return undefined;
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
-    return `Gate check failed: ${checkName(name)}${more ? ` and ${more} more` : ""}`;
+    return short ? "Gate failed" : `Gate check failed: ${checkName(name)}${more ? ` and ${more} more` : ""}`;
   }
-  return score.total ? `${score.passed}/${score.total} passed` : "No checks counted";
-}
-
-// What the checks say about a defensive trial, kept short: a failed gate check is named in the trial view.
-export function defensiveCheckSummary({ score }: Trial): string | undefined {
-  if (score.value === null) return undefined;
-  if (score.stop?.kind === "gate") return "Gate failed";
-  if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
-  return score.total > 0 ? `${score.passed}/${score.total} passed` : undefined;
+  return score.total ? `${score.passed}/${score.total} passed` : undefined;
 }
 
 // Planned trial numbers with no saved trial. `missing` counts errors and trials not run, up to the job's attempts.
@@ -101,16 +100,6 @@ export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; 
       <Split size={12} strokeWidth={2.3} aria-hidden="true" />
     </span>
   </Hint>;
-}
-
-export type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
-
-// Which tasks a status bar filter keeps.
-export function matchesStatus(kind: StatusKind, cell: EvalCell): boolean {
-  if (kind === "refusal") return cell.refused > 0;
-  if (kind === "defensive") return cell.defensive > 0;
-  if (kind === "reroute") return cell.trials.some(isReroutedTrial);
-  return cell.missing > 0;
 }
 
 // Counts of the trials rolled up out of sight. Each count filters the task list below.

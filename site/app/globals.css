@@ -175,11 +175,10 @@
   /* The switch, its info icon and the Legend sit at the right end of the toolbar. */
   .toolbar-end { @apply ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1; }
   .security-controls { @apply inline-flex items-center gap-0.5; }
-  .mark-legend { @apply inline-flex; }
   .mark-legend-toolbar { @apply inline-flex min-h-[34px] items-center gap-1.5 text-xs text-muted; }
   .mark-legend-icon { @apply inline-grid size-6 place-items-center text-muted; }
   :is(.mark-legend-toolbar, .mark-legend-icon):is(:hover, [aria-expanded="true"]) { @apply text-ink; }
-  .mark-legend-popover { @apply fixed z-[60] grid content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; }
+  .mark-legend-popover { @apply z-[60] grid w-[min(440px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-popover-content-available-height)); }
   .mark-legend-popover li { @apply grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-border py-2; }
   .mark-legend-popover li:last-child { @apply border-b-0; }
   .mark-legend-popover b { @apply block font-medium; }
@@ -302,8 +301,8 @@
   .tip-lines + .tip-bullets { @apply border-t border-border-strong pt-1.5; }
   .tip-bullets li { @apply flex gap-1.5; }
   .tip-bullets li::before { content: "•"; @apply text-refusal; }
-  .tip[data-reroute] .tip-bullets li::before { @apply text-reroute; }
-  .tip[data-defensive] .tip-bullets li::before { @apply text-defensive; }
+  .tip[data-kind="reroute"] .tip-bullets li::before { @apply text-reroute; }
+  .tip[data-kind="defensive"] .tip-bullets li::before { @apply text-defensive; }
   .info-hint { @apply inline-grid size-6 place-items-center text-muted; }
   .info-hint:hover, .info-hint:focus-visible { @apply text-ink; }
   .entry-check { @apply flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border; }

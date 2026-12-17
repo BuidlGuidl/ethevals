@@ -14,10 +14,11 @@ import { ModeToggle } from "../components/mode-toggle";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
-import { DrawerStatusBar, defensiveCheckSummary, entryLabels, matchesStatus, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState, type StatusKind } from "../components/trial-display";
+import { DrawerStatusBar, checkOutcome, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, taskHint, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
+import { filterDrawerTasks, tableHasMarks, type StatusKind } from "../src/marks";
 import { MarkLegend } from "../components/mark-legend";
 import { updateQuery, useQuery } from "../components/url-state";
-import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, scopeRefusalSplit, sentences, tableHasMarks, trialRefusal } from "../src/refusals";
+import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, scopeRefusalSplit, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
 import { readMode } from "../src/modes";
@@ -30,17 +31,12 @@ function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval }
   table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar;
   filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void;
 }) {
-  const key = agentKey(agent);
-  const groups = table.visible.filter((value) => !pillar || pillar === value).map((value) => ({
-    value, entries: table.pillars[value].evals.filter((entry) => entry.cells[key].state !== "na"),
-  }));
-  const marked = (count: "refused" | "defensive") => groups.some(({ entries }) => entries.some((entry) => entry.cells[key][count] > 0));
-  const shown = groups.map((group) => ({ ...group, entries: filter ? group.entries.filter((entry) => matchesStatus(filter, entry.cells[key])) : group.entries }));
-  const count = (list: typeof groups) => list.reduce((sum, { entries }) => sum + entries.length, 0);
+  const key = agentKey(agent), scope = pillar ? table.pillars[pillar].cells[key] : table.summaries[key];
+  const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
   return <div className="eval-list">
     {filter && <p className="flex items-center justify-between text-[11px] text-muted tabular-nums mb-3">
-      <span>{count(shown)} of {count(groups)} tasks</span><button type="button" className="text-link" onClick={onClear}>Clear filter</button></p>}
-    <TrialLegend refused={marked("refused")} defensive={marked("defensive")} />{shown.filter(({ entries }) => !filter || entries.length).map(({ value, entries }) =>
+      <span>{shown} of {total} tasks</span><button type="button" className="text-link" onClick={onClear}>Clear filter</button></p>}
+    <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />{groups.map(({ value, entries }) =>
     <section key={value} className={`pillar-${value}`}>{!pillar && <h3>{names[value]}</h3>}
       {entries.map((entry) => {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
@@ -89,9 +85,9 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
 }
 
 function DefensiveChecks({ trial }: { trial: Trial }) {
-  const summary = defensiveCheckSummary(trial);
+  const outcome = checkOutcome(trial, true);
   return <><span className="defensive-text">Defensive</span>
-    {summary && <><span className="muted"> · </span><span className={trial.score.value !== null && trial.score.stop ? "negative" : "muted"}>{summary}</span></>}</>;
+    {outcome && <><span className="muted"> · </span><span className={trial.score.value !== null && trial.score.stop ? "negative" : "muted"}>{outcome}</span></>}</>;
 }
 
 type Checks = [string, Trial["checks"][string]][];
@@ -182,9 +178,10 @@ export function Detail({ selection, data, onSelect }: {
   const rerouted = rolledUp ? reroutedCount(table, key, pillar ?? "overall") : 0;
   // A status bar filter belongs to one configuration, mode and pillar. Changing any of them clears it.
   const filterScope = `${key}|${mode}|${pillar ?? "overall"}`;
-  const [chosenFilter, setFilter] = useState<{ scope: string; kind: StatusKind } | null>(null);
-  const filter = chosenFilter?.scope === filterScope ? chosenFilter.kind : null;
-  const toggleFilter = (kind: StatusKind | null) => setFilter(kind && { scope: filterScope, kind });
+  const [filterState, setFilterState] = useState<{ scope: string; kind: StatusKind | null }>({ scope: filterScope, kind: null });
+  if (filterState.scope !== filterScope) setFilterState({ scope: filterScope, kind: null });
+  const filter = filterState.scope === filterScope ? filterState.kind : null;
+  const toggleFilter = (kind: StatusKind | null) => setFilterState({ scope: filterScope, kind });
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
       Trial {trial.trial}/{trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
@@ -226,8 +223,8 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
   useEffect(() => { if (!selection) opener.current?.focus({ preventScroll: true }); }, [selection]);
   const table = data.tables[mode];
   const hasSecurity = table.pillars.security.evals.length > 0;
-  const marks = tableHasMarks(table);
   const matrixTable = data.tables[evalsMode];
+  const marks = tableHasMarks(table) || tableHasMarks(matrixTable);
   const tasks = matrixTable.visible.flatMap((pillar) => matrixTable.pillars[pillar].evals.map((entry) => data.evaluations[entry.id]));
   const filters = taskFilters(tasks, query, matrixTable.visible);
   const shown = new Set(filters.filtered.map((task) => task.id));
@@ -332,7 +329,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <noscript>Enable JavaScript to change modes and open trial details.</noscript>
   </main>
     <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      {selection && <SheetContent onEscapeKeyDown={(event) => { if (document.querySelector("[data-mark-legend]")) event.preventDefault(); }}>
+      {selection && <SheetContent>
         <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
         <Detail selection={selection} data={data} onSelect={select} /></SheetContent>}
     </Sheet>

@@ -1,5 +1,4 @@
 import type { EvalCell, Pillar, Table, Trial } from "./board";
-import { isReroutedTrial } from "./reroutes";
 import type { RowRefusal } from "./rows";
 
 type RefusalTrial = Pick<Trial, "score" | "status" | "refusal">;
@@ -59,10 +58,5 @@ export function refusalBullets(split: RefusalSplit, ratioTotal?: number): string
 }
 
 export const defensiveBullets = (split: RefusalSplit) => split.defensive ? [`${split.defensive} defensive`] : undefined;
-
-// Whether any score on this table carries a mark the Legend explains.
-export const tableHasMarks = (table: Table) =>
-  Object.values(table.summaries).some((summary) => summary.refused || summary.defensive || summary.missing)
-  || table.visible.some((pillar) => table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.some(isReroutedTrial))));
 
 export const sentences = (lines: string[]) => lines.map((line) => `${line}.`).join(" ");

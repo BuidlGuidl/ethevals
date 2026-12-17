@@ -78,22 +78,19 @@ export function InfoHint({ label, text, align }: { label: string; text: Lines; a
 export function Unscored({ count }: { count: number }) {
   return <Hint text={unscored(count)}><span className="unscored-info" role="img" aria-label={unscored(count)}><AlertTriangle aria-hidden="true" /></span></Hint>;
 }
-// Marks a score that includes refused trials. Kept apart from the amber unscored icon.
-export function RefusalMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
-  return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
-}
-// Marks a score that includes defensive trials, in slate, apart from the purple refusal shield. The bullets take the slate color.
-export function DefensiveMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
+// Marks a score that includes refused (purple), defensive (slate) or rerouted trials, apart from the amber unscored icon.
+// The tooltip bullets take the mark's color.
+const markIcons = { refusal: ShieldBan, defensive: ShieldAlert, reroute: Split };
+function Mark({ kind, lines, inline = false }: { kind: keyof typeof markIcons; lines: string[]; inline?: boolean }) {
+  const Icon = markIcons[kind];
   return <Tooltip disableHoverableContent><TooltipTrigger asChild>
-    <span className={inline ? "defensive-info defensive-inline-mark" : "defensive-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldAlert aria-hidden="true" /></span>
-  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-defensive><TipBody bullets={lines} /></TooltipContent></Tooltip>;
+    <span className={inline ? `${kind}-info ${kind}-inline-mark` : `${kind}-info`} role="img" aria-label={sentences(lines)} tabIndex={0}><Icon aria-hidden="true" /></span>
+  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-kind={kind}><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
-// Marks a score that has trials another model finished. The bullets take the reroute color.
-export function RerouteMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
-  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
-    <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><Split aria-hidden="true" /></span>
-  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-reroute><TipBody bullets={lines} /></TooltipContent></Tooltip>;
-}
+type MarkProps = { lines: string[]; inline?: boolean };
+export const RefusalMark = (props: MarkProps) => <Mark kind="refusal" {...props} />;
+export const DefensiveMark = (props: MarkProps) => <Mark kind="defensive" {...props} />;
+export const RerouteMark = (props: MarkProps) => <Mark kind="reroute" {...props} />;
 // Corner icons for one score, side by side: refused, defensive, reroute, then unscored.
 export function CornerMarks({ missing = 0, refusal, defensive, reroute }: { missing?: number; refusal?: string[]; defensive?: string[]; reroute?: string[] }) {
   if (!missing && !refusal && !defensive && !reroute) return null;

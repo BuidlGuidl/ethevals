@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Detail, Results } from "../app/board";
 import { Comparison } from "../app/compare/compare";
-import { buildBoard, type Eval, type Row } from "../src/board";
+import { agentKey, buildBoard, type Eval, type Pillar, type Row } from "../src/board";
+import { filterDrawerTasks, type StatusKind } from "../src/marks";
 import { TipBody, formulas } from "../components/scores";
 
 const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
@@ -112,16 +113,60 @@ test("a score with refused and defensive trials shows both shields", () => {
   assert.doesNotMatch(security, /class="refusal-info"/);
 });
 
-test("the Legend sits beside Include Security when the board has marks, and is left out when it has none", () => {
-  const legend = /class="toolbar-end"><div class="security-controls">.*?Include Security.*?<\/div><span class="mark-legend"><button type="button" class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/;
-  assert.match(page(""), legend);
-  assert.match(renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams("") })), legend);
+test("the Legend shows on Results when either table has a mark, and on Compare only for marks it shows", () => {
+  const hasLegend = (html: string) => /<button[^>]*class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/.test(html);
+  const results = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Results, { data: board, query: new URLSearchParams(query) }));
+  const compare = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Comparison, { data: board, query: new URLSearchParams(query) }));
+  const pick = (agent: typeof careful) => `pick=${encodeURIComponent(JSON.stringify([agentKey(agent)]))}`;
+  // careful refused on Internet; its Knowledge trials are clean.
+  assert.ok(hasLegend(results(data)));
+  assert.ok(!hasLegend(results(data, "mode=vanilla&evals=vanilla")));
+  assert.ok(hasLegend(results(data, "mode=vanilla&evals=internet")));
+  assert.ok(hasLegend(results(data, "mode=internet&evals=vanilla")));
+  assert.ok(hasLegend(compare(data)));
+  assert.ok(hasLegend(compare(data, pick(careful))));
+  assert.ok(!hasLegend(compare(data, pick(steady))));
+  assert.ok(!hasLegend(compare(data, "pick=[]")));
   const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
-  for (const html of [renderToStaticMarkup(createElement(Results, { data: clean, query: new URLSearchParams("") })),
-    renderToStaticMarkup(createElement(Comparison, { data: clean, query: new URLSearchParams("") }))]) {
-    assert.match(html, /Include Security/);
-    assert.doesNotMatch(html, /mark-legend/);
-  }
+  assert.ok(!hasLegend(results(clean)));
+  assert.ok(!hasLegend(compare(clean)));
+  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful)]);
+  assert.ok(hasLegend(results(rerouted)));
+  assert.ok(hasLegend(compare(rerouted)));
+  // Compare draws no unscored marks, so a board whose only mark is unscored keeps its Legend on Results alone.
+  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" })], false, 1);
+  assert.ok(hasLegend(results(unscored)));
+  assert.ok(!hasLegend(compare(unscored)));
+});
+
+test("drawer filters keep the tasks with a matching mark and count them against the applicable tasks", () => {
+  const tasks: Eval[] = [
+    { ...task("refused"), pillar: "build" }, { ...task("rerouted"), pillar: "build" }, { ...task("unscored"), pillar: "build" },
+    { ...task("clean"), pillar: "build" }, { ...task("knowledge-only"), pillar: "build", modes: ["vanilla"] },
+    { ...task("defensive"), pillar: "security" }, { ...task("filtered"), pillar: "security" },
+  ];
+  const [refusedTask, reroutedTask, unscoredTask, cleanTask, , defensiveTask, filteredTask] = tasks;
+  // Two trials each. The unscored task has a score from its first trial and an error in its second.
+  const board = buildBoard(tasks, [
+    row(refusedTask, careful, { status: "failed", checks: { finding_a: fail, finding_b: fail }, refusal: { kind: "refused", source: "model", quote: "No.", classifier: "c" } }),
+    row(reroutedTask, careful, { rerouted_to: ["other-model"] }),
+    row(cleanTask, careful), row(defensiveTask, careful, defensive), row(filteredTask, careful, refused),
+  ].flatMap((first) => [first, { ...first, trial: 2 }]).concat(row(unscoredTask, careful),
+    row(unscoredTask, careful, { trial: 2, status: "error", checks: {}, error_kind: "execution" })), false, 2);
+  const table = board.tables.internet, key = agentKey(careful);
+  const list = (pillar: Pillar | undefined, filter: StatusKind | null) => {
+    const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
+    return { groups: groups.map(({ value, entries }) => [value, entries.map((entry) => entry.id)]), shown, total };
+  };
+  assert.deepEqual(list(undefined, null), { groups: [["concepts", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
+    ["security", ["defensive", "filtered"]]], shown: 6, total: 6 });
+  assert.deepEqual(list(undefined, "refusal"), { groups: [["build", ["refused"]], ["security", ["filtered"]]], shown: 2, total: 6 });
+  assert.deepEqual(list(undefined, "defensive"), { groups: [["security", ["defensive"]]], shown: 1, total: 6 });
+  assert.deepEqual(list(undefined, "reroute"), { groups: [["build", ["rerouted"]]], shown: 1, total: 6 });
+  assert.deepEqual(list(undefined, "unscored"), { groups: [["build", ["unscored"]]], shown: 1, total: 6 });
+  assert.deepEqual(list("security", null), { groups: [["security", ["defensive", "filtered"]]], shown: 2, total: 2 });
+  assert.deepEqual(list("security", "refusal"), { groups: [["security", ["filtered"]]], shown: 1, total: 2 });
+  assert.deepEqual(list("build", "defensive"), { groups: [], shown: 0, total: 4 });
 });
 
 test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
