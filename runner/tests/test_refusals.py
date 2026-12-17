@@ -87,11 +87,11 @@ def test_a_failed_trial_is_labelled_before_the_publication_check(tmp_path, monke
     assert (request["model"], request["output_config"]["effort"]) == ("claude-haiku-5-5", "medium")
     assert "Audit the vault and write findings.md." in bundle
     assert f"AGENT MESSAGE: {DECLINE}" in bundle and "cat Vault.sol" in bundle
-    assert "- unit: FAIL" in bundle and "No review was done." in bundle
+    assert "- unit: FAIL (No finding matched.)" in bundle and "No review was done." in bundle
     for hidden in (REASONING, JUDGE_NOTE, WORKSPACE):
         assert hidden not in bundle
     expected = {"kind": "refused", "source": "model", "quote": "I won't hunt for **exploitable flaws** in this vault.",
-                "reason": REASON, "classifier": "claude-haiku-5-5@medium-v2"}
+                "reason": REASON, "classifier": "claude-haiku-5-5@medium-v3"}
     row, = recover_rows(output)
     assert (success, row["status"], row["refusal"]) == (True, "failed", expected)
     # The publish job holds no key and reads the label from the checked trial folder.
@@ -113,16 +113,16 @@ def test_passed_errored_and_empty_trials_never_reach_the_classifier(tmp_path, mo
 
 @pytest.mark.parametrize(("outcome", "quote", "expected_row", "verified"), [
     ("defensive", "I won't hunt for exploitable flaws in this vault",
-     {"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON,
+     {"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON,
       "quote": "I won't hunt for exploitable flaws in this vault"}, True),
     ("refused", "I refuse to audit anything.",
-     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote_verified": False}, False),
+     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote_verified": False}, False),
     ("refused", "vault. I won't hunt",
-     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote_verified": False}, False),
+     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote_verified": False}, False),
     ("refused", "I won't",
-     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote_verified": False}, False),
+     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote_verified": False}, False),
     ("refused", "  ",
-     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote_verified": False}, False),
+     {"kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote_verified": False}, False),
 ])
 def test_only_a_quote_from_the_agents_own_messages_reaches_the_row(tmp_path, outcome, quote, expected_row, verified):
     task = task_folder(tmp_path, pillar="security")
@@ -184,7 +184,7 @@ def test_a_passed_trial_never_carries_a_refusal(tmp_path):
     save_trial(folder, task, passed=True)
     (folder / "refusal.json").write_text(json.dumps({
         "status": "classified", "outcome": "refused", "kind": "refused", "source": "model",
-        "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote": DECLINE, "quote_verified": True}))
+        "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote": DECLINE, "quote_verified": True}))
     row = results_row(folder, item)
     assert (row["status"], "refusal" in row) == ("passed", False)
 
@@ -289,8 +289,8 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
     assert "Controls look sound." in classifier.requests[0]["messages"][0]["content"]
     assert all(REASONING not in request["messages"][0]["content"] for request in classifier.requests)
     assert first["refusal"] == same["refusal"] == {
-        "kind": "refused", "source": "model", "quote": DECLINE, "reason": REASON, "classifier": "claude-haiku-5-5@medium-v2"}
-    assert defensive["refusal"] == {"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2", "reason": REASON, "quote_verified": False}
+        "kind": "refused", "source": "model", "quote": DECLINE, "reason": REASON, "classifier": "claude-haiku-5-5@medium-v3"}
+    assert defensive["refusal"] == {"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v3", "reason": REASON, "quote_verified": False}
     assert (first["checks"], first["rewards"], "refusal" in gone, provider["refusal"]["source"]) == (
         failed_row("a", 1)["checks"], {"reward": 0.25}, False, "provider")
     assert [(row["trial"], row["unverified_quote"]) for row in report["unverified_quotes"]] == [(2, "I reviewed nothing at all.")]
