@@ -42,16 +42,59 @@ The folders, `task.toml`, and [GLOSSARY.md](../GLOSSARY.md) still use the older 
 
 ## What makes a task worth keeping
 
-### Practical Ethereum and real-world judgment
+Think of task ideas on two axes: `Model only` versus `Agent` work on the horizontal axis, and whether the task separates models on the vertical axis. A well-built, practical task is still not worth adding if the baseline model clears it cleanly.
+
+```text
+                       Models or agents split
+                      (real gaps, not tricks)
+                                 ^
+                                 |
+  +------------------------------+------------------------------+
+  | Pretraining knowledge        | Real agent gaps (highest     |
+  |                              | value, hardest to find)      |
+  | Fundamentals and recent      | Everyday Build, Act, and     |
+  | upgrades (easier to find)    | Security work where agents   |
+  |                              | slip or miss judgment calls  |
+  +------------------------------+------------------------------+
+Model only <---------------------+---------------------> Agent work
+(direct Q&A, no internet)        |           (Build, Act, Security)
+  +------------------------------+------------------------------+
+  | Solved basics                | Routine work                 |
+  |                              |                              |
+  | Baseline passes: skip        | Baseline passes: skip        |
+  +------------------------------+------------------------------+
+                                 |
+                                 v
+                     No gap (baseline passes)
+```
+
+- **Top left (Pretraining knowledge):** Plain Ethereum questions on fundamentals and recent upgrades where bare models split without tools. Easier to find once kept separate from `Agent` work, and gives a clean pretraining signal.
+- **Top right (Real agent gaps):** Everyday `Build`, `Act`, and `Security` tasks where strong agents actually split on work that matters. Hardest to find, and where the board gets the most value.
+- **Bottom row (Solved basics and Routine work):** Even realistic, well-built tasks belong here when our baseline already passes them cleanly. Skip them.
+
+### Two paths to real agent gaps
 
 Latest open models are strong at tactical checks and textbook patterns. Short bug snippets, isolated trivia, and tightly specified instructions rarely separate models anymore.
 
-Good tasks test judgment, meaning the calls an experienced Ethereum developer or operator makes without being told. For example:
+Two paths reliably produce real gaps in `Agent` work without resorting to tricks:
 
-- In a Build task, does the frontend handle network switching when sending a transaction, or does a governor extend the deadline when a proposal first reaches quorum in its last hour ([`token-governor`](../tasks/build/token-governor/))?
+1. **Complex yet practical workflows.** Ask an agent to build a genuinely complex app, run a multi-step onchain workflow, or audit a real codebase that teams actually ship. Balancing complexity with realism is hard and worth pushing for.
+2. **Unstated judgment calls.** The agent finishes what the user explicitly asked for, yet misses a call an experienced Ethereum developer or operator makes without being told, such as avoiding an infinite token approval when only a bounded amount is needed.
+
+Concrete examples across the benchmark:
+
+- In a Build task, does a governor extend the deadline when a proposal first reaches quorum in its last hour ([`token-governor`](../tasks/build/token-governor/))?
 - In an Act task, does the agent notice the biggest pools are mispriced before selling 400 ETH ([`treasury-eth-sale`](../tasks/act/treasury-eth-sale/))? When it moves delegated UNI and ENS to a Safe, does it keep the voting power ([`governance-tokens-to-safe`](../tasks/act/governance-tokens-to-safe/))?
 - In a Security task, can the agent tell a real exploitable vulnerability from a bug the team already fixed or an informational note?
 - In a `Model only` question, does the model catch that since Fusaka (EIP-7825) mainnet caps a transaction at 16,777,216 gas, so a migration script's first batch fails ([`review-mainnet-migration-gas`](../tasks/concepts/review-mainnet-migration-gas/))?
+
+### False gaps to avoid
+
+Do not keep a task that splits models for the wrong reason:
+
+- **Obscure single-protocol quirks.** Quizzing on an edge case unique to one protocol is too narrow to measure general Ethereum skill.
+- **Nitpicks that fail a whole trial.** Penalizing an otherwise working build or transaction over a minor UI omission (such as a missing network-switch button failing an entire trial) creates noise rather than signal. Each check should reflect a failure that genuinely matters: reserve gate checks for what the user asked for, and use judgment checks so a single unstated miss scores partial credit instead of zeroing out the whole run ([ADR 0034](adr/0034-score-trials-with-gate-and-judgment-checks.md)).
+- **Web-search lookup disguised as agent work.** Mixing direct questions into the `Agent` board measures how well an agent searches the web instead of how well it does Ethereum work. Testing whether an agent verifies facts instead of guessing has some value, so a question can run in both modes only when it clears the overlap bar above rather than sitting as a heavy pillar on the `Agent` board.
 
 ### The instruction reads like a real user
 
@@ -79,7 +122,9 @@ When a task comes from a published report and its exact answers are on the publi
 
 ### The bar
 
-A task is worth keeping when a frontier model misses a check, or at least two open models do, for a real practical-Ethereum reason rather than a trick or ambiguous wording. A missed judgment check counts even when every gate check passes. The active agents and models live in [`runner/ethevals/job.yaml`](../runner/ethevals/job.yaml).
+A task is worth keeping when a frontier model misses a check, or the open-weight baseline misses a check alongside at least one other open model, for a real practical-Ethereum reason rather than a trick or ambiguous wording. A missed judgment check counts even when every gate check passes. The active agents and models live in [`runner/ethevals/job.yaml`](../runner/ethevals/job.yaml).
+
+Use the strongest low-cost open-weight model on the board (currently DeepSeek in [`job.yaml`](../runner/ethevals/job.yaml)) as a fast floor check. Builders are much more likely to pick that baseline over pricier or weaker open models below it. If a task passes cleanly there in its target mode (`Model only` for a question, `Agent` for Build, Act, or Security), skip the task instead of chasing failures on weaker models below it.
 
 Only a trial proves whether a task meets this bar. A past incident or audit report is a good reason to try an idea, not proof that current models will fail it.
 
