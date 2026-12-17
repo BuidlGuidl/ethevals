@@ -135,6 +135,10 @@
   .unscored-info, .refusal-info, .reroute-info { @apply grid h-5 w-5 place-items-center; cursor: help; }
   .unscored-info { @apply text-amber; }
   .refusal-info { @apply text-refusal; }
+  .defensive-info { @apply grid h-5 w-5 place-items-center text-defensive; cursor: help; }
+  .defensive-info svg { width: 19px; height: 19px; }
+  .matrix .defensive-info { @apply h-3.5 w-3.5; }
+  .matrix .defensive-info svg { width: 14px; height: 14px; }
   .reroute-info { @apply text-reroute; }
   .refusal-info svg { width: 19px; height: 19px; }
   .unscored-info svg, .reroute-info svg { width: 17px; height: 17px; }
@@ -282,6 +286,7 @@
   .tip-bullets li { @apply flex gap-1.5; }
   .tip-bullets li::before { content: "•"; @apply text-refusal; }
   .tip[data-reroute] .tip-bullets li::before { @apply text-reroute; }
+  .tip-bullets li[data-tone="defensive"]::before { @apply text-defensive; }
   .info-hint { @apply inline-grid size-6 place-items-center text-muted; }
   .info-hint:hover, .info-hint:focus-visible { @apply text-ink; }
   .entry-check { @apply flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border; }
@@ -405,6 +410,89 @@
   .rules b { @apply block pb-1 text-ink font-medium; }
   .how-page code { @apply border border-border bg-tint px-1; }
   .how-add { @apply flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6; }
+}
+
+/* THROWAWAY PROTOTYPE: refused and defensive legend variants and the dev-only switcher. Delete with the prototype files. */
+@layer components {
+  .refusal-receipt { @apply text-ink; }
+  .refusal-note-head { @apply self-stretch justify-between; }
+  .refusal-note-head > span:first-child { @apply inline-flex items-center gap-2; }
+  .refusal-tag { @apply text-[11px] text-muted; }
+  .refusal-link { @apply text-xs text-accent; }
+  .refusal-link:hover { text-decoration: underline; }
+  .trial-legend-link { @apply text-accent; }
+  .proto-note-row { @apply flex flex-wrap items-center justify-between gap-3; }
+  .mark-key { @apply inline-flex; }
+  .drawer-status-bar .mark-key { @apply ml-auto; }
+  .mark-key-link { @apply inline-flex items-center gap-1.5 text-[11px] text-muted; }
+  .mark-key-link:hover, .mark-key-link[aria-expanded="true"] { @apply text-ink; }
+  .mark-key-icon { @apply inline-grid size-5 place-items-center text-muted; }
+  .mark-key-icon:hover, .mark-key-icon[aria-expanded="true"] { @apply text-ink; }
+  .mark-key-popover { @apply fixed z-[60] grid w-[min(90vw,460px)] gap-2 border border-border-strong bg-sheet p-4 text-left text-xs shadow-2xl; }
+  .mark-key-popover ul { @apply grid; }
+  .mark-key-popover li { @apply grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-border py-2; }
+  .mark-key-popover li b { @apply block font-medium text-ink; }
+  .mark-key-popover li small { @apply block text-[11px] leading-snug text-muted; }
+  .mark-key-icon-cell { @apply pt-0.5; }
+  .mark-key-popover li[data-kind="refusal"] .mark-key-icon-cell { @apply text-refusal; }
+  .mark-key-popover li[data-kind="defensive"] .mark-key-icon-cell { @apply text-defensive; }
+  .mark-key-popover li[data-kind="reroute"] .mark-key-icon-cell { @apply text-reroute; }
+  .mark-key-popover li[data-kind="unscored"] .mark-key-icon-cell { @apply text-amber; }
+  .mark-key-score { @apply text-[11px] text-ink tabular-nums; }
+  .mark-key-foot { @apply text-[11px] text-muted; }
+  .status-filter-bar { @apply flex flex-wrap gap-2; }
+  .status-filter-bar button { @apply inline-flex min-h-8 items-center gap-1.5 border border-border-strong bg-sheet px-2.5 py-1 text-[11px] text-muted; }
+  .status-filter-bar button:hover { @apply bg-tint text-ink; }
+  .status-filter-bar button[data-kind="refusal"][aria-pressed="true"] { @apply border-refusal bg-refusal/10 text-refusal; }
+  .status-filter-bar button[data-kind="defensive"][aria-pressed="true"] { @apply border-defensive bg-defensive/10 text-defensive; }
+  .status-filter-bar button[data-kind="reroute"][aria-pressed="true"] { @apply border-reroute bg-reroute/10 text-reroute; }
+  .status-filter-bar button[data-kind="unscored"][aria-pressed="true"] { @apply border-amber bg-amber/10 text-amber; }
+  .status-filter-bar button[data-kind="refusal"] svg { @apply text-refusal; }
+  .status-filter-bar button[data-kind="defensive"] svg { @apply text-defensive; }
+  .status-filter-bar button[data-kind="reroute"] svg { @apply text-reroute; }
+  .status-filter-bar button[data-kind="unscored"] svg { @apply text-amber; }
+  .status-filter-count { @apply flex items-center gap-3 text-[11px] text-muted; }
+  .ledger-button { @apply inline-flex items-center gap-2 border border-border-strong bg-sheet px-2 py-1; }
+  .ledger-button:hover { @apply border-accent; }
+  .ledger-button > span { @apply inline-flex items-center gap-1.5; }
+  .ledger-button > [data-kind="refusal"] { @apply text-refusal; }
+  .ledger-button > [data-kind="defensive"] { @apply text-defensive; }
+  .ledger-view { @apply grid gap-6; }
+  .ledger-preview { @apply bg-tint px-3 py-2 text-xs text-muted; }
+  .ledger-group { @apply grid gap-2; }
+  .ledger-group h3 { @apply flex items-center gap-2; }
+  .ledger-group[data-kind="refusal"] h3 { @apply text-refusal; }
+  .ledger-group[data-kind="defensive"] h3 { @apply text-defensive; }
+  .ledger-meaning { @apply text-xs text-muted; }
+  .ledger-group ul { @apply border-t border-border; }
+  .ledger-group li button { @apply grid w-full gap-1.5 border-b border-border px-3 py-3 text-left text-xs; }
+  .ledger-group li button:hover { @apply bg-tint; }
+  .ledger-row-head { @apply flex flex-wrap items-baseline gap-x-3 gap-y-1; }
+  .ledger-row-head small { @apply text-[11px] text-muted; }
+  .ledger-row-head small.negative { @apply text-red; }
+  .ledger-row-head code { @apply text-[11px] text-muted; }
+  .ledger-score { @apply ml-auto font-semibold tabular-nums; }
+  .ledger-group q { @apply text-muted; }
+  .refusal-key-table td, .refusal-key-table th, .refusal-examples td, .refusal-examples th { @apply px-4 py-3 align-top; }
+  .refusal-key-table thead th, .refusal-examples thead th { @apply py-3; }
+  .refusal-key-table td:first-child svg { @apply inline-block; }
+  .refusal-key-table .key-refused { @apply text-refusal; }
+  .refusal-key-table .key-defensive { @apply text-defensive; }
+  .refusal-examples q { @apply text-ink; }
+  .refusal-examples td { @apply text-muted; }
+  .proto-switcher { @apply fixed bottom-4 left-1/2 z-[70] flex -translate-x-1/2 items-stretch border border-ink bg-ink text-page shadow-2xl; pointer-events: auto; }
+  .proto-switcher > button { @apply flex items-center gap-1.5 px-2.5 text-xs font-semibold; }
+  .proto-switcher > button:hover { @apply bg-accent; }
+  .proto-arrow { @apply border-x border-page/20; }
+  .proto-jump { @apply border-l border-page/20; }
+  .proto-label { @apply grid min-w-[260px] max-w-[420px] px-3 py-1.5 text-center leading-tight; }
+  .proto-label b { @apply text-[13px]; }
+  .proto-label small { @apply text-[10px] text-page/70; }
+  .proto-cases { @apply absolute bottom-full right-0 mb-2 grid w-[340px] border border-ink bg-ink text-page shadow-2xl; }
+  .proto-cases > :is(button, a) { @apply grid gap-0.5 border-b border-page/15 px-3 py-2 text-left text-xs text-page; }
+  .proto-cases > :is(button, a):hover:not(:disabled) { @apply bg-accent; text-decoration: none; }
+  .proto-cases > button:disabled { @apply opacity-40; }
+  .proto-cases small { @apply text-[10px] text-page/70; }
 }
 
 @keyframes cursor-blink { 50% { opacity: 0; } }

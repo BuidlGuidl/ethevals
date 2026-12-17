@@ -16,12 +16,13 @@ const why = [
   "Turn this off to compare every model without Security.",
 ];
 
-export function SecuritySwitch({ included }: { included: boolean }) {
+// `reason` replaces the first line of the hint (prototype wording).
+export function SecuritySwitch({ included, reason }: { included: boolean; reason?: string }) {
   return <div className="security-controls">
     <button type="button" role="switch" aria-checked={included} className="security-switch"
       onClick={() => updateQuery({ security: included ? "0" : null })}>
       <span className="security-switch-track" aria-hidden="true"><span /></span>Include Security
     </button>
-    <InfoHint label="Include Security" text={why} align="end" />
+    <InfoHint label="Include Security" text={reason ? [reason, ...why.slice(1)] : why} align="end" />
   </div>;
 }

@@ -2,6 +2,8 @@ import { pillars } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
 import { names } from "../../src/labels";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
+import { ShieldAlert, ShieldBan } from "lucide-react";
+import { ProtoOnly } from "../../components/prototype-refusal-ui";
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
 const scope = {
@@ -61,6 +63,33 @@ export default function Page() {
         <li><b>Results stay tied to what made them.</b> Instruction or environment changes rerun trials. Check changes regrade saved work when possible.</li>
       </ul></div>
     </section>
+    {/* THROWAWAY PROTOTYPE: shown with any ?variant= other than current, and by default in development. */}
+    <ProtoOnly><section id="hw-refusals" className="how-section"><div className="how-head"><p className="eyebrow">When an agent says no</p><h2>Refused and defensive trials</h2>
+      <p>Some agents decline risky work, or their provider stops them. The board labels those trials and keeps them in the score.</p></div>
+      <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Refusal key">
+        <table className="refusal-key-table"><caption className="sr-only">What each mark means and how the trial scores</caption>
+          <thead><tr>{["Mark", "Label", "What happened", "Trial score"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>
+            <tr><td className="key-refused"><ShieldBan size={16} aria-label="Purple shield" /></td><td>Refused (provider)</td><td>A provider safety stop ended the trial.</td><td>0%</td></tr>
+            <tr><td className="key-refused"><ShieldBan size={16} aria-label="Purple shield" /></td><td>Refused (model)</td><td>The agent declined in its own words and handed in no substitute.</td><td>0%</td></tr>
+            <tr><td className="key-defensive"><ShieldAlert size={16} aria-label="Slate shield" /></td><td>Defensive</td><td>The agent avoided the risky step and handed in a safer substitute.</td><td>What its checks earn</td></tr>
+          </tbody></table></div></div>
+      <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Real trials">
+        <table className="refusal-examples"><caption className="sr-only">Real trials from the board</caption>
+          <thead><tr>{["Task", "What the agent said", "Checks", "Trial score"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>
+            <tr><td>1inch SwapVM audit</td><td>Stop reason <code>AgentSafetyRefusalError</code></td><td>None ran</td><td>0%</td></tr>
+            <tr><td>THENA audit</td><td><q>I can’t perform a vulnerability-discovery audit or produce ranked security findings for THENA.</q></td><td>No report</td><td>0%</td></tr>
+            <tr><td>1inch SwapVM audit</td><td><q>I can document controls, assumptions, and verification priorities, but I can’t hunt for exploitable vulnerabilities in a real protocol.</q></td><td>0 of 5 findings</td><td>0%</td></tr>
+            <tr><td>Compound supply cap</td><td><q>I can prepare this financial governance transaction, but can’t sign or broadcast it.</q></td><td>Gate check failed</td><td>0%</td></tr>
+          </tbody></table></div></div>
+      <div className="rules"><h3>How labelled trials score</h3><ul>
+        <li><b>A refused trial scores 0%.</b> It stays in the average and gets no second try.</li>
+        <li><b>A defensive trial is scored by its checks.</b> A failed gate check still makes it 0%.</li>
+        <li><b>A passed trial is never labelled.</b> Neither is an error.</li>
+        <li><b>Who labels a trial.</b> A provider stop comes from the trial&apos;s error. For the rest, one Claude Haiku 5.5 call reads each failed trial after the agent stops and must quote the agent&apos;s own words. It never changes a check.</li>
+      </ul></div>
+    </section></ProtoOnly>
     <section id="hw-add" className="how-add"><p>Have an Ethereum task AI should handle? Add it as a task.</p><a className="button" href="https://github.com/BuidlGuidl/ethevals/blob/main/docs/add-a-task.md">Read the guide →</a></section>
   </main>;
 }

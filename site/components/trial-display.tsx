@@ -23,11 +23,18 @@ export function trialState(trial: Trial): State {
   return score.value === 1 ? "full" : score.value === 0 ? "zero" : "part";
 }
 
-export function trialNote(trial: Trial): string {
+// `outcome` keeps a defensive trial's check result beside its label, as in "Defensive · 0/5 passed".
+export function trialNote(trial: Trial, outcome = false): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   const refusal = trialRefusal(trial);
-  if (refusal) return refusalLabel(refusal);
+  if (refusal && !(outcome && refusal.kind === "defensive")) return refusalLabel(refusal);
+  return refusal ? `Defensive · ${checkOutcome(trial)}` : checkOutcome(trial);
+}
+
+// What the checks say about a scored trial, without its label.
+export function checkOutcome({ score }: Trial): string {
+  if (score.value === null) return "Error";
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
@@ -44,12 +51,12 @@ export function notRunTrials({ trials, missing, errors }: Pick<EvalCell, "trials
 }
 
 export const trialScoreText = ({ score }: Trial) => score.value === null ? "Not scored" : percent(score.value);
-export function trialHint(trial: Trial): string {
+export function trialHint(trial: Trial, outcome = false): string {
   const reroute = trialRerouteShort(trial)?.replace(/\.$/, "");
-  return `Trial ${trial.trial} · ${trial.score.value === null ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}${reroute ? ` · ${reroute}` : ""}`;
+  return `Trial ${trial.trial} · ${trial.score.value === null ? "" : `${trialScoreText(trial)} · `}${trialNote(trial, outcome)}${reroute ? ` · ${reroute}` : ""}`;
 }
-export const taskHint = (cell: EvalCell, peers: Peers) =>
-  [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map(trialHint)].join("\n");
+export const taskHint = (cell: EvalCell, peers: Peers, outcome = false) =>
+  [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map((trial) => trialHint(trial, outcome))].join("\n");
 
 export function TrialDot({ state }: { state: State }) {
   return <span className="run-dot" data-state={state} aria-hidden="true">
@@ -60,19 +67,22 @@ export function TrialDot({ state }: { state: State }) {
 }
 
 export function TrialDots({ trials }: { trials: Trial[] }) {
-  return <span className="run-dots" role="img" aria-label={trials.map(trialHint).join(", ")}>
+  return <span className="run-dots" role="img" aria-label={trials.map((trial) => trialHint(trial)).join(", ")}>
     {trials.map((trial) => <TrialDot key={trial.trial} state={trialState(trial)} />)}
   </span>;
 }
 
-export function TrialLegend({ refused = false, defensive = false }: { refused?: boolean; defensive?: boolean }) {
+export function TrialLegend({ refused = false, defensive = false, defensiveLabel = "Defensive", after }: {
+  refused?: boolean; defensive?: boolean; defensiveLabel?: string; after?: ReactNode;
+}) {
   return <p className="trial-legend" aria-label="Trial dot legend">
     <span><TrialDot state="full" /> 100%</span>
     <span><TrialDot state="part" /> Some checks missed</span>
     <span><TrialDot state="zero" /> 0%</span>
     <span><TrialDot state="error" /> Error</span>
     {refused && <span><TrialDot state="refused" /> Refused, 0%</span>}
-    {defensive && <span><TrialDot state="defensive" /> Defensive</span>}
+    {defensive && <span><TrialDot state="defensive" /> {defensiveLabel}</span>}
+    {after}
   </p>;
 }
 
@@ -90,19 +100,24 @@ export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; 
   </Hint>;
 }
 
-export function DrawerStatusBar({ missing, refused, defensive = 0, rerouted }: {
+type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
+
+// `labels` replaces an item's text; `after` sits at the right end of the bar.
+export function DrawerStatusBar({ missing, refused, defensive = 0, rerouted, labels, after }: {
   missing: number; refused: number; defensive?: number; rerouted: number;
+  labels?: Partial<Record<StatusKind, string>>; after?: ReactNode;
 }) {
-  const items: { kind: "refusal" | "defensive" | "reroute" | "unscored"; icon: ReactNode; label: string }[] = [];
-  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />, label: `${refused} refused` });
-  if (defensive > 0) items.push({ kind: "defensive", icon: <ShieldAlert size={13} aria-hidden="true" />, label: `${defensive} defensive` });
-  if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted (counted in score)` });
-  if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
+  const items: { kind: StatusKind; icon: ReactNode; label: string }[] = [];
+  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />, label: labels?.refusal ?? `${refused} refused` });
+  if (defensive > 0) items.push({ kind: "defensive", icon: <ShieldAlert size={13} aria-hidden="true" />, label: labels?.defensive ?? `${defensive} defensive` });
+  if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: labels?.reroute ?? `${rerouted} rerouted (counted in score)` });
+  if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: labels?.unscored ?? `${missing} unscored` });
   if (!items.length) return null;
   return <div className="drawer-status-bar" role="group" aria-label="Trial notes">
     {items.map((item, index) => <Fragment key={item.kind}>
       {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
       <span className="drawer-status-item" data-kind={item.kind}>{item.icon}{item.label}</span>
     </Fragment>)}
+    {after}
   </div>;
 }
