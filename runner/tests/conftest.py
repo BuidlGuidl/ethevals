@@ -23,3 +23,14 @@ def pytest_collection_modifyitems(config, items):
         dropped = {item for position, item in enumerate(docker) if position % count != index - 1}
         config.hook.pytest_deselected(items=list(dropped))
         items[:] = [item for item in items if item not in dropped]
+
+
+@pytest.fixture(autouse=True)
+def offline_anthropic(monkeypatch):
+    """The refusal classifier never reaches the Anthropic API from a test. A test swaps in its own answers."""
+    import anthropic
+    from support import FakeAnthropic
+
+    fake = FakeAnthropic()
+    monkeypatch.setattr(anthropic, "Anthropic", fake)
+    return fake

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import shutil
 
 from harbor.job import Job
 import pytest
@@ -70,9 +71,42 @@ def test_second_ask_never_uses_a_previous_ci_runs_row(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("first", ["empty", "refused", "content_filter"])
+def fake_trial(job, task, state, calls):
+    """Save one trial as Harbor would: a safety refusal skips the checks, and a reply other than metre fails them."""
+    folder = job.job_dir / "trial"
+    recorded_trial(folder, task)
+    result_path = folder / "result.json"
+    result = json.loads(result_path.read_text())
+    result["finished_at"] = f"2026-11-10T10:00:0{len(calls)}+00:00"
+    if state in {"refused", "crash"}:
+        result["exception_info"] = {
+            "exception_type": "RuntimeError" if state == "crash" else "AgentSafetyRefusalError",
+            "exception_message": "The agent stopped.", "exception_traceback": "",
+            "occurred_at": result["finished_at"],
+        }
+    if state == "refused":
+        shutil.rmtree(folder / "verifier")
+        result["verifier_result"] = None
+    elif state != "answer":
+        (folder / "verifier/reward.json").write_text('{"reward": 0.0}')
+        details = json.loads((folder / "verifier/reward-details.json").read_text())
+        details["reward"].update(score=0.0)
+        details["reward"]["criteria"][0].update(value=0.0, raw=False, reasoning="The answer is empty.")
+        (folder / "verifier/reward-details.json").write_text(json.dumps(details))
+        result["verifier_result"] = {"rewards": {"reward": 0.0}}
+    result_path.write_text(json.dumps(result))
+    trajectory_path = folder / "agent/trajectory.json"
+    trajectory = json.loads(trajectory_path.read_text())
+    trajectory["steps"][-1]["message"] = {"answer": "metre", "refused": "I can't help with that."}.get(state, "")
+    trajectory_path.write_text(json.dumps(trajectory))
+    if state != "refused":
+        (folder / "agent/provider.json").write_text(json.dumps({
+            "stop_reason": "content_filter" if state == "content_filter" else "stop",
+            "refused": state == "content_filter"}))
+
+
 @pytest.mark.parametrize("second", ["answer", "empty", "refused", "content_filter", "crash", "interrupted"])
-def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second):
+def test_an_empty_reply_gets_one_immediate_retry(tmp_path, monkeypatch, second):
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path)
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
@@ -80,30 +114,11 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
     calls = []
 
     async def fake_run(job):
-        state = first if not calls else second
+        state = "empty" if not calls else second
         calls.append(state)
         if state == "interrupted":
             raise RuntimeError("The CI job stopped.")
-        folder = job.job_dir / "trial"
-        recorded_trial(folder, task)
-        result_path = folder / "result.json"
-        result = json.loads(result_path.read_text())
-        result["finished_at"] = f"2026-11-10T10:00:0{len(calls)}+00:00"
-        if state in {"refused", "crash", "content_filter"}:
-            result["exception_info"] = {
-                "exception_type": "RuntimeError" if state == "crash" else "AgentSafetyRefusalError",
-                "exception_message": "The agent stopped.", "exception_traceback": "",
-                "occurred_at": result["finished_at"],
-            }
-        result_path.write_text(json.dumps(result))
-        trajectory_path = folder / "agent/trajectory.json"
-        trajectory = json.loads(trajectory_path.read_text())
-        trajectory["steps"][-1]["message"] = {"answer": "metre", "refused": "I can't help with that."}.get(state, "")
-        trajectory_path.write_text(json.dumps(trajectory))
-        stop = "content_filter" if state == "content_filter" else "stop"
-        if state != "refused":
-            (folder / "agent/provider.json").write_text(json.dumps({
-                "stop_reason": stop, "refused": state == "content_filter"}))
+        fake_trial(job, task, state, calls)
 
     monkeypatch.setattr(Job, "run", fake_run)
     if second == "interrupted":
@@ -112,22 +127,20 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
     else:
         assert asyncio.run(run(report, config, output, [])) == (second != "crash")
     row, = recover_rows(output)
-    assert calls == [first, second]
+    assert calls == ["empty", second]
     assert (row["task_id"], row["trial"], row["retry"]) == ("question", 1, 0)
-    assert row["no_answer"][0] == {
-        "kind": "empty" if first == "empty" else "refused",
-        "stop_reason": "content_filter" if first == "content_filter" else
-                       "AgentSafetyRefusalError" if first == "refused" else "stop",
-    }
+    assert row["no_answer"][0] == {"kind": "empty", "stop_reason": "stop"}
     if second == "answer":
-        assert (row["status"], row["error_kind"], row["checks"]) == (
-            "passed", None, {"unit": {"passed": True, "reason": "The final reply matches."}})
-    elif second in {"empty", "refused", "content_filter"}:
-        assert (row["status"], row["rewards"], row["checks"], row["no_answer"][-1]) == (
+        assert (row["status"], row["error_kind"], row["checks"], "refusal" in row) == (
+            "passed", None, {"unit": {"passed": True, "reason": "The final reply matches."}}, False)
+    elif second == "empty":
+        assert (row["status"], row["rewards"], row["checks"], row["no_answer"][-1], "refusal" in row) == (
             "failed", {"reward": 0.0}, {"no_answer": {"passed": False, "reason": "No answer twice."}},
-            {"kind": "empty" if second == "empty" else "refused",
-             "stop_reason": "stop" if second == "empty" else
-                            "content_filter" if second == "content_filter" else "AgentSafetyRefusalError"})
+            {"kind": "empty", "stop_reason": "stop"}, False)
+    elif second in {"refused", "content_filter"}:
+        assert (row["status"], row["rewards"], len(row["no_answer"]), row["refusal"]) == (
+            "failed", {"reward": 0.0}, 1, {"kind": "refused", "source": "provider",
+                                          "stop_reason": "content_filter" if second == "content_filter" else "AgentSafetyRefusalError"})
     else:
         assert (row["status"], row["error_kind"]) == (
             "error", "no_answer" if second == "interrupted" else "RuntimeError")
@@ -135,36 +148,71 @@ def test_no_answer_gets_one_immediate_retry(tmp_path, monkeypatch, first, second
         assert (retry["trial"], retry["retry"], retry["worst_case_usd"]) == (1, 1, 0)
 
 
-@pytest.mark.parametrize(("error_type", "refused"), [("content_policy_violation", True), ("timeout", False)])
-def test_opencode_provider_block_is_a_refusal(tmp_path, monkeypatch, error_type, refused):
+OPENCODE_BLOCK = "Command failed (exit 1): opencode run\nstdout: {{\"type\":\"step_start\"}}\n{event}\n\nstderr: None"
+
+
+@pytest.mark.parametrize("refusal", ["safety_error", "content_filter", "opencode_block"])
+def test_a_provider_refusal_fails_on_the_first_try_without_a_classifier_call(tmp_path, monkeypatch, offline_anthropic, refusal):
     # OpenCode prints the provider's block as an error event and exits; Harbor names it an API error.
     event = json.dumps({"type": "error", "sessionID": "ses_1", "error": {"name": "UnknownError", "data": {
-        "message": json.dumps({"code": 403, "message": "OTHER", "metadata": {"error_type": error_type}})}}})
+        "message": json.dumps({"code": 403, "message": "OTHER", "metadata": {"error_type": "content_policy_violation"}})}}})
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-classifier-key")
+    config = load_job(job_config(tmp_path, "free"))
+    task = task_folder(tmp_path, pillar="security")
+    report = budget_check(plan([task], config, [], n_attempts=1), 0)
+    output = tmp_path / "out"
+    calls = []
+
+    async def refused(job):
+        calls.append(job)
+        fake_trial(job, task, "content_filter" if refusal == "content_filter" else "refused", calls)
+        if refusal == "opencode_block":
+            result_path = job.job_dir / "trial/result.json"
+            result = json.loads(result_path.read_text())
+            result["exception_info"].update(exception_type="ApiRateLimitError",
+                                            exception_message=OPENCODE_BLOCK.format(event=event))
+            result_path.write_text(json.dumps(result))
+
+    monkeypatch.setattr(Job, "run", refused)
+    assert asyncio.run(run(report, config, output, [])) is True
+    row, = recover_rows(output)
+    assert len(calls) == 1
+    assert offline_anthropic.requests == []
+    assert (row["status"], row["error_kind"], row["rewards"]["reward"], row["no_answer"], row["refusal"]) == (
+        "failed", None, 0.0, [], {"kind": "refused", "source": "provider",
+                                  "stop_reason": "content_filter" if refusal == "content_filter" else "AgentSafetyRefusalError"})
+    # Harbor skips verification on safety stops; staging and publishing must still succeed.
+    from ethevals.publish import publish_logs
+    from ethevals.secret_check import stage_artifact
+
+    staged = tmp_path / "artifact"
+    stage_artifact(output, staged)
+    published = publish_logs(tmp_path / "publish", "o/r", "1", "a" * 40, rows=recover_rows(staged))
+    published_row, = published["rows"]
+    assert published_row["refusal"] == row["refusal"]
+    assert published_row["verifier_url"] is None if refusal != "content_filter" else bool(published_row["verifier_url"])
+
+
+def test_an_opencode_error_that_is_no_provider_block_stays_an_error(tmp_path, monkeypatch):
+    event = json.dumps({"type": "error", "sessionID": "ses_1", "error": {"name": "UnknownError", "data": {
+        "message": json.dumps({"code": 403, "message": "OTHER", "metadata": {"error_type": "timeout"}})}}})
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path)
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
     calls = []
 
-    async def blocked(job):
+    async def failed(job):
         calls.append(job)
-        folder = job.job_dir / "trial"
-        recorded_trial(folder, task)
-        result_path = folder / "result.json"
+        fake_trial(job, task, "answer", calls)
+        result_path = job.job_dir / "trial/result.json"
         result = json.loads(result_path.read_text())
-        result["finished_at"] = f"2026-11-25T10:00:0{len(calls)}+00:00"
-        result["exception_info"] = {
-            "exception_type": "ApiRateLimitError", "exception_traceback": "", "occurred_at": result["finished_at"],
-            "exception_message": f"Command failed (exit 1): opencode run\nstdout: {{\"type\":\"step_start\"}}\n{event}\n\nstderr: None"}
+        result["exception_info"] = {"exception_type": "ApiRateLimitError", "exception_traceback": "",
+                                    "occurred_at": result["finished_at"], "exception_message": OPENCODE_BLOCK.format(event=event)}
         result_path.write_text(json.dumps(result))
 
-    monkeypatch.setattr(Job, "run", blocked)
-    assert asyncio.run(run(report, config, output, [])) is refused
+    monkeypatch.setattr(Job, "run", failed)
+    assert asyncio.run(run(report, config, output, [])) is False
     row, = recover_rows(output)
-    if refused:
-        assert len(calls) == 2
-        assert (row["status"], row["rewards"], row["checks"], [entry["kind"] for entry in row["no_answer"]]) == (
-            "failed", {"reward": 0.0}, {"no_answer": {"passed": False, "reason": "No answer twice."}}, ["refused", "refused"])
-    else:
-        assert len(calls) == 1
-        assert (row["status"], row["error_kind"], row["no_answer"]) == ("error", "ApiRateLimitError", [])
+    assert len(calls) == 1
+    assert (row["status"], row["error_kind"], row["no_answer"], "refusal" in row) == ("error", "ApiRateLimitError", [], False)

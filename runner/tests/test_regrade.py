@@ -110,7 +110,7 @@ def test_regrade_keeps_a_fail_from_no_answer_twice(tmp_path):
     _, _, old, _, output, _ = saved_regrade(tmp_path)
     metadata = output / "jobs/regrade/regrade.json"
     items = json.loads(metadata.read_text())
-    old.update(status="failed", no_answer=[{"kind": "refused", "stop_reason": "AgentSafetyRefusalError"}] * 2,
+    old.update(status="failed", no_answer=[{"kind": "empty", "stop_reason": "stop"}] * 2,
                rewards={"reward": 0.0}, checks={"no_answer": {"passed": False, "reason": "No answer twice."}})
     items[0]["source_row"] = old
     metadata.write_text(json.dumps(items))
@@ -118,6 +118,26 @@ def test_regrade_keeps_a_fail_from_no_answer_twice(tmp_path):
     assert (row["status"], row["rewards"], row["checks"], row["no_answer"]) == (
         "failed", old["rewards"], old["checks"], old["no_answer"])
     assert row["checks_hash"] == items[0]["checks_hash"]
+
+
+@pytest.mark.parametrize("regraded", ["failed", "passed"])
+def test_a_regrade_keeps_the_refusal_record_unless_the_trial_now_passes(tmp_path, regraded):
+    from ethevals.trial_rows import recover_rows
+
+    _, _, old, _, output, folder = saved_regrade(tmp_path)
+    metadata = output / "jobs/regrade/regrade.json"
+    items = json.loads(metadata.read_text())
+    refusal = {"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v1", "quote": "I reviewed the controls."}
+    old.update(status="failed", rewards={"reward": 0.0}, refusal=refusal)
+    items[0]["source_row"] = old
+    metadata.write_text(json.dumps(items))
+    if regraded == "failed":
+        (folder / "verifier/reward.json").write_text('{"reward": 0.0}')
+        result = json.loads((folder / "result.json").read_text())
+        result["verifier_result"] = {"rewards": {"reward": 0.0}}
+        (folder / "result.json").write_text(json.dumps(result))
+    row, = recover_rows(output)
+    assert (row["status"], row.get("refusal")) == (regraded, refusal if regraded == "failed" else None)
 
 
 @pytest.mark.parametrize("published_source", [True, False])
@@ -221,6 +241,9 @@ def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path):
     ({"status": "failed"}, {}, False, {"action": "keep"}),
     ({"status": "passed"}, {"checks_hash": "new"}, False,
      {"action": "regrade", "kind": "concepts", "judge_required": False}),
+    ({"status": "failed", "refusal": {"kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"}},
+     {"checks_hash": "new"}, False,
+     {"action": "regrade", "kind": "carry", "judge_required": False}),
     ({"status": "passed"}, {"environment_hash": "new"}, False,
      {"action": "rerun", "reason": "The instruction or environment changed."}),
     ({"status": "passed"}, {"instruction_hash": "new"}, False,
