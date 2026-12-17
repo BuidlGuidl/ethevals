@@ -389,6 +389,8 @@ Without `--publish`, it performs no remote writes.
 With `--publish`, it records rows and release URLs on `ci/results` before uploading assets.
 It folds `origin/main`, `origin/ci/results`, and artifact rows onto current `main`, without a force push.
 The results pull request contains only the rows change.
+Its description summarizes the new or updated rows in the pull request, lists every flagged refusal and defensive trial with its reason, quote or stop reason, and trajectory link, and notes any unverified quote or unclassified trial.
+Later CI runs update the same pull request's description.
 The release uses the source commit and the CI run's ID. Uploads send 10 files, then pause for 20 seconds.
 Rate-limit replies trigger growing waits; failed uploads keep the release and its uploaded files.
 To continue publication, or to reopen a missing results pull request without another push, re-run the `Publish results` CI job by itself. The publisher skips files with matching sizes and replaces incomplete files.

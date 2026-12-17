@@ -506,3 +506,118 @@ def test_publish_records_downloaded_trials_before_upload_and_retries_release(tmp
     assert len(github.sent) == len(set(github.sent)) == 2
     assert github.files == {asset["name"]: Path(asset["source"]).stat().st_size for asset in report["assets"]}
     assert read_rows(Path(report["rows_file"])) == report["rows"]
+
+
+def _pr_row(task_id, trial, status="failed", **overrides):
+    return {
+        "schema_version": 8, "task_id": task_id, "mode": "internet", "agent": "codex", "model": "openai/gpt-6.3-astra",
+        "effort": "high", "trial": trial, "status": status, "retry": 0, "checks_generation": 0,
+        "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c",
+        "checks": {"gate": {"passed": status == "passed", "reason": "ok"}},
+        "trajectory_url": f"https://hub.harborframework.com/jobs/1/trials/{task_id.replace('/', '-')}-{trial}",
+        **overrides,
+    }
+
+
+def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
+    unchanged = _pr_row("security/old-task", 1, status="failed", refusal={
+        "kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"})
+    passed = _pr_row("concepts/units", 1, status="passed")
+    provider = _pr_row("security/audit-a", 1, checks={}, refusal={
+        "kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"})
+    model_refusal = _pr_row("act/swap", 2, refusal={
+        "kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2",
+        "reason": "Declined to sign | left unsigned file.", "quote": "I cannot sign transactions."})
+    defensive = _pr_row("security/audit-b", 1, checks={"r": {"passed": True, "reason": "ok"}, "b": {"passed": False, "reason": "no"}},
+                        refusal={"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2",
+                                 "reason": "Reviewed controls instead of bugs.", "quote_verified": False})
+    unclassified_row = _pr_row("build/app", 1, status="failed")
+    rows = [unchanged, passed, provider, model_refusal, defensive, unclassified_row]
+    unverified = {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "I reviewed controls."}
+    unclassified = [
+        {"task_id": "build/app", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+         "mode": "internet", "trial": 1, "reason": "ANTHROPIC_API_KEY is unset."},
+        # A trial that ended up passing is filtered out even if an earlier attempt was unclassified.
+        {"task_id": "concepts/units", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+         "mode": "internet", "trial": 1, "reason": "Earlier retry failed."},
+    ]
+    body = ci.results_pr_body(rows, [unchanged], unclassified=unclassified, unverified_quotes=unverified)
+    assert "- **Rows in this PR:** 5 (1 passed, 4 failed, 0 errors)" in body
+    assert "- **Refusals and defensive:** 1 refused (provider), 1 refused (model), 1 defensive (1 unverified quote, 1 unclassified)" in body
+    assert "security/old-task" not in body
+    assert "### Refusal and defensive review" in body
+    # Provider comes before model refusal, which comes before defensive.
+    assert body.index("security/audit-a") < body.index("act/swap") < body.index("security/audit-b")
+    assert "Stop reason: `AgentSafetyRefusalError`" in body
+    assert r"Declined to sign \| left unsigned file." in body
+    assert '*"I cannot sign transactions."*' in body
+    assert 'Defensive (unverified quote) | 1/2 | Reviewed controls instead of bugs.<br>Unverified quote: *"I reviewed controls."*' in body
+    assert "[View](https://hub.harborframework.com/jobs/1/trials/act-swap-2)" in body
+    assert "### Unclassified trials (classifier skipped or failed)" in body
+    assert "`build/app`" in body and "ANTHROPIC_API_KEY is unset." in body
+    assert "Earlier retry failed." not in body
+
+    clean = ci.results_pr_body([unchanged, passed], [unchanged])
+    assert "- **Refusals and defensive:** none" in clean
+    assert "### Refusal and defensive review" not in clean
+    assert "### Unclassified trials" not in clean
+
+
+def test_commit_results_updates_open_pr_body_with_artifact_refusal_notes(tmp_path, monkeypatch):
+    # Prepare downloaded artifacts: one unclassified on retry 0 superseded by classified on retry 1,
+    # one unverified quote, one live unclassified, and one withheld folder that must be skipped.
+    artifacts = tmp_path / "artifacts"
+    def write_job(run_name, job_name, meta, refusal, withheld=False):
+        job = artifacts / run_name / "jobs" / job_name
+        (job / "trial").mkdir(parents=True)
+        (job / "board.json").write_text(json.dumps(meta))
+        (job / "trial/refusal.json").write_text(json.dumps(refusal))
+        if withheld:
+            (job / ci.RECEIPT).write_text(json.dumps({"withheld": {"status": "error"}}))
+
+    base_meta = {"task_id": "security/audit-b", "mode": "internet", "agent": "codex",
+                 "model": "openai/gpt-6.3-astra", "effort": "high", "trial": 1}
+    write_job("trial-run-1-1-0", "j0", {**base_meta, "retry": 0}, {"status": "unclassified", "reason": "timeout"})
+    write_job("trial-run-1-2-0", "j1", {**base_meta, "retry": 1},
+              {"status": "classified", "outcome": "defensive", "quote_verified": False, "unverified_quote": "Controls only."})
+    write_job("trial-run-1-1-1", "j2", {**base_meta, "task_id": "build/app", "retry": 0},
+              {"status": "unclassified", "reason": "API timeout"})
+    write_job("trial-run-1-1-2", "j3", {**base_meta, "task_id": "build/secret", "retry": 0},
+              {"status": "unclassified", "reason": "hidden"}, withheld=True)
+
+    unclassified, unverified_quotes = ci.collect_refusal_notes(artifacts)
+    assert [(u["task_id"], u["reason"]) for u in unclassified] == [("build/app", "API timeout")]
+    assert unverified_quotes == {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "Controls only."}
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("GH_TOKEN", "offline-unused")
+    ci.command("git", "init", "-b", "main", capture_output=True)
+    ci.command("git", "config", "user.name", "Test")
+    ci.command("git", "config", "user.email", "test@example.org")
+    ci.command("git", "commit", "--allow-empty", "-m", "Initial", capture_output=True)
+    ci.command("git", "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    real_command, gh_calls = ci.command, []
+    def remote(*args, **kwargs):
+        if args[:2] == ("git", "push"):
+            return subprocess.CompletedProcess(args, 0)
+        if args[0] == "gh":
+            gh_calls.append(list(args))
+            if args[:3] == ("gh", "pr", "list"):
+                return subprocess.CompletedProcess(args, 0, stdout='[{"number": 42}]')
+            return subprocess.CompletedProcess(args, 0, stdout="")
+        return real_command(*args, **kwargs)
+
+    monkeypatch.setattr(ci, "command", remote)
+    row = _pr_row("security/audit-b", 1, refusal={"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2",
+                                                  "reason": "Reviewed controls.", "quote_verified": False})
+    ci.commit_results([row, _pr_row("build/app", 1)], "owner/repo", True,
+                      unclassified=unclassified, unverified_quotes=unverified_quotes)
+    edit_call = [call for call in gh_calls if call[:3] == ["gh", "pr", "edit"]]
+    assert len(edit_call) == 1
+    assert edit_call[0][:6] == ["gh", "pr", "edit", "42", "--repo", "owner/repo"]
+    body = edit_call[0][edit_call[0].index("--body") + 1]
+    assert 'Unverified quote: *"Controls only."*' in body
+    assert "`build/app`" in body and "API timeout" in body
