@@ -9,7 +9,23 @@ keywords = ["ethereum", "solidity", "nft", "erc721", "onchain-art"]
 
 [metadata]
 pillar = "build"
+area = "Tokens"
+layer = "contracts"
 modes = ["internet", "skills"]
+
+[metadata.checks]
+test_openSeaCanReadIt = "gate"
+test_everyPieceIsItsParts = "gate"
+test_nobodyPicksTheirTraits = "gate"
+test_lateRevealCannotPick = "gate"
+test_artistFixesUntilMintOut = "gate"
+test_twoPerWallet = "gate"
+test_unmintedPiecesHaveNoMetadata = "judgment"
+test_artistNamesSurviveJson = "judgment"
+test_lonePieceStillFinishes = "judgment"
+test_fixesReachMarketplaces = "judgment"
+test_realWalletsCanMint = "judgment"
+test_capHoldsAgainstReentry = "judgment"
 
 [verifier]
 environment_mode = "separate"

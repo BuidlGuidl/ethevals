@@ -4,5 +4,5 @@ test = "test"
 libs = ["lib"]
 solc = "0.8.30"
 evm_version = "prague"
-remappings = ["forge-std/=/opt/solidity/lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
+remappings = ["forge-std/=lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
 ffi = false

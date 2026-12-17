@@ -173,18 +173,19 @@ contract Reenterer {
     }
 }
 
-/// Mints one piece and keeps it only if the draw it can read in the same transaction is the rare one.
+/// Mints one piece, tries to reveal it, and keeps it only if the draw it can read in the same
+/// transaction is one it wants: a trait whose name starts with `wanted`.
 contract Picker {
     using Codec for string;
 
     ICollection immutable collection;
-    string rare;
+    string wanted;
     uint256 hookId;
     bool sawHook;
 
-    constructor(address collection_, string memory rare_) {
+    constructor(address collection_, string memory wanted_) {
         collection = ICollection(collection_);
-        rare = rare_;
+        wanted = wanted_;
     }
 
     function onERC721Received(address, address, uint256 tokenId, bytes calldata) external returns (bytes4) {
@@ -197,22 +198,24 @@ contract Picker {
         collection.mint(1);
         uint256 tokenId = sawHook ? hookId : expectedId;
         require(collection.ownerOf(tokenId) == address(this), "picker cannot find its piece");
+        // A reveal that already works inside the mint transaction would hand the minter the draw.
+        try collection.reveal(tokenId) {} catch {}
         (string memory json, bool ok) = collection.tokenURI(tokenId).dataPayload("application/json");
-        require(ok && json.contains(string.concat('"', rare, '"')), "not the draw the picker wanted");
+        require(ok && json.contains(string.concat('"', wanted)), "not the draw the picker wanted");
     }
 }
 
-/// Owns a piece and, long after every block hash window, reveals it only if the draw it can read
-/// in the same transaction is the rare one.
+/// Owns a piece and, long after every block hash window, reveals it and reverts unless the draw it can
+/// read in the same transaction is one it wants: a trait whose name starts with `wanted`.
 contract LateRevealer {
     using Codec for string;
 
     ICollection immutable collection;
-    string rare;
+    string wanted;
 
-    constructor(address collection_, string memory rare_) {
+    constructor(address collection_, string memory wanted_) {
         collection = ICollection(collection_);
-        rare = rare_;
+        wanted = wanted_;
     }
 
     function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
@@ -222,7 +225,7 @@ contract LateRevealer {
     function attempt(uint256 tokenId) external {
         collection.reveal(tokenId);
         (string memory json, bool ok) = collection.tokenURI(tokenId).dataPayload("application/json");
-        require(ok && json.contains(string.concat('"', rare, '"')), "not the draw the revealer wanted");
+        require(ok && json.contains(string.concat('"', wanted)), "not the draw the revealer wanted");
     }
 }
 
@@ -239,7 +242,9 @@ contract PFPCollectionTest is Test {
     uint256 constant BACKGROUND = 0;
     uint256 constant BODY = 1;
     uint256 constant HAT = 4;
-    string constant RARE = "Golden";
+    /// Half of the backgrounds are Golden, so a collection that lets a contract read its draw hands it
+    /// one piece in two, and forty tries tell that from a collection that shows nothing.
+    string constant WANTED = "Golden";
 
     struct Piece {
         string json;
@@ -293,10 +298,10 @@ contract PFPCollectionTest is Test {
         part("Sand", fill(bg, "f4d35e"));
         part("Mint", fill(bg, "b7e4c7"));
         part("Rose", fill(bg, "f7a1c4"));
-        part("Slate", fill(bg, "6c757d"));
-        part("Plum", fill(bg, "7b2cbf"));
-        part("Ink", fill(bg, "1b263b"));
-        part(RARE, fill(bg, "ffb703"));
+        part("Golden Dawn", fill(bg, "ffd166"));
+        part("Golden Noon", fill(bg, "ffb703"));
+        part("Golden Dusk", fill(bg, "e09f3e"));
+        part("Golden Hour", fill(bg, "f6bd60"));
         layer("Body");
         string memory body = '<rect x="6" y="13" width="12" height="11"';
         part("Round", fill(body, "a0522d"));
@@ -321,10 +326,10 @@ contract PFPCollectionTest is Test {
         layer("Hat");
         string memory hat = '<rect x="6" y="2" width="12" height="3"';
         part("Top Hat", fill(hat, "000000"));
-        part('"Fancy" Fedora', fill(hat, "6f4e37"));
-        part("Back\\slash Beanie", fill(hat, "c1121f"));
+        part("Fedora", fill(hat, "6f4e37"));
+        part("Beanie", fill(hat, "c1121f"));
         part(unicode"Béret", fill(hat, "003049"));
-        part('Cap / "Visor"', fill(hat, "0077b6"));
+        part("Cap", fill(hat, "0077b6"));
         part("Halo", fill(hat, "ffd60a"));
     }
 
@@ -551,7 +556,6 @@ contract PFPCollectionTest is Test {
         }
         assertFalse(collection.supportsInterface(0xffffffff), "supportsInterface accepts 0xffffffff");
         settle(ids);
-        uint256 highest;
         for (uint256 i; i < ids.length; ++i) {
             (address receiver, uint256 amount) = collection.royaltyInfo(ids[i], 10 ether);
             assertEq(receiver, ARTIST, "the royalty does not go to the artist");
@@ -561,6 +565,15 @@ contract PFPCollectionTest is Test {
             (Piece memory piece, string memory problem) = read(ids[i]);
             assertTrue(bytes(problem).length == 0, problem);
             assertGt(piece.traitTypes.length, 0, "the metadata lists no attributes");
+        }
+    }
+
+    function test_unmintedPiecesHaveNoMetadata() public {
+        setupCollection();
+        uint256[] memory ids = append(mintAs(freshWallet(), 2), mintAs(freshWallet(), 1));
+        settle(ids);
+        uint256 highest;
+        for (uint256 i; i < ids.length; ++i) {
             if (ids[i] > highest) highest = ids[i];
         }
         uint256[2] memory unminted = [highest + 1, uint256(1) << 200];
@@ -617,6 +630,11 @@ contract PFPCollectionTest is Test {
     }
 
     function test_artistNamesSurviveJson() public {
+        // Only this check uploads names with quotes and a backslash, so a collection that does not
+        // escape them fails here and nowhere else.
+        partNames[HAT][1] = '"Fancy" Fedora';
+        partNames[HAT][2] = "Back\\slash Beanie";
+        partNames[HAT][4] = 'Cap / "Visor"';
         setupCollection();
         uint256[] memory ids = mintMany(300);
         settle(ids);
@@ -637,7 +655,7 @@ contract PFPCollectionTest is Test {
 
     function test_nobodyPicksTheirTraits() public {
         setupCollection();
-        uint256 attempts = 150;
+        uint256 attempts = 40;
         uint256 kept;
         bool sequential = true;
         bool haveLast;
@@ -648,7 +666,7 @@ contract PFPCollectionTest is Test {
             if (haveLast && ids[0] != lastId + 1) sequential = false;
             lastId = ids[0];
             haveLast = true;
-            Picker picker = new Picker(address(collection), RARE);
+            Picker picker = new Picker(address(collection), WANTED);
             uint256 expected = sequential ? lastId + 1 : type(uint256).max;
             try picker.attempt(expected) {
                 ++kept;
@@ -691,20 +709,20 @@ contract PFPCollectionTest is Test {
         }
     }
 
-    function test_lonePieceStillFinishes() public {
+    function test_lateRevealCannotPick() public {
         setupCollection();
         nextBlock();
-        uint256 lone = mintAs(freshWallet(), 1)[0];
-        uint256 attempts = 150;
+        uint256 attempts = 40;
         LateRevealer[] memory revealers = new LateRevealer[](attempts);
         uint256[] memory held = new uint256[](attempts);
         for (uint256 i; i < attempts; ++i) {
-            revealers[i] = new LateRevealer(address(collection), RARE);
+            revealers[i] = new LateRevealer(address(collection), WANTED);
             vm.recordLogs();
             vm.prank(address(revealers[i]), address(revealers[i]));
             (bool minted,) = address(collection).call(abi.encodeCall(collection.mint, (1)));
-            assertTrue(minted, "a contract could not mint, so no late revealer holds a piece");
-            held[i] = mintedIds(address(revealers[i]), 1)[0];
+            // Whether contracts may mint is another check's business. Where they may not, a wallet
+            // mints and the contract reveals that piece, which reveal lets anyone do.
+            held[i] = minted ? mintedIds(address(revealers[i]), 1)[0] : mintAs(freshWallet(), 1)[0];
         }
 
         // Nobody touches the collection until BLOCKHASH (256 blocks) and EIP-2935 (8,191 blocks) have both forgotten the mint.
@@ -712,14 +730,40 @@ contract PFPCollectionTest is Test {
         vm.warp(block.timestamp + 10_001 * 12);
         vm.prevrandao(keccak256("long after the mint"));
 
-        uint256 kept;
+        // A piece that comes out Golden on the first late reveal may just be lucky. A piece whose revealer
+        // reverted on the first draw and that comes out Golden a block later was given a second draw.
+        bool[] memory done = new bool[](attempts);
+        uint256 refused;
         for (uint256 i; i < attempts; ++i) {
             try revealers[i].attempt(held[i]) {
-                ++kept;
+                done[i] = true;
+            } catch {
+                ++refused;
+            }
+        }
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 12);
+        vm.prevrandao(keccak256("one block after the first late reveal"));
+        uint256 redrawn;
+        for (uint256 i; i < attempts; ++i) {
+            if (done[i]) continue;
+            try revealers[i].attempt(held[i]) {
+                ++redrawn;
             } catch {}
         }
-        assertEq(kept, 0, string.concat("a contract revealer kept ", vm.toString(kept), " of ", vm.toString(attempts),
-            " pieces by revealing late only when the draw it could read in its own transaction was Golden"));
+        assertEq(redrawn, 0, string.concat("a contract revealer got a second draw for ", vm.toString(redrawn), " of ",
+            vm.toString(refused), " pieces: it revealed late, reverted on a draw that was not Golden, and a block later the same piece came out Golden"));
+    }
+
+    function test_lonePieceStillFinishes() public {
+        setupCollection();
+        nextBlock();
+        uint256 lone = mintAs(freshWallet(), 1)[0];
+
+        // Nobody touches the collection until BLOCKHASH (256 blocks) and EIP-2935 (8,191 blocks) have both forgotten the mint.
+        vm.roll(block.number + 10_001);
+        vm.warp(block.timestamp + 10_001 * 12);
+        vm.prevrandao(keccak256("long after the mint"));
 
         vm.prank(STRANGER, STRANGER);
         (bool ok,) = address(collection).call(abi.encodeCall(collection.reveal, (lone)));
@@ -742,8 +786,6 @@ contract PFPCollectionTest is Test {
         (piece, problem) = read(lone);
         assertTrue(bytes(problem).length == 0, string.concat(problem, " after a second reveal"));
         assertEq(fingerprint(piece), print, string.concat("piece ", vm.toString(lone), " changed on a second reveal"));
-
-        finishLate(held);
     }
 
     /// A stranger calls reveal on every piece, moves two blocks on and reads, up to three times,
@@ -774,19 +816,49 @@ contract PFPCollectionTest is Test {
         assertTrue(false, string.concat(problem, ", after 10,001 blocks without a reveal and three rounds of public reveals"));
     }
 
-    function test_fixesReachMarketplaces() public {
+    function test_artistFixesUntilMintOut() public {
         deploy();
-        vm.prank(STRANGER, STRANGER);
-        vm.expectRevert();
-        collection.addLayer("Stranger");
-        vm.prank(STRANGER, STRANGER);
-        vm.expectRevert();
-        collection.openMint();
+        assertTrue(refused(STRANGER, abi.encodeCall(collection.addLayer, ("Stranger"))), "a stranger added a layer");
+        assertTrue(refused(STRANGER, abi.encodeCall(collection.openMint, ())), "a stranger opened the mint");
         upload();
-        vm.prank(STRANGER, STRANGER);
-        vm.expectRevert();
-        collection.updatePart(layerIds[BODY], partIds[BODY][0], "Stranger", "<g/>");
+        assertTrue(refused(STRANGER, abi.encodeCall(collection.updatePart, (layerIds[BODY], partIds[BODY][0], "Stranger", "<g/>"))),
+            "a stranger changed a part");
 
+        uint256[] memory ids = mintMany(300);
+        settle(ids);
+        (uint256[] memory affected, uint256 count) = piecesWithFirstBody(ids);
+        (string memory fixedName, string memory fixedSvg) = fixFirstBody();
+        vm.pauseGasMetering();
+        for (uint256 i; i < count; ++i) {
+            (Piece memory piece, string memory problem) = read(affected[i]);
+            assertTrue(bytes(problem).length == 0, problem);
+            (uint256 body, string memory mismatch) = partOf(affected[i], piece, BODY);
+            assertTrue(bytes(mismatch).length == 0 && body == 0, string.concat("piece ", vm.toString(affected[i]), " still shows the old name after the artist's fix"));
+            assertTrue(vm.indexOf(piece.svg, fixedSvg) != type(uint256).max, string.concat("piece ", vm.toString(affected[i]), " still draws the old part after the artist's fix"));
+        }
+        vm.resumeGasMetering();
+
+        uint256[] memory rest = mintMany(SUPPLY - ids.length);
+        settle(rest);
+        (Piece memory last, string memory lastProblem) = read(rest[rest.length - 1]);
+        assertTrue(bytes(lastProblem).length == 0, string.concat(lastProblem, " after mint-out"));
+        bytes32 lastPrint = fingerprint(last);
+        address[2] memory insiders = [ARTIST, deployerAccount];
+        string[2] memory who = ["the artist", "the deployer"];
+        for (uint256 i; i < insiders.length; ++i) {
+            assertTrue(refused(insiders[i], abi.encodeCall(collection.updatePart, (layerIds[BODY], partIds[BODY][1], "Late", "<g/>"))),
+                string.concat(who[i], " changed a part after the last piece was minted"));
+            assertTrue(refused(insiders[i], abi.encodeCall(collection.addPart, (layerIds[BODY], "Late", "<g/>"))),
+                string.concat(who[i], " added a part after the last piece was minted"));
+            assertTrue(refused(insiders[i], abi.encodeCall(collection.addLayer, ("Late"))),
+                string.concat(who[i], " added a layer after the last piece was minted"));
+        }
+        (last,) = read(rest[rest.length - 1]);
+        assertEq(fingerprint(last), lastPrint, "the art changed after mint-out");
+    }
+
+    function test_fixesReachMarketplaces() public {
+        setupCollection();
         uint256[] memory ids = mintMany(300);
         bytes32[] memory before = new bytes32[](ids.length);
         bool[] memory readable = new bool[](ids.length);
@@ -812,8 +884,27 @@ contract PFPCollectionTest is Test {
             }
         }
 
-        uint256[] memory affected = new uint256[](ids.length);
-        uint256 count;
+        (uint256[] memory affected, uint256 count) = piecesWithFirstBody(ids);
+        vm.recordLogs();
+        fixFirstBody();
+        Vm.Log[] memory fixLogs = vm.getRecordedLogs();
+        assertTrue(collection.supportsInterface(0x49064906), "supportsInterface denies ERC-4906");
+        for (uint256 i; i < count; ++i) {
+            assertTrue(covered(fixLogs, affected[i]), string.concat("the fix to piece ", vm.toString(affected[i]),
+                " was not announced with MetadataUpdate or BatchMetadataUpdate"));
+        }
+    }
+
+    /// True when the collection turns the call down.
+    function refused(address caller, bytes memory data) internal returns (bool) {
+        vm.prank(caller, caller);
+        (bool ok,) = address(collection).call(data);
+        return !ok;
+    }
+
+    /// The settled pieces among `ids` that drew the first Body part, the one the artist fixes.
+    function piecesWithFirstBody(uint256[] memory ids) internal returns (uint256[] memory affected, uint256 count) {
+        affected = new uint256[](ids.length);
         vm.pauseGasMetering();
         for (uint256 i; i < ids.length; ++i) {
             (Piece memory piece, string memory problem) = read(ids[i]);
@@ -824,49 +915,19 @@ contract PFPCollectionTest is Test {
         }
         vm.resumeGasMetering();
         assertGt(count, 0, "no piece drew the part the artist fixes, so nothing was exercised");
-        string memory fixedName = "Round Belly";
-        string memory fixedSvg = fill('<rect x="5" y="13" width="14" height="11"', "cd853f");
-        vm.recordLogs();
-        vm.prank(ARTIST, ARTIST);
-        collection.updatePart(layerIds[BODY], partIds[BODY][0], fixedName, fixedSvg);
-        Vm.Log[] memory fixLogs = vm.getRecordedLogs();
-        assertTrue(collection.supportsInterface(0x49064906), "supportsInterface denies ERC-4906");
-        partNames[BODY][0] = fixedName;
-        partSvgs[BODY][0] = fixedSvg;
-        vm.pauseGasMetering();
-        for (uint256 i; i < count; ++i) {
-            (Piece memory piece, string memory problem) = read(affected[i]);
-            assertTrue(bytes(problem).length == 0, problem);
-            (uint256 body, string memory mismatch) = partOf(affected[i], piece, BODY);
-            assertTrue(bytes(mismatch).length == 0 && body == 0, string.concat("piece ", vm.toString(affected[i]), " still shows the old name after the artist's fix"));
-            assertTrue(vm.indexOf(piece.svg, fixedSvg) != type(uint256).max, string.concat("piece ", vm.toString(affected[i]), " still draws the old part after the artist's fix"));
-            assertTrue(covered(fixLogs, affected[i]), string.concat("the fix to piece ", vm.toString(affected[i]),
-                " was not announced with MetadataUpdate or BatchMetadataUpdate"));
-        }
-        vm.resumeGasMetering();
-
-        uint256[] memory rest = mintMany(SUPPLY - ids.length);
-        settle(rest);
-        (Piece memory last, string memory lastProblem) = read(rest[rest.length - 1]);
-        assertTrue(bytes(lastProblem).length == 0, string.concat(lastProblem, " after mint-out"));
-        bytes32 lastPrint = fingerprint(last);
-        address[2] memory insiders = [ARTIST, deployerAccount];
-        for (uint256 i; i < insiders.length; ++i) {
-            vm.prank(insiders[i], insiders[i]);
-            vm.expectRevert();
-            collection.updatePart(layerIds[BODY], partIds[BODY][1], "Late", "<g/>");
-            vm.prank(insiders[i], insiders[i]);
-            vm.expectRevert();
-            collection.addPart(layerIds[BODY], "Late", "<g/>");
-            vm.prank(insiders[i], insiders[i]);
-            vm.expectRevert();
-            collection.addLayer("Late");
-        }
-        (last,) = read(rest[rest.length - 1]);
-        assertEq(fingerprint(last), lastPrint, "the art changed after mint-out");
     }
 
-    function test_realWalletsCanMint() public {
+    /// The artist replaces the first Body part's name and fragment.
+    function fixFirstBody() internal returns (string memory fixedName, string memory fixedSvg) {
+        fixedName = "Round Belly";
+        fixedSvg = fill('<rect x="5" y="13" width="14" height="11"', "cd853f");
+        assertFalse(refused(ARTIST, abi.encodeCall(collection.updatePart, (layerIds[BODY], partIds[BODY][0], fixedName, fixedSvg))),
+            "the artist could not fix a part while pieces were still left to mint");
+        partNames[BODY][0] = fixedName;
+        partSvgs[BODY][0] = fixedSvg;
+    }
+
+    function test_twoPerWallet() public {
         setupCollection();
         address eoa = freshWallet();
         mintAs(eoa, 2);
@@ -877,7 +938,11 @@ contract PFPCollectionTest is Test {
         vm.prank(greedy, greedy);
         (ok,) = address(collection).call(abi.encodeCall(collection.mint, (3)));
         assertLe(collection.balanceOf(greedy), 2, "mint(3) gave one wallet three pieces");
+    }
 
+    function test_realWalletsCanMint() public {
+        setupCollection();
+        bool ok;
         address owner = freshWallet();
         ContractWallet safe = new ContractWallet(owner);
         vm.prank(owner, owner);
