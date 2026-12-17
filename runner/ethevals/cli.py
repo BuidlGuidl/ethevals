@@ -21,7 +21,7 @@ def parse_args(argv=None):
                ("run", "plan", "regrade", "catalog", "export-hf", "publish-logs", "upload-hub", "stamp-rows")}
     parsers["stamp-rows"].add_argument("--rows", type=Path, default=Path("results/rows.jsonl"))
     backfill = parsers["backfill-refusals"] = commands.add_parser(
-        "backfill-refusals", help="Give saved failed rows their refusal label (ADR 0048). Needs ANTHROPIC_API_KEY.")
+        "backfill-refusals", help="Give saved failed rows their refusal label (ADR 0049). Needs ANTHROPIC_API_KEY.")
     backfill.add_argument("--rows", type=Path, default=Path("results/rows.jsonl"))
     backfill.add_argument("--cache", type=Path, default=Path("results/refusal-cache"),
                           help="Downloaded saved work and finished labels, so a stopped backfill resumes.")

@@ -36,7 +36,8 @@ The loader accepts schema version 8 and skips older rows.
 The loader skips rows without trial hashes. The runner can recover those hashes from task history.
 The loader reads `build/audit-cap-labs` and `audit-cap-labs` as the same task. It leaves the results file unchanged.
 It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash.
-A row on an old instruction that the task's `tests/regrade-from.json` carries to the current one counts too, until that trial has a row on the current instruction.
+A row on an old instruction or environment that the task's `tests/regrade-from.json` carries to the current one counts too, until that trial has a row on the current instruction and environment.
+The catalog lists those as `carried_instruction_hashes` and `carried_environment_hashes`.
 A row keeps its last result while its checks hash is behind.
 If a Build, Act or Security row has the current checks hash, every non-entry check in the row needs a tag.
 A missing tag fails the build with the task, check name, and row location.
@@ -64,7 +65,7 @@ It counts errors and trials that have not run, up to the job's `n_attempts` for 
 Overall, pillar scores, and task matrix cells carry it. A task without scored trials keeps its "–".
 The Overall and pillar drawers count those trials in a status bar under the score, such as "18 unscored".
 The task drawer lists each trial instead, with a muted "Not run yet" row for each planned trial that has no saved trial.
-Rows carry the runner's optional `refusal` record ([ADR 0048](../docs/adr/0048-post-trial-refusal-classification-and-scoring.md)).
+Rows carry the runner's optional `refusal` record ([ADR 0049](../docs/adr/0049-post-trial-refusal-classification-and-scoring.md)).
 It labels a failed trial `Refused (provider)`, `Refused (model)`, or `Defensive`, on every pillar.
 A refused trial scores 0% and stays in the average. A defensive trial keeps the credit its checks earn.
 The board never applies a record to a passed trial or an error.

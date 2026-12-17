@@ -1,4 +1,4 @@
-"""Label failed trials that refused the task or handed in a safer substitute (ADR 0048).
+"""Label failed trials that refused the task or handed in a safer substitute (ADR 0049).
 
 A provider refusal is read from the saved trial with no model call. Every other failed trial gets one
 call to Claude Haiku 5.5, which reads a stripped bundle of the trial: the instruction, the agent's visible

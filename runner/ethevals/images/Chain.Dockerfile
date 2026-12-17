@@ -20,9 +20,9 @@ COPY forge_checks.py /opt/forge_checks.py
 COPY check_records.py /opt/check_records.py
 COPY start_chain.py /opt/start_chain.py
 RUN ln -s /usr/local/bin/python3 /usr/bin/python3 && \
-    useradd --create-home agent && mkdir /eval /workspace && chown agent:agent /eval /workspace
+    useradd --create-home agent && mkdir /chain-setup /workspace && chown agent:agent /chain-setup /workspace
 USER agent
-WORKDIR /eval
+WORKDIR /chain-setup
 ENTRYPOINT ["python3", "/opt/rpc_filter.py"]
 
 FROM tools AS default

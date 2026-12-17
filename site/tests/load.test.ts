@@ -187,6 +187,29 @@ test("the board keeps the saved result while its checks hash is behind", (t) => 
   assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "passed"], [3, "passed"]]);
 });
 
+test("the board counts rows a task carries across instruction and environment updates until current rows land", (t) => {
+  const carried = { ...evaluation, carried_instruction_hashes: ["old-instruction"], carried_environment_hashes: ["old-environment"] };
+  const f = fixture(t, [carried], ["model-a"], 4);
+  f.write([
+    { trial: 1, environment_hash: "old-environment", status: "failed" },
+    { trial: 2, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed" },
+    // A row with fewer carried hashes wins, even against a later checks generation.
+    { trial: 3, environment_hash: "old-environment", status: "failed", checks_generation: 4 },
+    { trial: 3 },
+    { trial: 4, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed", checks_generation: 9 },
+    { trial: 4, environment_hash: "old-environment" },
+    // An environment the task does not carry stays off the board.
+    { trial: 1, environment_hash: "other-environment" },
+  ]);
+  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "failed"], [2, "failed"], [3, "passed"], [4, "passed"]]);
+  // A carried environment alone is enough to check the row against the task's modes.
+  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
+    tasks: [{ ...evaluation, modes: ["internet"], carried_environment_hashes: ["old-environment"] }] }));
+  f.write([{ environment_hash: "old-environment", mode: "vanilla", agent: null }]);
+  assert.throws(() => loadBoard({}, f.site), /does not declare this mode/);
+});
+
 test("the board folds older checks of the same trial before showing pending regrades", (t) => {
   const f = fixture(t);
   f.write([{ checks_hash: "old", status: "failed", completed_at: "2026-11-01T00:00:00Z" },

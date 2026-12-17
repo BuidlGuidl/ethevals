@@ -32,7 +32,7 @@ export function scoreTrial(task: ScoringTask, trial: Pick<Row, "status" | "check
     if (check.passed) passed++;
     else if (kind === "gate") failedGates.push(name);
   }
-  // A refused trial scores 0% and keeps its check counts for the drawer (ADR 0048). A passed trial is never zeroed,
+  // A refused trial scores 0% and keeps its check counts for the drawer (ADR 0049). A passed trial is never zeroed,
   // and a defensive trial keeps the credit its checks earn.
   if (trial.status !== "passed" && trial.refusal?.kind === "refused") return { value: 0, passed, total, stop: { kind: "refused" } };
   const [firstGate, ...otherGates] = failedGates;

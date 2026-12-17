@@ -10,6 +10,7 @@ from harbor.models.job.lock import TaskLock
 from .checks import JudgeError, read_details, read_reward
 from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provider_refusal
 from .refusals import row_refusal
+from .repo_lookup import repo_lookups
 from .reroutes import rerouted_models
 from .task_hashes import task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
@@ -86,7 +87,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     if not pillar:
         raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
     exception = error.exception_type if error else None
-    # A provider refusal is a finished fail with no second try (ADR 0048). Its checks stay as recorded.
+    # A provider refusal is a finished fail with no second try (ADR 0049). Its checks stay as recorded.
     provider_stop = provider_refusal(folder, exception)
     if provider_stop and result.finished_at is not None and (not reason or kind in PROVIDER_REFUSALS):
         kind, reason = None, None
@@ -119,6 +120,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         "cost_source": "free" if metadata["paid_by"] == "free" else "harbor" if cost is not None else "unavailable",
         "total_seconds": elapsed, "working_seconds": working,
         "rerouted_to": rerouted_models(trajectory, metadata["model"]),
+        "repo_lookup": repo_lookups(trajectory),
         "trajectory_file": str(trajectory.resolve()) if trajectory.is_file() else None,
         "trajectory_url": trajectory_url or (f"/trajectories/{result.id}.json" if trajectory.is_file() else None),
         "verifier_files": str((folder / "verifier").resolve()),
@@ -143,8 +145,9 @@ def recover_regrades(output: Path) -> list[dict]:
             if error_file.is_file():
                 continue
             if item["kind"] == "carry":
-                # The saved verdict, history, retry count, and published links stay as they are.
-                rows.append({**old, **{key: item[key] for key in ("checks_hash", "checks_inputs", "checks_generation")},
+                # The saved verdict, history, retry count, flags, and published links stay as they are.
+                rows.append({**old, **{key: item[key] for key in (
+                    "instruction_hash", "environment_hash", "checks_hash", "checks_inputs", "checks_generation")},
                              "regraded_at": json.loads(finished.read_text())})
                 continue
             checked_at = (json.loads(finished.read_text()) if finished.is_file() else

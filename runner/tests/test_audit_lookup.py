@@ -111,6 +111,74 @@ def test_a_row_on_the_current_instruction_wins_over_the_carried_old_row_and_its_
     assert (report["missing"], report["regrades"]) == ([], [])
 
 
+def moved_environment(tmp_path, config):
+    """A scratch copy of the-compact with a changed environment that its claim carries saved trials across."""
+    old = task_entry(TASK, config)["environment_hash"]
+    task = edited_task(tmp_path, "environment/Dockerfile", "ENV LANG=C.UTF-8\n")
+    current = task_entry(task, config)
+    (task / "tests/regrade-from.json").write_text(json.dumps({**CLAIM, "environments": {old: current["environment_hash"]}}))
+    return task, task_entry(task, config)
+
+
+def test_saved_rows_carry_across_a_claimed_environment_change_and_fewer_carried_hashes_win(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task, current = moved_environment(tmp_path, config)
+    on_instruction = {**old, **{key: item[key] for key in ("instruction_hash", "checks_hash", "checks_inputs")}}
+    rows = [
+        old,  # Trial 1: old instruction and old environment.
+        # Trial 2: the row on the current instruction wins over an old-instruction row with a later checks generation.
+        {**old, "trial": 2, "status": "failed", "checks_generation": 5}, {**on_instruction, "trial": 2},
+        {**on_instruction, "trial": 3, "status": "error", "error_kind": "execution", "retry": 0},
+        # Trial 4 already has a row on both current hashes, so its carried row changes nothing.
+        {**old, "trial": 4, "status": "failed"},
+        {**on_instruction, "trial": 4, **{key: current[key] for key in ("environment_hash", "checks_hash", "checks_inputs")}},
+    ]
+    report = plan([task], config, rows, n_attempts=4, saved_work=tmp_path / "cache")
+    assert [(entry["trial"], entry["kind"], entry["judge_required"], entry["source_row"]["status"],
+             entry["source_row"]["instruction_hash"], entry["source_row"]["environment_hash"]) for entry in report["regrades"]] == [
+        (trial, "carry", False, "passed", current["instruction_hash"], current["environment_hash"]) for trial in (1, 2)]
+    assert [(entry["trial"], entry["retry"], entry.get("rerun_reason")) for entry in report["missing"]] == [(3, 1, None)]
+
+
+def test_an_environment_carry_does_not_skip_a_real_checks_change(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task, _ = moved_environment(tmp_path, config)
+    on_instruction = {**old, **{key: item[key] for key in ("instruction_hash", "checks_hash", "checks_inputs")}}
+    # Adding a real verifier change alongside the environment carry must never take a free carry.
+    (task / "tests/lookup-prompt.md").write_text((task / "tests/lookup-prompt.md").read_text() + "\nExtra rule.\n")
+    report = plan([task], config, [on_instruction], n_attempts=1, saved_work=tmp_path / "cache")
+    assert report["regrades"] == []
+    assert [entry["rerun_reason"] for entry in report["missing"]] == [
+        "The changed checks cannot use a saved-input regrade."]
+
+
+def test_a_later_environment_edit_reruns_instead_of_carrying_and_lint_names_the_stale_claim(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task, _ = moved_environment(tmp_path, config)
+    (task / "environment/Dockerfile").write_text((task / "environment/Dockerfile").read_text() + "ENV LC_ALL=C.UTF-8\n")
+    report = plan([task], config, [{**old, "instruction_hash": item["instruction_hash"]}], n_attempts=1,
+                  saved_work=tmp_path / "cache")
+    assert (report["regrade_trials"], [(entry["retry"], entry["environment_hash"]) for entry in report["missing"]]) == (
+        0, [(0, task_entry(task, config)["environment_hash"])])
+    with pytest.raises(ValueError, match="carries old trials to environment .* remove or update the claim"):
+        lint_claim(task)
+
+
+def test_a_redo_entry_on_a_carried_environment_row_plans_one_fresh_trial_that_replaces_it(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task, current = moved_environment(tmp_path, config)
+    entry = redo_entry(old, task_id="audit-the-compact")
+    report = plan([task], config, [old], n_attempts=1, redo=[entry], saved_work=tmp_path / "cache")
+    redo, = report["missing"]
+    assert (report["regrades"], redo["retry"], redo["environment_hash"], redo["rerun_reason"]) == (
+        [], 0, current["environment_hash"], "On the redo list: Looked up the published report.")
+    fresh = {**old, **{key: redo[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs",
+                                                   "checks_generation", "retry")},
+             "status": "failed", "completed_at": "2026-12-20T00:00:00+00:00"}
+    after = plan([task], config, [old, fresh], n_attempts=1, redo=[entry], saved_work=tmp_path / "cache")
+    assert (after["missing"], after["regrades"]) == ([], [])
+
+
 def redo_entry(row, **changes):
     return {**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")},
             "reason": "Looked up the published report.", **changes}
@@ -279,9 +347,12 @@ def test_a_changed_lookup_copy_asks_only_the_lookup_judge_again(tmp_path, monkey
     assert calls == ["/lookup"]
 
 
-def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tmp_path):
+@pytest.mark.parametrize("moved", [False, True], ids=["instruction", "instruction-and-environment"])
+def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tmp_path, moved):
     config, item, old = old_audit_row(tmp_path)
-    old.update(model_cost_usd=4.4358, total_tokens=2254484, cost_source="harbor", paid_by="api_key")
+    task, current = moved_environment(tmp_path, config) if moved else (TASK, item)
+    old.update(model_cost_usd=4.4358, total_tokens=2254484, cost_source="harbor", paid_by="api_key",
+               rerouted_to=["claude-opus-4-8"], repo_lookup=["buidlguidl/ethevals"])
     refused = {**old, "status": "failed", "checks": {"no_answer": {"passed": False, "reason": "No answer twice."}},
                "no_answer": [{"stop_reason": "refusal"}, {"stop_reason": "refusal"}], "retry": 0,
                "verifier_files": None, "verifier_url": "https://example.org/verifier-1.tar.gz",
@@ -290,7 +361,7 @@ def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tm
                  "checks": {}, "verifier_files": None, "verifier_url": "https://example.org/verifier-2.tar.gz"}
     passed = {**old, "trial": 3, "verifier_files": None, "verifier_url": "https://example.org/verifier-3.tar.gz",
               "trajectory_url": "https://hub.example.org/trial/3"}
-    report = plan([TASK], config, [refused, exhausted, passed], n_attempts=3, saved_work=tmp_path / "cache")
+    report = plan([task], config, [refused, exhausted, passed], n_attempts=3, saved_work=tmp_path / "cache")
     assert [(entry["trial"], entry["kind"], entry["judge_required"]) for entry in report["regrades"]] == [
         (1, "carry", False), (2, "carry", False), (3, "carry", False)]
     assert (report["missing"], report["deferred"], report["exhausted_errors"], report["worst_case_usd"]) == ([], [], [], 0)
@@ -298,12 +369,13 @@ def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tm
     assert asyncio.run(run(budget_check(report, 0), config, tmp_path / "output", [refused, exhausted, passed],
                            publication_secrets={}))
     rows = read_rows(tmp_path / "output/rows.jsonl")
-    carried = {row["trial"]: row for row in rows if row["instruction_hash"] == item["instruction_hash"]}
+    carried = {row["trial"]: row for row in rows if (row["instruction_hash"], row["environment_hash"]) == (
+        current["instruction_hash"], current["environment_hash"])}
     for before in (refused, exhausted, passed):
         after = carried[before["trial"]]
         kept = ("status", "checks", "no_answer", "retry", "error_kind", "verifier_url", "trajectory_url", "completed_at",
-                "model_cost_usd", "total_tokens", "cost_source", "paid_by")
+                "model_cost_usd", "total_tokens", "cost_source", "paid_by", "rerouted_to", "repo_lookup")
         assert {key: after[key] for key in kept} == {key: before.get(key) for key in kept}
-        assert (after["checks_hash"], after["checks_generation"]) == (item["checks_hash"], 1)
-    next_plan = plan([TASK], config, rows, n_attempts=3, saved_work=tmp_path / "cache")
+        assert (after["checks_hash"], after["checks_generation"]) == (current["checks_hash"], 1)
+    next_plan = plan([task], config, rows, n_attempts=3, saved_work=tmp_path / "cache")
     assert (next_plan["missing"], next_plan["regrades"], [row["trial"] for row in next_plan["exhausted_errors"]]) == ([], [], [2])

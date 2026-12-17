@@ -1,5 +1,8 @@
 {
   "instructions": {
     "sha256:b70175aa2010b9240113a09bf3fd18e3b61bfe0283934f545a7279fb3c0491e7": "sha256:2f385b603f40e179dac6fd5bd01beac98b69cd34bf813483ecdc6acb2d18427b"
+  },
+  "environments": {
+    "sha256:25cbe29e2953be0ee463cb0f856dad8342c402d56437cec802f188275f91ebea": "sha256:98bf295df786f2581cbd4fff2aed9e8af9bd464957d02a9d8e4458d6a4325a41"
   }
 }

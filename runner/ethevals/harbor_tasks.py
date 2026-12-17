@@ -18,6 +18,13 @@ from .job_config import JobSettings, load_job
 from .task_hashes import UNHASHED_METADATA
 
 AGENT_WORDS = re.compile(r"\b(?:epochs?|graders?|rubrics?|scores?|benchmarks?|evals?|being\s+tested)\b", re.IGNORECASE)
+# Match project names anywhere (including env vars like ETHEVALS_* and filenames), not only on word boundaries.
+PROJECT_WORDS = re.compile(r"ethevals|buidlguidl", re.IGNORECASE)
+# A Dockerfile names its shared base image, whose name the agent does not see.
+SHARED_IMAGE_LINE = re.compile(
+    r"^\s*FROM\s+(?:--platform=\S+\s+)?ghcr\.io/buidlguidl/ethevals-[\w:.-]+(?:\s+AS\s+\S+)?\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir", "user",
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
@@ -91,16 +98,18 @@ def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
 
 
 def lint_claim(path: Path) -> None:
-    """Fail a claim that carries old trials to an instruction the task no longer has.
+    """Fail a claim that carries old trials to an instruction or environment the task no longer has.
 
     The planner ignores such a claim and reruns, so lint makes the author remove or update it.
     """
     from .regrade import read_claim
     from .task_hashes import task_hashes
-    current = task_hashes(path)["instruction_hash"]
-    if stale := sorted(set(read_claim(path).get("instructions", {}).values()) - {current}):
-        raise ValueError(f"{path / 'tests/regrade-from.json'}: carries old trials to instruction {stale[0]}, "
-                         f"but the instruction is now {current}; remove or update the claim")
+    hashes, claim = task_hashes(path), read_claim(path)
+    for key, label in (("instructions", "instruction"), ("environments", "environment")):
+        current = hashes[f"{label}_hash"]
+        if stale := sorted(set(claim.get(key, {}).values()) - {current}):
+            raise ValueError(f"{path / 'tests/regrade-from.json'}: carries old trials to {label} {stale[0]}, "
+                             f"but the {label} is now {current}; remove or update the claim")
 
 
 def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Path, Task]:
@@ -194,11 +203,16 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in visible:
         if not item.is_file():
             continue
+        rel = item.relative_to(path).as_posix()
+        if match := PROJECT_WORDS.search(rel):
+            raise ValueError(f"{item}: agent-visible path contains forbidden word {match.group()!r}")
         try:
             text = item.read_text()
         except UnicodeDecodeError:
             continue
-        if match := AGENT_WORDS.search(text):
+        dockerfile = item.name == "Dockerfile" or item.name.endswith(".Dockerfile")
+        words = SHARED_IMAGE_LINE.sub("", text) if dockerfile else text
+        if match := (AGENT_WORDS.search(words) or PROJECT_WORDS.search(words)):
             raise ValueError(f"{item}: agent-visible text contains forbidden word {match.group()!r}")
         for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
             pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}

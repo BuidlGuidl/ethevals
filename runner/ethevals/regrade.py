@@ -25,18 +25,19 @@ from .trial_rows import fold_rows, write_rows, recover_regrades
 
 
 def read_claim(path: Path) -> dict:
-    """Read tests/regrade-from.json: an array of old checks hashes, or an object with `checks`
-    and `instructions`, which maps old instruction hashes to the instruction they carry to."""
+    """Read tests/regrade-from.json: an array of old checks hashes, or an object with `checks`,
+    `instructions` and `environments`. The last two map old hashes to the current hash they carry to."""
     statement = path / "tests/regrade-from.json"
     claim = json.loads(statement.read_text()) if statement.is_file() else []
     claim = {"checks": claim} if isinstance(claim, list) else claim
     sha = lambda value: isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value)
-    if (not isinstance(claim, dict) or set(claim) - {"checks", "instructions"}
+    mapping = lambda key: (isinstance(claim.get(key, {}), dict)
+                           and all(sha(old) and sha(new) for old, new in claim.get(key, {}).items()))
+    if (not isinstance(claim, dict) or set(claim) - {"checks", "instructions", "environments"}
             or not isinstance(claim.get("checks", []), list) or not all(map(sha, claim.get("checks", [])))
-            or not isinstance(claim.get("instructions", {}), dict)
-            or not all(sha(old) and sha(new) for old, new in claim.get("instructions", {}).items())):
+            or not mapping("instructions") or not mapping("environments")):
         raise ValueError(f"{statement}: expected an array of SHA256 checks hashes, or an object with "
-                         "checks and instructions (old hash to current hash)")
+                         "checks, instructions and environments (old hash to current hash)")
     return claim
 
 
@@ -62,6 +63,7 @@ def regrade_options(path: Path) -> dict:
         files.add("tests/agent_judge.py")
     return {"kind": kind, "judge_files": sorted(files),
             "regrade_from": claim.get("checks", []), "regrade_instructions": claim.get("instructions", {}),
+            "regrade_environments": claim.get("environments", {}),
             # The checks inputs of each judge that needs a live page or chain; empty when none does.
             "live_judge": sorted({key for file, judge in judges.items() if judge.judge.mcp_servers
                                   for key in judge_keys(file.parent, file.stem)})}

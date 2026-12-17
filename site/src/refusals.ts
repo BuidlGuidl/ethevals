@@ -3,7 +3,7 @@ import type { RowRefusal } from "./rows";
 
 type RefusalTrial = Pick<Trial, "score" | "status" | "refusal">;
 
-// The refusal label of a scored trial that did not pass (ADR 0048).
+// The refusal label of a scored trial that did not pass (ADR 0049).
 export function trialRefusal(trial: RefusalTrial): RowRefusal | undefined {
   if (trial.score.value === null || trial.status === "passed") return;
   return trial.refusal;

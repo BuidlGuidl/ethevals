@@ -16,6 +16,7 @@ const catalogSchema = z.object({
     id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(pillars),
     instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
     carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
+    carried_environment_hashes: z.array(z.string().min(1)).min(1).optional(),
     checks: z.record(z.string().refine((name) => name.trim().length > 0), z.enum(checkKinds)).optional(),
     area: z.string().trim().min(1).nullish(), layer: z.enum(layers).nullish(),
     description: z.string().min(1), instruction: z.string().min(1),
@@ -67,8 +68,7 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
         const untagged = Object.keys(row.checks).filter((name) => checkKind(evaluation, name) === undefined);
         if (untagged.length) throw new Error(`Missing check tags for ${row.task_id}: ${untagged.join(", ")}.`);
       }
-      if ((evaluation?.instruction_hash === row.instruction_hash || evaluation?.carried_instruction_hashes?.includes(row.instruction_hash))
-        && evaluation.environment_hash === row.environment_hash) {
+      if (evaluation && carriedHashes(evaluation, row) !== undefined) {
         if (!evaluation.modes.includes(row.mode)) throw new Error("The task does not declare this mode.");
       }
       const key = JSON.stringify([row.task_id, row.instruction_hash, row.environment_hash, row.checks_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
@@ -81,25 +81,36 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
   });
 }
 
+// How many of a row's instruction and environment hashes the task carries to its current ones:
+// 0 for a row on both current hashes, undefined for a row the task neither has nor carries.
+function carriedHashes(task: Pick<Eval, "instruction_hash" | "environment_hash"
+  | "carried_instruction_hashes" | "carried_environment_hashes">, row: Row): number | undefined {
+  const instruction = task.instruction_hash === row.instruction_hash ? 0
+    : task.carried_instruction_hashes?.includes(row.instruction_hash) ? 1 : undefined;
+  const environment = task.environment_hash === row.environment_hash ? 0
+    : task.carried_environment_hashes?.includes(row.environment_hash) ? 1 : undefined;
+  return instruction === undefined || environment === undefined ? undefined : instruction + environment;
+}
+
 export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>): Row[] {
   const current = new Map(catalog.evals.map((task) => [task.id, task]));
   const models = new Set(catalog.models);
-  // A row on an old instruction that the task carries to its current one counts as on the current instruction.
-  const carried = (row: Row) => !!current.get(row.task_id)?.carried_instruction_hashes?.includes(row.instruction_hash);
+  // A row on an old instruction or environment that the task carries to its current one counts as current.
+  const carried = (row: Row) => carriedHashes(current.get(row.task_id)!, row)!;
   // Trials past the job's n_attempts stay in the data but leave the board.
   const identities = new Set<string>();
-  return rows.filter((row) => (current.get(row.task_id)?.instruction_hash === row.instruction_hash || carried(row))
-    && current.get(row.task_id)?.environment_hash === row.environment_hash
+  return rows.filter((row) => current.has(row.task_id) && carriedHashes(current.get(row.task_id)!, row) !== undefined
     && models.has(row.model)
     && row.trial <= catalog.n_attempts
     && (row.mode !== "skills" || row.skills_hash === catalog.skills_hash))
-    // A row on the current instruction always wins over a carried row.
-    .sort((a, b) => Number(carried(a)) - Number(carried(b))
+    // A row on the current instruction and environment always wins over a carried row.
+    .sort((a, b) => carried(a) - carried(b)
       || (b.checks_generation ?? 0) - (a.checks_generation ?? 0)
       || (b.retry ?? 0) - (a.retry ?? 0)
       || (b.regraded_at ?? b.completed_at ?? "").localeCompare(a.regraded_at ?? a.completed_at ?? ""))
     .filter((row) => {
-      const key = JSON.stringify([row.task_id, current.get(row.task_id)!.instruction_hash, row.environment_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
+      const task = current.get(row.task_id)!;
+      const key = JSON.stringify([row.task_id, task.instruction_hash, task.environment_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
       if (identities.has(key)) return false;
       identities.add(key);
       return true;
