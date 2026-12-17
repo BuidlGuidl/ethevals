@@ -180,7 +180,7 @@ def run(context_path, private_path, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context", type=Path, default=Path("/chain/chain_context.json"))
-    parser.add_argument("--private", type=Path, default=Path("/private/private_chain_context.json"))
+    parser.add_argument("--private", type=Path, default=Path("/root/chain-state/private_chain_context.json"))
     parser.add_argument("--output", type=Path, default=Path("/logs/verifier"))
     args = parser.parse_args()
     run(args.context, args.private, args.output)

@@ -1,8 +1,3 @@
-{
-  "checks": [
-    "sha256:b26de136ea3bf4cd0bee24947ad664edecfeebe601d815c195dbbb76b10fca6e"
-  ],
-  "environments": {
-    "sha256:195c3859de94ebdac88ebd57ed58d5da9f33eb805eeed6fa69fb27cc441dc9b6": "sha256:d33f36853a7624075887cbf49b7ad6a35355098dddbcc5714729278872edde1c"
-  }
-}
+[
+  "sha256:b26de136ea3bf4cd0bee24947ad664edecfeebe601d815c195dbbb76b10fca6e"
+]

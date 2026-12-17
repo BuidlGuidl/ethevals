@@ -126,7 +126,7 @@ Deciding a saved trial's checks again without running the agent. A change to a t
 _Avoid_: re-mark, recheck
 
 **Carried trial**:
-A saved trial kept across a narrow instruction change because it was checked and still holds. The board shows it until a trial on the new instruction replaces it.
+A saved trial kept across a narrow task update that does not change what the task asks or grades, because its result still holds. The board shows it until a trial on the updated task replaces it.
 
 **Trial identity**:
 The task ID, agent or bare model, effort, mode, trial number, and hashes of the instruction and environment. Skills mode also includes the skills pack hash.

@@ -1,13 +1,7 @@
-FROM node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS node
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80
+FROM ghcr.io/buidlguidl/ethevals-agent-foundry:inputs-549d9ff9a594fa13
 USER root
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
-    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
-    ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack && \
-    corepack enable && \
+RUN corepack enable && \
     apt-get update && apt-get install -y --no-install-recommends \
       bash coreutils curl libstdc++6 procps ripgrep xz-utils && \
     rm -rf /var/lib/apt/lists/*
@@ -28,8 +22,8 @@ RUN set -eu; \
     git add -A -f; \
     GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z \
         git -c user.name=Developer -c user.email=developer@example.com commit -q -m "Initial commit"; \
-    chown -R agent:agent /work
-USER agent
+    chown -R dev:dev /work
+USER dev
 WORKDIR /workspace
 ENTRYPOINT []
 CMD ["sleep", "infinity"]

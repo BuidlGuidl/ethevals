@@ -19,8 +19,8 @@ def docker(*args):
 
 @pytest.fixture(scope="module")
 def tools_image():
-    image = image_tag(IMAGES, "chain")
-    docker("build", "-f", IMAGES / "Chain.Dockerfile", "-t", image, IMAGES)
+    image = image_tag(IMAGES, "verifier")
+    docker("build", "-f", IMAGES / "Verifier.Dockerfile", "-t", image, IMAGES)
     return image
 
 

@@ -252,7 +252,7 @@ Outputs:
 - The verifier writes `build.log`, `typecheck.log`, and `checks.json` under `/logs/verifier/`.
 - The session saves the wallet's log, condition commands, and each page transaction's balances.
   It also saves the judge's trajectory, answers, browser files, and chain context.
-- It copies `/opt/check_records.py` into `/tests/check_records.py`, and RewardKit uses that shared adapter to turn `checks.json` into named checks and the reward.
+- It copies `/root/verifier/check_records.py` into `/tests/check_records.py`, and RewardKit uses that shared adapter to turn `checks.json` into named checks and the reward.
 - Fork startup, funding, warm-up, command setup, and judge failures are trial errors. Broken pages and builds fail their checks.
 - Harbor saves `/workspace` as an artifact, without `node_modules`, `dist`, `.git`, and `chain_context.json`. Leaving out the chain context symlink lets the publication secret check scan the saved project, since it rejects symlinks.
 

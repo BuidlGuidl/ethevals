@@ -1,4 +1,4 @@
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80 AS contracts
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079 AS contracts
 USER root
 WORKDIR /opt/governance
 COPY contracts/ ./

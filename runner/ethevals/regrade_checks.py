@@ -1,6 +1,7 @@
 """Replay RewardKit in a task image, with saved judge results when inputs match."""
 import asyncio
 from datetime import datetime, timezone
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,14 @@ import subprocess
 import sys
 import tomllib
 
-sys.path.insert(0, "/opt")
+sys.path[0:0] = ["/root/verifier", "/opt"]
+
+
+def _path_ok(path: Path, *, directory: bool = False) -> bool:
+    try:
+        return path.is_dir() if directory else path.is_file()
+    except PermissionError:
+        return False
 
 
 def leaves(details):
@@ -157,23 +165,33 @@ def batch():
         (destination / "regrade-error.json").unlink(missing_ok=True)
         item_file = destination / "item.json"
         item_file.write_text(json.dumps(item))
-        environment = {**os.environ, "ETHEVALS_REGRADE_ITEM": str(item_file), "ETHEVALS_REGRADE_SOURCE": str(destination),
-                       "PYTHON_DOTENV_DISABLED": "1"}
+        # Shared-mode images keep RewardKit in /root/verifier/.venv so the agent cannot see it in global Python.
+        verifier_venv_bin = Path("/root/verifier/.venv/bin")
+        verifier_python = str(verifier_venv_bin / "python3") if (
+            importlib.util.find_spec("rewardkit") is None and _path_ok(verifier_venv_bin / "python3")
+        ) else "python3"
+        base_path = os.environ.get("PATH", "")
+        if _path_ok(verifier_venv_bin, directory=True) and str(verifier_venv_bin) not in base_path.split(":"):
+            base_path = f"{base_path}:{verifier_venv_bin}" if base_path else str(verifier_venv_bin)
+        environment = {**os.environ, "PATH": base_path, "ETHEVALS_REGRADE_ITEM": str(item_file),
+                       "ETHEVALS_REGRADE_SOURCE": str(destination), "PYTHON_DOTENV_DISABLED": "1"}
         # Judges whose criteria and inputs are unchanged keep their saved answers.
         # Saved output with its own run_reward.py replays in process, since a rewardkit wrapper would call it again.
         in_process = item["kind"] == "evidence" and Path("/tests/run_reward.py").is_file()
         if item["kind"] in {"concepts", "evidence", "recheck"} and not in_process:
             wrapper = Path("/regrade-bin/rewardkit")
             wrapper.parent.mkdir(exist_ok=True)
-            wrapper.write_text("#!/bin/sh\nexec python3 /regrade.py check\n")
+            wrapper.write_text(f"#!/bin/sh\nexec {verifier_python} /regrade.py check\n")
             wrapper.chmod(0o755)
-            environment["PATH"] = str(wrapper.parent) + ":" + os.environ["PATH"]
+            environment["PATH"] = str(wrapper.parent) + ":" + base_path
             command = ["sh", "/tests/test.sh"]
         else:
-            script = Path("/tests/test.sh").read_text()
-            if "cp /opt/check_records.py /tests/check_records.py" in script:
-                shutil.copyfile("/opt/check_records.py", "/tests/check_records.py")
-            command = ["python3", "/regrade.py", "check"]
+            if not Path("/tests/check_records.py").is_file():
+                for candidate in ("/root/verifier/check_records.py", "/opt/check_records.py"):
+                    if _path_ok(Path(candidate)):
+                        shutil.copyfile(candidate, "/tests/check_records.py")
+                        break
+            command = [verifier_python, "/regrade.py", "check"]
         completed = subprocess.run(command, env=environment, capture_output=True, text=True)
         Path("/logs/verifier/regrade.log").write_text(completed.stdout + completed.stderr)
         if completed.returncode:

@@ -53,10 +53,9 @@ def write_catalog(paths: list[Path], output: Path) -> None:
         del entry["checks_inputs"]
         # The board shows a carried old row until the trial has a row on the current instruction and environment.
         options = regrade_options(path)
-        if carried := carried_instructions(options, entry["instruction_hash"]):
-            entry["carried_instruction_hashes"] = carried
-        if carried := carried_environments(options, entry["environment_hash"]):
-            entry["carried_environment_hashes"] = carried
+        for key in ("instruction", "environment"):
+            if carried := carried_hashes(options, key, entry[f"{key}_hash"]):
+                entry[f"carried_{key}_hashes"] = carried
         entries.append(entry)
     output.mkdir(parents=True, exist_ok=True)
     models = [model.name for model in job.models.values()]
@@ -82,54 +81,48 @@ def read_redo(path: Path) -> list[dict]:
     return entries
 
 
-def carried_instructions(options: dict, instruction_hash: str) -> list[str]:
-    """The old instruction hashes that the task's claim carries to its current instruction."""
-    return sorted(old for old, new in options["regrade_instructions"].items() if new == instruction_hash)
+def carried_hashes(options: dict, key: str, current: str) -> list[str]:
+    """The old instruction, environment, or checks hashes that the task's carry.json carries to the current one."""
+    return sorted(old for old, new in options["carry"][key].items() if new == current)
 
 
-def carried_environments(options: dict, environment_hash: str) -> list[str]:
-    """The old environment hashes that the task's claim carries to its current environment."""
-    return sorted(old for old, new in options["regrade_environments"].items() if new == environment_hash)
-
-
-def carried_rows(rows: list[dict], task: dict) -> list[tuple[dict, bool]]:
-    """Move saved rows onto the current instruction and environment when the task's claim carries their old ones.
+def carried_rows(rows: list[dict], task: dict) -> list[dict]:
+    """Move saved rows onto the current instruction and environment when carry.json carries their old ones.
 
     For each trial, a row with fewer carried hashes wins, so a row on the current instruction beats one carried to it.
-    Returns `(row, carried_instruction)` so environment-only carries still honor other checks changes.
     """
-    instructions = {task["instruction_hash"], *carried_instructions(task["regrade"], task["instruction_hash"])}
-    environments = {task["environment_hash"], *carried_environments(task["regrade"], task["environment_hash"])}
+    instructions = {task["instruction_hash"], *carried_hashes(task["regrade"], "instruction", task["instruction_hash"])}
+    environments = {task["environment_hash"], *carried_hashes(task["regrade"], "environment", task["environment_hash"])}
     groups = {}
     for row in rows:
         if (row.get("task_id") != task["id"] or row.get("instruction_hash") not in instructions
                 or row.get("environment_hash") not in environments):
             continue
-        carried_instruction = row["instruction_hash"] != task["instruction_hash"]
-        rank = int(carried_instruction) + int(row["environment_hash"] != task["environment_hash"])
+        rank = sum(row[f"{key}_hash"] != task[f"{key}_hash"] for key in ("instruction", "environment"))
         if rank:
             groups.setdefault(rank, []).append(
-                {**row, "instruction_hash": task["instruction_hash"], "environment_hash": task["environment_hash"],
-                 "_carried_instruction": carried_instruction})
+                {**row, "instruction_hash": task["instruction_hash"], "environment_hash": task["environment_hash"]})
     carried = {}
     for rank in sorted(groups, reverse=True):
         carried.update({trial_identity(row): row for row in fold_rows(groups[rank])})
-    return [({k: v for k, v in row.items() if k != "_carried_instruction"}, bool(row["_carried_instruction"]))
-            for row in carried.values()]
+    return list(carried.values())
 
 
-def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=False, carried: bool | str = False) -> dict:
+def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=False, carried=False) -> dict:
+    """Decide a saved row. `carried` says carry.json moved it from an old instruction or environment."""
     options = current.get("regrade", {})
-    # A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is,
-    # with no saved work, container, or judge. An environment-only carry only skips checks when tests/regrade-from.json
-    # is the sole changed checks input; any other checks change falls through to the normal regrade decision.
+    # A row moves onto the current hashes as it is, with no saved work, container, or judge, when carry.json
+    # carries one of its hashes and its checks hash is current or carried too. Any other checks change
+    # falls through to the normal regrade or rerun decision.
     carry = {"action": "regrade", "kind": "carry", "judge_required": False}
-    if carried and row.get("status") in {"passed", "failed"}:
-        before, after = row.get("checks_inputs", {}), current["checks_inputs"]
-        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
-        if carried != "environment" or changed <= {"tests/regrade-from.json"}:
-            return carry
-    named = row.get("checks_hash") in options.get("regrade_from", [])
+    checks = row.get("checks_hash")
+    checks_held = bool(checks) and (
+        checks == current["checks_hash"] or options.get("carry", {}).get("checks", {}).get(checks) == current["checks_hash"]
+    )
+    moved = checks_held and (carried or checks != current["checks_hash"])
+    if moved and row.get("status") in {"passed", "failed"}:
+        return carry
+    named = checks in options.get("regrade_from", [])
     if row and any(row.get(key) != current[key] for key in ("instruction_hash", "environment_hash")):
         return {"action": "rerun", "reason": "The instruction or environment changed."}
     if row.get("status") in {"passed", "failed"}:
@@ -163,7 +156,7 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
                 or exception in (policy.exclude_exceptions or set())
                 or policy.include_exceptions and exception not in policy.include_exceptions):
-        return carry if carried else {"action": "exhausted"}
+        return carry if moved else {"action": "exhausted"}
     return {"action": "retry", "recovery": recovery}
 
 
@@ -185,7 +178,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
             raise ValueError(f"Unknown {label}: {', '.join(sorted(set(selected) - available.keys()))}")
     previous = [normalized_row(row) for row in previous]
     prior = {trial_identity(row): row for row in previous}
-    carried: dict[tuple, str] = {}
+    carried: set[tuple] = set()
     redo = redo or []  # read_redo already resolved legacy IDs before checking for duplicates.
     redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo}
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
@@ -198,10 +191,10 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
             raise ValueError(f"{path}: --recheck replays only the saved trajectory and verifier output, "
                              "and this task needs its saved workspace or a live chain or browser")
         # A row already on the current instruction and environment always wins over a carried old row.
-        for row, carried_instruction in carried_rows(previous, task):
+        for row in carried_rows(previous, task):
             if trial_identity(row) not in prior:
                 prior[trial_identity(row)] = row
-                carried[trial_identity(row)] = "instruction" if carried_instruction else "environment"
+                carried.add(trial_identity(row))
         judges = task_judges(path)
         missing_env = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if missing_env:
@@ -228,7 +221,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                     retry = row.get("retry", -1)
                     checks_changed = bool(row and row.get("checks_hash") != task["checks_hash"])
                     decision = decide_saved_row(row, task, config.retry, retry_judge_error=retry_judge_error,
-                                                carried=carried.get(identity, False))
+                                                carried=identity in carried)
                     entry = redo_entries.get(tuple(metadata[key] for key in REDO_KEYS))
                     redone = bool(entry and row and row.get("completed_at") == entry["completed_at"])
                     if redone:

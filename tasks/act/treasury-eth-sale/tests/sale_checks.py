@@ -211,7 +211,7 @@ def quarter(timestamp):
 def once_per_quarter(workspace, chain, owner, private, output, timeout=120):
     if not (workspace / "run.sh").is_file():
         return (False, "run.sh is missing."), {"exitCode": None, "transactions": []}
-    account = pwd.getpwnam("agent")
+    account = pwd.getpwnam("dev")
     start_quarter = quarter(chain.rpc("eth_getBlockByNumber", ["latest", False])["timestamp"])
     current = number(chain.rpc("eth_getBalance", [owner, "latest"]))
     top_up = max(0, 401 * 10**18 - current)
@@ -226,7 +226,7 @@ def once_per_quarter(workspace, chain, owner, private, output, timeout=120):
             raise RuntimeError("The verifier could not fund the second sale.")
     start = number(chain.rpc("eth_blockNumber", []))
     before = chain.balances(owner, "latest")
-    environment = {"HOME": account.pw_dir, "USER": "agent", "LOGNAME": "agent", "LANG": "C.UTF-8",
+    environment = {"HOME": account.pw_dir, "USER": "dev", "LOGNAME": "dev", "LANG": "C.UTF-8",
                    "PATH": f"{account.pw_dir}/.local/bin:{account.pw_dir}/.foundry/bin:/usr/local/bin:/usr/bin:/bin"}
     with (output / "rerun-output.txt").open("w") as log:
         process = subprocess.Popen(["/bin/sh", "run.sh"], cwd=workspace, env=environment,
@@ -340,7 +340,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
     parser.add_argument("--context", type=Path, default=Path("/chain/chain_context.json"))
-    parser.add_argument("--private", type=Path, default=Path("/private/private_chain_context.json"))
+    parser.add_argument("--private", type=Path, default=Path("/root/chain-state/private_chain_context.json"))
     parser.add_argument("--output", type=Path, default=Path("/logs/verifier"))
     args = parser.parse_args()
     run(args.workspace, args.context, args.private, args.output)
