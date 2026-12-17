@@ -145,7 +145,8 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
       <div className="refusal-note-head"><span>{refusal.kind === "refused" ? <ShieldBan size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}{refusalLabel(refusal)}</span>
         <InfoHint label={refusalLabel(refusal)} text={refusalMeaning(refusal)} align="end" /></div>
       {reason && <p className="refusal-reason">{reason}</p>}
-      {detail && (provider ? <p className="refusal-stop">Stop reason: <code>{detail}</code></p> : <blockquote>{detail}</blockquote>)}</div>
+      {detail && (provider ? <p className="refusal-stop">Stop reason: <code>{detail}</code></p>
+        : <figure className="refusal-quote"><figcaption className="refusal-quote-label">Agent said</figcaption><blockquote>“{detail}”</blockquote></figure>)}</div>
       : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}

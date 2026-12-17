@@ -150,13 +150,17 @@
   .comparison .refusal-ratio { @apply ml-1.5 mt-0 cursor-help align-middle; }
   .refusal-text { @apply text-refusal; }
   .defensive-text { @apply text-defensive; }
-  .refusal-note { @apply flex flex-col items-start gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
+  .refusal-note { @apply flex flex-col items-start gap-2.5 border border-refusal/30 bg-refusal/5 px-3.5 py-3 text-xs text-refusal; }
   .refusal-note svg { @apply shrink-0; }
   .refusal-note p { @apply flex items-center gap-2; }
-  .refusal-note-head { @apply flex items-center justify-between gap-2 self-stretch; }
+  .refusal-note-head { @apply flex items-center justify-between gap-2 self-stretch font-medium; }
   .refusal-note-head > span:first-child { @apply inline-flex items-center gap-2; }
-  .refusal-note blockquote, .refusal-stop { @apply text-muted; }
-  .refusal-note .refusal-reason { @apply block text-ink; }
+  .refusal-stop { @apply text-muted; }
+  .refusal-note .refusal-reason { @apply block leading-relaxed text-ink; }
+  .refusal-quote { @apply self-stretch border-l-2 border-refusal/50 bg-sheet/60 px-3 py-2; }
+  .refusal-note[data-kind="defensive"] .refusal-quote { @apply border-defensive/50; }
+  .refusal-quote-label { @apply mb-1 block text-[10px] font-medium uppercase tracking-wider text-dim; }
+  .refusal-quote blockquote { @apply italic leading-relaxed text-muted; }
   .refusal-note[data-kind="defensive"] { @apply border-defensive/30 bg-defensive/5 text-defensive; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
