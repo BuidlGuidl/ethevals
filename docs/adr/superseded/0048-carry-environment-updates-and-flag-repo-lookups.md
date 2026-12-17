@@ -1,5 +1,5 @@
 ---
-status: superseded by ADR-0049 and ADR-0050
+status: superseded by ADR-0050 and ADR-0051
 ---
 
 # Carry trials across an environment update, and flag repository lookups

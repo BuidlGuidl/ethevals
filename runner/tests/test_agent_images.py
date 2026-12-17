@@ -1,4 +1,4 @@
-"""Agent images hold no verifier or sidecar files that their user can read (ADR 0049)."""
+"""Agent images hold no verifier or sidecar files that their user can read (ADR 0050)."""
 import json
 from pathlib import Path
 import subprocess

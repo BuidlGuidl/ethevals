@@ -113,7 +113,9 @@ def test_a_local_recheck_decides_saved_passes_and_fails_again_with_the_current_c
     task = carried_task(tmp_path, config)
     refused = {**row, "trial": 2, "status": "failed", "no_answer": [{}, {}]}
     error = {**row, "trial": 3, "status": "error", "error_kind": "execution", "retry": 1}
-    report = plan([task], config, [row, refused, error], n_attempts=3, saved_work=tmp_path / "cache",
+    blocked = {**row, "trial": 4, "status": "failed", "no_answer": [],
+               "refusal": {"kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"}}
+    report = plan([task], config, [row, refused, error, blocked], n_attempts=4, saved_work=tmp_path / "cache",
                   regrades_only=True, recheck=True)
     assert [(entry["trial"], entry["kind"], entry["judge_required"]) for entry in report["regrades"]] == [
         (1, "recheck", True)]

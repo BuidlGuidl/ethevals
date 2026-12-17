@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { withoutSecurity, type BoardData } from "../src/board";
 import { updateQuery } from "./url-state";
-import { InfoHint } from "./scores";
+import { Hint } from "./scores";
 
 export function useSecurityView(base: BoardData, query: URLSearchParams) {
   const included = query.get("security") !== "0";
@@ -12,16 +12,15 @@ export function useSecurityView(base: BoardData, query: URLSearchParams) {
 }
 
 const why = [
-  "Some providers block security tasks or keep them defensive.",
+  "Some providers refuse Security tasks or hand in defensive work.",
   "Turn this off to compare every model without Security.",
 ];
 
 export function SecuritySwitch({ included }: { included: boolean }) {
-  return <div className="security-controls">
+  return <Hint text={why}>
     <button type="button" role="switch" aria-checked={included} className="security-switch"
       onClick={() => updateQuery({ security: included ? "0" : null })}>
       <span className="security-switch-track" aria-hidden="true"><span /></span>Include Security
     </button>
-    <InfoHint label="Include Security" text={why} align="end" />
-  </div>;
+  </Hint>;
 }

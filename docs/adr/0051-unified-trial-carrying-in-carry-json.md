@@ -12,7 +12,7 @@ That created three problems:
 - A task could not map an old `checks_hash` to its current `checks_hash` inside a file that changed `checks_hash`.
 - `decide_saved_row` needed asymmetric special cases (`carried != "environment" or changed <= {"tests/regrade-from.json"}`).
 
-Splitting agent, sidecar, and verifier images ([ADR 0049](0049-separate-agent-sidecar-and-verifier-images.md)) changes both `environment_hash` and `checks_hash` across all 59 tasks (adding `tests/Dockerfile` on 46 tasks and updating helper paths on 13) without changing what any task asks or grades.
+Splitting agent, sidecar, and verifier images ([ADR 0050](0050-separate-agent-sidecar-and-verifier-images.md)) changes both `environment_hash` and `checks_hash` across all 59 tasks (adding `tests/Dockerfile` on 46 tasks and updating helper paths on 13) without changing what any task asks or grades.
 Carrying saved trials cleanly across that restructure requires a non-circular, symmetric carrying model.
 
 ## The decision
@@ -38,12 +38,12 @@ Carrying saved trials cleanly across that restructure requires a non-circular, s
   - A `redo.json` entry on a carried row plans one fresh trial that replaces it.
   - Lint fails any `carry.json` mapping whose target does not match the task's current hash for that dimension, and the planner ignores stale mappings.
 - **Keep board catalog fields unchanged.** `write_catalog` continues emitting `carried_instruction_hashes` and `carried_environment_hashes` from `carry.json` so the board shows carried rows during the window between merging a task PR and merging its results PR.
-- **Supersede ADR 0048.** Move [ADR 0048](superseded/0048-carry-environment-updates-and-flag-repo-lookups.md) to `docs/adr/superseded/`. Its container-hygiene and `repo_lookup` rules move to [ADR 0049](0049-separate-agent-sidecar-and-verifier-images.md), and its environment carrying moves here.
+- **Supersede ADR 0048.** Move [ADR 0048](superseded/0048-carry-environment-updates-and-flag-repo-lookups.md) to `docs/adr/superseded/`. Its container-hygiene and `repo_lookup` rules move to [ADR 0050](0050-separate-agent-sidecar-and-verifier-images.md), and its environment carrying moves here.
 
 ## Considered options
 
 - **Add a fourth `checks_carry` key inside `tests/regrade-from.json`.** That cannot name `current_checks_hash` without a circular hash, keeps asymmetric rules in `decide_saved_row`, and leaves the trap where deleting `tests/regrade-from.json` triggers surprise regrades or reruns.
-- **Ship ADR 0049 in two PRs under ADR 0048's existing rules.** Removing verifier files from `environment/` without adding `tests/Dockerfile` in the same PR breaks all 46 separate-mode verifiers, and changing both in one PR under ADR 0048 forces paid reruns on 9 live-chain tasks.
+- **Ship ADR 0050 in two PRs under ADR 0048's existing rules.** Removing verifier files from `environment/` without adding `tests/Dockerfile` in the same PR breaks all 46 separate-mode verifiers, and changing both in one PR under ADR 0048 forces paid reruns on 9 live-chain tasks.
 - **Leave `tests/regrade-from.json` excluded from `checks_hash` and keep all keys inside `tests/`.** Putting a non-verifier bookkeeping file inside `tests/` still copies it into `tests/Dockerfile` verifier containers and mixes two distinct concepts (re-scoring saved check output vs carrying unchanged verdicts).
 
 ## Known gaps
