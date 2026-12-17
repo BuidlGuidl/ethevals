@@ -64,7 +64,7 @@ const providerRefused: Partial<Row> = { status: "failed", checks: { no_answer: {
   no_answer: [], refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } };
 
 test("the drawer tells a provider refusal from an empty reply", () => {
-  for (const [rows, label] of [[providerRefused, /class="refusal-note" data-kind="refused">.*Refused \(provider\)<\/p>.*<code>AgentSafetyRefusalError<\/code>/],
+  for (const [rows, label] of [[providerRefused, /class="refusal-note" data-kind="refused">.*Refused \(provider\)<\/span>.*<code>AgentSafetyRefusalError<\/code>/],
     [emptyTwice, /<p class="negative">Empty reply<\/p>/]] as const) {
     const data = buildBoard([evaluation], [row(rows)]);
     const panel = renderToStaticMarkup(createElement(Detail, {
@@ -90,7 +90,7 @@ test("only the Overall and pillar drawers carry the refusal status item; the tas
     renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const data = buildBoard([evaluation], rows);
   for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
-    assert.match(drawer(data, selection), /data-kind="refusal">.*?1 refused<\/span>/);
+    assert.match(drawer(data, selection), /data-kind="refusal"[^>]*>.*?1 refused<\/button>/);
   }
   const task = drawer(data, { evaluation, agent, mode: "internet" });
   assert.doesNotMatch(task, /drawer-status-bar/);
@@ -143,7 +143,7 @@ test("rerouted trials are flagged on every score they count in, down to the tria
   const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const selection of [{ agent, mode: "internet" }, { agent, mode: "internet", pillar: "concepts" }] as Selection[]) {
     const rolled = drawer(selection);
-    assert.match(rolled, /class="drawer-status-bar"[^>]*>(?:(?!<\/div>).)*data-kind="reroute">.*?1 rerouted \(counted in score\)<\/span>/);
+    assert.match(rolled, /class="drawer-status-bar"[^>]*>(?:(?!<\/div>).)*data-kind="reroute"[^>]*>.*?1 rerouted<\/button>/);
     assert.match(rolled, /class="heat-chip"[^>]*title="1\/2 trials rerouted to another model\."><span class="heat-chip-mark" role="img" aria-label="1\/2 trials rerouted to another model\.">/);
   }
   const task = drawer({ evaluation, agent, mode: "internet" });
@@ -199,9 +199,9 @@ test("planned trials without a score are counted and marked on the board", () =>
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = tasks[1];
   // Overall counts one Concepts task at 50% and two Build tasks at 100%; the Act task is Model only.
-  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored">.*?3 unscored<\/span>/);
+  assert.match(drawer({ agent, mode: "internet" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   assert.ok(!drawer({ agent, mode: "internet", pillar: "concepts" }).includes("drawer-status-bar"));
-  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored">.*?3 unscored<\/span>/);
+  assert.match(drawer({ agent, mode: "internet", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   const task = drawer({ agent, mode: "internet", evaluation: token });
   assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);

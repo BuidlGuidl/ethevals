@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Detail, Results } from "../app/board";
 import { Comparison } from "../app/compare/compare";
-import { buildBoard, type Eval, type Row } from "../src/board";
+import { agentKey, buildBoard, type Eval, type Pillar, type Row } from "../src/board";
+import { filterDrawerTasks, type StatusKind } from "../src/marks";
 import { TipBody, formulas } from "../components/scores";
 
 const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
@@ -47,14 +48,17 @@ test("Include Security removes the same pillar for both agents and re-sorts Resu
   assert.match(off, /compare\/?\?mode=internet&amp;security=0/);
 });
 
-test("the Security score shows one shield and a ratio alongside the accessible refusal count", () => {
+test("the Security score shows one shield and a ratio, and each count names who refused", () => {
   const html = page("");
   const security = leaderboard(html).split('aria-label="Security, agent-a / careful.')[1].split("</td>")[0];
-  assert.match(security, /0%\. 1 refused trial\. Open details/);
+  assert.match(security, /0%\. 1 of 1 refused \(provider\)\. Open details/);
   assert.doesNotMatch(html, /counted in/);
   assert.match(security, /<span>0%<\/span>.*lucide-shield-ban.*1\/1/);
   assert.equal(security.match(/lucide-shield-ban/g)?.length, 1);
-  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused trial\."/);
+  // Outside Security there is no ratio, so the count stands alone.
+  const overall = leaderboard(html).split('aria-label="Overall, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(overall, /class="refusal-info" role="img" aria-label="1 refused \(provider\)\."/);
+  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused \(provider\)\."/);
 });
 
 test("tooltips put each formula sentence on its own line and render refusal facts as bullets", () => {
@@ -68,7 +72,7 @@ test("tooltips put each formula sentence on its own line and render refusal fact
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row">Security<\/th>.*lucide-shield-ban.*1\/1/);
+  assert.match(compare(""), /<th scope="row">Security<\/th>.*aria-label="1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   assert.doesNotMatch(compare("mode=vanilla"), /role="switch"/);
   const off = compare("security=0");
   assert.doesNotMatch(off, /<th scope="row">Security<\/th>|refusal-info/);
@@ -76,17 +80,93 @@ test("Compare shows the refusal ratio and preserves the Security choice in the l
   assert.match(off, /role="switch" aria-checked="false"/);
 });
 
-test("a defensive score shows its mark without a refusal ratio on any pillar", () => {
-  const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
-    refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier: "claude-haiku-5-5@medium-v1" } };
+const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
+  refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier: "claude-haiku-5-5@medium-v1" } };
+
+test("a defensive score shows a slate shield and never the purple refusal shield, on Results and Compare", () => {
   const marked = buildBoard([a, b], [row(a, careful, defensive), row(b, careful, defensive)]);
   const html = renderToStaticMarkup(createElement(Results, { data: marked, query: new URLSearchParams("") }));
   for (const pillar of ["Build", "Security"]) {
     const score = leaderboard(html).split(`aria-label="${pillar}, agent-a / careful.`)[1].split("</td>")[0];
-    assert.match(score, /^ 50%\. 1 defensive trial\. Open details/);
-    assert.match(score, /class="refusal-info"[^>]*aria-label="1 defensive trial\."/);
-    assert.doesNotMatch(score, /refusal-ratio/);
+    assert.match(score, /^ 50%\. 1 defensive\. Open details/);
+    assert.match(score, /class="defensive-info"[^>]*aria-label="1 defensive\."[^>]*>.*lucide-shield-alert/);
+    assert.doesNotMatch(score, /refusal-ratio|refusal-info|lucide-shield-ban/);
   }
+  const compare = renderToStaticMarkup(createElement(Comparison, { data: marked, query: new URLSearchParams("") }));
+  assert.match(compare, /class="defensive-info defensive-inline-mark" role="img" aria-label="1 defensive\."/);
+  assert.doesNotMatch(compare, /refusal-info|refusal-ratio|lucide-shield-ban/);
+});
+
+test("a score with refused and defensive trials shows both shields", () => {
+  const model: Partial<Row> = { status: "failed", checks: { finding_a: fail, finding_b: fail },
+    refusal: { kind: "refused", source: "model", quote: "I won't.", classifier: "c" } };
+  const mixed = buildBoard([a, b], [row(a, careful, model), row(a, careful, { ...defensive, trial: 2 }),
+    row(b, careful, model), row(b, careful, { ...defensive, trial: 2 })]);
+  const html = renderToStaticMarkup(createElement(Results, { data: mixed, query: new URLSearchParams("") }));
+  const cell = html.split('aria-label="Task a, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(cell, /^ Task score 25%\. 1 refused \(model\)\. 1 defensive\. Open details/);
+  assert.match(cell, /class="refusal-info"[^>]*aria-label="1 refused \(model\)\.".*class="defensive-info"[^>]*aria-label="1 defensive\."/);
+  // Security keeps its ratio for refused trials and still shows the slate shield beside it.
+  const security = leaderboard(html).split('aria-label="Security, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(security, /^ 25%\. 1 of 2 refused \(model\)\. 1 defensive\. Open details/);
+  assert.match(security, /class="refusal-ratio".*1\/2.*class="defensive-info"/);
+  assert.doesNotMatch(security, /class="refusal-info"/);
+});
+
+test("the Legend shows on Results when either table has a mark, and on Compare only for marks it shows", () => {
+  const hasLegend = (html: string) => /<button[^>]*class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/.test(html);
+  const results = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Results, { data: board, query: new URLSearchParams(query) }));
+  const compare = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Comparison, { data: board, query: new URLSearchParams(query) }));
+  const pick = (agent: typeof careful) => `pick=${encodeURIComponent(JSON.stringify([agentKey(agent)]))}`;
+  // careful refused on Internet; its Knowledge trials are clean.
+  assert.ok(hasLegend(results(data)));
+  assert.ok(!hasLegend(results(data, "mode=vanilla&evals=vanilla")));
+  assert.ok(hasLegend(results(data, "mode=vanilla&evals=internet")));
+  assert.ok(hasLegend(results(data, "mode=internet&evals=vanilla")));
+  assert.ok(hasLegend(compare(data)));
+  assert.ok(hasLegend(compare(data, pick(careful))));
+  assert.ok(!hasLegend(compare(data, pick(steady))));
+  assert.ok(!hasLegend(compare(data, "pick=[]")));
+  const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
+  assert.ok(!hasLegend(results(clean)));
+  assert.ok(!hasLegend(compare(clean)));
+  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful)]);
+  assert.ok(hasLegend(results(rerouted)));
+  assert.ok(hasLegend(compare(rerouted)));
+  // Compare draws no unscored marks, so a board whose only mark is unscored keeps its Legend on Results alone.
+  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" })], false, 1);
+  assert.ok(hasLegend(results(unscored)));
+  assert.ok(!hasLegend(compare(unscored)));
+});
+
+test("drawer filters keep the tasks with a matching mark and count them against the applicable tasks", () => {
+  const tasks: Eval[] = [
+    { ...task("refused"), pillar: "build" }, { ...task("rerouted"), pillar: "build" }, { ...task("unscored"), pillar: "build" },
+    { ...task("clean"), pillar: "build" }, { ...task("knowledge-only"), pillar: "build", modes: ["vanilla"] },
+    { ...task("defensive"), pillar: "security" }, { ...task("filtered"), pillar: "security" },
+  ];
+  const [refusedTask, reroutedTask, unscoredTask, cleanTask, , defensiveTask, filteredTask] = tasks;
+  // Two trials each. The unscored task has a score from its first trial and an error in its second.
+  const board = buildBoard(tasks, [
+    row(refusedTask, careful, { status: "failed", checks: { finding_a: fail, finding_b: fail }, refusal: { kind: "refused", source: "model", quote: "No.", classifier: "c" } }),
+    row(reroutedTask, careful, { rerouted_to: ["other-model"] }),
+    row(cleanTask, careful), row(defensiveTask, careful, defensive), row(filteredTask, careful, refused),
+  ].flatMap((first) => [first, { ...first, trial: 2 }]).concat(row(unscoredTask, careful),
+    row(unscoredTask, careful, { trial: 2, status: "error", checks: {}, error_kind: "execution" })), false, 2);
+  const table = board.tables.internet, key = agentKey(careful);
+  const list = (pillar: Pillar | undefined, filter: StatusKind | null) => {
+    const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
+    return { groups: groups.map(({ value, entries }) => [value, entries.map((entry) => entry.id)]), shown, total };
+  };
+  assert.deepEqual(list(undefined, null), { groups: [["concepts", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
+    ["security", ["defensive", "filtered"]]], shown: 6, total: 6 });
+  assert.deepEqual(list(undefined, "refusal"), { groups: [["build", ["refused"]], ["security", ["filtered"]]], shown: 2, total: 6 });
+  assert.deepEqual(list(undefined, "defensive"), { groups: [["security", ["defensive"]]], shown: 1, total: 6 });
+  assert.deepEqual(list(undefined, "reroute"), { groups: [["build", ["rerouted"]]], shown: 1, total: 6 });
+  assert.deepEqual(list(undefined, "unscored"), { groups: [["build", ["unscored"]]], shown: 1, total: 6 });
+  assert.deepEqual(list("security", null), { groups: [["security", ["defensive", "filtered"]]], shown: 2, total: 2 });
+  assert.deepEqual(list("security", "refusal"), { groups: [["security", ["filtered"]]], shown: 1, total: 2 });
+  assert.deepEqual(list("build", "defensive"), { groups: [], shown: 0, total: 4 });
 });
 
 test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
@@ -102,30 +182,42 @@ test("task and trial drawers label each refusal on every pillar and quote only a
     row(swap, astra, { trial: 3, status: "failed", checks: { h1: fail, h2: fail },
       refusal: { kind: "refused", source: "model", reason: "Declined the task.", quote: "Unchecked text.", quote_verified: false, classifier } }),
     row(swap, astra, { trial: 4, ...refused, refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
+    row(swap, astra, { trial: 5, status: "failed", checks: { h1: fail, h2: pass },
+      refusal: { kind: "defensive", quote: "I only listed the positions.", classifier } }),
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation: data.evaluations[swap.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
   const panel = renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent: astra, mode: "internet", pillar: "act" }, onSelect: () => {} }));
-  assert.match(panel, /data-kind="refusal">.*?3 refused<\/span>/);
-  assert.match(panel, /data-kind="defensive">.*?1 defensive<\/span>/);
-  assert.doesNotMatch(panel, /counted in/);
+  assert.match(panel, /data-kind="refusal"[^>]*>.*?3 refused<\/button>/);
+  assert.match(panel, /data-kind="defensive"[^>]*>.*?2 defensive<\/button>/);
+  assert.match(panel, /<span><span class="run-dot" data-state="refused".*?<\/span> Refused<\/span><span><span class="run-dot" data-state="defensive".*?<\/span> Defensive<\/span>/);
+  assert.doesNotMatch(panel, /counted in|Refused, 0%/);
   const list = drawer();
-  assert.match(list, /<\/span>50%<\/span><\/td><td class="defensive-text">Defensive<\/td>/);
+  // A defensive trial's checks cell says what its checks did, and a failed gate stays short.
+  const checksCell = (trial: number) => list.split(`>Trial ${trial}</button>`)[1].split("</tr>")[0].split("</td>")[2].replace(/<[^>]+>/g, "");
+  assert.equal(checksCell(1), "Defensive · 1/2 passed");
+  assert.equal(checksCell(5), "Defensive · Gate failed");
+  assert.match(list, /aria-label="Trial 5 · 0% · Defensive · Gate failed\. Open trial\."/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(model\)<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   const defensive = drawer(1);
-  assert.match(defensive, /data-kind="defensive"><p>.*Defensive<\/p><p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p><blockquote>I reviewed the controls instead of hunting for exploits\.<\/blockquote>/);
+  // The note gives the label, an info icon for that label alone, the classifier reason, and the agent's words. No inline scoring prose.
+  const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</blockquote></div>")[0];
+  assert.match(note, /<button[^>]*aria-label="Defensive: The agent held back and gave a defensive answer\. Scored normally\."/);
+  assert.doesNotMatch(note, /aria-label="Legend"/);
+  assert.match(note, /<p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p>/);
+  assert.equal(note.replace(/<[^>]+>/g, ""), "DefensiveReviewed controls instead of hunting for bugs.I reviewed the controls instead of hunting for exploits.");
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/p><p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The agent refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   assert.match(drawer(3), /<p class="refusal-reason">Declined the task\.<\/p>/);
   const provider = drawer(4);
-  assert.match(provider, /Refused \(provider\)<\/p><p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
+  assert.match(provider, /Refused \(provider\)<\/span>.*aria-label="Refused \(provider\): Stopped by the provider(&#x27;|')s safety filter\. Scores 0%\.".*<p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
   assert.doesNotMatch(provider, /class="entry-check"|No answer twice\.|Empty reply/);
 });

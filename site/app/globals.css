@@ -132,18 +132,19 @@
   .score-cell small { @apply absolute bottom-1 right-2 text-[10px] font-medium; }
   .score-wrap { @apply relative; }
   .corner-marks { @apply absolute right-1.5 top-1.5 flex items-center gap-1; }
-  .unscored-info, .refusal-info, .reroute-info { @apply grid h-5 w-5 place-items-center; cursor: help; }
+  .unscored-info, .refusal-info, .defensive-info, .reroute-info { @apply grid h-5 w-5 place-items-center; cursor: help; }
   .unscored-info { @apply text-amber; }
   .refusal-info { @apply text-refusal; }
+  .defensive-info { @apply text-defensive; }
   .reroute-info { @apply text-reroute; }
-  .refusal-info svg { width: 19px; height: 19px; }
+  .refusal-info svg, .defensive-info svg { width: 19px; height: 19px; }
   .unscored-info svg, .reroute-info svg { width: 17px; height: 17px; }
   .matrix .corner-marks { @apply right-1 top-1 gap-0.5; }
-  .matrix :is(.unscored-info, .refusal-info, .reroute-info) { @apply h-3.5 w-3.5; }
-  .matrix .refusal-info svg { width: 14px; height: 14px; }
+  .matrix :is(.unscored-info, .refusal-info, .defensive-info, .reroute-info) { @apply h-3.5 w-3.5; }
+  .matrix :is(.refusal-info, .defensive-info) svg { width: 14px; height: 14px; }
   .matrix .unscored-info svg, .matrix .reroute-info svg { width: 13px; height: 13px; }
-  .refusal-inline-mark, .reroute-inline-mark { @apply ml-1.5 inline-flex h-auto w-auto align-[-3px]; }
-  .refusal-inline-mark svg { width: 16px; height: 16px; }
+  .refusal-inline-mark, .defensive-inline-mark, .reroute-inline-mark { @apply ml-1.5 inline-flex h-auto w-auto align-[-3px]; }
+  .refusal-inline-mark svg, .defensive-inline-mark svg { width: 16px; height: 16px; }
   .reroute-inline-mark svg { width: 15px; height: 15px; }
   .refusal-ratio { @apply mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-medium leading-none tabular-nums text-refusal; }
   .comparison .refusal-ratio { @apply ml-1.5 mt-0 cursor-help align-middle; }
@@ -152,24 +153,41 @@
   .refusal-note { @apply flex flex-col items-start gap-2 border border-refusal/30 bg-refusal/5 px-3 py-2 text-xs text-refusal; }
   .refusal-note svg { @apply shrink-0; }
   .refusal-note p { @apply flex items-center gap-2; }
+  .refusal-note-head { @apply flex items-center justify-between gap-2 self-stretch; }
+  .refusal-note-head > span:first-child { @apply inline-flex items-center gap-2; }
   .refusal-note blockquote, .refusal-stop { @apply text-muted; }
   .refusal-note .refusal-reason { @apply block text-ink; }
   .refusal-note[data-kind="defensive"] { @apply border-defensive/30 bg-defensive/5 text-defensive; }
   .reroute-note { @apply flex items-center gap-2 border border-reroute/30 bg-reroute/5 px-3 py-2 text-xs text-reroute; }
   .reroute-note svg { @apply shrink-0; }
-  .drawer-status-bar { @apply flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-border bg-tint px-3 py-1.5 text-[11px] text-muted; }
-  .drawer-status-item { @apply inline-flex items-center gap-1.5 whitespace-nowrap; }
-  .drawer-status-item svg { @apply shrink-0; }
-  .drawer-status-item[data-kind="refusal"] { @apply text-refusal; }
-  .drawer-status-item[data-kind="defensive"] { @apply text-defensive; }
-  .drawer-status-item[data-kind="reroute"] { @apply text-reroute; }
-  .drawer-status-item[data-kind="unscored"] { @apply text-amber; }
-  .drawer-status-sep { @apply text-border-strong; }
+  .drawer-status-bar { @apply flex flex-wrap items-center gap-x-1.5 gap-y-1 border border-border bg-tint px-1.5 py-1 text-[11px] text-muted; }
+  /* Each count filters the task list. Pressed takes the mark's color as a fill. */
+  .drawer-status-bar > button { @apply inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap border border-transparent px-1.5; }
+  .drawer-status-bar > button svg { @apply shrink-0; }
+  .drawer-status-bar > button:hover { @apply border-border-strong; }
+  .drawer-status-bar > button[data-kind="refusal"] { @apply text-refusal; }
+  .drawer-status-bar > button[data-kind="defensive"] { @apply text-defensive; }
+  .drawer-status-bar > button[data-kind="reroute"] { @apply text-reroute; }
+  .drawer-status-bar > button[data-kind="unscored"] { @apply text-amber; }
+  .drawer-status-bar > button[aria-pressed="true"] { @apply border-current bg-sheet; }
   .trial-label-cell { @apply inline-flex items-center gap-1.5; }
   .trial-reroute-icon { @apply inline-flex items-center text-reroute; }
   .trial-reroute-tip { @apply relative z-10; cursor: help; }
-  /* The switch and its info icon sit at the right end of the toolbar. */
-  .security-controls { @apply ml-auto inline-flex items-center gap-0.5; }
+  /* The switch and the Legend sit at the right end of the toolbar. */
+  .toolbar-end { @apply ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1; }
+  .mark-legend-toolbar { @apply inline-flex min-h-[34px] items-center gap-1.5 text-xs text-muted; }
+  .mark-legend-icon { @apply inline-grid size-6 place-items-center text-muted; }
+  :is(.mark-legend-toolbar, .mark-legend-icon):is(:hover, [data-state="delayed-open"], [data-state="instant-open"]) { @apply text-ink; }
+  .mark-legend-popover { @apply z-[60] grid w-[min(380px,calc(100vw-32px))] content-start gap-2 overflow-y-auto border border-border-strong bg-sheet p-4 text-left text-xs text-ink shadow-2xl; max-height: min(420px, var(--radix-tooltip-content-available-height)); }
+  .mark-legend-popover li { @apply grid grid-cols-[auto_1fr] items-start gap-3 border-b border-border py-2; }
+  .mark-legend-popover li:last-child { @apply border-b-0; }
+  .mark-legend-popover b { @apply block font-medium; }
+  .mark-legend-popover small { @apply block text-[11px] leading-snug text-muted; }
+  .mark-legend-mark { @apply pt-0.5; }
+  .mark-legend-popover [data-kind="refusal"] .mark-legend-mark { @apply text-refusal; }
+  .mark-legend-popover [data-kind="defensive"] .mark-legend-mark { @apply text-defensive; }
+  .mark-legend-popover [data-kind="reroute"] .mark-legend-mark { @apply text-reroute; }
+  .mark-legend-popover [data-kind="unscored"] .mark-legend-mark { @apply text-amber; }
   .security-switch { @apply inline-flex min-h-[34px] items-center gap-2 text-xs text-muted; }
   .security-switch:hover, .security-switch[aria-checked="true"] { @apply text-ink; }
   .security-switch-track { @apply relative inline-block h-4 w-7 shrink-0 border border-border-strong bg-tint transition-colors; }
@@ -282,7 +300,8 @@
   .tip-lines + .tip-bullets { @apply border-t border-border-strong pt-1.5; }
   .tip-bullets li { @apply flex gap-1.5; }
   .tip-bullets li::before { content: "•"; @apply text-refusal; }
-  .tip[data-reroute] .tip-bullets li::before { @apply text-reroute; }
+  .tip[data-kind="reroute"] .tip-bullets li::before { @apply text-reroute; }
+  .tip[data-kind="defensive"] .tip-bullets li::before { @apply text-defensive; }
   .info-hint { @apply inline-grid size-6 place-items-center text-muted; }
   .info-hint:hover, .info-hint:focus-visible { @apply text-ink; }
   .entry-check { @apply flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border; }
@@ -423,7 +442,7 @@
 }
 @media (max-width: 760px) {
   /* On narrow screens the toolbar wraps; the switch starts its own row on the left like the rest. */
-  .security-controls { margin-left: 0; }
+  .toolbar-end { margin-left: 0; }
   .tip-lines { gap: 6px; }
   .task-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .task-totals button:first-child { grid-column: 1 / -1; }
