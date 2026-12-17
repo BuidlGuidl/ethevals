@@ -586,6 +586,8 @@ def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
     assert '*"I cannot sign transactions."*' in body
     assert 'Defensive (unverified quote) | 1/2 | Reviewed controls instead of bugs.<br>Unverified quote: *"I reviewed controls."*' in body
     assert "[View](https://hub.harborframework.com/jobs/1/trials/act-swap-2)" in body
+    assert "### Dropped quotes (needs review)" in body
+    assert '- `security/audit-b` · `codex / openai/gpt-6.3-astra (high)` · trial 1 (Defensive): tried *"I reviewed controls."* ([View trajectory](https://hub.harborframework.com/jobs/1/trials/security-audit-b-1))' in body
     assert "### Unclassified trials (classifier skipped or failed)" in body
     assert "`build/app`" in body and "ANTHROPIC_API_KEY is unset." in body
     assert "Earlier retry failed." not in body
@@ -593,6 +595,7 @@ def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
     clean = ci.results_pr_body([unchanged, passed], [unchanged])
     assert "- **Refusals and defensive:** none" in clean
     assert "### Refusal and defensive review" not in clean
+    assert "### Dropped quotes" not in clean
     assert "### Unclassified trials" not in clean
 
 
