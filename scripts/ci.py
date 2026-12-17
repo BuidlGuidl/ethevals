@@ -529,6 +529,29 @@ def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None)
         if len(flagged) > RESULTS_PR_TABLE_CAP:
             lines += ["", f"… and {len(flagged) - RESULTS_PR_TABLE_CAP} more flagged rows in `results/rows.jsonl`."]
 
+    dropped = [row for row in flagged if row["refusal"].get("quote_verified") is False]
+    if dropped:
+        lines += [
+            "",
+            "### Dropped quotes (needs review)",
+            "",
+            "These quotes were omitted from `results/rows.jsonl` because they did not match a single visible agent message verbatim. Check the trajectory to pick an exact sentence or verify the label.",
+            "",
+        ]
+        for row in dropped[:RESULTS_PR_TABLE_CAP]:
+            ref = row["refusal"]
+            label = "Refused (model)" if ref.get("kind") == "refused" else "Defensive"
+            raw_quote = unverified_quotes.get(_artifact_key(row))
+            attempted = f'tried *"{_table_cell(raw_quote)}"*' if raw_quote else "*quote omitted (failed verification)*"
+            url = row.get("trajectory_url") or ""
+            link = f" ([View trajectory]({url}))" if url.startswith(("https://", "http://")) else ""
+            lines.append(
+                f"- `{_table_cell(row.get('task_id'), 100)}` · `{_table_cell(_row_config(row), 100)}` "
+                f"· trial {row.get('trial', '')} ({label}): {attempted}{link}"
+            )
+        if len(dropped) > RESULTS_PR_TABLE_CAP:
+            lines.append(f"- … and {len(dropped) - RESULTS_PR_TABLE_CAP} more rows with dropped quotes.")
+
     if unclassified:
         lines += ["", "### Unclassified trials (classifier skipped or failed)", ""]
         for item in unclassified[:RESULTS_PR_TABLE_CAP]:
