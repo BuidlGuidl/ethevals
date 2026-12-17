@@ -3,10 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent
+    user: dev
     volumes:
       - public-context:/chain:ro
-      - private-context:/private:ro
+      - private-context:/root/chain-state:ro
     depends_on:
       chain:
         condition: service_healthy

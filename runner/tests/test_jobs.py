@@ -516,10 +516,10 @@ def test_catalog_lists_the_old_instructions_and_environments_a_task_carries_to_i
     assert "carried_instruction_hashes" not in entry and "carried_environment_hashes" not in entry
     old = ["sha256:" + "b" * 64, "sha256:" + "a" * 64]
     stale = "sha256:" + "c" * 64
-    (task / "tests/regrade-from.json").write_text(json.dumps({
-        "instructions": {hash: entry["instruction_hash"] for hash in old},
+    (task / "carry.json").write_text(json.dumps({
+        "instruction": {hash: entry["instruction_hash"] for hash in old},
         # A mapping to some other environment carries nothing.
-        "environments": {old[0]: entry["environment_hash"], stale: "sha256:" + "d" * 64}}))
+        "environment": {old[0]: entry["environment_hash"], stale: "sha256:" + "d" * 64}}))
 
     write_catalog([task], tmp_path / "after")
 

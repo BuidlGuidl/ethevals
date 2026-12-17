@@ -394,7 +394,8 @@ proof["forced_fallback"] = _anthropic_subscription_key("anthropic/claude-opus-5-
 Path("/logs/verifier/auth-proof.json").write_text(json.dumps(proof))
 '''
     (task / "tests/probe.py").write_text(verifier_probe)
-    (task / "tests/test.sh").write_text('#!/bin/sh\nset -eu\npython3 /tests/probe.py\nrewardkit /tests\n')
+    (task / "tests/test.sh").write_text('#!/bin/sh\nset -eu\nexport PATH="$PATH:/root/verifier/.venv/bin"\n'
+                                       '/root/verifier/.venv/bin/python3 /tests/probe.py\nrewardkit /tests\n')
     (task / "tests/check.py").write_text(
         'from rewardkit import criterion\n@criterion\ndef isolated_credentials(workspace):\n'
         '    return {"score": True, "reasoning": "Verifier probe finished."}\n')
@@ -413,7 +414,7 @@ Path('/logs/agent/auth-proof.json').write_text(json.dumps({
     'api': os.environ.get('ANTHROPIC_API_KEY'),
     'container_plan': b'CLAUDE_CODE_OAUTH_TOKEN=' in Path('/proc/1/environ').read_bytes()}))
 '''
-        return await environment.exec(command="python3 -c " + shlex.quote(script), env=env, user="agent")
+        return await environment.exec(command="python3 -c " + shlex.quote(script), env=env, user="dev")
 
     monkeypatch.setattr(ClaudeCode, "setup", setup)
     monkeypatch.setattr(ClaudeCode, "exec_as_agent", exec_stand_in)

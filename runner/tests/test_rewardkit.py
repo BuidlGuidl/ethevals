@@ -69,8 +69,8 @@ def test_quiz_rewardkit_verifier_needs_no_network(tmp_path):
         'import sys\nsys.path.insert(0, "/opt")\n'
         'import target_checks\nimport rewardkit as rk\n'
         'rk.final_answer(lambda reply: reply == "metre", name="unit")\n')
-    image = "ghcr.io/buidlguidl/" + image_tag(image="quiz")
-    subprocess.run(["docker", "build", "-f", str(IMAGES / "Quiz.Dockerfile"),
+    image = "ghcr.io/buidlguidl/" + image_tag(image="verifier")
+    subprocess.run(["docker", "build", "-f", str(IMAGES / "Verifier.Dockerfile"),
                     "-t", image, str(IMAGES)], check=True, capture_output=True)
     result = subprocess.run([
         "docker", "run", "--rm", "--network", "none", "--entrypoint", "sh",

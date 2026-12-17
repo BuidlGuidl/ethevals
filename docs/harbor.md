@@ -127,11 +127,12 @@ Test tools can write `/logs/verifier/checks.json`:
 {"check_name": {"passed": true, "reason": "A one-line reason."}}
 ```
 
-`test.sh` copies `/opt/check_records.py` into `/tests/`, then runs `rewardkit /tests`.
+`test.sh` copies `check_records.py` into `/tests/`, then runs `rewardkit /tests`.
+A separate verifier finds the helpers in `/opt` of the verifier image. A shared verifier finds them in `/root/verifier`, and puts `/root/verifier/.venv/bin` on its path for RewardKit.
 That shared criterion turns each record into a named RewardKit check with its reason.
 Each task's `reward.toml` sets `all-pass` for the record file and the root `reward`.
-RewardKit 0.2.3 ships in both shared images and needs no network for programmatic checks.
-The chain image caches Solidity 0.8.30 at build time; tasks can install other compilers in their images.
+RewardKit 0.2.3 ships in the verifier image and in root-only `/root/verifier` of the shared agent image, and needs no network for programmatic checks.
+The Foundry images cache Solidity 0.8.30 at build time, for root and for `dev`; tasks can install other compilers in their images.
 RewardKit alone writes `reward.json` and `reward-details.json` under `/logs/verifier/`.
 Rows and free checks read those files; additional reward dimensions remain available.
 The free check requires every oracle check to pass and at least one nop check to fail.
@@ -147,7 +148,7 @@ Concepts task verifiers read the last assistant message in `/logs/agent/trajecto
 The task declares that path in `artifacts` so the separate verifier receives it.
 The solution writes a stand-in trajectory for Harbor's oracle agent.
 The nop agent leaves no reply.
-The shared Concepts task image ships `/opt/target_checks.py`.
+The verifier image ships `/opt/target_checks.py`; the Concepts agent image has none of it.
 Import it from a Python criterion file under `/tests/`, with `/opt` on `sys.path`.
 Call `rk.final_answer(accepts, name="check_name")` with the task's answer rule.
 The rule accepts the final reply and returns a boolean.
@@ -155,17 +156,24 @@ The shared criterion supplies the empty-reply check and the reason.
 Answers and matching rules stay inside each task.
 
 Tasks declare sidecars in `environment/docker-compose.yaml`.
-Single-container tasks use `environment/Dockerfile` alone.
+Single-container tasks use `environment/Dockerfile` alone, and `tests/Dockerfile` for their separate verifier:
+
+```dockerfile
+FROM ghcr.io/buidlguidl/ethevals-verifier:inputs-<hash>
+COPY . /tests
+```
+
+Harbor builds `tests/Dockerfile` with `tests/` as its context and uploads no `/tests` of its own, so the copy is required.
 Each task Dockerfile starts from a pinned shared GHCR image and copies its starting files from its own folder.
 Compose build contexts stay inside the task folder.
 Keep starting files as plain files; copy them with `COPY` rather than creating them in a Compose command.
-The lint checks shared image pins against their build inputs.
+The lint checks shared image pins in `environment/` and in `tests/` Dockerfiles against their build inputs.
 After changing a shared image input, run `uv run python -m ethevals.images.tag` and update the affected task pins.
 `scripts/ci.py images` builds those tags locally. `--publish` pushes both Linux architectures to GHCR for tags that are not published yet.
-The shared chain image runs setup before its healthcheck releases the agent.
+The chain sidecar image runs setup before its healthcheck releases the agent.
 Setup writes `chain_context.json` on a read-only public volume.
-It writes `private_chain_context.json` in a root-only directory on a separate volume.
-The agent runs as `agent`. The shared verifier runs as root and reads the live chain.
+It writes `private_chain_context.json` in a root-only directory on a separate volume, which `main` mounts at `/root/chain-state`.
+The agent runs as `dev`. The shared verifier runs as root and reads the live chain.
 Only the filtered RPC listens outside the sidecar's loopback interface.
 
 Each task's compose file declares host variables through `${VAR:?message}` interpolation.
@@ -183,7 +191,8 @@ The chain discards Anvil output. Startup failures report a generic error.
 The manual fork-check workflow requires these variables before it starts oracle and nop runs.
 It checks the reviewed commit and posts the result as that commit's `fork check` status.
 
-Forge verifiers call `python3 /opt/forge_checks.py` from `tests/test.sh`.
+Forge verifiers call `forge_checks.py` from `tests/test.sh`: `python3 /opt/forge_checks.py` in a separate verifier, `python3 /root/verifier/forge_checks.py` in a shared one.
+It reads forge-std and `verify-foundry.toml` from its own folder.
 The helper copies the agent's files and tests into a fresh project.
 It disables FFI and scopes library remappings to each agent project.
 It writes `compile` and each test's check, with contract names for failing setup and constructors.

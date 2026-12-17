@@ -6,10 +6,11 @@ import shutil
 
 import pytest
 
-from ethevals.harbor_tasks import lint_claim
+from ethevals.harbor_tasks import lint_carry
 from ethevals.job_config import JudgeSettings, load_job
 from ethevals.jobs import budget_check, decide_saved_row, plan, read_redo, run, task_entry
 from ethevals.regrade import regrade_options
+from ethevals.task_hashes import task_hashes
 from ethevals.trial_rows import fold_rows, read_rows, recover_regrades, results_row, trial_identity
 from support import recorded_trial
 from test_jobs import job_config
@@ -17,8 +18,7 @@ from test_regrade import saved_trial
 
 ROOT = Path(__file__).resolve().parents[2]
 TASK = ROOT / "tasks/security/audit-the-compact"
-CLAIM = json.loads((TASK / "tests/regrade-from.json").read_text())
-OLD_INSTRUCTION, = CLAIM["instructions"]
+OLD_INSTRUCTION = "sha256:" + "1" * 64
 OLD_CHECKS = "sha256:c5f002184baf5c069e3b87597a793d34aabf573e653240c99fb2fd7dd23ed244"
 
 
@@ -41,10 +41,23 @@ def old_audit_row(tmp_path):
     return config, item, row
 
 
+def carried_task(tmp_path, config, **carry):
+    """A scratch copy of the-compact whose carry.json carries the old audit row's instruction and checks to the current ones."""
+    task = tmp_path / "tasks/security/audit-the-compact"
+    if not task.exists():
+        shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__", "carry.json"))
+    current = task_entry(task, config)
+    carry = {"instruction": {OLD_INSTRUCTION: current["instruction_hash"]}, "checks": {OLD_CHECKS: current["checks_hash"]},
+             **carry}
+    (task / "carry.json").write_text(json.dumps(carry))
+    return task
+
+
 def test_old_audit_rows_carry_over_unchecked_and_errors_keep_their_retry(tmp_path):
     config, item, row = old_audit_row(tmp_path)
+    task = carried_task(tmp_path, config)
     error = {**row, "trial": 3, "status": "error", "error_kind": "execution", "retry": 0}
-    report = plan([TASK], config, [row, {**row, "trial": 2, "status": "failed"}, error],
+    report = plan([task], config, [row, {**row, "trial": 2, "status": "failed"}, error],
                   n_attempts=3, saved_work=tmp_path / "cache")
     assert [(entry["trial"], entry["kind"], entry["judge_required"], entry["instruction_hash"])
             for entry in report["regrades"]] == [(1, "carry", False, item["instruction_hash"]),
@@ -53,19 +66,62 @@ def test_old_audit_rows_carry_over_unchecked_and_errors_keep_their_retry(tmp_pat
     assert report["worst_case_usd"] == 0
 
 
+def test_carry_json_changes_no_task_hash(tmp_path):
+    config, _, _ = old_audit_row(tmp_path)
+    before = task_hashes(TASK)
+    task = carried_task(tmp_path, config)
+    assert task_hashes(task) == before
+    (task / "carry.json").unlink()
+    assert task_hashes(task) == before
+
+
+@pytest.mark.parametrize("checks, message", [
+    # The checks hash of a judged task includes the board's judge, as the plan computes it.
+    (None, None),
+    ("sha256:" + "9" * 64, "carries old trials to checks .* remove or update the mapping"),
+    ("sha256:short", "expected an object"),
+])
+def test_lint_accepts_a_current_carry_and_names_a_stale_or_malformed_one(tmp_path, checks, message):
+    config, _, _ = old_audit_row(tmp_path)
+    task = carried_task(tmp_path, config)
+    if checks is None:
+        lint_carry(task, config)
+        return
+    carried_task(tmp_path, config, checks={OLD_CHECKS: checks})
+    with pytest.raises(ValueError, match=message):
+        lint_carry(task, config)
+
+
+def test_a_row_on_the_current_instruction_with_carried_checks_moves_without_a_regrade(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task = carried_task(tmp_path, config)
+    row = {**old, "instruction_hash": item["instruction_hash"]}
+    report = plan([task], config, [row, {**row, "trial": 2, "status": "error", "error_kind": "execution", "retry": 1}],
+                  n_attempts=2, saved_work=tmp_path / "cache")
+    assert [(entry["trial"], entry["kind"], entry["checks_hash"]) for entry in report["regrades"]] == [
+        (1, "carry", item["checks_hash"]), (2, "carry", item["checks_hash"])]
+    assert report["missing"] == []
+    # Without the checks mapping, the same row falls through to the normal checks decision: its artifacts changed.
+    carried_task(tmp_path, config, checks={})
+    report = plan([task], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    assert (report["regrades"], [entry["rerun_reason"] for entry in report["missing"]]) == (
+        [], ["The saved work lacks the changed artifacts."])
+
+
 def test_a_local_recheck_decides_saved_passes_and_fails_again_with_the_current_checks(tmp_path):
     config, _, row = old_audit_row(tmp_path)
+    task = carried_task(tmp_path, config)
     refused = {**row, "trial": 2, "status": "failed", "no_answer": [{}, {}]}
     error = {**row, "trial": 3, "status": "error", "error_kind": "execution", "retry": 1}
-    report = plan([TASK], config, [row, refused, error], n_attempts=3, saved_work=tmp_path / "cache",
+    report = plan([task], config, [row, refused, error], n_attempts=3, saved_work=tmp_path / "cache",
                   regrades_only=True, recheck=True)
     assert [(entry["trial"], entry["kind"], entry["judge_required"]) for entry in report["regrades"]] == [
         (1, "recheck", True)]
     with pytest.raises(ValueError, match="regrade command"):
-        plan([TASK], config, [row], n_attempts=1, recheck=True)
+        plan([task], config, [row], n_attempts=1, recheck=True)
     gone = {**row, "trial": 2, "trajectory_file": None, "trajectory_url": None}
     with pytest.raises(ValueError, match="cannot fetch the saved work of: audit-the-compact .* trial 2"):
-        plan([TASK], config, [row, gone], n_attempts=2, saved_work=tmp_path / "cache", regrades_only=True, recheck=True)
+        plan([task], config, [row, gone], n_attempts=2, saved_work=tmp_path / "cache", regrades_only=True, recheck=True)
 
 
 BROWSER = '\n[[judge.mcp_servers]]\nname = "playwright"\ntransport = "stdio"\ncommand = "node"\n'
@@ -83,7 +139,8 @@ def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_
 def edited_task(tmp_path, name, line):
     """A scratch copy of the-compact with one more line in one file."""
     task = tmp_path / "tasks/security/audit-the-compact"
-    shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__"))
+    if not task.exists():
+        shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__", "carry.json"))
     (task / name).write_text((task / name).read_text() + line)
     return task
 
@@ -92,12 +149,13 @@ def test_a_later_instruction_edit_reruns_instead_of_carrying_and_lint_names_the_
     config, item, old = old_audit_row(tmp_path)
     current = {**old, "instruction_hash": item["instruction_hash"], "checks_hash": item["checks_hash"],
                "checks_inputs": item["checks_inputs"], "completed_at": "2026-12-01T00:00:00+00:00"}
+    carried_task(tmp_path, config)
     task = edited_task(tmp_path, "instruction.md", "\nAlso check the deploy scripts.\n")
     report = plan([task], config, [old, current], n_attempts=1, saved_work=tmp_path / "cache")
     assert (report["regrade_trials"], [(entry["retry"], entry["instruction_hash"]) for entry in report["missing"]]) == (
         0, [(0, task_entry(task, config)["instruction_hash"])])
-    with pytest.raises(ValueError, match="remove or update the claim"):
-        lint_claim(task)
+    with pytest.raises(ValueError, match="carries old trials to instruction .* remove or update the mapping"):
+        lint_carry(task)
 
 
 def test_a_row_on_the_current_instruction_wins_over_the_carried_old_row_and_its_redo_fires_once(tmp_path):
@@ -105,17 +163,18 @@ def test_a_row_on_the_current_instruction_wins_over_the_carried_old_row_and_its_
     redone = {**old, "instruction_hash": item["instruction_hash"], "checks_hash": item["checks_hash"],
               "checks_inputs": item["checks_inputs"], "completed_at": "2026-12-01T00:00:00+00:00",
               "checks_generation": 1, "retry": 0}
-    report = plan([TASK], config, [old, redone], n_attempts=1, redo=[redo_entry(old)], saved_work=tmp_path / "cache")
+    task = carried_task(tmp_path, config)
+    report = plan([task], config, [old, redone], n_attempts=1, redo=[redo_entry(old)], saved_work=tmp_path / "cache")
     assert (report["missing"], report["regrades"]) == ([], [])
 
 
 def moved_environment(tmp_path, config):
-    """A scratch copy of the-compact with a changed environment that its claim carries saved trials across."""
+    """A scratch copy of the-compact with a changed environment that its carry.json carries saved trials across."""
     old = task_entry(TASK, config)["environment_hash"]
     task = edited_task(tmp_path, "environment/Dockerfile", "ENV LANG=C.UTF-8\n")
     current = task_entry(task, config)
-    (task / "tests/regrade-from.json").write_text(json.dumps({**CLAIM, "environments": {old: current["environment_hash"]}}))
-    return task, task_entry(task, config)
+    carried_task(tmp_path, config, environment={old: current["environment_hash"]})
+    return task, current
 
 
 def test_saved_rows_carry_across_a_claimed_environment_change_and_fewer_carried_hashes_win(tmp_path):
@@ -142,12 +201,27 @@ def test_an_environment_carry_does_not_skip_a_real_checks_change(tmp_path):
     config, item, old = old_audit_row(tmp_path)
     task, _ = moved_environment(tmp_path, config)
     on_instruction = {**old, **{key: item[key] for key in ("instruction_hash", "checks_hash", "checks_inputs")}}
-    # Adding a real verifier change alongside the environment carry must never take a free carry.
+    # Adding a real verifier change alongside the environment carry must never take a free carry: the changed
+    # lookup judge asks for a judge regrade, and the recorded trial lacks that judge's saved inputs.
     (task / "tests/lookup-prompt.md").write_text((task / "tests/lookup-prompt.md").read_text() + "\nExtra rule.\n")
     report = plan([task], config, [on_instruction], n_attempts=1, saved_work=tmp_path / "cache")
     assert report["regrades"] == []
-    assert [entry["rerun_reason"] for entry in report["missing"]] == [
-        "The changed checks cannot use a saved-input regrade."]
+    assert [entry["rerun_reason"] for entry in report["missing"]] == ["The judge's input selection changed."]
+
+
+def test_a_stale_checks_mapping_does_not_drop_an_environment_carry(tmp_path):
+    config, item, old = old_audit_row(tmp_path)
+    task, current = moved_environment(tmp_path, config)
+    on_instruction = {**old, **{key: item[key] for key in ("instruction_hash", "checks_hash", "checks_inputs")}}
+    stale = "sha256:" + "9" * 64
+    (task / "carry.json").write_text(json.dumps({
+        "environment": {old["environment_hash"]: current["environment_hash"]},
+        "checks": {current["checks_hash"]: stale},
+    }))
+    report = plan([task], config, [on_instruction], n_attempts=1, saved_work=tmp_path / "cache")
+    assert [(entry["trial"], entry["kind"], entry["source_row"]["environment_hash"]) for entry in report["regrades"]] == [
+        (1, "carry", current["environment_hash"])]
+    assert report["missing"] == []
 
 
 def test_a_later_environment_edit_reruns_instead_of_carrying_and_lint_names_the_stale_claim(tmp_path):
@@ -158,8 +232,8 @@ def test_a_later_environment_edit_reruns_instead_of_carrying_and_lint_names_the_
                   saved_work=tmp_path / "cache")
     assert (report["regrade_trials"], [(entry["retry"], entry["environment_hash"]) for entry in report["missing"]]) == (
         0, [(0, task_entry(task, config)["environment_hash"])])
-    with pytest.raises(ValueError, match="carries old trials to environment .* remove or update the claim"):
-        lint_claim(task)
+    with pytest.raises(ValueError, match="carries old trials to environment .* remove or update the mapping"):
+        lint_carry(task)
 
 
 def test_a_redo_entry_on_a_carried_environment_row_plans_one_fresh_trial_that_replaces_it(tmp_path):
@@ -348,7 +422,7 @@ def test_a_changed_lookup_copy_asks_only_the_lookup_judge_again(tmp_path, monkey
 @pytest.mark.parametrize("moved", [False, True], ids=["instruction", "instruction-and-environment"])
 def test_carried_rows_keep_their_verdict_links_and_cost_and_need_nothing_more(tmp_path, moved):
     config, item, old = old_audit_row(tmp_path)
-    task, current = moved_environment(tmp_path, config) if moved else (TASK, item)
+    task, current = moved_environment(tmp_path, config) if moved else (carried_task(tmp_path, config), item)
     old.update(model_cost_usd=4.4358, total_tokens=2254484, cost_source="harbor", paid_by="api_key",
                rerouted_to=["claude-opus-4-8"], repo_lookup=["buidlguidl/ethevals"])
     refused = {**old, "status": "failed", "checks": {"no_answer": {"passed": False, "reason": "No answer twice."}},

@@ -5,7 +5,7 @@ import pwd
 import signal
 import time
 
-uid = pwd.getpwnam("agent").pw_uid
+uid = pwd.getpwnam("dev").pw_uid
 deadline = time.monotonic() + 10
 while True:
     running = []

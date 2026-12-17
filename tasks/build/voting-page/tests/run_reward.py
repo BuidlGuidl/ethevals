@@ -9,7 +9,6 @@ import sys
 os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 
 import shutil
-sys.path.insert(0, "/opt")
 from agent_judge import prepare, environment
 from install_judge import install
 from rewardkit.runner import run

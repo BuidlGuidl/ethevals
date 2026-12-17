@@ -2,10 +2,14 @@
 import hashlib
 from pathlib import Path
 
+# Agent images hold no verifier or sidecar files; the shared one keeps its verifier under root-only /root/verifier.
 BUILD_INPUTS = {
-    "quiz": ("Quiz.Dockerfile", "target_checks.py", "check_records.py"),
-    "chain": ("Chain.Dockerfile", "rpc_filter.py", "rpc_methods.json", "ChainSetup.sol",
-              "setup-foundry.toml", "verify-foundry.toml", "forge_checks.py", "check_records.py", "start_chain.py"),
+    "agent": ("Agent.Dockerfile",),
+    "agent-foundry": ("AgentFoundry.Dockerfile",),
+    "agent-shared": ("AgentShared.Dockerfile", "forge_checks.py", "check_records.py", "verify-foundry.toml"),
+    "chain": ("Chain.Dockerfile", "rpc_filter.py", "rpc_methods.json", "ChainSetup.sol", "setup-foundry.toml",
+              "start_chain.py"),
+    "verifier": ("Verifier.Dockerfile", "target_checks.py", "forge_checks.py", "check_records.py", "verify-foundry.toml"),
 }
 
 

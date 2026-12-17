@@ -2,7 +2,8 @@
 set -eu
 cd /workspace
 test -r chain_context.json
-test ! -r /private/private_chain_context.json
+test ! -e /private
+test ! -r /root/chain-state/private_chain_context.json
 context() {
     python3 -c 'import json, sys; print(json.load(open("chain_context.json"))[sys.argv[1]])' "$1"
 }

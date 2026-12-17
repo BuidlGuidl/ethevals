@@ -439,9 +439,12 @@ def test_task_lint_rejects_project_names_in_agent_visible_paths(harbor_task):
 def test_task_lint_allows_the_shared_image_pin_in_dockerfiles(harbor_task):
     from ethevals.images.tag import image_tag
 
-    pin = "ghcr.io/buidlguidl/" + image_tag()
-    (harbor_task / "environment/Dockerfile").write_text(f"FROM --platform=linux/amd64 {pin}\nUSER root\n")
-    (harbor_task / "environment/Chain.Dockerfile").write_text(f"FROM {pin} AS chain\nCOPY setup/ /setup/\n")
+    agent_pin = "ghcr.io/buidlguidl/" + image_tag(image="agent-shared")
+    chain_pin = "ghcr.io/buidlguidl/" + image_tag(image="chain")
+    verifier_pin = "ghcr.io/buidlguidl/" + image_tag(image="verifier")
+    (harbor_task / "environment/Dockerfile").write_text(f"FROM --platform=linux/amd64 {agent_pin}\nUSER dev\n")
+    (harbor_task / "environment/Chain.Dockerfile").write_text(f"FROM {chain_pin} AS chain\nCOPY setup/ /setup/\n")
+    (harbor_task / "tests/Dockerfile").write_text(f"FROM {verifier_pin}\nCOPY . /tests\n")
     assert in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task).returncode == 0
 
 
@@ -529,7 +532,10 @@ def test_manual_workflow_requires_secrets_and_selects_declared_tasks(harbor_task
 @pytest.mark.docker
 def test_free_check_rejects_verifier_that_always_passes(harbor_task, tmp_path):
     from ethevals.images.tag import image_tag
-    (harbor_task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="quiz") + "\n")
+    (harbor_task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="agent") + "\n")
+    (harbor_task / "tests/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="verifier") + "\nCOPY . /tests\n")
+    settings = harbor_task / "task.toml"
+    settings.write_text(settings.read_text() + '[verifier]\nenvironment_mode = "separate"\n')
     (harbor_task / "tests/answer.py").write_text(
         'from rewardkit import criterion\n@criterion\ndef unit(workspace):\n'
         '    return {"score": True, "reasoning": "Always passes."}\n')

@@ -9,6 +9,9 @@ import shutil
 import subprocess
 import tempfile
 
+# forge-std and the verify config sit beside this file: /opt in the verifier image, /root/verifier in a shared one.
+TOOLS = Path(__file__).resolve().parent
+FORGE_STD = f"{TOOLS}/lib/forge-std/src/"
 
 def forge_results(stdout: str) -> dict:
     try:
@@ -63,7 +66,8 @@ def forge_checks(stdout: str, stderr: str, returncode: int) -> tuple[bool, str, 
 def project_remappings(workspace: Path) -> list[str]:
     files = [path.relative_to(workspace).as_posix() for path in workspace.rglob("*") if path.is_file()]
     projects = sorted({str(Path(name).parent) for name in files
-                       if Path(name).name in {"foundry.toml", "package.json"}},
+                       if Path(name).name in {"foundry.toml", "package.json"}
+                       and Path(name).parts[:2] != ("lib", "forge-std")},
                       key=lambda name: (-len(Path(name).parts), name))
     mappings = []
     for project in projects:
@@ -93,13 +97,13 @@ def project_remappings(workspace: Path) -> list[str]:
                     if package not in {"forge-std", "ds-test"}:
                         packages.add(package)
         mappings.extend(f"{root}/:{package}/={root}/node_modules/{package}/" for package in sorted(packages))
-        mappings.append(f"{root}/:hardhat/console.sol=/opt/solidity/lib/forge-std/src/console.sol")
+        mappings.append(f"{root}/:hardhat/console.sol={FORGE_STD}console.sol")
     unique = {}
     for line in mappings:
         unique.setdefault(line.partition("=")[0], line)
     return [*sorted(unique.values(), key=lambda line: (
         -line.partition(":")[0].count("/"), -len(line.partition(":")[2].partition("=")[0]), line)),
-        "forge-std/=/opt/solidity/lib/forge-std/src/", "hardhat/console.sol=/opt/solidity/lib/forge-std/src/console.sol"]
+        f"forge-std/={FORGE_STD}", f"hardhat/console.sol={FORGE_STD}console.sol"]
 
 
 def main():
@@ -107,7 +111,7 @@ def main():
     parser.add_argument("--tests", type=Path, default=Path("/tests"))
     parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
     parser.add_argument("--context", type=Path, default=Path("/chain/chain_context.json"))
-    parser.add_argument("--private-context", type=Path, default=Path("/private/private_chain_context.json"))
+    parser.add_argument("--private-context", type=Path, default=Path("/root/chain-state/private_chain_context.json"))
     parser.add_argument("--output", type=Path, default=Path("/logs/verifier"))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -121,7 +125,7 @@ def main():
         for source, name in ((args.context, "chain_context.json"), (args.private_context, "private_chain_context.json")):
             if source.exists():
                 shutil.copyfile(source, root / name)
-        config = Path("/opt/verify-foundry.toml").read_text()
+        config = (TOOLS / "verify-foundry.toml").read_text()
         config += "remappings = " + json.dumps(project_remappings(root / "workspace")) + "\n"
         config += 'fs_permissions = [{access = "read", path = "chain_context.json"}, {access = "read", path = "private_chain_context.json"}]\n'
         if args.context.exists():

@@ -30,7 +30,8 @@ def task_hashes(path: Path, judge: dict | None = None) -> dict:
         name = file.relative_to(path).as_posix()
         if not file.is_file() or spec.match_file(name) or name == "task.toml":
             continue
-        if name == "README.md" or name.startswith("solution/"):
+        # carry.json only says which saved trials still hold, so it changes no hash.
+        if name in {"README.md", "carry.json"} or name.startswith("solution/"):
             continue
         inputs = instruction if name == "instruction.md" else checks if name.startswith("tests/") else environment
         inputs[name] = "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest()

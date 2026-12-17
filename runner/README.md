@@ -42,6 +42,20 @@ Build scripts and type checks run as the agent user, and the verifier stops that
 The browser, verifier-only tools, and tests stay in root-only folders, and the page reaches only the fork through the verifier's routing.
 Shared verifiers retain the container isolation gap in [ADR 0011](../docs/adr/0011-verifiers-use-rewardkit-and-criteria-run-in-the-task.md).
 
+Five shared images keep the agent away from the checks ([ADR 0049](../docs/adr/0049-separate-agent-sidecar-and-verifier-images.md)):
+
+| Image | Used by | Holds |
+|---|---|---|
+| `ethevals-agent` | Concepts agents | Python, git, jq; user `dev` in `/app` |
+| `ethevals-agent-foundry` | Security and Build agents without a chain | Node 22, Foundry, cached Solidity 0.8.30, forge-std in `/usr/local/share/forge-std`; user `dev` in `/workspace` |
+| `ethevals-agent-shared` | Act and Build agents with a chain | `ethevals-agent-foundry`, plus RewardKit, `forge_checks.py`, `check_records.py` and `verify-foundry.toml` in root-only `/root/verifier` |
+| `ethevals-chain` | the `chain` sidecar only | Anvil, the RPC filter, `start_chain.py`, `ChainSetup.sol` |
+| `ethevals-verifier` | every separate verifier, through `tests/Dockerfile` | RewardKit, Foundry, forge-std, and the helpers in `/opt` |
+
+A task without a sidecar verifies in a separate container built from its `tests/Dockerfile`, which copies `tests/` to `/tests`.
+A task with a chain sidecar verifies in the agent container as root, with `/root/verifier/.venv/bin` on its path.
+Its `main` service mounts the private chain context at `/root/chain-state`, which the agent user cannot open.
+
 ## Plan and run
 
 Run paid trials only with explicit spending intent and a reviewed budget.
@@ -89,7 +103,7 @@ The `[metadata.checks]` table stays outside the instruction, environment, and ch
 It counts toward Harbor's whole-folder task hash.
 Unknown files and settings count as environment inputs.
 A changed instruction or environment hash reruns every selected mode.
-A task can name old instructions and environments whose saved trials still stand. See [Regrade saved work](#regrade-saved-work).
+A task's `carry.json` can name old hashes whose saved trials still stand. See [Carry saved trials](#carry-saved-trials).
 A changed checks hash plans a regrade, or a rerun when the saved work cannot support the changed checks.
 The board requires current instruction and environment hashes, plus the skills hash in skills mode.
 It keeps the saved result while its checks hash is behind.
@@ -108,7 +122,7 @@ Two no-answer tries count as a fail.
 One saved no-answer try without a completed second try counts as an error under the normal retry rule.
 The row retains the no-answer history and stop reasons, even when the second try answers.
 `rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
-`repo_lookup` lists the project names, such as `buidlguidl/ethevals`, that the agent's tool-call arguments used, read from the same trajectory; messages, reasoning and tool outputs are left out. It is a flag for a maintainer to read, and changes no score ([ADR 0048](../docs/adr/0048-carry-environment-updates-and-flag-repo-lookups.md)).
+`repo_lookup` lists the project names, such as `buidlguidl/ethevals`, that the agent's tool-call arguments used, read from the same trajectory; messages, reasoning and tool outputs are left out. It is a flag for a maintainer to read, and changes no score ([ADR 0049](../docs/adr/0049-separate-agent-sidecar-and-verifier-images.md)).
 The bare-model runner also saves the provider stop reason beside its trajectory.
 
 ## Regrade saved work
@@ -135,19 +149,29 @@ The tests use `ETHEVALS_REGRADE_ITEM` to skip live steps and keep saved evidence
 This takes precedence over the task's normal regrade kind.
 Instruction, environment, and artifact changes still rerun trials.
 See [ADR 0030](../docs/adr/0030-regrade-from-saved-check-output.md) for the claim's review and removal rules.
-The file can also be an object: `checks` holds those hashes, and `instructions` maps old instruction hashes to the instruction they carry to.
-Before planning, rows on a mapped old instruction move onto the current one, when the mapping names it.
-A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is, in a regrade that fetches nothing and starts no container or judge.
-A carried error with a retry left keeps its retry count.
-A row already on the current instruction wins. Lint fails a claim that maps to an instruction the task no longer has, and the planner ignores it.
-`environments` maps old environment hashes the same way, for an environment change that can't change any saved trial, such as a renamed file in the shared chain image.
-A row whose instruction and environment are each current or mapped moves onto both current hashes, and a row with fewer carried hashes wins.
-See [ADR 0048](../docs/adr/0048-carry-environment-updates-and-flag-repo-lookups.md).
-The saved audit trials were screened locally before they carried over, and the flagged ones are in the redo list.
-This is a stopgap until task versions are settled. See [ADR 0039](../docs/adr/0039-fail-audit-trials-that-look-up-the-answers.md).
 Contract Build tasks with separate verifiers and no sidecars use Harbor's `trial regrade` on saved trial files.
 Other Build tasks that save all of `/workspace` run a fresh Harbor trial with a saved-work agent.
 See [ADR 0029](../docs/adr/0029-regrade-pages-from-saved-work.md).
+
+## Carry saved trials
+
+A task update that can't change what any saved trial did or how it was graded can carry the saved trials, in `carry.json` at the task root ([ADR 0050](../docs/adr/0050-unified-trial-carrying-in-carry-json.md)).
+Moving verifier helpers out of the agent image is one such update. Passing oracle and nop free checks are the proof.
+The file is an object with any of `instruction`, `environment`, and `checks`. Each maps old `sha256:` hashes to the task's current hash:
+
+```json
+{"environment": {"sha256:old": "sha256:current"}, "checks": {"sha256:old": "sha256:current"}}
+```
+
+`carry.json` counts toward no hash, so adding or deleting it starts no trial or regrade.
+Before planning, a row whose instruction and environment are each current or mapped can carry, and a row with fewer carried hashes wins.
+A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is when its checks hash is current or mapped too.
+That regrade fetches nothing and starts no container or judge.
+A carried row whose checks hash changed without a mapping takes the normal regrade or rerun route, and a carried error with a retry left keeps its retry count.
+A `redo.json` entry on a carried row plans one fresh trial that replaces it.
+Lint fails a mapping whose target is not the task's current hash, and the planner ignores it.
+Delete the file once CI has recorded the carried rows.
+The saved audit trials were screened locally before they carried over, and the flagged ones are in the redo list ([ADR 0039](../docs/adr/0039-fail-audit-trials-that-look-up-the-answers.md)).
 The agent restores files and installs dependencies from the saved lockfile without calling a model.
 It keeps the fresh chain context link and RPC URL, and restores saved public setup values where available.
 Older check output can supply matching public context fields through `fixture.json`.

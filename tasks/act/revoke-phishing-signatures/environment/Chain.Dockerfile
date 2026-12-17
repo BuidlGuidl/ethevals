@@ -1,4 +1,4 @@
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-c0acf0346bdcad80
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079
 USER root
 COPY setup/ /setup/
 RUN chmod +x /setup/bin/anvil && \

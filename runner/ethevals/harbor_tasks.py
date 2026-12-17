@@ -8,7 +8,9 @@ import tomllib
 
 from rewardkit.models import JudgeTomlConfig
 
+from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.task import Task
+from harbor.models.task.verifier_mode import resolve_task_verifier_mode
 import toml
 import yaml
 
@@ -25,6 +27,9 @@ SHARED_IMAGE_LINE = re.compile(
     r"^\s*FROM\s+(?:--platform=\S+\s+)?ghcr\.io/buidlguidl/ethevals-[\w:.-]+(?:\s+AS\s+\S+)?\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
+RETIRED_SHARED_REPOS = {"ghcr.io/buidlguidl/ethevals-quiz"}
+DOCKER_FROM = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE | re.MULTILINE)
+DOCKER_USER = re.compile(r"^\s*USER\s+(\S+)", re.IGNORECASE | re.MULTILINE)
 SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir", "user",
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
@@ -97,19 +102,21 @@ def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
         raise ValueError(f"{settings}: unknown check tags: {', '.join(sorted(extra))}")
 
 
-def lint_claim(path: Path) -> None:
-    """Fail a claim that carries old trials to an instruction or environment the task no longer has.
+def lint_carry(path: Path, config: JobSettings | None = None) -> None:
+    """Fail a carry.json mapping whose target is not the task's current hash.
 
-    The planner ignores such a claim and reruns, so lint makes the author remove or update it.
+    The planner ignores such a mapping and decides those trials again, so lint makes the author remove or update it.
     """
-    from .regrade import read_claim
+    from .regrade import read_carry, read_claim
     from .task_hashes import task_hashes
-    hashes, claim = task_hashes(path), read_claim(path)
-    for key, label in (("instructions", "instruction"), ("environments", "environment")):
-        current = hashes[f"{label}_hash"]
-        if stale := sorted(set(claim.get(key, {}).values()) - {current}):
-            raise ValueError(f"{path / 'tests/regrade-from.json'}: carries old trials to {label} {stale[0]}, "
-                             f"but the {label} is now {current}; remove or update the claim")
+    read_claim(path)
+    # A judged task's checks hash includes the board's judge, as in the plan.
+    hashes = task_hashes(path, (config or load_job()).judge.identity() if task_judges(path) else None)
+    for key, mapping in read_carry(path).items():
+        current = hashes[f"{key}_hash"]
+        if stale := sorted(set(mapping.values()) - {current}):
+            raise ValueError(f"{path / 'carry.json'}: carries old trials to {key} {stale[0]}, "
+                             f"but the {key} is now {current}; remove or update the mapping")
 
 
 def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Path, Task]:
@@ -199,6 +206,45 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
             if root:
                 break
     lint_check_tags(path, task.config.metadata, names)
+    pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
+    pin_repos = {pin.split(":")[0] for pin in pins}
+
+    def check_pins(item: Path, text: str) -> None:
+        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
+            repo = image.split(":")[0]
+            if repo in RETIRED_SHARED_REPOS:
+                raise ValueError(f"{item}: retired shared image {image}; switch to a current shared image")
+            if repo in pin_repos and image not in pins:
+                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+
+    for item in (path / "tests").rglob("*"):
+        if item.is_file() and (item.name == "Dockerfile" or item.name.endswith(".Dockerfile")):
+            check_pins(item, item.read_text())
+    mode = resolve_task_verifier_mode(task.config)
+    env_dockerfile = path / "environment/Dockerfile"
+    if env_dockerfile.is_file():
+        env_text = env_dockerfile.read_text()
+        from_matches = list(DOCKER_FROM.finditer(env_text))
+        if from_matches:
+            final_from = from_matches[-1].group(1)
+            final_repo = final_from.split(":")[0]
+            final_stage = env_text[from_matches[-1].end():]
+            if final_repo in {"ghcr.io/buidlguidl/ethevals-verifier", "ghcr.io/buidlguidl/ethevals-chain"}:
+                raise ValueError(f"{env_dockerfile}: agent environment must not use {final_repo} as its final stage")
+            if mode == VerifierEnvironmentMode.SHARED and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                raise ValueError(f"{env_dockerfile}: shared-mode task must use ethevals-agent-shared, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo == "ghcr.io/buidlguidl/ethevals-agent-shared":
+                raise ValueError(f"{env_dockerfile}: separate-mode task must use ethevals-agent or ethevals-agent-foundry, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                verifier_df = path / "tests/Dockerfile"
+                if not verifier_df.is_file():
+                    raise ValueError(f"{path}: separate-mode task using {final_repo} must provide tests/Dockerfile")
+                v_from = list(DOCKER_FROM.finditer(verifier_df.read_text()))
+                if not v_from or v_from[-1].group(1).split(":")[0] != "ghcr.io/buidlguidl/ethevals-verifier":
+                    raise ValueError(f"{verifier_df}: separate-mode verifier must build from ethevals-verifier")
+            users = DOCKER_USER.findall(final_stage)
+            if users and users[-1] != "dev":
+                raise ValueError(f"{env_dockerfile}: agent environment final stage must end with USER dev, not USER {users[-1]}")
     visible = [path / "instruction.md", *(path / "environment").rglob("*")]
     for item in visible:
         if not item.is_file():
@@ -214,11 +260,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
         words = SHARED_IMAGE_LINE.sub("", text) if dockerfile else text
         if match := (AGENT_WORDS.search(words) or PROJECT_WORDS.search(words)):
             raise ValueError(f"{item}: agent-visible text contains forbidden word {match.group()!r}")
-        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
-            pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
-            repositories = {pin.split(":")[0] for pin in pins}
-            if image.split(":")[0] in repositories and image not in pins:
-                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+        check_pins(item, text)
     for compose in path.rglob("*compose.y*ml"):
         document = yaml.safe_load(compose.read_text())
 

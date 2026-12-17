@@ -84,7 +84,7 @@ class SaleChecksFixtures(unittest.TestCase):
 
     @unittest.skipUnless(os.geteuid() == 0, "The agent-user isolation fixture runs as root in Docker.")
     def test_rerun_agent_cannot_write_records_or_read_model_keys(self):
-        account = checks.pwd.getpwnam("agent")
+        account = checks.pwd.getpwnam("dev")
         Path("/logs/verifier").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory(dir="/logs/verifier") as logs:
             workspace, output = Path(folder), Path(logs)

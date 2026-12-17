@@ -1,0 +1,8 @@
+{
+  "environment": {
+    "sha256:f7115e351d639569aaf49451cf37f32f68e6611e474606989feaa345617b4d05": "sha256:a6fae8f6f999314d40d7934d9bccd60c53a7f6d144896b4fb8bed1120af4747a"
+  },
+  "checks": {
+    "sha256:0af5277b61928375a65166d26cd77f10418b1261f6a2cdeb4bcb9fdad0a9d3fc": "sha256:5f1bc75c757ce53eed2ac444f8daf49e512d2f7ece0ca81d049bbcb6ae2af5ff"
+  }
+}

@@ -135,14 +135,14 @@ def main(argv=None) -> int:
             print(json.dumps(write_hf(paths, args.output, args.hf_repo or DEFAULT_REPO, args.license), indent=2))
             return 0
         if args.command in {"lint", "free-check"}:
-            from .harbor_tasks import lint_claim, lint_tasks
+            from .harbor_tasks import lint_carry, lint_tasks
             from .job_config import load_job
             config = load_job(args.config)
             paths = args.tasks or sorted(path.parent for path in Path("tasks").rglob("task.toml"))
             if not paths:
                 raise ValueError("No task folders found. Use --tasks or start from the repository root.")
             for path in lint_tasks(paths, config):
-                lint_claim(path)
+                lint_carry(path, config)
                 print(f"{path}: lint passed")
             if args.command == "free-check":
                 from .harbor_tasks import free_check

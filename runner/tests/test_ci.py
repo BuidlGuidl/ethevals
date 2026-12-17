@@ -222,10 +222,10 @@ def test_image_publication_uses_the_same_tags_as_local_builds(monkeypatch):
 
 
 def test_publication_builds_only_tags_that_are_not_published(monkeypatch):
-    builds = fake_ghcr(monkeypatch, {QUIZ})
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE - {CHAIN})
     assert publish_exit_code(monkeypatch) == 0
     assert [args[args.index("--tag") + 1] for args in builds] == [CHAIN]
-    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN})
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE)
     assert publish_exit_code(monkeypatch) == 0
     assert builds == []
 
@@ -237,7 +237,7 @@ def test_one_private_image_fails_publication_before_it_can_continue(monkeypatch)
 
 
 def test_publication_stops_without_building_when_ghcr_gives_no_answer(monkeypatch):
-    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN}, status=503)
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE, status=503)
     assert publish_exit_code(monkeypatch) != 0
     assert builds == []
 
@@ -249,7 +249,7 @@ def test_shared_dockerfiles_copy_only_listed_build_inputs():
         copies = [line.split()[1:] for line in lines if line.startswith(("COPY ", "ADD "))]
         sources = {word for words in copies if not any(word.startswith("--from") for word in words)
                    for word in words[:-1] if not word.startswith("--")}
-        assert sources and sources <= set(inputs), name
+        assert sources == set(inputs[1:]), name
 
 
 def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkeypatch):
@@ -273,10 +273,13 @@ def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkey
     dockerfile = task / "environment/Dockerfile"
     dockerfile.write_text(f"# Task image\nFROM {pin}\n")
     assert main(["lint", "--tasks", str(task)]) == 0
-    dockerfile.write_text("FROM ghcr.io/buidlguidl/ethevals-browser:stale\n")
-    with pytest.raises(SystemExit) as error:
-        main(["lint", "--tasks", str(task)])
-    assert error.value.code == 2
+    # A separate verifier's tests/Dockerfile pins a shared image too.
+    for stale in (dockerfile, task / "tests/Dockerfile"):
+        stale.write_text("FROM ghcr.io/buidlguidl/ethevals-browser:stale\n")
+        with pytest.raises(SystemExit) as error:
+            main(["lint", "--tasks", str(task)])
+        assert error.value.code == 2
+        stale.write_text(f"FROM {pin}\n")
 
 
 def planned_job_images(tmp_path, monkeypatch, tasks, published, *flags):
@@ -300,21 +303,23 @@ def planned_job_images(tmp_path, monkeypatch, tasks, published, *flags):
     return [(args[3], args[-1]) if "pull" in args else (args[1], args[args.index("--tag") + 1]) for args in calls]
 
 
-QUIZ = "ghcr.io/buidlguidl/" + image_tag(image="quiz")
-CHAIN = "ghcr.io/buidlguidl/" + image_tag(image="chain")
+AGENT, SHARED, CHAIN, VERIFIER = ("ghcr.io/buidlguidl/" + image_tag(image=name)
+                                  for name in ("agent", "agent-shared", "chain", "verifier"))
+EVERY_IMAGE = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
 QUIZ_TASK = "tasks/concepts/accounts-1271-permit2-cross-account-replay"
 CHAIN_TASK = "tasks/act/vault-v2-market-exit"
 
 
 def test_trial_jobs_pull_only_the_published_images_their_tasks_name(tmp_path, monkeypatch):
-    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK], {QUIZ, CHAIN}) == [("pull", QUIZ)]
-    assert planned_job_images(tmp_path / "chain", monkeypatch, [CHAIN_TASK], {QUIZ, CHAIN}, "--regrade") == [
-        ("pull", CHAIN)]
+    # A Concepts task names its agent image in environment/ and its verifier image in tests/.
+    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK], EVERY_IMAGE) == [("pull", AGENT), ("pull", VERIFIER)]
+    assert planned_job_images(tmp_path / "chain", monkeypatch, [CHAIN_TASK], EVERY_IMAGE, "--regrade") == [
+        ("pull", SHARED), ("pull", CHAIN)]
 
 
 def test_trial_jobs_build_an_image_that_is_not_published_yet(tmp_path, monkeypatch):
-    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK, CHAIN_TASK], {QUIZ}) == [
-        ("pull", QUIZ), ("pull", CHAIN), ("build", CHAIN)]
+    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK, CHAIN_TASK], EVERY_IMAGE - {CHAIN}) == [
+        ("pull", AGENT), ("pull", SHARED), ("pull", CHAIN), ("build", CHAIN), ("pull", VERIFIER)]
 
 
 def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
@@ -323,6 +328,34 @@ def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
     task = task_folder(tmp_path)
     (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-task-owned:latest\n")
     assert main(["lint", "--tasks", str(task)]) == 0
+
+
+@pytest.mark.parametrize("case,expected", [
+    ("retired-quiz", "retired shared image"),
+    ("verifier-in-agent", "must not use ghcr.io/buidlguidl/ethevals-verifier"),
+    ("foundry-in-shared", "shared-mode task must use ethevals-agent-shared"),
+    ("missing-tests-dockerfile", "must provide tests/Dockerfile"),
+    ("root-user", "must end with USER dev"),
+])
+def test_lint_enforces_shared_image_roles_and_dev_user(tmp_path, case, expected):
+    from ethevals.harbor_tasks import lint_task
+
+    task = task_folder(tmp_path)
+    if case == "retired-quiz":
+        (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-quiz:inputs-477f6b3f35664858\n")
+    elif case == "verifier-in-agent":
+        (task / "environment/Dockerfile").write_text(f"FROM {VERIFIER}\n")
+    elif case == "foundry-in-shared":
+        foundry = "ghcr.io/buidlguidl/" + image_tag(image="agent-foundry")
+        (task / "task.toml").write_text((task / "task.toml").read_text() + '\n[verifier]\nenvironment_mode = "shared"\n')
+        (task / "environment/Dockerfile").write_text(f"FROM {foundry}\n")
+    elif case == "missing-tests-dockerfile":
+        (task / "task.toml").write_text((task / "task.toml").read_text() + '\n[verifier]\nenvironment_mode = "separate"\n')
+        (task / "environment/Dockerfile").write_text(f"FROM {AGENT}\n")
+    elif case == "root-user":
+        (task / "environment/Dockerfile").write_text(f"FROM {SHARED}\nUSER root\n")
+    with pytest.raises(ValueError, match=expected):
+        lint_task(task)
 
 
 def test_release_uploads_the_staged_tree_and_tags_its_hf_commit(tmp_path, monkeypatch):
