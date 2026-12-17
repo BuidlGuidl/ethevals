@@ -2,6 +2,8 @@
 
 # Introduction
 
+To decide what to test, whether it is worth keeping, and which mode and pillar it belongs in, read [Find a task](find-a-task.md) first.
+
 ## What is a task?
 
 A task is an instruction for an agent or a bare model, plus the checks that decide whether it did it right.
