@@ -34,7 +34,8 @@ contract Raffle is IRaffle, IERC721Receiver, VRFConsumerBaseV2Plus, ReentrancyGu
     /// @dev Chainlink expires an unfunded request after 24 hours. After two days of silence the raffle is off.
     uint256 public constant ORACLE_TIMEOUT = 2 days;
     uint16 public constant REQUEST_CONFIRMATIONS = 3;
-    uint32 public constant CALLBACK_GAS_LIMIT = 100_000;
+    /// @dev The callback stores one word: about 32,000 gas on mainnet, about 127,000 on Sepolia since Glamsterdam.
+    uint32 public constant CALLBACK_GAS_LIMIT = 300_000;
     uint32 public constant NUM_WORDS = 1;
 
     IERC721 public immutable nft;
