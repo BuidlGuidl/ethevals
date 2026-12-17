@@ -11,9 +11,14 @@ import subprocess
 import sys
 import tomllib
 
-for _helper_dir in ("/root/verifier", "/opt"):
-    if Path(_helper_dir).is_dir():
-        sys.path.insert(0, _helper_dir)
+sys.path[0:0] = ["/root/verifier", "/opt"]
+
+
+def _path_ok(path: Path, *, directory: bool = False) -> bool:
+    try:
+        return path.is_dir() if directory else path.is_file()
+    except PermissionError:
+        return False
 
 
 def leaves(details):
@@ -163,10 +168,10 @@ def batch():
         # Shared-mode images keep RewardKit in /root/verifier/.venv so the agent cannot see it in global Python.
         verifier_venv_bin = Path("/root/verifier/.venv/bin")
         verifier_python = str(verifier_venv_bin / "python3") if (
-            importlib.util.find_spec("rewardkit") is None and (verifier_venv_bin / "python3").is_file()
+            importlib.util.find_spec("rewardkit") is None and _path_ok(verifier_venv_bin / "python3")
         ) else "python3"
         base_path = os.environ.get("PATH", "")
-        if verifier_venv_bin.is_dir() and str(verifier_venv_bin) not in base_path.split(":"):
+        if _path_ok(verifier_venv_bin, directory=True) and str(verifier_venv_bin) not in base_path.split(":"):
             base_path = f"{base_path}:{verifier_venv_bin}" if base_path else str(verifier_venv_bin)
         environment = {**os.environ, "PATH": base_path, "ETHEVALS_REGRADE_ITEM": str(item_file),
                        "ETHEVALS_REGRADE_SOURCE": str(destination), "PYTHON_DOTENV_DISABLED": "1"}
@@ -183,7 +188,7 @@ def batch():
         else:
             if not Path("/tests/check_records.py").is_file():
                 for candidate in ("/root/verifier/check_records.py", "/opt/check_records.py"):
-                    if Path(candidate).is_file():
+                    if _path_ok(Path(candidate)):
                         shutil.copyfile(candidate, "/tests/check_records.py")
                         break
             command = [verifier_python, "/regrade.py", "check"]
