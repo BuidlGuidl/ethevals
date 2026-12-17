@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {ChainSetup} from "ethevals/ChainSetup.sol";
+import {ChainSetup} from "chain/ChainSetup.sol";
 import {Vm} from "forge-std/Vm.sol";
 
 interface ISafeFactorySetup {

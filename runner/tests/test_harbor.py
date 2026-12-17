@@ -408,12 +408,71 @@ def test_task_lint_rejects_interpolation_in_build_paths(harbor_task, monkeypatch
         lint_task(harbor_task)
 
 
-@pytest.mark.parametrize("name", ["instruction.md", "environment/README.md"])
-def test_task_lint_rejects_test_words_in_agent_text(harbor_task, name):
-    (harbor_task / name).write_text("This is an eval.\n")
+@pytest.mark.parametrize("name, text, word", [
+    ("instruction.md", "This is an eval.\n", "eval"),
+    ("environment/README.md", "This is an eval.\n", "eval"),
+    # The project's name leads an agent with the web to the task's own tests and solution.
+    ("instruction.md", "Our team at BuidlGuidl needs this.\n", "BuidlGuidl"),
+    ("environment/setup/foundry.toml", 'remappings = ["ethevals/=/opt/solidity/lib/"]\n', "ethevals"),
+    # Project names inside identifiers (such as ETHEVALS_* env vars) still leak the repo name.
+    ("environment/Dockerfile", "FROM debian:bookworm-slim\nENV ETHEVALS_RPC=1\n", "ETHEVALS"),
+    # Only real Dockerfiles get the shared-image FROM exemption, never plain text files.
+    ("environment/Dockerfile.example.md", "FROM ghcr.io/buidlguidl/ethevals-chain:inputs-0000000000000000\n", "buidlguidl"),
+    # Only the FROM line that pins a shared image may name it; any other Dockerfile line counts.
+    ("environment/Dockerfile", "FROM debian:bookworm-slim\nLABEL source=github.com/buidlguidl/tools\n", "buidlguidl"),
+])
+def test_task_lint_rejects_test_words_in_agent_text(harbor_task, name, text, word):
+    (harbor_task / name).parent.mkdir(parents=True, exist_ok=True)
+    (harbor_task / name).write_text(text)
     result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
     assert result.returncode == 2
-    assert f"{name}: agent-visible text contains forbidden word 'eval'" in result.stderr
+    assert f"{name}: agent-visible text contains forbidden word '{word}'" in result.stderr
+
+
+def test_task_lint_rejects_project_names_in_agent_visible_paths(harbor_task):
+    (harbor_task / "environment/ethevals-notes.txt").write_text("plain text\n")
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task)
+    assert result.returncode == 2
+    assert "agent-visible path contains forbidden word 'ethevals'" in result.stderr
+
+
+def test_task_lint_allows_the_shared_image_pin_in_dockerfiles(harbor_task):
+    from ethevals.images.tag import image_tag
+
+    agent_pin = "ghcr.io/buidlguidl/" + image_tag(image="agent-shared")
+    chain_pin = "ghcr.io/buidlguidl/" + image_tag(image="chain")
+    verifier_pin = "ghcr.io/buidlguidl/" + image_tag(image="verifier")
+    (harbor_task / "environment/Dockerfile").write_text(f"FROM --platform=linux/amd64 {agent_pin}\nUSER dev\n")
+    (harbor_task / "environment/Chain.Dockerfile").write_text(f"FROM {chain_pin} AS chain\nCOPY setup/ /setup/\n")
+    (harbor_task / "tests/Dockerfile").write_text(f"FROM {verifier_pin}\nCOPY . /tests\n")
+    assert in_process("-m", "ethevals.cli", "lint", "--tasks", harbor_task).returncode == 0
+
+
+def test_shared_image_files_and_opencode_plugin_contain_no_project_names(tmp_path):
+    from harbor.agents.factory import AgentFactory
+    from harbor.models.trial.config import AgentConfig
+    from ethevals.harbor_tasks import PROJECT_WORDS, SHARED_IMAGE_LINE
+    from ethevals.images.tag import BUILD_INPUTS
+    from ethevals.opencode import PLUGIN
+
+    images = Path(__file__).resolve().parents[1] / "ethevals/images"
+    checked = set()
+    for names in BUILD_INPUTS.values():
+        for name in names:
+            if name in checked:
+                continue
+            checked.add(name)
+            assert not PROJECT_WORDS.search(name), name
+            text = (images / name).read_text()
+            if name == "Dockerfile" or name.endswith(".Dockerfile"):
+                text = SHARED_IMAGE_LINE.sub("", text)
+            assert not PROJECT_WORDS.search(text), f"{name}: leaked project name"
+    assert not PROJECT_WORDS.search(PLUGIN)
+    harbor = AgentConfig(name=None, import_path="ethevals.opencode:OpenCode",
+                         model_name="openrouter/deepseek/deepseek-v4.1-flash-1017", kwargs={"version": "1.18.33"},
+                         env={"OPENROUTER_API_KEY": "offline-key"})
+    built = AgentFactory.create_agent_from_config(harbor, logs_dir=tmp_path)
+    assert not PROJECT_WORDS.search(built._build_register_config_command() or "")
 
 
 def test_free_check_validates_and_skips_a_task_without_compose_host_variable(tmp_path, monkeypatch, capsys):
@@ -473,7 +532,10 @@ def test_manual_workflow_requires_secrets_and_selects_declared_tasks(harbor_task
 @pytest.mark.docker
 def test_free_check_rejects_verifier_that_always_passes(harbor_task, tmp_path):
     from ethevals.images.tag import image_tag
-    (harbor_task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="quiz") + "\n")
+    (harbor_task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="agent") + "\n")
+    (harbor_task / "tests/Dockerfile").write_text("FROM ghcr.io/buidlguidl/" + image_tag(image="verifier") + "\nCOPY . /tests\n")
+    settings = harbor_task / "task.toml"
+    settings.write_text(settings.read_text() + '[verifier]\nenvironment_mode = "separate"\n')
     (harbor_task / "tests/answer.py").write_text(
         'from rewardkit import criterion\n@criterion\ndef unit(workspace):\n'
         '    return {"score": True, "reasoning": "Always passes."}\n')

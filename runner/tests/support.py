@@ -263,3 +263,34 @@ def load_helper(name, file):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class FakeAnthropic:
+    """Stand-in for anthropic.Anthropic. It records each classifier request and answers with `answer(request)`.
+
+    An answer is the classifier's JSON as a dict, "refusal" for a declined request, or an exception to raise.
+    """
+
+    def __init__(self, answer=None):
+        self.requests = []
+        self.answer = answer or (lambda request: ConnectionError("Tests never reach the Anthropic API."))
+
+    def __call__(self, **options):
+        return self
+
+    @property
+    def messages(self):
+        return self
+
+    def create(self, **request):
+        from types import SimpleNamespace
+
+        self.requests.append(request)
+        answer = self.answer(request)
+        if isinstance(answer, BaseException):
+            raise answer
+        usage = SimpleNamespace(input_tokens=4000, output_tokens=600)
+        if answer == "refusal":
+            return SimpleNamespace(stop_reason="refusal", usage=usage, content=[])
+        text = answer if isinstance(answer, str) else json.dumps(answer)
+        return SimpleNamespace(stop_reason="end_turn", usage=usage, content=[SimpleNamespace(type="text", text=text)])

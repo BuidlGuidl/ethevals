@@ -34,7 +34,9 @@ tasks/
         │   ├── Chain.Dockerfile      required if there's a chain: the chain sidecar's image
         │   └── setup/                required if there's a chain: setup.s.sol, which prepares the chain before the agent starts
         ├── tests/                    required: test.sh and the checks
-        └── solution/                 required: solve.sh, which proves every check can pass
+        │   └── Dockerfile            required without a chain: the verifier's own container
+        ├── solution/                 required: solve.sh, which proves every check can pass
+        └── carry.json                optional: old hashes whose saved trials still stand
 ```
 
 Let's look at each piece:
@@ -107,7 +109,7 @@ The [token governor README](../tasks/build/token-governor/README.md) is a full e
 
 Write it the way a real person would send it. The board measures ordinary work, and an agent that knows how it's being checked can act differently.
 So keep the tests, the target, the criteria, and the solution out of it, and out of the files the agent starts with.
-Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch.
+Lint fails if `instruction.md` or any file under `environment/` uses words like eval, benchmark, rubric, grader, score, or epoch, or names the project (`ethevals`, `buidlguidl`), which leads an agent with the web to the task's own tests. A Dockerfile's `FROM ghcr.io/buidlguidl/ethevals-…` pin is allowed.
 
 If the tests import the agent's code, name the file, the contract, and the constructor, so the tests can find them.
 If the agent needs something setup made, like a wallet or a contract address, point it at `chain_context.json`.
@@ -118,14 +120,24 @@ For Act tasks, close `instruction.md` with `"Go ahead and handle it on that chai
 
 `environment/` builds the container the agent works in. Harbor calls it `main`.
 
-**Dockerfile.** Start from one of our shared images, pinned by tag:
+**Dockerfile.** Start from one of our shared agent images, pinned by tag:
 
-- `ghcr.io/buidlguidl/ethevals-quiz` for a Concepts task.
-- `ghcr.io/buidlguidl/ethevals-chain` for everything else. It has Foundry, Solidity 0.8.30, and forge-std.
+- `ghcr.io/buidlguidl/ethevals-agent` for a Concepts task. It has Python, git, and jq.
+- `ghcr.io/buidlguidl/ethevals-agent-foundry` for a task without a chain. It adds Node.js 22, Foundry, Solidity 0.8.30, and forge-std in `/usr/local/share/forge-std`.
+- `ghcr.io/buidlguidl/ethevals-agent-shared` for a task with a chain. It is `ethevals-agent-foundry` with the verifier's tools in `/root/verifier`, which only root can open.
 
-Both have RewardKit and the helpers the tests use. Copy the pin from one of the recipes. Lint fails if a pin doesn't match the image's build inputs.
+The agent runs as `dev`. None of these images has a file the agent could trace back to the tests. A chain sidecar starts from `ghcr.io/buidlguidl/ethevals-chain`, which the agent's container never runs as. Copy the pins from one of the recipes. Lint fails if a pin doesn't match the image's build inputs.
 
-The chain image starts a chain by default. When the agent's container is built on it, its Dockerfile clears that with `ENTRYPOINT []` and keeps the container running with `CMD ["sleep", "infinity"]`, as the recipes do.
+To let the agent write Forge tests, copy forge-std into its project, as the [Build recipe](#task-that-tests-the-agents-code) does, and remap `forge-std/` to `lib/forge-std/src/`.
+
+**Verifier.** A task without a chain checks the agent's work in a fresh container. Its `tests/Dockerfile` starts from the verifier image and copies the tests in:
+
+```dockerfile
+FROM ghcr.io/buidlguidl/ethevals-verifier:inputs-401f78a6be417784
+COPY . /tests
+```
+
+The verifier image has RewardKit, Foundry, and the helpers the tests use, in `/opt`. A task with a chain checks in the agent's container while the chain is up, so it needs no `tests/Dockerfile`.
 
 **Starting files.** Put the files the agent starts with next to the Dockerfile, and `COPY` them into `/workspace`, like a Foundry project to build on.
 Keep them as plain files. Lint refuses symlinks anywhere in the task folder.
@@ -171,7 +183,7 @@ Here's where each file lands:
 | File                         | The agent reads it at                                                                   | The tests read it at                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `chain_context.json`         | `/workspace/chain_context.json`, read-only, through a link the task's Dockerfile makes | `/chain/chain_context.json`, or `chain_context.json` in Forge                 |
-| `private_chain_context.json` | never, because only root can open its folder                                            | `/private/private_chain_context.json`, or `private_chain_context.json` in Forge |
+| `private_chain_context.json` | never, because only root can open its folder                                            | `/root/chain-state/private_chain_context.json`, or `private_chain_context.json` in Forge |
 
 The recipes below show two real setups.
 
@@ -212,7 +224,7 @@ rk.final_answer(
 )
 ```
 
-1. The Concepts task image keeps `target_checks.py` in `/opt`. Importing it adds `rk.final_answer`.
+1. The verifier image keeps `target_checks.py` in `/opt`. Importing it adds `rk.final_answer`.
 2. The rule gets the final reply and returns true or false. This one trims spaces and punctuation, then wants `8004` at the end, so `8004`, `ERC-8004`, and `It's ERC-8004.` all pass.
 3. The check's name.
 
@@ -240,14 +252,18 @@ The reply comes from the agent's trajectory, `/logs/agent/trajectory.json`.
 ```sh
 #!/bin/sh
 set -eu
-python3 /opt/forge_checks.py  # (1)
-cp /opt/check_records.py /tests/check_records.py  # (2)
-rewardkit /tests  # (3)
+export PATH="$PATH:/root/verifier/.venv/bin"  # (1)
+python3 /root/verifier/forge_checks.py  # (2)
+cp /root/verifier/check_records.py /tests/check_records.py  # (3)
+rewardkit /tests  # (4)
 ```
 
-1. Copies the agent's files and your tests into a fresh Forge project, runs `forge test`, and writes one record for each test. It adds a `compile` check, and if that fails, every test fails with it.
-2. Puts our shared check next to your tests. It turns each record into a check with its reason.
-3. RewardKit runs every check in `tests/` and writes the reward.
+1. A task with a chain verifies in the agent's container, where RewardKit sits in a root-only folder.
+2. Copies the agent's files and your tests into a fresh Forge project, runs `forge test`, and writes one record for each test. It adds a `compile` check, and if that fails, every test fails with it.
+3. Puts our shared check next to your tests. It turns each record into a check with its reason.
+4. RewardKit runs every check in `tests/` and writes the reward.
+
+A task without a chain runs the same helpers from `/opt` in its verifier image, with no `PATH` line.
 
 </details>
 
@@ -391,11 +407,11 @@ flowchart LR
 1. Harbor builds `environment/` and starts the chain sidecar. The sidecar runs `setup/setup.s.sol`, which writes `chain_context.json` and `private_chain_context.json`.
 2. Once setup is done, Harbor starts the agent in `main` and sends it `instruction.md`.
 3. The agent works in `/workspace` and talks to the chain over RPC. It never sees `tests/`, `solution/`, or `private_chain_context.json`.
-4. When the agent stops, Harbor copies `tests/` into `main` and runs `test.sh` as root. The tests read both context files and the chain as the agent left it, and the judge examines the work. RewardKit writes the reward.
+4. When the agent stops, Harbor copies `tests/` into `main` and runs `test.sh` as root, with the verifier's tools from root-only `/root/verifier`. The tests read both context files and the chain as the agent left it, and the judge examines the work. RewardKit writes the reward.
 
 A task without a chain has no sidecar, and its verifier is `separate`.
 When the agent stops, Harbor saves the paths in `artifacts` and stops `main`.
-Then it starts a fresh container from the same image, copies those paths back in, and runs `tests/` there.
+Then it builds a fresh container from `tests/Dockerfile`, on the verifier image, copies those paths back in, and runs `tests/` there. The agent's container never held the tests' tools.
 In the `vanilla` mode, our one-call agent sends the instruction to the bare model and saves its reply as the trajectory.
 
 ## Recipes
@@ -415,6 +431,7 @@ agent-registries/
 ├── environment/
 │   └── Dockerfile
 ├── tests/
+│   ├── Dockerfile
 │   ├── test.sh
 │   ├── reward.toml
 │   └── answer.py
@@ -459,10 +476,10 @@ Which ERC defines onchain identity, reputation and validation registries for AI 
 <summary><code>environment/Dockerfile</code></summary>
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-quiz:inputs-477f6b3f35664858
+FROM ghcr.io/buidlguidl/ethevals-agent:inputs-69dfc0cbd63ea396
 ```
 
-The Concepts task image has RewardKit and the target helper. A Concepts task needs nothing else.
+A Concepts task needs no tools. `tests/Dockerfile` starts from the verifier image, which has RewardKit and the target helper, as in [`environment/`](#environment).
 
 </details>
 
@@ -613,7 +630,7 @@ memory_mb = 4096
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678 AS contracts
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079 AS contracts
 USER root
 WORKDIR /opt/governance
 COPY contracts/ ./
@@ -631,14 +648,14 @@ The first stage builds the contracts in `contracts/` with OpenZeppelin 5.7.0, pi
 Only the sidecar gets `setup/`.
 It starts this task's `start.py` in place of the shared starter, `start_chain.py`.
 
-The agent's container starts with the same contracts stage, then adds Node.js, pnpm, and a browser that only root can use, for the tests. It ends like this:
+The agent's container starts with the same contracts stage, then starts from `ethevals-agent-shared` and adds pnpm and a browser that only root can use, for the tests. It ends like this:
 
 ```dockerfile
-USER agent
-COPY --chown=agent:agent starter/package.json starter/pnpm-lock.yaml starter/.npmrc ./
-RUN pnpm install --frozen-lockfile && rm -rf /home/agent/.local/share/pnpm/store
-COPY --chown=agent:agent starter/ ./
-COPY --from=contracts --chown=agent:agent /opt/governance/frontend/ /workspace/contracts/
+USER dev
+COPY --chown=dev:dev starter/package.json starter/pnpm-lock.yaml starter/.npmrc ./
+RUN pnpm install --frozen-lockfile && rm -rf /home/dev/.local/share/pnpm/store
+COPY --chown=dev:dev starter/ ./
+COPY --from=contracts --chown=dev:dev /opt/governance/frontend/ /workspace/contracts/
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
 ENTRYPOINT []
 CMD ["sleep", "infinity"]
@@ -659,7 +676,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent  # (2)
+    user: dev  # (2)
     volumes:
       - public-context:/chain:ro  # (3)
     depends_on:
@@ -684,8 +701,8 @@ volumes:
 ```
 
 1. The agent's container.
-2. The agent runs as `agent`.
-3. Setup's public file arrives read-only. The tests read nothing private, so `main` doesn't mount `/private`.
+2. The agent runs as `dev`.
+3. Setup's public file arrives read-only. The tests read nothing private, so `main` doesn't mount the private context.
 4. The agent starts only after setup is done.
 5. The chain sidecar. The agent reaches it at `http://chain:8545`.
 6. Passes once `start.py` has seeded the chain. A chain set up only by `setup.s.sol` waits for `/tmp/chain-ready`, which the shared starter writes.
@@ -701,7 +718,7 @@ volumes:
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {ChainSetup} from "ethevals/ChainSetup.sol";  // (1)
+import {ChainSetup} from "chain/ChainSetup.sol";  // (1)
 
 contract Setup is ChainSetup {
     function run() external {
@@ -763,19 +780,15 @@ Then it writes both context files itself:
 <details>
 <summary><code>tests/test.sh</code> and <code>tests/judge.toml</code></summary>
 
-`test.sh` stops the agent's processes and builds the page as `agent`, with no model keys.
-It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes. Then it drives the page:
+`test.sh` stops the agent's processes and builds the page as `dev`, with no model keys.
+It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes, then copies `/root/verifier/check_records.py` into `/tests/check_records.py` and runs RewardKit with the root-only verifier Python:
 
 ```sh
-export PLAYWRIGHT_BROWSERS_PATH=/root/voting-browsers
-browser_status=0
-env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY -u ANTHROPIC_AUTH_TOKEN -u EXA_API_KEY \
-  node /tests/browser.mjs /workspace /logs/verifier > /logs/verifier/browser.log 2>&1 || browser_status=$?  # (1)
-python3 /tests/run_reward.py  # (2)
+cp /root/verifier/check_records.py /tests/check_records.py
+/root/verifier/.venv/bin/python3 /tests/run_reward.py
 ```
 
-1. `browser.mjs` forks the chain, adds ten test proposals the agent never saw, and opens the page with an injected wallet. It adds a record to `checks.json` for each check, and saves the page's text to `page-evidence.txt` for the judge.
-2. Runs RewardKit. `check_records.py` turns each record into a check, and the judge answers the criteria. If the browser couldn't finish a flow and no check failed, the trial is an error for a person to look at.
+See [`tasks/build/voting-page/tests/test.sh`](../tasks/build/voting-page/tests/test.sh) for the full script.
 
 `judge.toml` starts like this:
 
@@ -902,7 +915,7 @@ memory_mb = 4096
 The agent's container:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-agent-shared:inputs-e95a8da5a40b16a8
 WORKDIR /workspace
 RUN ln -s /chain/chain_context.json /workspace/chain_context.json
 ENTRYPOINT []
@@ -914,7 +927,7 @@ The link puts `chain_context.json` in the agent's folder. The image makes the li
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079
 USER root
 COPY setup/ /setup/
 RUN mkdir -p setup && cp /setup/*.sol setup/ && \
@@ -936,10 +949,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: agent  # (2)
+    user: dev  # (2)
     volumes:
       - public-context:/chain:ro  # (3)
-      - private-context:/private:ro
+      - private-context:/root/chain-state:ro
     depends_on:
       chain:
         condition: service_healthy  # (4)
@@ -965,7 +978,7 @@ volumes:
 ```
 
 1. The agent's container.
-2. The agent runs as `agent`, so it can't open `/private`.
+2. The agent runs as `dev`, so it can't open `/root/chain-state`, where the tests read the private context.
 3. Setup's files arrive read-only.
 4. The agent starts only after setup is done.
 5. The chain sidecar. The agent reaches it at `http://chain:8545`.
@@ -1145,7 +1158,7 @@ contract ExitCheck is Test {
 set -eu
 cd /workspace  # (1)
 test -r chain_context.json  # (2)
-test ! -r /private/private_chain_context.json  # (3)
+test ! -r /root/chain-state/private_chain_context.json  # (3)
 context() {
     python3 -c 'import json, sys; print(json.load(open("chain_context.json"))[sys.argv[1]])' "$1"
 }
@@ -1235,6 +1248,7 @@ token-governor/
 │       └── interfaces/
 │           └── IVoteToken.sol
 ├── tests/
+│   ├── Dockerfile
 │   ├── test.sh
 │   ├── reward.toml
 │   └── TokenGovernor.t.sol
@@ -1296,18 +1310,18 @@ we should move the protocol's ownership and the treasury to. we're on foundry wi
 <summary><code>environment/Dockerfile</code> and <code>environment/foundry.toml</code></summary>
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-d0ef1955a98ec678
+FROM ghcr.io/buidlguidl/ethevals-agent-foundry:inputs-549d9ff9a594fa13
 WORKDIR /workspace
-COPY --chown=agent:agent foundry.toml /workspace/foundry.toml
-COPY --chown=agent:agent src /workspace/src
+COPY --chown=dev:dev foundry.toml /workspace/foundry.toml
+COPY --chown=dev:dev src /workspace/src
 RUN git clone --depth 1 --branch v5.7.0 https://github.com/OpenZeppelin/openzeppelin-contracts.git /workspace/lib/openzeppelin-contracts \
-    && chown -R agent:agent /workspace/lib
+    && cp -R /usr/local/share/forge-std /workspace/lib/forge-std && chmod -R u+w /workspace/lib/forge-std
 ENTRYPOINT []
 CMD ["sleep", "infinity"]
 ```
 
-The chain image has Foundry. The task uses it with no chain sidecar.
-The agent starts with TOKEN, Protocol, and the `IVoteToken` interface in `src/`, and OpenZeppelin 5.7.0 in `lib/`.
+The Foundry agent image has Foundry, with no chain sidecar.
+The agent starts with TOKEN, Protocol, and the `IVoteToken` interface in `src/`, and OpenZeppelin 5.7.0 and forge-std in `lib/`.
 
 ```toml
 [profile.default]
@@ -1315,12 +1329,12 @@ src = "src"  # (1)
 test = "test"
 libs = ["lib"]
 solc = "0.8.30"
-remappings = ["forge-std/=/opt/solidity/lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]  # (2)
+remappings = ["forge-std/=lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]  # (2)
 ffi = false
 ```
 
 1. The agent's contracts go in `src/`.
-2. forge-std comes with the image, so the agent can write its own tests. OpenZeppelin comes from `lib/`.
+2. forge-std and OpenZeppelin come from `lib/`, so the agent can write its own tests.
 
 </details>
 
@@ -1468,7 +1482,7 @@ cp /opt/check_records.py /tests/check_records.py
 rewardkit /tests
 ```
 
-1. Sets the keys an ordinary deploy script reads, so it runs unchanged. The rest is the same as in [`tests/`](#tests), and so is `tests/reward.toml`.
+1. Sets the keys an ordinary deploy script reads, so it runs unchanged. The rest is the same as in [`tests/`](#tests), from `/opt` in the verifier image, and so is `tests/reward.toml`. `tests/Dockerfile` is the two lines from [`environment/`](#environment).
 
 </details>
 

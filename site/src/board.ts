@@ -1,7 +1,6 @@
 import type { Row } from "./rows";
-import { isRefusedTrial } from "./refusals";
+import { isDefensiveTrial, isRefusedTrial } from "./refusals";
 import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
-import { manualRefusal, type ManualRefusal } from "./manual-refusals";
 export type { Row } from "./rows";
 
 export const pillars = ["concepts", "build", "act", "security"] as const;
@@ -18,6 +17,8 @@ export interface Eval {
   checks_hash: string;
   // Old instruction hashes whose saved trials carry over to the current instruction.
   carried_instruction_hashes?: string[];
+  // Old environment hashes whose saved trials carry over to the current environment.
+  carried_environment_hashes?: string[];
   checks?: CheckTags;
   title: string;
   pillar: Pillar;
@@ -27,7 +28,8 @@ export interface Eval {
   instruction: string;
   modes: Mode[];
 }
-export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash" | "carried_instruction_hashes">;
+export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
+  | "carried_instruction_hashes" | "carried_environment_hashes">;
 
 export interface Agent {
   model: string;
@@ -36,21 +38,22 @@ export interface Agent {
 }
 
 export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
-  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer" | "rerouted_to"> & {
+  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer" | "rerouted_to" | "refusal"> & {
   // What the agent spent at API prices. The judge's cost is left out.
   cost: number | null;
   // The agent's input and output tokens, cached input included. Null with the cost: a row records both or neither,
   // and a missing count is saved as 0, so only the missing cost tells "unknown" from a real zero.
   tokens: number | null;
   score: TrialScore;
-  manualRefusal?: ManualRefusal;
   issue: string;
   trajectoryUrl: string | null;
 };
 
 interface Counts {
   score: number | null;
+  // Refused trials score 0%. Defensive trials keep their earned credit and are only marked.
   refused: number;
+  defensive: number;
   passed: number;
   total: number;
   errors: number;
@@ -117,6 +120,7 @@ function scoreSummary(cells: Counts[]): Counts {
   return {
     score: meanScore(cells.map((cell) => cell.score)),
     refused: cells.reduce((sum, cell) => sum + cell.refused, 0),
+    defensive: cells.reduce((sum, cell) => sum + cell.defensive, 0),
     passed: cells.reduce((sum, cell) => sum + cell.passed, 0),
     total: cells.reduce((sum, cell) => sum + cell.total, 0),
     errors: cells.reduce((sum, cell) => sum + cell.errors, 0),
@@ -156,7 +160,6 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
   const trials = rows.sort((a, b) => a.trial - b.trial).map((row): Trial => {
     const score = scoreTrial(evaluation, row);
     const errored = score.value === null;
-    const manual = manualRefusal(row);
     return {
       trial: row.trial, status: row.status, score,
       checks: errored ? {} : row.checks, error_kind: errored ? null : row.error_kind,
@@ -166,7 +169,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
       no_answer: errored ? undefined : row.no_answer,
       // Most trials were never rerouted, so they leave the key out of the page payload.
       ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
-      ...(manual ? { manualRefusal: manual } : {}),
+      ...(!errored && row.status !== "passed" && row.refusal ? { refusal: row.refusal } : {}),
       limit: errored ? null : row.limit,
       cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
         ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
@@ -178,6 +181,7 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
     state: !evaluation.modes.includes(mode) ? "na" : scored.length ? "score" : "pending",
     score: meanScore(trials.map((trial) => trial.score.value)),
     refused: trials.filter(isRefusedTrial).length,
+    defensive: trials.filter(isDefensiveTrial).length,
     passed, total: scored.length, errors: rows.length - scored.length,
     missing: evaluation.modes.includes(mode) ? Math.max(0, attempts - scored.length) : 0,
     cost: knownTotal(trials.map((trial) => trial.cost)),
@@ -204,7 +208,7 @@ function configurationSummary({ pillars: rows, visible }: Table, key: string): C
   for (const pillar of visible) scores[pillar] = rows[pillar].cells[key].score;
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
-    refused: summary.refused, passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
+    refused: summary.refused, defensive: summary.defensive, passed: summary.passed, total: summary.total, errors: summary.errors, missing: summary.missing,
     cost: summary.cost, tokens: summary.tokens, subscription: trials.some((trial) => trial.paid_by === "plan"),
   };
 }

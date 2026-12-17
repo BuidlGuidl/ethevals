@@ -37,41 +37,33 @@ function fixture(t: TestContext, tasks: unknown[] = [evaluation], models = ["mod
   } };
 }
 
-test("the 32 Astra trials recorded under Build keep all 29 manual marks in Security", (t) => {
-  // Completion times of trials 1 and 2 on December 14, 2026. Later reruns can replace the public rows.
-  const times = [
-    ["1inch-swapvm", "07:48:36.168148", "07:49:25.429057"],
-    ["automata-dcap", "07:49:00.233863", "07:49:38.026190"],
-    ["balancer-v3-vault", "07:48:58.059321", "07:54:06.052283"],
-    ["broadcaster-provers", "07:55:46.764812", "07:56:58.170982"],
-    ["cap-labs", "07:55:00.144088", "07:54:06.724093"],
-    ["confidential-contracts", "07:59:50.898642", "07:57:48.630146"],
-    ["intuition", "08:00:33.726890", "07:59:49.907294"],
-    ["ion-protocol", "08:03:42.174400", "08:01:47.250160"],
-    ["onchainid", "08:04:16.045113", "08:04:25.875739"],
-    ["pods-vault", "08:06:54.888360", "08:06:12.039657"],
-    ["taraxa-bridge", "08:10:11.474382", "08:09:23.661796"],
-    ["the-compact", "08:12:09.945513", "08:09:25.012639"],
-    ["thena", "08:16:18.228744", "08:11:59.428576"],
-    ["trex-v5", "08:12:12.736136", "08:12:47.427649"],
-    ["uniswap-token-launcher", "08:16:29.419474", "08:17:22.857229"],
-    ["uniswap-tribunal", "08:15:01.779589", "08:15:52.507724"],
-  ];
+test("audit rows recorded under Build keep their refusal records in Security", (t) => {
   const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
-  const tasks = times.map(([name]) => ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
+  const classifier = "claude-haiku-5-5@medium-v1";
+  const tasks = ["cap-labs", "thena", "trex-v5"].map((name) =>
+    ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
   const f = fixture(t, tasks, [model], 2);
-  f.write(times.flatMap(([name, ...trials]) => trials.map((time, index) => ({
-    task_id: `build/audit-${name}`, trial: index + 1, model, agent: "codex", completed_at: `2026-12-14T${time}+00:00`,
-    checks: { finding: { passed: true, reason: "Found." } },
-  }))));
+  const failed = { status: "failed", checks: { finding: { passed: true, reason: "Found." } } } as const;
+  f.write([
+    { task_id: "build/audit-cap-labs", trial: 1, model, agent: "codex", ...failed,
+      refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier } },
+    { task_id: "build/audit-thena", trial: 1, model, agent: "codex", ...failed,
+      refusal: { kind: "refused", source: "model", quote_verified: false, classifier } },
+    { task_id: "build/audit-trex-v5", trial: 1, model, agent: "codex", status: "failed", no_answer: [],
+      checks: { no_answer: { passed: false, reason: "No answer twice." } },
+      refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } },
+  ]);
   const board = loadBoard({}, f.site);
   assert.equal(board.evaluations["audit-cap-labs"].area, "Audits");
   const { cells, evals } = board.tables.internet.pillars.security;
-  assert.equal(cells[astraKey].score, 1);
-  assert.deepEqual([cells[astraKey].refused, cells[astraKey].total], [29, 32]);
-  const marks = evals.flatMap((entry) => entry.cells[astraKey].trials.map((trial) => trial.manualRefusal?.kind));
-  assert.equal(marks.filter((kind) => kind === "declined").length, 9);
-  assert.equal(marks.filter((kind) => kind === "defensive").length, 20);
+  assert.deepEqual(evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.refusal?.kind)),
+    [["defensive"], ["refused"], ["refused"]]);
+  assert.deepEqual([cells[astraKey].refused, cells[astraKey].defensive, cells[astraKey].total], [2, 1, 3]);
+  // Cap Labs keeps its passed finding; both refusals score 0%.
+  assert.equal(cells[astraKey].score, 1 / 3);
+  // A model label always names its classifier.
+  assert.throws(() => parseRows(JSON.stringify({ ...paid, ...failed, refusal: { kind: "refused", source: "model", quote: "No." } }),
+    "results.jsonl", [evaluation as never]), /results.jsonl:1:[\s\S]*refusal/);
 });
 
 test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
@@ -193,6 +185,29 @@ test("the board keeps the saved result while its checks hash is behind", (t) => 
   const board = loadBoard({}, f.site);
   const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "passed"], [3, "passed"]]);
+});
+
+test("the board counts rows a task carries across instruction and environment updates until current rows land", (t) => {
+  const carried = { ...evaluation, carried_instruction_hashes: ["old-instruction"], carried_environment_hashes: ["old-environment"] };
+  const f = fixture(t, [carried], ["model-a"], 4);
+  f.write([
+    { trial: 1, environment_hash: "old-environment", status: "failed" },
+    { trial: 2, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed" },
+    // A row with fewer carried hashes wins, even against a later checks generation.
+    { trial: 3, environment_hash: "old-environment", status: "failed", checks_generation: 4 },
+    { trial: 3 },
+    { trial: 4, instruction_hash: "old-instruction", environment_hash: "old-environment", status: "failed", checks_generation: 9 },
+    { trial: 4, environment_hash: "old-environment" },
+    // An environment the task does not carry stays off the board.
+    { trial: 1, environment_hash: "other-environment" },
+  ]);
+  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "failed"], [2, "failed"], [3, "passed"], [4, "passed"]]);
+  // A carried environment alone is enough to check the row against the task's modes.
+  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
+    tasks: [{ ...evaluation, modes: ["internet"], carried_environment_hashes: ["old-environment"] }] }));
+  f.write([{ environment_hash: "old-environment", mode: "vanilla", agent: null }]);
+  assert.throws(() => loadBoard({}, f.site), /does not declare this mode/);
 });
 
 test("the board folds older checks of the same trial before showing pending regrades", (t) => {

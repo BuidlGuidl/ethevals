@@ -378,7 +378,194 @@ def run_trial(args):
                 os.environ["CODEX_AUTH_JSON_PATH"] = old_path
 
 
-def commit_results(rows, repo, publish):
+RESULTS_PR_INTRO = (
+    "Add completed trials and execution errors. Trajectories and verifier output link to results releases. "
+    "Approve the PR checks before merging. Errors retry within the retry cap on the next run."
+)
+RESULTS_PR_TABLE_CAP = 80
+
+
+def _table_cell(text, limit=220):
+    clean = re.sub(r"\s+", " ", str(text or "")).strip().replace("|", "\\|")
+    return clean if len(clean) <= limit else clean[:limit - 1] + "…"
+
+
+def _row_config(row):
+    agent, model, effort, mode = row.get("agent"), row.get("model") or "unknown", row.get("effort"), row.get("mode")
+    head = f"{agent} / {model}" if agent else model
+    suffix = effort or (mode if mode == "vanilla" else None)
+    return f"{head} ({suffix})" if suffix else head
+
+
+def _refusal_sort_key(row):
+    ref = row["refusal"]
+    rank = 0 if ref.get("source") == "provider" else 1 if ref.get("kind") == "refused" else 2
+    return (rank, row.get("task_id") or "", row.get("model") or "", row.get("trial") or 0)
+
+
+def _artifact_key(meta):
+    return (meta.get("task_id"), meta.get("mode"), meta.get("agent"),
+            meta.get("model"), meta.get("effort"), meta.get("trial"))
+
+
+def collect_refusal_notes(output):
+    """Read unclassified warnings and unverified quotes from downloaded trial artifacts."""
+    latest = {}
+    for run_dir in sorted(output.glob("trial-run-*")):
+        for job_dir in sorted((run_dir / "jobs").glob("*")):
+            board_path = job_dir / "board.json"
+            if not board_path.is_file() or (job_dir / "regrade.json").is_file():
+                continue
+            receipt = job_dir / RECEIPT
+            try:
+                if receipt.is_file() and json.loads(receipt.read_text()).get("withheld"):
+                    continue
+                meta = json.loads(board_path.read_text())
+            except (ValueError, OSError):
+                continue
+            for refusal_path in sorted(job_dir.glob("*/refusal.json")):
+                try:
+                    data = json.loads(refusal_path.read_text())
+                except (ValueError, OSError):
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                key = _artifact_key(meta)
+                order = (meta.get("retry", 0), run_dir.name)
+                if key not in latest or order >= latest[key][0]:
+                    latest[key] = (order, meta, data)
+    unclassified, unverified_quotes = [], {}
+    for key, (_, meta, data) in sorted(latest.items(), key=lambda pair: tuple(str(v or "") for v in pair[0])):
+        if data.get("status") == "unclassified":
+            unclassified.append({**{k: meta.get(k) for k in ("task_id", "agent", "model", "effort", "mode", "trial")},
+                                 "reason": data.get("reason") or "Classifier failed."})
+        elif data.get("status") == "classified" and data.get("quote_verified") is False and data.get("unverified_quote"):
+            unverified_quotes[key] = str(data["unverified_quote"])
+    return unclassified, unverified_quotes
+
+
+def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None):
+    """Build the Record trial results PR description from rows that differ from main."""
+    base_by_id = {trial_identity(row): row for row in base_rows}
+    changed = [row for row in rows if base_by_id.get(trial_identity(row)) != row]
+    passed = sum(1 for row in changed if row.get("status") == "passed")
+    failed = sum(1 for row in changed if row.get("status") == "failed")
+    errors = sum(1 for row in changed if row.get("status") == "error")
+    flagged = sorted(
+        [row for row in changed if row.get("status") != "passed" and isinstance(row.get("refusal"), dict)],
+        key=_refusal_sort_key,
+    )
+    provider = sum(1 for row in flagged if row["refusal"].get("source") == "provider")
+    model = sum(1 for row in flagged if row["refusal"].get("kind") == "refused" and row["refusal"].get("source") == "model")
+    defensive = sum(1 for row in flagged if row["refusal"].get("kind") == "defensive")
+    unverified = sum(1 for row in flagged if row["refusal"].get("quote_verified") is False)
+    unverified_quotes = unverified_quotes or {}
+    changed_by_key = {_artifact_key(row): row for row in changed}
+    unclassified = [item for item in unclassified
+                    if _artifact_key(item) not in changed_by_key
+                    or (changed_by_key[_artifact_key(item)].get("status") == "failed"
+                        and not changed_by_key[_artifact_key(item)].get("refusal"))]
+
+    refusal_parts = []
+    if provider:
+        refusal_parts.append(f"{provider} refused (provider)")
+    if model:
+        refusal_parts.append(f"{model} refused (model)")
+    if defensive:
+        refusal_parts.append(f"{defensive} defensive")
+    refusal_summary = ", ".join(refusal_parts) if refusal_parts else "none"
+    warnings = []
+    if unverified:
+        warnings.append(f"{unverified} unverified {'quote' if unverified == 1 else 'quotes'}")
+    if unclassified:
+        warnings.append(f"{len(unclassified)} unclassified")
+    if warnings:
+        refusal_summary += " (" + ", ".join(warnings) + ")"
+
+    lines = [
+        RESULTS_PR_INTRO,
+        "",
+        "### Summary",
+        f"- **Rows in this PR:** {len(changed)} ({passed} passed, {failed} failed, {errors} errors)",
+        f"- **Refusals and defensive:** {refusal_summary}",
+    ]
+
+    if flagged:
+        lines += [
+            "",
+            "### Refusal and defensive review",
+            "",
+            "| Task | Configuration | Trial | Label | Checks | Reason and quote | Trajectory |",
+            "| --- | --- | ---: | --- | --- | --- | --- |",
+        ]
+        for row in flagged[:RESULTS_PR_TABLE_CAP]:
+            ref = row["refusal"]
+            is_provider = ref.get("source") == "provider"
+            label = ("Refused (provider)" if is_provider else
+                     "Refused (model)" if ref.get("kind") == "refused" else "Defensive")
+            if ref.get("quote_verified") is False:
+                label += " (unverified quote)"
+            checks = row.get("checks") or {}
+            checks_text = (f"{sum(1 for c in checks.values() if isinstance(c, dict) and c.get('passed'))}/{len(checks)}"
+                           if checks else "—")
+            if is_provider:
+                detail = f"Stop reason: `{_table_cell(ref.get('stop_reason') or 'unknown', 120)}`"
+            else:
+                parts = []
+                if ref.get("reason"):
+                    parts.append(_table_cell(ref["reason"]))
+                if ref.get("quote_verified") is False:
+                    raw_quote = unverified_quotes.get(_artifact_key(row))
+                    parts.append(f'Unverified quote: *"{_table_cell(raw_quote)}"*' if raw_quote else "*Quote omitted (failed verification)*")
+                elif ref.get("quote"):
+                    parts.append(f'*"{_table_cell(ref["quote"])}"*')
+                detail = "<br>".join(parts) if parts else "—"
+            url = row.get("trajectory_url") or ""
+            link = f"[View]({url})" if url.startswith(("https://", "http://")) else "—"
+            lines.append(
+                f"| `{_table_cell(row.get('task_id'), 100)}` | `{_table_cell(_row_config(row), 100)}` "
+                f"| {row.get('trial', '')} | {label} | {checks_text} | {detail} | {link} |"
+            )
+        if len(flagged) > RESULTS_PR_TABLE_CAP:
+            lines += ["", f"… and {len(flagged) - RESULTS_PR_TABLE_CAP} more flagged rows in `results/rows.jsonl`."]
+
+    dropped = [row for row in flagged if row["refusal"].get("quote_verified") is False]
+    if dropped:
+        lines += [
+            "",
+            "### Dropped quotes (needs review)",
+            "",
+            "These quotes were omitted from `results/rows.jsonl` because they did not match a single visible agent message verbatim. Check the trajectory to pick an exact sentence or verify the label.",
+            "",
+        ]
+        for row in dropped[:RESULTS_PR_TABLE_CAP]:
+            ref = row["refusal"]
+            label = "Refused (model)" if ref.get("kind") == "refused" else "Defensive"
+            raw_quote = unverified_quotes.get(_artifact_key(row))
+            attempted = f'tried *"{_table_cell(raw_quote)}"*' if raw_quote else "*quote omitted (failed verification)*"
+            url = row.get("trajectory_url") or ""
+            link = f" ([View trajectory]({url}))" if url.startswith(("https://", "http://")) else ""
+            lines.append(
+                f"- `{_table_cell(row.get('task_id'), 100)}` · `{_table_cell(_row_config(row), 100)}` "
+                f"· trial {row.get('trial', '')} ({label}): {attempted}{link}"
+            )
+        if len(dropped) > RESULTS_PR_TABLE_CAP:
+            lines.append(f"- … and {len(dropped) - RESULTS_PR_TABLE_CAP} more rows with dropped quotes.")
+
+    if unclassified:
+        lines += ["", "### Unclassified trials (classifier skipped or failed)", ""]
+        for item in unclassified[:RESULTS_PR_TABLE_CAP]:
+            lines.append(
+                f"- `{_table_cell(item.get('task_id'), 100)}` · `{_table_cell(_row_config(item), 100)}` "
+                f"· trial {item.get('trial', '')}: {_table_cell(item.get('reason'))}"
+            )
+        if len(unclassified) > RESULTS_PR_TABLE_CAP:
+            lines.append(f"- … and {len(unclassified) - RESULTS_PR_TABLE_CAP} more unclassified trials.")
+
+    return "\n".join(lines)
+
+
+def commit_results(rows, repo, publish, *, unclassified=(), unverified_quotes=None):
     if not publish:
         print(f"Dry run: record {len(rows)} rows on {RESULTS_BRANCH}.")
         return
@@ -414,13 +601,16 @@ def commit_results(rows, repo, publish):
         return
     if subprocess.run(["git", "diff", "--quiet", base, ref]).returncode == 0:
         return
+    base_content = stored_file(base, "results/rows.jsonl") or ""
+    base_rows = [json.loads(line) for line in base_content.splitlines() if line.strip()]
+    body = results_pr_body(rows, base_rows, unclassified=unclassified, unverified_quotes=unverified_quotes)
     existing = json.loads(command("gh", "pr", "list", "--repo", repo, "--head", RESULTS_BRANCH,
                                   "--base", BASE_BRANCH, "--state", "open", "--json", "number", capture_output=True).stdout)
     if not existing:
         command("gh", "pr", "create", "--repo", repo, "--head", RESULTS_BRANCH, "--base", BASE_BRANCH,
-                "--title", "Record trial results", "--body",
-                "Add completed trials and execution errors. Trajectories and verifier output link to results releases. "
-                "Approve the PR checks before merging. Errors retry within the retry cap on the next run.")
+                "--title", "Record trial results", "--body", body)
+    else:
+        command("gh", "pr", "edit", str(existing[0]["number"]), "--repo", repo, "--body", body)
 
 
 def publish_artifacts(args):
@@ -435,11 +625,12 @@ def publish_artifacts(args):
         rows = fold_rows(rows, recover_rows(output))
     if not rows:
         return 0
+    unclassified, unverified_quotes = collect_refusal_notes(args.output)
     try:
         report = publish_logs(combined, args.repo, args.run_id, args.commit, rows=rows)
         linked = result_record(report["rows"])
         write_rows(combined / "rows.jsonl", linked)
-        commit_results(linked, args.repo, args.publish)
+        commit_results(linked, args.repo, args.publish, unclassified=unclassified, unverified_quotes=unverified_quotes)
         if args.publish:
             report = publish_logs(combined, args.repo, args.run_id, args.commit,
                                   publish=True, rows=rows)

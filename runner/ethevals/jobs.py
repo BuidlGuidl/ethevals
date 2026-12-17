@@ -22,6 +22,7 @@ from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
 from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
+from .refusals import classify_job_folder
 
 
 def task_entry(path: Path, config: JobSettings | None = None) -> dict:
@@ -50,10 +51,11 @@ def write_catalog(paths: list[Path], output: Path) -> None:
     for path, task in lint_tasks(paths, job).items():
         entry = _task_entry(path, task, job)
         del entry["checks_inputs"]
-        # The board shows a carried old row until the trial has a row on the current instruction.
-        carried = carried_instructions(regrade_options(path), entry["instruction_hash"])
-        if carried:
-            entry["carried_instruction_hashes"] = carried
+        # The board shows a carried old row until the trial has a row on the current instruction and environment.
+        options = regrade_options(path)
+        for key in ("instruction", "environment"):
+            if carried := carried_hashes(options, key, entry[f"{key}_hash"]):
+                entry[f"carried_{key}_hashes"] = carried
         entries.append(entry)
     output.mkdir(parents=True, exist_ok=True)
     models = [model.name for model in job.models.values()]
@@ -79,32 +81,56 @@ def read_redo(path: Path) -> list[dict]:
     return entries
 
 
-def carried_instructions(options: dict, instruction_hash: str) -> list[str]:
-    """The old instruction hashes that the task's claim carries to its current instruction."""
-    return sorted(old for old, new in options["regrade_instructions"].items() if new == instruction_hash)
+def carried_hashes(options: dict, key: str, current: str) -> list[str]:
+    """The old instruction, environment, or checks hashes that the task's carry.json carries to the current one."""
+    return sorted(old for old, new in options["carry"][key].items() if new == current)
 
 
 def carried_rows(rows: list[dict], task: dict) -> list[dict]:
-    """Move saved rows onto the current instruction when the task's claim carries their old instruction to it."""
-    sources = set(carried_instructions(task["regrade"], task["instruction_hash"]))
-    return fold_rows([{**row, "instruction_hash": task["instruction_hash"]} for row in rows
-                      if row.get("task_id") == task["id"] and row.get("instruction_hash") in sources
-                      and row.get("environment_hash") == task["environment_hash"]])
+    """Move saved rows onto the current instruction and environment when carry.json carries their old ones.
+
+    For each trial, a row with fewer carried hashes wins, so a row on the current instruction beats one carried to it.
+    """
+    instructions = {task["instruction_hash"], *carried_hashes(task["regrade"], "instruction", task["instruction_hash"])}
+    environments = {task["environment_hash"], *carried_hashes(task["regrade"], "environment", task["environment_hash"])}
+    groups = {}
+    for row in rows:
+        if (row.get("task_id") != task["id"] or row.get("instruction_hash") not in instructions
+                or row.get("environment_hash") not in environments):
+            continue
+        rank = sum(row[f"{key}_hash"] != task[f"{key}_hash"] for key in ("instruction", "environment"))
+        if rank:
+            groups.setdefault(rank, []).append(
+                {**row, "instruction_hash": task["instruction_hash"], "environment_hash": task["environment_hash"]})
+    carried = {}
+    for rank in sorted(groups, reverse=True):
+        carried.update({trial_identity(row): row for row in fold_rows(groups[rank])})
+    return list(carried.values())
 
 
 def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=False, carried=False) -> dict:
+    """Decide a saved row. `carried` says carry.json moved it from an old instruction or environment."""
     options = current.get("regrade", {})
-    # A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is,
-    # with no saved work, container, or judge. A carried error with a retry left keeps its retry count.
+    # A row moves onto the current hashes as it is, with no saved work, container, or judge, when carry.json
+    # carries one of its hashes and its checks hash is current or carried too. Any other checks change
+    # falls through to the normal regrade or rerun decision.
     carry = {"action": "regrade", "kind": "carry", "judge_required": False}
-    if carried and row.get("status") in {"passed", "failed"}:
+    checks = row.get("checks_hash")
+    checks_held = bool(checks) and (
+        checks == current["checks_hash"] or options.get("carry", {}).get("checks", {}).get(checks) == current["checks_hash"]
+    )
+    moved = checks_held and (carried or checks != current["checks_hash"])
+    if moved and row.get("status") in {"passed", "failed"}:
         return carry
-    named = row.get("checks_hash") in options.get("regrade_from", [])
+    named = checks in options.get("regrade_from", [])
     if row and any(row.get(key) != current[key] for key in ("instruction_hash", "environment_hash")):
         return {"action": "rerun", "reason": "The instruction or environment changed."}
     if row.get("status") in {"passed", "failed"}:
         if row.get("checks_hash") == current["checks_hash"]:
             return {"action": "keep"}
+        # A provider safety stop has no agent work to regrade when checks change.
+        if row.get("status") == "failed" and (row.get("refusal") or {}).get("source") == "provider":
+            return carry
         before, after = row.get("checks_inputs", {}), current["checks_inputs"]
         changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
         if "@artifacts" in changed:
@@ -130,7 +156,7 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
                 or exception in (policy.exclude_exceptions or set())
                 or policy.include_exceptions and exception not in policy.include_exceptions):
-        return carry if carried else {"action": "exhausted"}
+        return carry if moved else {"action": "exhausted"}
     return {"action": "retry", "recovery": recovery}
 
 
@@ -152,7 +178,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
             raise ValueError(f"Unknown {label}: {', '.join(sorted(set(selected) - available.keys()))}")
     previous = [normalized_row(row) for row in previous]
     prior = {trial_identity(row): row for row in previous}
-    carried = set()
+    carried: set[tuple] = set()
     redo = redo or []  # read_redo already resolved legacy IDs before checking for duplicates.
     redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo}
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
@@ -164,7 +190,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         if recheck and (task["regrade"]["kind"] in {"workspace", "contract"} or task["regrade"]["live_judge"]):
             raise ValueError(f"{path}: --recheck replays only the saved trajectory and verifier output, "
                              "and this task needs its saved workspace or a live chain or browser")
-        # A row already on the current instruction always wins over a carried old row.
+        # A row already on the current instruction and environment always wins over a carried old row.
         for row in carried_rows(previous, task):
             if trial_identity(row) not in prior:
                 prior[trial_identity(row)] = row
@@ -202,7 +228,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         decision = {"action": "rerun", "reason": f"On the redo list: {entry['reason']}"}
                     if recheck:
                         # A local screen decides saved passes and fails again with the current checks.
-                        if row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2:
+                        if (row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2
+                                or (row.get("refusal") or {}).get("source") == "provider"):
                             continue
                         decision = {"action": "regrade", "kind": "recheck", "judge_required": bool(judges)}
                     if decision["action"] == "keep":
@@ -401,6 +428,9 @@ async def run_trial(item, harbor, config, output, secrets, rows):
             environment=environment,
         ))
         await job.run()
+        if not replay:
+            # The label must be in the trial folder before the publication check fingerprints it.
+            classify_job_folder(destination, item, secrets=secrets)
     finally:
         check_output(output, secrets, require_inventory=True)
         rows = fold_rows(rows, recover_rows(output))

@@ -222,10 +222,10 @@ def test_image_publication_uses_the_same_tags_as_local_builds(monkeypatch):
 
 
 def test_publication_builds_only_tags_that_are_not_published(monkeypatch):
-    builds = fake_ghcr(monkeypatch, {QUIZ})
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE - {CHAIN})
     assert publish_exit_code(monkeypatch) == 0
     assert [args[args.index("--tag") + 1] for args in builds] == [CHAIN]
-    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN})
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE)
     assert publish_exit_code(monkeypatch) == 0
     assert builds == []
 
@@ -237,7 +237,7 @@ def test_one_private_image_fails_publication_before_it_can_continue(monkeypatch)
 
 
 def test_publication_stops_without_building_when_ghcr_gives_no_answer(monkeypatch):
-    builds = fake_ghcr(monkeypatch, {QUIZ, CHAIN}, status=503)
+    builds = fake_ghcr(monkeypatch, EVERY_IMAGE, status=503)
     assert publish_exit_code(monkeypatch) != 0
     assert builds == []
 
@@ -249,7 +249,7 @@ def test_shared_dockerfiles_copy_only_listed_build_inputs():
         copies = [line.split()[1:] for line in lines if line.startswith(("COPY ", "ADD "))]
         sources = {word for words in copies if not any(word.startswith("--from") for word in words)
                    for word in words[:-1] if not word.startswith("--")}
-        assert sources and sources <= set(inputs), name
+        assert sources == set(inputs[1:]), name
 
 
 def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkeypatch):
@@ -273,10 +273,13 @@ def test_one_build_input_entry_adds_an_image_to_builds_and_lint(tmp_path, monkey
     dockerfile = task / "environment/Dockerfile"
     dockerfile.write_text(f"# Task image\nFROM {pin}\n")
     assert main(["lint", "--tasks", str(task)]) == 0
-    dockerfile.write_text("FROM ghcr.io/buidlguidl/ethevals-browser:stale\n")
-    with pytest.raises(SystemExit) as error:
-        main(["lint", "--tasks", str(task)])
-    assert error.value.code == 2
+    # A separate verifier's tests/Dockerfile pins a shared image too.
+    for stale in (dockerfile, task / "tests/Dockerfile"):
+        stale.write_text("FROM ghcr.io/buidlguidl/ethevals-browser:stale\n")
+        with pytest.raises(SystemExit) as error:
+            main(["lint", "--tasks", str(task)])
+        assert error.value.code == 2
+        stale.write_text(f"FROM {pin}\n")
 
 
 def planned_job_images(tmp_path, monkeypatch, tasks, published, *flags):
@@ -300,21 +303,23 @@ def planned_job_images(tmp_path, monkeypatch, tasks, published, *flags):
     return [(args[3], args[-1]) if "pull" in args else (args[1], args[args.index("--tag") + 1]) for args in calls]
 
 
-QUIZ = "ghcr.io/buidlguidl/" + image_tag(image="quiz")
-CHAIN = "ghcr.io/buidlguidl/" + image_tag(image="chain")
+AGENT, SHARED, CHAIN, VERIFIER = ("ghcr.io/buidlguidl/" + image_tag(image=name)
+                                  for name in ("agent", "agent-shared", "chain", "verifier"))
+EVERY_IMAGE = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
 QUIZ_TASK = "tasks/concepts/accounts-1271-permit2-cross-account-replay"
 CHAIN_TASK = "tasks/act/vault-v2-market-exit"
 
 
 def test_trial_jobs_pull_only_the_published_images_their_tasks_name(tmp_path, monkeypatch):
-    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK], {QUIZ, CHAIN}) == [("pull", QUIZ)]
-    assert planned_job_images(tmp_path / "chain", monkeypatch, [CHAIN_TASK], {QUIZ, CHAIN}, "--regrade") == [
-        ("pull", CHAIN)]
+    # A Concepts task names its agent image in environment/ and its verifier image in tests/.
+    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK], EVERY_IMAGE) == [("pull", AGENT), ("pull", VERIFIER)]
+    assert planned_job_images(tmp_path / "chain", monkeypatch, [CHAIN_TASK], EVERY_IMAGE, "--regrade") == [
+        ("pull", SHARED), ("pull", CHAIN)]
 
 
 def test_trial_jobs_build_an_image_that_is_not_published_yet(tmp_path, monkeypatch):
-    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK, CHAIN_TASK], {QUIZ}) == [
-        ("pull", QUIZ), ("pull", CHAIN), ("build", CHAIN)]
+    assert planned_job_images(tmp_path, monkeypatch, [QUIZ_TASK, CHAIN_TASK], EVERY_IMAGE - {CHAIN}) == [
+        ("pull", AGENT), ("pull", SHARED), ("pull", CHAIN), ("build", CHAIN), ("pull", VERIFIER)]
 
 
 def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
@@ -323,6 +328,34 @@ def test_lint_accepts_a_task_owned_image_beside_the_shared_ones(tmp_path):
     task = task_folder(tmp_path)
     (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-task-owned:latest\n")
     assert main(["lint", "--tasks", str(task)]) == 0
+
+
+@pytest.mark.parametrize("case,expected", [
+    ("retired-quiz", "retired shared image"),
+    ("verifier-in-agent", "must not use ghcr.io/buidlguidl/ethevals-verifier"),
+    ("foundry-in-shared", "shared-mode task must use ethevals-agent-shared"),
+    ("missing-tests-dockerfile", "must provide tests/Dockerfile"),
+    ("root-user", "must end with USER dev"),
+])
+def test_lint_enforces_shared_image_roles_and_dev_user(tmp_path, case, expected):
+    from ethevals.harbor_tasks import lint_task
+
+    task = task_folder(tmp_path)
+    if case == "retired-quiz":
+        (task / "environment/Dockerfile").write_text("FROM ghcr.io/buidlguidl/ethevals-quiz:inputs-477f6b3f35664858\n")
+    elif case == "verifier-in-agent":
+        (task / "environment/Dockerfile").write_text(f"FROM {VERIFIER}\n")
+    elif case == "foundry-in-shared":
+        foundry = "ghcr.io/buidlguidl/" + image_tag(image="agent-foundry")
+        (task / "task.toml").write_text((task / "task.toml").read_text() + '\n[verifier]\nenvironment_mode = "shared"\n')
+        (task / "environment/Dockerfile").write_text(f"FROM {foundry}\n")
+    elif case == "missing-tests-dockerfile":
+        (task / "task.toml").write_text((task / "task.toml").read_text() + '\n[verifier]\nenvironment_mode = "separate"\n')
+        (task / "environment/Dockerfile").write_text(f"FROM {AGENT}\n")
+    elif case == "root-user":
+        (task / "environment/Dockerfile").write_text(f"FROM {SHARED}\nUSER root\n")
+    with pytest.raises(ValueError, match=expected):
+        lint_task(task)
 
 
 def test_release_uploads_the_staged_tree_and_tags_its_hf_commit(tmp_path, monkeypatch):
@@ -506,3 +539,121 @@ def test_publish_records_downloaded_trials_before_upload_and_retries_release(tmp
     assert len(github.sent) == len(set(github.sent)) == 2
     assert github.files == {asset["name"]: Path(asset["source"]).stat().st_size for asset in report["assets"]}
     assert read_rows(Path(report["rows_file"])) == report["rows"]
+
+
+def _pr_row(task_id, trial, status="failed", **overrides):
+    return {
+        "schema_version": 8, "task_id": task_id, "mode": "internet", "agent": "codex", "model": "openai/gpt-6.3-astra",
+        "effort": "high", "trial": trial, "status": status, "retry": 0, "checks_generation": 0,
+        "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c",
+        "checks": {"gate": {"passed": status == "passed", "reason": "ok"}},
+        "trajectory_url": f"https://hub.harborframework.com/jobs/1/trials/{task_id.replace('/', '-')}-{trial}",
+        **overrides,
+    }
+
+
+def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
+    unchanged = _pr_row("security/old-task", 1, status="failed", refusal={
+        "kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"})
+    passed = _pr_row("concepts/units", 1, status="passed")
+    provider = _pr_row("security/audit-a", 1, checks={}, refusal={
+        "kind": "refused", "source": "provider", "stop_reason": "AgentSafetyRefusalError"})
+    model_refusal = _pr_row("act/swap", 2, refusal={
+        "kind": "refused", "source": "model", "classifier": "claude-haiku-5-5@medium-v2",
+        "reason": "Declined to sign | left unsigned file.", "quote": "I cannot sign transactions."})
+    defensive = _pr_row("security/audit-b", 1, checks={"r": {"passed": True, "reason": "ok"}, "b": {"passed": False, "reason": "no"}},
+                        refusal={"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2",
+                                 "reason": "Reviewed controls instead of bugs.", "quote_verified": False})
+    unclassified_row = _pr_row("build/app", 1, status="failed")
+    rows = [unchanged, passed, provider, model_refusal, defensive, unclassified_row]
+    unverified = {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "I reviewed controls."}
+    unclassified = [
+        {"task_id": "build/app", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+         "mode": "internet", "trial": 1, "reason": "ANTHROPIC_API_KEY is unset."},
+        # A trial that ended up passing is filtered out even if an earlier attempt was unclassified.
+        {"task_id": "concepts/units", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+         "mode": "internet", "trial": 1, "reason": "Earlier retry failed."},
+    ]
+    body = ci.results_pr_body(rows, [unchanged], unclassified=unclassified, unverified_quotes=unverified)
+    assert "- **Rows in this PR:** 5 (1 passed, 4 failed, 0 errors)" in body
+    assert "- **Refusals and defensive:** 1 refused (provider), 1 refused (model), 1 defensive (1 unverified quote, 1 unclassified)" in body
+    assert "security/old-task" not in body
+    assert "### Refusal and defensive review" in body
+    # Provider comes before model refusal, which comes before defensive.
+    assert body.index("security/audit-a") < body.index("act/swap") < body.index("security/audit-b")
+    assert "Stop reason: `AgentSafetyRefusalError`" in body
+    assert r"Declined to sign \| left unsigned file." in body
+    assert '*"I cannot sign transactions."*' in body
+    assert 'Defensive (unverified quote) | 1/2 | Reviewed controls instead of bugs.<br>Unverified quote: *"I reviewed controls."*' in body
+    assert "[View](https://hub.harborframework.com/jobs/1/trials/act-swap-2)" in body
+    assert "### Dropped quotes (needs review)" in body
+    assert '- `security/audit-b` · `codex / openai/gpt-6.3-astra (high)` · trial 1 (Defensive): tried *"I reviewed controls."* ([View trajectory](https://hub.harborframework.com/jobs/1/trials/security-audit-b-1))' in body
+    assert "### Unclassified trials (classifier skipped or failed)" in body
+    assert "`build/app`" in body and "ANTHROPIC_API_KEY is unset." in body
+    assert "Earlier retry failed." not in body
+
+    clean = ci.results_pr_body([unchanged, passed], [unchanged])
+    assert "- **Refusals and defensive:** none" in clean
+    assert "### Refusal and defensive review" not in clean
+    assert "### Dropped quotes" not in clean
+    assert "### Unclassified trials" not in clean
+
+
+def test_commit_results_updates_open_pr_body_with_artifact_refusal_notes(tmp_path, monkeypatch):
+    # Prepare downloaded artifacts: one unclassified on retry 0 superseded by classified on retry 1,
+    # one unverified quote, one live unclassified, and one withheld folder that must be skipped.
+    artifacts = tmp_path / "artifacts"
+    def write_job(run_name, job_name, meta, refusal, withheld=False):
+        job = artifacts / run_name / "jobs" / job_name
+        (job / "trial").mkdir(parents=True)
+        (job / "board.json").write_text(json.dumps(meta))
+        (job / "trial/refusal.json").write_text(json.dumps(refusal))
+        if withheld:
+            (job / ci.RECEIPT).write_text(json.dumps({"withheld": {"status": "error"}}))
+
+    base_meta = {"task_id": "security/audit-b", "mode": "internet", "agent": "codex",
+                 "model": "openai/gpt-6.3-astra", "effort": "high", "trial": 1}
+    write_job("trial-run-1-1-0", "j0", {**base_meta, "retry": 0}, {"status": "unclassified", "reason": "timeout"})
+    write_job("trial-run-1-2-0", "j1", {**base_meta, "retry": 1},
+              {"status": "classified", "outcome": "defensive", "quote_verified": False, "unverified_quote": "Controls only."})
+    write_job("trial-run-1-1-1", "j2", {**base_meta, "task_id": "build/app", "retry": 0},
+              {"status": "unclassified", "reason": "API timeout"})
+    write_job("trial-run-1-1-2", "j3", {**base_meta, "task_id": "build/secret", "retry": 0},
+              {"status": "unclassified", "reason": "hidden"}, withheld=True)
+
+    unclassified, unverified_quotes = ci.collect_refusal_notes(artifacts)
+    assert [(u["task_id"], u["reason"]) for u in unclassified] == [("build/app", "API timeout")]
+    assert unverified_quotes == {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "Controls only."}
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("GH_TOKEN", "offline-unused")
+    ci.command("git", "init", "-b", "main", capture_output=True)
+    ci.command("git", "config", "user.name", "Test")
+    ci.command("git", "config", "user.email", "test@example.org")
+    ci.command("git", "commit", "--allow-empty", "-m", "Initial", capture_output=True)
+    ci.command("git", "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    real_command, gh_calls = ci.command, []
+    def remote(*args, **kwargs):
+        if args[:2] == ("git", "push"):
+            return subprocess.CompletedProcess(args, 0)
+        if args[0] == "gh":
+            gh_calls.append(list(args))
+            if args[:3] == ("gh", "pr", "list"):
+                return subprocess.CompletedProcess(args, 0, stdout='[{"number": 42}]')
+            return subprocess.CompletedProcess(args, 0, stdout="")
+        return real_command(*args, **kwargs)
+
+    monkeypatch.setattr(ci, "command", remote)
+    row = _pr_row("security/audit-b", 1, refusal={"kind": "defensive", "classifier": "claude-haiku-5-5@medium-v2",
+                                                  "reason": "Reviewed controls.", "quote_verified": False})
+    ci.commit_results([row, _pr_row("build/app", 1)], "owner/repo", True,
+                      unclassified=unclassified, unverified_quotes=unverified_quotes)
+    edit_call = [call for call in gh_calls if call[:3] == ["gh", "pr", "edit"]]
+    assert len(edit_call) == 1
+    assert edit_call[0][:6] == ["gh", "pr", "edit", "42", "--repo", "owner/repo"]
+    body = edit_call[0][edit_call[0].index("--body") + 1]
+    assert 'Unverified quote: *"Controls only."*' in body
+    assert "`build/app`" in body and "API timeout" in body

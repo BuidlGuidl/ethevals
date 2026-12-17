@@ -507,21 +507,24 @@ def test_catalog_carries_check_tags(tmp_path):
     assert entry["checks"] == {"test_send": "gate", "test_rounding": "judgment"}
 
 
-def test_catalog_lists_the_old_instructions_a_task_carries_to_its_current_one(tmp_path):
+def test_catalog_lists_the_old_instructions_and_environments_a_task_carries_to_its_current_ones(tmp_path):
     from ethevals.jobs import write_catalog
 
     task = task_folder(tmp_path)
     write_catalog([task], tmp_path / "before")
     entry, = json.loads((tmp_path / "before/catalog.json").read_text())["tasks"]
-    assert "carried_instruction_hashes" not in entry
+    assert "carried_instruction_hashes" not in entry and "carried_environment_hashes" not in entry
     old = ["sha256:" + "b" * 64, "sha256:" + "a" * 64]
-    (task / "tests/regrade-from.json").write_text(json.dumps({
-        "instructions": {hash: entry["instruction_hash"] for hash in old}}))
+    stale = "sha256:" + "c" * 64
+    (task / "carry.json").write_text(json.dumps({
+        "instruction": {hash: entry["instruction_hash"] for hash in old},
+        # A mapping to some other environment carries nothing.
+        "environment": {old[0]: entry["environment_hash"], stale: "sha256:" + "d" * 64}}))
 
     write_catalog([task], tmp_path / "after")
 
     entry, = json.loads((tmp_path / "after/catalog.json").read_text())["tasks"]
-    assert entry["carried_instruction_hashes"] == sorted(old)
+    assert (entry["carried_instruction_hashes"], entry["carried_environment_hashes"]) == (sorted(old), [old[0]])
 
 
 LAYER = "metadata.layer must be contracts, frontend, or backend, on a build task"

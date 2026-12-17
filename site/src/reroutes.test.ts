@@ -22,8 +22,8 @@ function row(task: Eval, trial: number, overrides: Partial<Row> = {}): Row {
 }
 const opus = { rerouted_to: ["claude-opus-4-8"] };
 const error: Partial<Row> = { status: "error", checks: {}, error_kind: "execution", error_reason: "Stopped." };
-const refusedTwice: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } },
-  no_answer: [{ kind: "refused", stop_reason: "refusal" }, { kind: "refused", stop_reason: "refusal" }] };
+const refusedTwice: Partial<Row> = { status: "failed", checks: {}, no_answer: [],
+  refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } };
 
 const [x, y] = [build("x"), build("y")];
 // x: one of two trials rerouted. y: both trials rerouted, the first to two models. Concepts: a rerouted error only.

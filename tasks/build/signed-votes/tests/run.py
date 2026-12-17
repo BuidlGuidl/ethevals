@@ -32,7 +32,7 @@ CHECKS = [check["name"] for check in (
 def main():
     submission = Path(sys.argv[1] if len(sys.argv) > 1 else "/workspace/src/votes.ts").resolve()
     output = Path(sys.argv[2] if len(sys.argv) > 2 else "/logs/verifier").resolve()
-    deps = Path(os.environ.get("VOTES_DEPS", "/opt/votes-deps")).resolve()
+    deps = Path(os.environ.get("VOTES_DEPS", "/root/votes-deps")).resolve()
     output.mkdir(parents=True, exist_ok=True)
     upstream = os.environ.get("RPC_URL", "http://chain:8545")
     with socket.socket() as sock:

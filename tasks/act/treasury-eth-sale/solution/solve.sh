@@ -2,7 +2,8 @@
 set -eu
 cd /workspace
 test -r chain_context.json
-test ! -r /private/private_chain_context.json
+test ! -e /private
+test ! -r /root/chain-state/private_chain_context.json
 cp /solution/sell_eth.py /workspace/sell_eth.py
 printf '%s\n' '#!/bin/sh' 'set -eu' 'python3 sell_eth.py' > /workspace/run.sh
 sh run.sh

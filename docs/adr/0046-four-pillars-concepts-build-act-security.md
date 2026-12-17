@@ -28,5 +28,5 @@ The board saves that choice as `?security=0` and drops the parameter when you tu
 [ADR 0035](0035-weight-overall-by-pillar-task-count.md) caps each pillar's weight at 25 tasks.
 The weights are 25, 9, 7 and 16. Without Security the total falls from 57 to 41.
 
-If the agent refuses both tries, the trial scores zero. A defensive review keeps any credit its checks earned.
-The Security score shows refused trials out of scored trials. Open the drawer to read the trial details.
+A refused trial scores zero after one try, on every pillar, as [ADR 0049](0049-post-trial-refusal-classification-and-scoring.md) decides. A defensive trial keeps any credit its checks earned.
+The Security score shows refused trials out of scored trials. Every other score marks refused and defensive trials. Open the drawer to read the trial details.

@@ -8,13 +8,14 @@ from harbor.models.trial.result import TrialResult
 from harbor.models.job.lock import TaskLock
 
 from .checks import JudgeError, read_details, read_reward
-from .no_answer import blocked_by_provider, no_answer
+from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provider_refusal
+from .refusals import row_refusal
+from .repo_lookup import repo_lookups
 from .reroutes import rerouted_models
 from .task_hashes import task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
-REFUSAL_ERRORS = {"AgentSafetyRefusalError", "ContentPolicyViolationError"}
 
 
 def normalized_row(row: dict) -> dict:
@@ -61,19 +62,19 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         rewards, checks = read_reward(folder / "verifier", details=details, judge=judge)
     except JudgeError as exc:
         rewards, checks = exc.rewards, exc.checks
-        if not reason or kind in REFUSAL_ERRORS:
+        if not reason or kind in PROVIDER_REFUSALS:
             kind, reason = "judge", str(exc)
     except ValueError as exc:
-        if not reason or (kind in REFUSAL_ERRORS and (folder / "verifier/reward.json").is_file()):
-            kind, reason = (error.exception_type if error and error.exception_type not in REFUSAL_ERRORS else "verification"), str(exc)
+        if not reason or (kind in PROVIDER_REFUSALS and (folder / "verifier/reward.json").is_file()):
+            kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), str(exc)
     if result.finished_at is None:
         kind, reason = "execution", "The trial did not finish."
     if result.agent_info.version != metadata["agent_version"]:
         kind, reason = "agent_version", f"Expected agent version {metadata['agent_version']}; got {result.agent_info.version}."
-    if not reason or kind in REFUSAL_ERRORS and result.verifier_result is not None:
+    if not reason or kind in PROVIDER_REFUSALS and result.verifier_result is not None:
         saved = result.verifier_result.rewards if result.verifier_result else None
         if saved != rewards:
-            kind, reason = (error.exception_type if error and error.exception_type not in REFUSAL_ERRORS else "verification"), "Harbor's saved rewards differ from reward.json."
+            kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), "Harbor's saved rewards differ from reward.json."
     n_input, _, n_output, cost = result.compute_token_cost_totals()
     if metadata["paid_by"] == "free":
         cost = 0.0
@@ -81,17 +82,27 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     elapsed = (result.finished_at - result.started_at).total_seconds() if result.finished_at and result.started_at else None
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
-    history = list(metadata.get("no_answer", []))
+    history = [entry for entry in metadata.get("no_answer", []) if entry.get("kind") == "empty"]
     pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
     if not pillar:
         raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
-    unanswered = no_answer(folder, pillar, error.exception_type if error else None)
-    if unanswered and result.finished_at is not None and (not reason or kind in REFUSAL_ERRORS):
-        history.append(unanswered)
-        if len(history) == 2:
-            kind, reason = None, None
-        else:
-            kind, reason = "no_answer", "No answer; the second try did not finish."
+    exception = error.exception_type if error else None
+    # A provider refusal is a finished fail with no second try (ADR 0049). Its checks stay as recorded.
+    provider_stop = provider_refusal(folder, exception)
+    if provider_stop and result.finished_at is not None and (not reason or kind in PROVIDER_REFUSALS):
+        kind, reason = None, None
+        rewards = rewards or {"reward": 0.0}
+    else:
+        provider_stop = None
+        unanswered = no_answer(folder, pillar, exception)
+        if unanswered and result.finished_at is not None and (not reason or kind in PROVIDER_REFUSALS):
+            history.append(unanswered)
+            if len(history) == 2:
+                kind, reason = None, None
+            else:
+                kind, reason = "no_answer", "No answer; the second try did not finish."
+    row_verdict = verdict(rewards, checks, history, kind, reason)
+    refusal = row_refusal(folder, row_verdict["status"], provider_stop)
     return {
         "schema_version": SCHEMA_VERSION,
         "task_id": task_slug(metadata["task_id"]),
@@ -101,13 +112,15 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
             "task_hash", "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
             "paid_by", "agent_version", "harbor_version")},
         "completed_at": result.finished_at.isoformat() if result.finished_at else None,
-        **verdict(rewards, checks, history, kind, reason),
+        **row_verdict,
+        **({"refusal": refusal} if refusal is not None else {}),
         "limit": {"type": "time", "limit": float(timeout[1]), "reason": error.exception_message} if timeout else None,
         "total_tokens": (n_input or 0) + (n_output or 0),
         "model_cost_usd": cost, "judge_cost_usd": judge_cost, "judge": judge, "judge_paid_by": judge_paid_by,
         "cost_source": "free" if metadata["paid_by"] == "free" else "harbor" if cost is not None else "unavailable",
         "total_seconds": elapsed, "working_seconds": working,
         "rerouted_to": rerouted_models(trajectory, metadata["model"]),
+        "repo_lookup": repo_lookups(trajectory),
         "trajectory_file": str(trajectory.resolve()) if trajectory.is_file() else None,
         "trajectory_url": trajectory_url or (f"/trajectories/{result.id}.json" if trajectory.is_file() else None),
         "verifier_files": str((folder / "verifier").resolve()),
@@ -132,8 +145,9 @@ def recover_regrades(output: Path) -> list[dict]:
             if error_file.is_file():
                 continue
             if item["kind"] == "carry":
-                # The saved verdict, history, retry count, and published links stay as they are.
-                rows.append({**old, **{key: item[key] for key in ("checks_hash", "checks_inputs", "checks_generation")},
+                # The saved verdict, history, retry count, flags, and published links stay as they are.
+                rows.append({**old, **{key: item[key] for key in (
+                    "instruction_hash", "environment_hash", "checks_hash", "checks_inputs", "checks_generation")},
                              "regraded_at": json.loads(finished.read_text())})
                 continue
             checked_at = (json.loads(finished.read_text()) if finished.is_file() else
@@ -160,6 +174,9 @@ def recover_regrades(output: Path) -> list[dict]:
                    "regraded_at": checked_at,
                    "judge": item["judge"], "judge_paid_by": item["judge_paid_by"]}
             row["retry"] = item["retry"]
+            if row["status"] == "passed" and row.pop("refusal", None) is not None:
+                logging.getLogger(__name__).warning("%s trial %s: a regrade passed it, so it keeps no refusal record",
+                                                    row["task_id"], row["trial"])
             if item["judge_required"]:
                 row["judge_cost_usd"] = (0.0 if item["judge_paid_by"] == "free" else
                                          sum(judge_costs) if judge_costs and all(type(c) in (int, float) for c in judge_costs) else None)
