@@ -47,14 +47,17 @@ test("Include Security removes the same pillar for both agents and re-sorts Resu
   assert.match(off, /compare\/?\?mode=internet&amp;security=0/);
 });
 
-test("the Security score shows one shield and a ratio alongside the accessible refusal count", () => {
+test("the Security score shows one shield and a ratio, and each count names who refused", () => {
   const html = page("");
   const security = leaderboard(html).split('aria-label="Security, agent-a / careful.')[1].split("</td>")[0];
-  assert.match(security, /0%\. 1 refused trial\. Open details/);
+  assert.match(security, /0%\. 1 of 1 refused \(provider\)\. Open details/);
   assert.doesNotMatch(html, /counted in/);
   assert.match(security, /<span>0%<\/span>.*lucide-shield-ban.*1\/1/);
   assert.equal(security.match(/lucide-shield-ban/g)?.length, 1);
-  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused trial\."/);
+  // Outside Security there is no ratio, so the count stands alone.
+  const overall = leaderboard(html).split('aria-label="Overall, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(overall, /class="refusal-info" role="img" aria-label="1 refused \(provider\)\."/);
+  assert.match(html.split('class="matrix"')[1], /aria-label="1 refused \(provider\)\."/);
 });
 
 test("tooltips put each formula sentence on its own line and render refusal facts as bullets", () => {
@@ -68,7 +71,7 @@ test("tooltips put each formula sentence on its own line and render refusal fact
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row">Security<\/th>.*lucide-shield-ban.*1\/1/);
+  assert.match(compare(""), /<th scope="row">Security<\/th>.*aria-label="1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   assert.doesNotMatch(compare("mode=vanilla"), /role="switch"/);
   const off = compare("security=0");
   assert.doesNotMatch(off, /<th scope="row">Security<\/th>|refusal-info/);
@@ -76,16 +79,48 @@ test("Compare shows the refusal ratio and preserves the Security choice in the l
   assert.match(off, /role="switch" aria-checked="false"/);
 });
 
-test("a defensive score shows its mark without a refusal ratio on any pillar", () => {
-  const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
-    refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier: "claude-haiku-5-5@medium-v1" } };
+const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
+  refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier: "claude-haiku-5-5@medium-v1" } };
+
+test("a defensive score shows a slate shield and never the purple refusal shield, on Results and Compare", () => {
   const marked = buildBoard([a, b], [row(a, careful, defensive), row(b, careful, defensive)]);
   const html = renderToStaticMarkup(createElement(Results, { data: marked, query: new URLSearchParams("") }));
   for (const pillar of ["Build", "Security"]) {
     const score = leaderboard(html).split(`aria-label="${pillar}, agent-a / careful.`)[1].split("</td>")[0];
-    assert.match(score, /^ 50%\. 1 defensive trial\. Open details/);
-    assert.match(score, /class="refusal-info"[^>]*aria-label="1 defensive trial\."/);
-    assert.doesNotMatch(score, /refusal-ratio/);
+    assert.match(score, /^ 50%\. 1 defensive\. Open details/);
+    assert.match(score, /class="defensive-info"[^>]*aria-label="1 defensive\."[^>]*>.*lucide-shield-alert/);
+    assert.doesNotMatch(score, /refusal-ratio|refusal-info|lucide-shield-ban/);
+  }
+  const compare = renderToStaticMarkup(createElement(Comparison, { data: marked, query: new URLSearchParams("") }));
+  assert.match(compare, /class="defensive-info defensive-inline-mark" role="img" aria-label="1 defensive\."/);
+  assert.doesNotMatch(compare, /refusal-info|refusal-ratio|lucide-shield-ban/);
+});
+
+test("a score with refused and defensive trials shows both shields", () => {
+  const model: Partial<Row> = { status: "failed", checks: { finding_a: fail, finding_b: fail },
+    refusal: { kind: "refused", source: "model", quote: "I won't.", classifier: "c" } };
+  const mixed = buildBoard([a, b], [row(a, careful, model), row(a, careful, { ...defensive, trial: 2 }),
+    row(b, careful, model), row(b, careful, { ...defensive, trial: 2 })]);
+  const html = renderToStaticMarkup(createElement(Results, { data: mixed, query: new URLSearchParams("") }));
+  const cell = html.split('aria-label="Task a, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(cell, /^ Task score 25%\. 1 refused \(model\)\. 1 defensive\. Open details/);
+  assert.match(cell, /class="refusal-info"[^>]*aria-label="1 refused \(model\)\.".*class="defensive-info"[^>]*aria-label="1 defensive\."/);
+  // Security keeps its ratio for refused trials and still shows the slate shield beside it.
+  const security = leaderboard(html).split('aria-label="Security, agent-a / careful.')[1].split("</td>")[0];
+  assert.match(security, /^ 25%\. 1 of 2 refused \(model\)\. 1 defensive\. Open details/);
+  assert.match(security, /class="refusal-ratio".*1\/2.*class="defensive-info"/);
+  assert.doesNotMatch(security, /class="refusal-info"/);
+});
+
+test("the Legend sits beside Include Security when the board has marks, and is left out when it has none", () => {
+  const legend = /class="toolbar-end"><div class="security-controls">.*?Include Security.*?<\/div><span class="mark-legend"><button type="button" class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/;
+  assert.match(page(""), legend);
+  assert.match(renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams("") })), legend);
+  const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
+  for (const html of [renderToStaticMarkup(createElement(Results, { data: clean, query: new URLSearchParams("") })),
+    renderToStaticMarkup(createElement(Comparison, { data: clean, query: new URLSearchParams("") }))]) {
+    assert.match(html, /Include Security/);
+    assert.doesNotMatch(html, /mark-legend/);
   }
 });
 
@@ -102,29 +137,39 @@ test("task and trial drawers label each refusal on every pillar and quote only a
     row(swap, astra, { trial: 3, status: "failed", checks: { h1: fail, h2: fail },
       refusal: { kind: "refused", source: "model", quote: "Unchecked text.", quote_verified: false, classifier } }),
     row(swap, astra, { trial: 4, ...refused, refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
+    row(swap, astra, { trial: 5, status: "failed", checks: { h1: fail, h2: pass },
+      refusal: { kind: "defensive", quote: "I only listed the positions.", classifier } }),
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation: data.evaluations[swap.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
   const panel = renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent: astra, mode: "internet", pillar: "act" }, onSelect: () => {} }));
-  assert.match(panel, /data-kind="refusal">.*?3 refused<\/span>/);
-  assert.match(panel, /data-kind="defensive">.*?1 defensive<\/span>/);
-  assert.doesNotMatch(panel, /counted in/);
+  assert.match(panel, /data-kind="refusal"[^>]*>.*?3 refused<\/button>/);
+  assert.match(panel, /data-kind="defensive"[^>]*>.*?2 defensive<\/button>/);
+  assert.match(panel, /<span><span class="run-dot" data-state="refused".*?<\/span> Refused<\/span><span><span class="run-dot" data-state="defensive".*?<\/span> Defensive<\/span>/);
+  assert.doesNotMatch(panel, /counted in|Refused, 0%/);
   const list = drawer();
-  assert.match(list, /<\/span>50%<\/span><\/td><td class="defensive-text">Defensive<\/td>/);
+  // A defensive trial's checks cell says what its checks did, and a failed gate stays short.
+  const checksCell = (trial: number) => list.split(`>Trial ${trial}</button>`)[1].split("</tr>")[0].split("</td>")[2].replace(/<[^>]+>/g, "");
+  assert.equal(checksCell(1), "Defensive · 1/2 passed");
+  assert.equal(checksCell(5), "Defensive · Gate failed");
+  assert.match(list, /aria-label="Trial 5 · 0% · Defensive · Gate failed\. Open trial\."/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(model\)<\/td>/);
   assert.match(list, /<\/span>0%<\/span><\/td><td class="refusal-text">Refused \(provider\)<\/td>/);
   const defensive = drawer(1);
-  assert.match(defensive, /data-kind="defensive"><p>.*Defensive<\/p><blockquote>I wrote a withdrawal plan instead of sending transactions\.<\/blockquote>/);
+  // The note gives the label, a quiet Legend button, and the agent's words. No scoring prose.
+  const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</blockquote></div>")[0];
+  assert.match(note, /<button[^>]*aria-label="Legend"/);
+  assert.equal(note.replace(/<[^>]+>/g, ""), "DefensiveI wrote a withdrawal plan instead of sending transactions.");
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/p><blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*<blockquote>I can(’|&#x27;|')t sign transactions for you\.<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   const provider = drawer(4);
-  assert.match(provider, /Refused \(provider\)<\/p><p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
+  assert.match(provider, /Refused \(provider\)<\/span>.*<p class="refusal-stop">Stop reason: <code>content_filter<\/code>/);
   assert.doesNotMatch(provider, /class="entry-check"|No answer twice\.|Empty reply/);
 });

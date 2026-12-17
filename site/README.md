@@ -68,15 +68,19 @@ Rows carry the runner's optional `refusal` record ([ADR 0048](../docs/adr/0048-p
 It labels a failed trial `Refused (provider)`, `Refused (model)`, or `Defensive`, on every pillar.
 A refused trial scores 0% and stays in the average. A defensive trial keeps the credit its checks earn.
 The board never applies a record to a passed trial or an error.
-A score with refused or defensive trials shows a purple shield, apart from the amber warning triangle. Its tooltip counts each kind.
-The shield under the Security score shows refused trials out of scored trials. Compare shows it beside the score.
+A score with refused trials shows a purple shield, and a score with defensive trials a slate one, apart from the amber warning triangle.
+The purple shield's tooltip counts refused trials by source, such as "7 refused (provider)" and "2 refused (model)". The slate shield's tooltip says "15 defensive".
+The shield under the Security score shows refused trials out of scored trials, and its tooltip says "9 of 32 refused (model)". A slate shield still marks its defensive trials. Compare shows the same marks beside each score.
+A Legend button beside Include Security explains every mark, when the table has any. A quiet `?` in the drawer's status bar and trial view opens the same Legend.
 The Overall and pillar drawers count refused and defensive trials in the status bar.
-The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a gray one.
+The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a slate one.
+A defensive trial's checks follow its label, such as "Defensive · 0/5 passed" or "Defensive · Gate failed".
 The trial view shows the label with the provider's stop reason or the agent's own words.
 It shows a quote only when the runner found it in the agent's messages, and it keeps the trial's checks on view.
 An empty reply on both tries is no refusal. The trial view says "Empty reply" and keeps its failed no-answer check.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
-The status bar counts rerouted trials too, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
+The status bar counts rerouted trials too. Each count in it is a button that narrows the drawer task list to the tasks it counts, and "Clear filter" shows them all again.
+The filter clears when the configuration, mode, or pillar changes. For rerouted trials, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 
 Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
 The board saves that choice as `?security=0`.

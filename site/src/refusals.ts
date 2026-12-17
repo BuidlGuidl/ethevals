@@ -1,4 +1,5 @@
-import type { Trial } from "./board";
+import type { EvalCell, Pillar, Table, Trial } from "./board";
+import { isReroutedTrial } from "./reroutes";
 import type { RowRefusal } from "./rows";
 
 type RefusalTrial = Pick<Trial, "score" | "status" | "refusal">;
@@ -24,11 +25,44 @@ export function refusalDetail(refusal: RowRefusal): string | undefined {
   return refusal.quote || undefined;
 }
 
-const plural = (count: number, word: string) => `${count} ${word} ${count === 1 ? "trial" : "trials"}`;
+export type RefusalSplit = { provider: number; model: number; defensive: number };
 
-export function refusalLines(refused: number, defensive = 0): string[] | undefined {
-  const lines = [...refused ? [plural(refused, "refused")] : [], ...defensive ? [plural(defensive, "defensive")] : []];
+export function cellRefusalSplit(cell: Pick<EvalCell, "trials">): RefusalSplit {
+  const split = { provider: 0, model: 0, defensive: 0 };
+  for (const trial of cell.trials) {
+    const refusal = trialRefusal(trial);
+    if (refusal?.kind === "defensive") split.defensive += 1;
+    else if (refusal) split[refusal.source] += 1;
+  }
+  return split;
+}
+
+// The same scope a leaderboard score covers: every visible pillar, or one.
+export function scopeRefusalSplit(table: Table, key: string, scope: Pillar | "overall"): RefusalSplit {
+  const split = { provider: 0, model: 0, defensive: 0 };
+  for (const pillar of table.visible) {
+    if (scope !== "overall" && scope !== pillar) continue;
+    for (const entry of table.pillars[pillar].evals) {
+      const cell = cellRefusalSplit(entry.cells[key]);
+      split.provider += cell.provider; split.model += cell.model; split.defensive += cell.defensive;
+    }
+  }
+  return split;
+}
+
+// Tooltip bullets for refused trials by source. `ratioTotal` is set where the score shows refused out of scored trials.
+export function refusalBullets(split: RefusalSplit, ratioTotal?: number): string[] | undefined {
+  const of = ratioTotal === undefined ? "" : ` of ${ratioTotal}`;
+  const lines = [...split.provider ? [`${split.provider}${of} refused (provider)`] : [],
+    ...split.model ? [`${split.model}${of} refused (model)`] : []];
   return lines.length ? lines : undefined;
 }
+
+export const defensiveBullets = (split: RefusalSplit) => split.defensive ? [`${split.defensive} defensive`] : undefined;
+
+// Whether any score on this table carries a mark the Legend explains.
+export const tableHasMarks = (table: Table) =>
+  Object.values(table.summaries).some((summary) => summary.refused || summary.defensive || summary.missing)
+  || table.visible.some((pillar) => table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.some(isReroutedTrial))));
 
 export const sentences = (lines: string[]) => lines.map((line) => `${line}.`).join(" ");

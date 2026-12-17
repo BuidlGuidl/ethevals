@@ -4,7 +4,6 @@ import { AlertTriangle, Info, ShieldAlert, ShieldBan, Split } from "lucide-react
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { sentences } from "../src/refusals";
 import { pillarTaskCap } from "../src/board";
-import { bulletText, type Bullet } from "../src/prototype-refusals";
 export const percent = (score: number | null) => score === null ? "–" : `${Math.round(score * 100)}%`;
 // Every cost on the site: whole dollars from $10, cents from $1, two significant digits below.
 const usd = (options: Intl.NumberFormatOptions) => new Intl.NumberFormat("en", { style: "currency", currency: "USD", ...options });
@@ -60,14 +59,11 @@ export const unscored = (count: number) => `${count} ${count === 1 ? "trial has"
 type Lines = string | string[];
 const toLines = (text: Lines) => typeof text === "string" ? text.split("\n") : text;
 // Tooltip body: plain lines, then bullets set apart below a rule.
-// A bullet may carry a tone, which colors its dot: refused trials purple, defensive trials slate.
-export function TipBody({ text, bullets }: { text?: Lines; bullets?: Bullet[] }) {
+export function TipBody({ text, bullets }: { text?: Lines; bullets?: string[] }) {
   return <>{text !== undefined && <span className="tip-lines">{toLines(text).map((line, index) => <span key={index}>{line}</span>)}</span>}
-    {bullets && bullets.length > 0 && <ul className="tip-bullets">{bullets.map((line) => <li key={bulletText(line)}
-      data-tone={typeof line === "string" ? undefined : line.tone}>{bulletText(line)}</li>)}</ul>}</>;
+    {bullets && bullets.length > 0 && <ul className="tip-bullets">{bullets.map((line) => <li key={line}>{line}</li>)}</ul>}</>;
 }
-const said = (lines: Bullet[]) => sentences(lines.map(bulletText));
-export function Hint({ text, bullets, children }: { text?: Lines; bullets?: Bullet[]; children: React.ReactElement }) {
+export function Hint({ text, bullets, children }: { text?: Lines; bullets?: string[]; children: React.ReactElement }) {
   return <Tooltip disableHoverableContent><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]"><TipBody text={text} bullets={bullets} /></TooltipContent></Tooltip>;
 }
 
@@ -83,12 +79,14 @@ export function Unscored({ count }: { count: number }) {
   return <Hint text={unscored(count)}><span className="unscored-info" role="img" aria-label={unscored(count)}><AlertTriangle aria-hidden="true" /></span></Hint>;
 }
 // Marks a score that includes refused trials. Kept apart from the amber unscored icon.
-export function RefusalMark({ lines, inline = false }: { lines: Bullet[]; inline?: boolean }) {
-  return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={said(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
+export function RefusalMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
+  return <Hint bullets={lines}><span className={inline ? "refusal-info refusal-inline-mark" : "refusal-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldBan aria-hidden="true" /></span></Hint>;
 }
-// Marks a score whose labelled trials include defensive ones, in slate, apart from the purple refusal shield.
-export function DefensiveMark({ lines }: { lines: Bullet[] }) {
-  return <Hint bullets={lines}><span className="defensive-info" role="img" aria-label={said(lines)} tabIndex={0}><ShieldAlert aria-hidden="true" /></span></Hint>;
+// Marks a score that includes defensive trials, in slate, apart from the purple refusal shield. The bullets take the slate color.
+export function DefensiveMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
+    <span className={inline ? "defensive-info defensive-inline-mark" : "defensive-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><ShieldAlert aria-hidden="true" /></span>
+  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-defensive><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
 // Marks a score that has trials another model finished. The bullets take the reroute color.
 export function RerouteMark({ lines, inline = false }: { lines: string[]; inline?: boolean }) {
@@ -96,8 +94,8 @@ export function RerouteMark({ lines, inline = false }: { lines: string[]; inline
     <span className={inline ? "reroute-info reroute-inline-mark" : "reroute-info"} role="img" aria-label={sentences(lines)} tabIndex={0}><Split aria-hidden="true" /></span>
   </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-reroute><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
-// Corner icons for one score, side by side: refusal, defensive, reroute, then unscored.
-export function CornerMarks({ missing = 0, refusal, defensive, reroute }: { missing?: number; refusal?: Bullet[]; defensive?: Bullet[]; reroute?: string[] }) {
+// Corner icons for one score, side by side: refused, defensive, reroute, then unscored.
+export function CornerMarks({ missing = 0, refusal, defensive, reroute }: { missing?: number; refusal?: string[]; defensive?: string[]; reroute?: string[] }) {
   if (!missing && !refusal && !defensive && !reroute) return null;
   return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{defensive && <DefensiveMark lines={defensive} />}{reroute && <RerouteMark lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
 }
@@ -108,14 +106,14 @@ export function RefusalRatio({ ratio }: { ratio: string }) {
 export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, defensive, reroute, ratio }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
-  refusal?: Bullet[]; defensive?: Bullet[]; reroute?: string[]; ratio?: string;
+  refusal?: string[]; defensive?: string[]; reroute?: string[]; ratio?: string;
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
   const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
   return <div className="score-wrap"><Hint text={hint} bullets={ratio ? refusal : undefined}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
-      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${said(refusal)}` : ""}${defensive ? ` ${said(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
+      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
       <span>{percent(score)}</span>{ratio && <RefusalRatio ratio={ratio} />}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
     </button>
   </Hint><CornerMarks missing={note ? missing : 0} refusal={ratio ? undefined : refusal} defensive={defensive} reroute={reroute} /></div>;

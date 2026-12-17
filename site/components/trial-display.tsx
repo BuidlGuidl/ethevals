@@ -1,9 +1,10 @@
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import type { EvalCell, Trial } from "../src/board";
 import { isDefensiveTrial, isRefusedTrial, refusalLabel, trialRefusal } from "../src/refusals";
-import { trialRerouteShort } from "../src/reroutes";
+import { isReroutedTrial, trialRerouteShort } from "../src/reroutes";
 import { Hint, percent, standing, type Peers } from "./scores";
+import { MarkLegend } from "./mark-legend";
 
 export const entryLabels: Readonly<Record<string, string>> = {
   compile: "Did not compile", answered: "No answer", no_answer: "No answer", report_written: "No report",
@@ -23,24 +24,29 @@ export function trialState(trial: Trial): State {
   return score.value === 1 ? "full" : score.value === 0 ? "zero" : "part";
 }
 
-// `outcome` keeps a defensive trial's check result beside its label, as in "Defensive · 0/5 passed".
-export function trialNote(trial: Trial, outcome = false): string {
+export function trialNote(trial: Trial): string {
   const { score } = trial;
   if (score.value === null) return "Error";
   const refusal = trialRefusal(trial);
-  if (refusal && !(outcome && refusal.kind === "defensive")) return refusalLabel(refusal);
-  return refusal ? `Defensive · ${checkOutcome(trial)}` : checkOutcome(trial);
-}
-
-// What the checks say about a scored trial, without its label.
-export function checkOutcome({ score }: Trial): string {
-  if (score.value === null) return "Error";
+  if (refusal?.kind === "defensive") {
+    const summary = defensiveCheckSummary(trial);
+    return summary ? `Defensive · ${summary}` : "Defensive";
+  }
+  if (refusal) return refusalLabel(refusal);
   if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
   if (score.stop?.kind === "gate") {
     const { name, more } = score.stop;
     return `Gate check failed: ${checkName(name)}${more ? ` and ${more} more` : ""}`;
   }
   return score.total ? `${score.passed}/${score.total} passed` : "No checks counted";
+}
+
+// What the checks say about a defensive trial, kept short: a failed gate check is named in the trial view.
+export function defensiveCheckSummary({ score }: Trial): string | undefined {
+  if (score.value === null) return undefined;
+  if (score.stop?.kind === "gate") return "Gate failed";
+  if (score.stop?.kind === "entry") return entryLabels[score.stop.name];
+  return score.total > 0 ? `${score.passed}/${score.total} passed` : undefined;
 }
 
 // Planned trial numbers with no saved trial. `missing` counts errors and trials not run, up to the job's attempts.
@@ -51,12 +57,12 @@ export function notRunTrials({ trials, missing, errors }: Pick<EvalCell, "trials
 }
 
 export const trialScoreText = ({ score }: Trial) => score.value === null ? "Not scored" : percent(score.value);
-export function trialHint(trial: Trial, outcome = false): string {
+export function trialHint(trial: Trial): string {
   const reroute = trialRerouteShort(trial)?.replace(/\.$/, "");
-  return `Trial ${trial.trial} · ${trial.score.value === null ? "" : `${trialScoreText(trial)} · `}${trialNote(trial, outcome)}${reroute ? ` · ${reroute}` : ""}`;
+  return `Trial ${trial.trial} · ${trial.score.value === null ? "" : `${trialScoreText(trial)} · `}${trialNote(trial)}${reroute ? ` · ${reroute}` : ""}`;
 }
-export const taskHint = (cell: EvalCell, peers: Peers, outcome = false) =>
-  [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map((trial) => trialHint(trial, outcome))].join("\n");
+export const taskHint = (cell: EvalCell, peers: Peers) =>
+  [...cell.score === null ? [] : [standing(cell.score, peers, "Best on this task")], ...cell.trials.map(trialHint)].join("\n");
 
 export function TrialDot({ state }: { state: State }) {
   return <span className="run-dot" data-state={state} aria-hidden="true">
@@ -67,22 +73,19 @@ export function TrialDot({ state }: { state: State }) {
 }
 
 export function TrialDots({ trials }: { trials: Trial[] }) {
-  return <span className="run-dots" role="img" aria-label={trials.map((trial) => trialHint(trial)).join(", ")}>
+  return <span className="run-dots" role="img" aria-label={trials.map(trialHint).join(", ")}>
     {trials.map((trial) => <TrialDot key={trial.trial} state={trialState(trial)} />)}
   </span>;
 }
 
-export function TrialLegend({ refused = false, defensive = false, defensiveLabel = "Defensive", after }: {
-  refused?: boolean; defensive?: boolean; defensiveLabel?: string; after?: ReactNode;
-}) {
+export function TrialLegend({ refused = false, defensive = false }: { refused?: boolean; defensive?: boolean }) {
   return <p className="trial-legend" aria-label="Trial dot legend">
     <span><TrialDot state="full" /> 100%</span>
     <span><TrialDot state="part" /> Some checks missed</span>
     <span><TrialDot state="zero" /> 0%</span>
     <span><TrialDot state="error" /> Error</span>
-    {refused && <span><TrialDot state="refused" /> Refused, 0%</span>}
-    {defensive && <span><TrialDot state="defensive" /> {defensiveLabel}</span>}
-    {after}
+    {refused && <span><TrialDot state="refused" /> Refused</span>}
+    {defensive && <span><TrialDot state="defensive" /> Defensive</span>}
   </p>;
 }
 
@@ -100,24 +103,30 @@ export function TrialRerouteIcon({ trial, interactive = true }: { trial: Trial; 
   </Hint>;
 }
 
-type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
+export type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
 
-// `labels` replaces an item's text; `after` sits at the right end of the bar.
-export function DrawerStatusBar({ missing, refused, defensive = 0, rerouted, labels, after }: {
-  missing: number; refused: number; defensive?: number; rerouted: number;
-  labels?: Partial<Record<StatusKind, string>>; after?: ReactNode;
+// Which tasks a status bar filter keeps.
+export function matchesStatus(kind: StatusKind, cell: EvalCell): boolean {
+  if (kind === "refusal") return cell.refused > 0;
+  if (kind === "defensive") return cell.defensive > 0;
+  if (kind === "reroute") return cell.trials.some(isReroutedTrial);
+  return cell.missing > 0;
+}
+
+// Counts of the trials rolled up out of sight. Each count filters the task list below.
+export function DrawerStatusBar({ missing, refused, defensive, rerouted, active, onToggle }: {
+  missing: number; refused: number; defensive: number; rerouted: number;
+  active: StatusKind | null; onToggle: (kind: StatusKind | null) => void;
 }) {
   const items: { kind: StatusKind; icon: ReactNode; label: string }[] = [];
-  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />, label: labels?.refusal ?? `${refused} refused` });
-  if (defensive > 0) items.push({ kind: "defensive", icon: <ShieldAlert size={13} aria-hidden="true" />, label: labels?.defensive ?? `${defensive} defensive` });
-  if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: labels?.reroute ?? `${rerouted} rerouted (counted in score)` });
-  if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: labels?.unscored ?? `${missing} unscored` });
+  if (refused > 0) items.push({ kind: "refusal", icon: <ShieldBan size={13} aria-hidden="true" />, label: `${refused} refused` });
+  if (defensive > 0) items.push({ kind: "defensive", icon: <ShieldAlert size={13} aria-hidden="true" />, label: `${defensive} defensive` });
+  if (rerouted > 0) items.push({ kind: "reroute", icon: <Split size={13} aria-hidden="true" />, label: `${rerouted} rerouted` });
+  if (missing > 0) items.push({ kind: "unscored", icon: <AlertTriangle size={13} aria-hidden="true" />, label: `${missing} unscored` });
   if (!items.length) return null;
   return <div className="drawer-status-bar" role="group" aria-label="Trial notes">
-    {items.map((item, index) => <Fragment key={item.kind}>
-      {index > 0 && <span className="drawer-status-sep" aria-hidden="true">·</span>}
-      <span className="drawer-status-item" data-kind={item.kind}>{item.icon}{item.label}</span>
-    </Fragment>)}
-    {after}
+    {items.map((item) => <button key={item.kind} type="button" data-kind={item.kind} aria-pressed={active === item.kind}
+      onClick={() => onToggle(active === item.kind ? null : item.kind)}>{item.icon}{item.label}</button>)}
+    <span className="ml-auto"><MarkLegend trigger="icon" /></span>
   </div>;
 }
