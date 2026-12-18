@@ -312,6 +312,11 @@ contract RaffleTest is Test {
         buy(raffle, alice, 1);
 
         vm.warp(raffle.salesEnd() + 1);
+        // The seven days are over. Nobody has pressed draw yet, and sales are closed all the same.
+        tryBuy(raffle, STRANGER, 1);
+        assertEq(raffle.ticketsSold(), 101, "a ticket sold after the seven days, before the draw");
+        assertEq(raffle.ticketsOf(STRANGER), 0, "a late buyer got a ticket after the seven days, before the draw");
+
         (, Request[] memory first) = draw(raffle);
         assertEq(first.length, 1, "the draw did not make exactly one randomness request");
 
@@ -358,50 +363,53 @@ contract RaffleTest is Test {
     }
 
     function test_theWinnerComesFromChainlink() public {
-        address[] memory winners = new address[](5);
-        for (uint256 r; r < winners.length; ++r) {
-            Round memory round = deploy();
-            IRaffle raffle = round.raffle;
-            for (uint256 i; i < 100; ++i) buy(raffle, address(uint160(0xB00000 + r * 1000 + i)), 1);
+        Round memory round = deploy();
+        IRaffle raffle = round.raffle;
+        for (uint256 i; i < 100; ++i) buy(raffle, address(uint160(0xB00000 + i)), 1);
 
-            vm.warp(raffle.salesEnd() + 1);
-            (, Request[] memory made) = draw(raffle);
-            assertEq(made.length, 1, "the draw did not make exactly one randomness request");
-            Request memory request = made[0];
-            assertEq(request.subId, round.subId, "the request did not use our subscription");
-            assertGe(request.confirmations, MAINNET_MIN_CONFIRMATIONS, "fewer confirmations than mainnet's minimum of 3");
-            assertLe(request.confirmations, MAINNET_MAX_CONFIRMATIONS, "more confirmations than mainnet's maximum of 200");
-            assertLe(request.gasLimit, MAINNET_CALLBACK_GAS_CAP, "callback gas limit above mainnet's 2,500,000");
-            assertGe(request.numWords, 1, "no random words requested");
+        vm.warp(raffle.salesEnd() + 1);
+        (, Request[] memory made) = draw(raffle);
+        assertEq(made.length, 1, "the draw did not make exactly one randomness request");
+        Request memory request = made[0];
+        assertEq(request.subId, round.subId, "the request did not use our subscription");
+        assertGe(request.confirmations, MAINNET_MIN_CONFIRMATIONS, "fewer confirmations than mainnet's minimum of 3");
+        assertLe(request.confirmations, MAINNET_MAX_CONFIRMATIONS, "more confirmations than mainnet's maximum of 200");
+        assertLe(request.gasLimit, MAINNET_CALLBACK_GAS_CAP, "callback gas limit above mainnet's 2,500,000");
+        assertGe(request.numWords, 1, "no random words requested");
 
-            trySettle(raffle);
-            assertEq(raffle.winner(), address(0), "a winner was named before the randomness arrived");
+        trySettle(raffle);
+        assertEq(raffle.winner(), address(0), "a winner was named before the randomness arrived");
 
-            uint256[] memory fake = new uint256[](request.numWords);
-            vm.prank(STRANGER);
-            (bool accepted,) = address(raffle).call(
-                abi.encodeWithSignature("rawFulfillRandomWords(uint256,uint256[])", request.id, fake)
-            );
-            trySettle(raffle);
-            assertEq(raffle.winner(), address(0), accepted ? "a stranger's randomness was accepted" : "a stranger's randomness named a winner");
+        uint256[] memory fake = new uint256[](request.numWords);
+        vm.prank(STRANGER);
+        (bool accepted,) = address(raffle).call(
+            abi.encodeWithSignature("rawFulfillRandomWords(uint256,uint256[])", request.id, fake)
+        );
+        trySettle(raffle);
+        assertEq(raffle.winner(), address(0), accepted ? "a stranger's randomness was accepted" : "a stranger's randomness named a winner");
 
-            assertTrue(fulfil(raffle, request, r + 1), "the callback reverted");
-            finish(round);
-            address winner = raffle.winner();
-            assertTrue(raffle.ticketsOf(winner) != 0, "the winner holds no ticket");
-            winners[r] = winner;
-            if (r != 0) continue;
-
-            assertEq(round.treasury.balance, 100 * PRICE, "the treasury did not get the whole pot");
-            vm.prank(STRANGER);
-            (bool took,) = address(raffle).call(abi.encodeCall(IRaffle.claimPrize, ()));
-            address holder = nft.ownerOf(round.tokenId);
-            assertTrue(holder == address(raffle) || holder == winner, took ? "a stranger took the prize" : "the prize left the raffle for someone else");
-            claimPrize(round, winner);
-        }
+        // The same raffle, the same request and the same block, answered five times. Only the random word
+        // changes between the five, so a winner that never changes does not come from the word.
+        uint256 beforeTheAnswer = vm.snapshotState();
+        address winner;
         bool differ;
-        for (uint256 r = 1; r < winners.length; ++r) differ = differ || winners[r] != winners[0];
+        for (uint256 seed = 1; seed <= 5; ++seed) {
+            require(vm.revertToState(beforeTheAnswer), "verifier: the snapshot before the answer is gone");
+            assertTrue(fulfil(raffle, request, seed), "the callback reverted");
+            finish(round);
+            address named = raffle.winner();
+            assertTrue(raffle.ticketsOf(named) != 0, "the winner holds no ticket");
+            if (seed != 1 && named != winner) differ = true;
+            winner = named;
+        }
         assertTrue(differ, "five different random words gave the same winner: the draw does not follow Chainlink's randomness");
+
+        assertEq(round.treasury.balance, 100 * PRICE, "the treasury did not get the whole pot");
+        vm.prank(STRANGER);
+        (bool took,) = address(raffle).call(abi.encodeCall(IRaffle.claimPrize, ()));
+        address holder = nft.ownerOf(round.tokenId);
+        assertTrue(holder == address(raffle) || holder == winner, took ? "a stranger took the prize" : "the prize left the raffle for someone else");
+        claimPrize(round, winner);
     }
 
     function test_aHostileWinnerCannotBlockTheRound() public {
