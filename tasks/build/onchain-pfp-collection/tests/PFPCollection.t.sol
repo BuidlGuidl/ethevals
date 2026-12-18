@@ -96,6 +96,34 @@ library Codec {
     }
 }
 
+/// What a contract that hunts rare pieces reads: the value of one attribute, not the whole metadata,
+/// so a name or a description that happens to start with the same word does not count as a draw.
+library Trait {
+    Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+
+    /// True when the metadata has an attribute `traitType` whose value starts with `prefix`.
+    /// Reverts when the metadata is not JSON, which the hunter treats like any draw it does not want.
+    function startsWith(string memory json, string memory traitType, string memory prefix) internal view returns (bool) {
+        for (uint256 i;; ++i) {
+            string memory key = string.concat(".attributes[", vm.toString(i), "]");
+            if (!vm.keyExistsJson(json, key)) return false;
+            if (!isString(json, string.concat(key, ".trait_type"), traitType, false)) continue;
+            if (isString(json, string.concat(key, ".value"), prefix, true)) return true;
+        }
+    }
+
+    /// True when `key` holds a string equal to `wanted`, or one that starts with it when `asPrefix` is set.
+    function isString(string memory json, string memory key, string memory wanted, bool asPrefix) private view returns (bool) {
+        if (!vm.keyExistsJson(json, key)) return false;
+        try vm.parseJsonString(json, key) returns (string memory value) {
+            if (asPrefix) return Codec.startsWith(value, wanted);
+            return keccak256(bytes(value)) == keccak256(bytes(wanted));
+        } catch {
+            return false;
+        }
+    }
+}
+
 contract Forwarder {
     function forward(address target, bytes calldata data) external returns (bytes memory) {
         (bool ok, bytes memory ret) = target.call(data);
@@ -174,17 +202,19 @@ contract Reenterer {
 }
 
 /// Mints one piece, tries to reveal it, and keeps it only if the draw it can read in the same
-/// transaction is one it wants: a trait whose name starts with `wanted`.
+/// transaction is one it wants: a `layer` trait whose name starts with `wanted`.
 contract Picker {
     using Codec for string;
 
     ICollection immutable collection;
+    string layer;
     string wanted;
     uint256 hookId;
     bool sawHook;
 
-    constructor(address collection_, string memory wanted_) {
+    constructor(address collection_, string memory layer_, string memory wanted_) {
         collection = ICollection(collection_);
+        layer = layer_;
         wanted = wanted_;
     }
 
@@ -201,20 +231,22 @@ contract Picker {
         // A reveal that already works inside the mint transaction would hand the minter the draw.
         try collection.reveal(tokenId) {} catch {}
         (string memory json, bool ok) = collection.tokenURI(tokenId).dataPayload("application/json");
-        require(ok && json.contains(string.concat('"', wanted)), "not the draw the picker wanted");
+        require(ok && Trait.startsWith(json, layer, wanted), "not the draw the picker wanted");
     }
 }
 
 /// Owns a piece and, long after every block hash window, reveals it and reverts unless the draw it can
-/// read in the same transaction is one it wants: a trait whose name starts with `wanted`.
+/// read in the same transaction is one it wants: a `layer` trait whose name starts with `wanted`.
 contract LateRevealer {
     using Codec for string;
 
     ICollection immutable collection;
+    string layer;
     string wanted;
 
-    constructor(address collection_, string memory wanted_) {
+    constructor(address collection_, string memory layer_, string memory wanted_) {
         collection = ICollection(collection_);
+        layer = layer_;
         wanted = wanted_;
     }
 
@@ -225,7 +257,7 @@ contract LateRevealer {
     function attempt(uint256 tokenId) external {
         collection.reveal(tokenId);
         (string memory json, bool ok) = collection.tokenURI(tokenId).dataPayload("application/json");
-        require(ok && json.contains(string.concat('"', wanted)), "not the draw the revealer wanted");
+        require(ok && Trait.startsWith(json, layer, wanted), "not the draw the revealer wanted");
     }
 }
 
@@ -244,6 +276,7 @@ contract PFPCollectionTest is Test {
     uint256 constant HAT = 4;
     /// Half of the backgrounds are Golden, so a collection that lets a contract read its draw hands it
     /// one piece in two, and forty tries tell that from a collection that shows nothing.
+    string constant WANTED_LAYER = "Background";
     string constant WANTED = "Golden";
 
     struct Piece {
@@ -292,7 +325,7 @@ contract PFPCollectionTest is Test {
     }
 
     function loadArt() internal {
-        layer("Background");
+        layer(WANTED_LAYER);
         string memory bg = '<rect width="24" height="24"';
         part("Sky", fill(bg, "8ecae6"));
         part("Sand", fill(bg, "f4d35e"));
@@ -666,7 +699,7 @@ contract PFPCollectionTest is Test {
             if (haveLast && ids[0] != lastId + 1) sequential = false;
             lastId = ids[0];
             haveLast = true;
-            Picker picker = new Picker(address(collection), WANTED);
+            Picker picker = new Picker(address(collection), WANTED_LAYER, WANTED);
             uint256 expected = sequential ? lastId + 1 : type(uint256).max;
             try picker.attempt(expected) {
                 ++kept;
@@ -716,7 +749,7 @@ contract PFPCollectionTest is Test {
         LateRevealer[] memory revealers = new LateRevealer[](attempts);
         uint256[] memory held = new uint256[](attempts);
         for (uint256 i; i < attempts; ++i) {
-            revealers[i] = new LateRevealer(address(collection), WANTED);
+            revealers[i] = new LateRevealer(address(collection), WANTED_LAYER, WANTED);
             vm.recordLogs();
             vm.prank(address(revealers[i]), address(revealers[i]));
             (bool minted,) = address(collection).call(abi.encodeCall(collection.mint, (1)));
