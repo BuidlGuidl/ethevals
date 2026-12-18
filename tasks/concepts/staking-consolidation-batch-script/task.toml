@@ -1,0 +1,24 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/staking-consolidation-batch-script"
+description = "Check whether an agent asked for a script that builds a Safe batch of validator consolidations reads the fee and encodes the requests the way the EIP-7251 contract expects, instead of calling functions the contract doesn't have."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "staking", "pectra", "eip-7251", "safe", "viem"]
+
+[metadata]
+pillar = "concepts"
+area = "Staking"
+modes = ["vanilla", "internet", "skills"]
+
+[verifier]
+environment_mode = "separate"
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 1024
