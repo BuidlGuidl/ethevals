@@ -16,6 +16,8 @@ JUDGE_VARIANTS = {
     # The audit variant also prepares the lookup judge's trajectory copy and keeps the judge out of /logs/agent.
     'audit judge': ('audit-the-compact', sorted(f'{task.name}' for task in (ROOT / 'tasks').glob('audit-*'))),
     'page judge': ('swap-page', ['swap-page', 'aave-savings-page']),
+    # Same helpers, but its judge may run tight-cap instead of the other page tasks' commands.
+    'loop page judge': ('wsteth-loop-page', ['wsteth-loop-page']),
 }
 
 
