@@ -91,6 +91,7 @@ def test_browser_judge_only_changes_use_the_workspace_kind_when_available(tmp_pa
         page.parent.mkdir()
         task.rename(page)
         task = page
+        (task / "tests/answer.py").unlink()
         settings = task / "task.toml"
         settings.write_text('artifacts = [{source = "/workspace"}]\n' + settings.read_text().replace(
             'pillar = "concepts"', 'pillar = "build"') + '\n[metadata.checks]\nexplained = "judgment"\n')

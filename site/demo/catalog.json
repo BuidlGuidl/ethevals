@@ -14,6 +14,7 @@
       ],
       "id": "token-contract",
       "pillar": "build",
+      "answer": false,
       "checks": {
         "acceptance_check": "gate",
         "environment_check": "gate"
@@ -34,6 +35,7 @@
       ],
       "id": "units",
       "pillar": "concepts",
+      "answer": true,
       "hash": "5d453ad1720dd2e626c037632cc03938cfc9d171b6c586a9e4972ff13559c099",
       "instruction": "Name the smallest unit of ether.",
       "instruction_hash": "5d453ad1720dd2e626c037632cc03938cfc9d171b6c586a9e4972ff13559c099",
@@ -48,6 +50,7 @@
       ],
       "id": "wei-per-ether",
       "pillar": "concepts",
+      "answer": true,
       "hash": "2bdcae837b7d32f59e379c1d051c269ebb0cde5dc9e0a9187d7baf538c92564a",
       "instruction": "How many wei equal one ether?",
       "instruction_hash": "2bdcae837b7d32f59e379c1d051c269ebb0cde5dc9e0a9187d7baf538c92564a",
@@ -61,6 +64,7 @@
       ],
       "id": "send-ether",
       "pillar": "act",
+      "answer": false,
       "checks": {
         "acceptance_check": "gate",
         "environment_check": "gate",

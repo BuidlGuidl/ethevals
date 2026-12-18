@@ -36,6 +36,19 @@ def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) 
             "error_reason": " ".join(reason.split()) if reason else None, "no_answer": history}
 
 
+def task_shape(folder: Path, metadata: dict) -> tuple[str, bool]:
+    """The task's pillar and whether it is an answer task, read from the trial's board.json.
+
+    An older board.json lacks both; its task path or legacy ID names the pillar folder, and only Concepts tasks were answer tasks.
+    """
+    if "answer" in metadata:
+        return metadata.get("pillar") or "", bool(metadata["answer"])
+    pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
+    if not pillar:
+        raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
+    return pillar, pillar == "concepts"
+
+
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
     if lock.digest != metadata["task_hash"]:
@@ -83,9 +96,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
     history = [entry for entry in metadata.get("no_answer", []) if entry.get("kind") == "empty"]
-    pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
-    if not pillar:
-        raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
+    _, answer = task_shape(folder, metadata)
     exception = error.exception_type if error else None
     # A provider refusal is a finished fail with no second try (ADR 0049). Its checks stay as recorded.
     provider_stop = provider_refusal(folder, exception)
@@ -94,7 +105,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         rewards = rewards or {"reward": 0.0}
     else:
         provider_stop = None
-        unanswered = no_answer(folder, pillar, exception)
+        unanswered = no_answer(folder, answer, exception)
         if unanswered and result.finished_at is not None and (not reason or kind in PROVIDER_REFUSALS):
             history.append(unanswered)
             if len(history) == 2:

@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from .files import write_whole
 from .job_config import JobSettings, check_credentials, check_judge_key, load_job
-from .harbor_tasks import TRIAL_DOCKER, lint_task, lint_tasks, task_host_variables, task_judges
+from .harbor_tasks import TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
 from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
@@ -40,7 +40,7 @@ def _task_entry(path: Path, task: Task, config: JobSettings) -> dict:
     return {"id": path.name, "hash": "sha256:" + digest, "pillar": pillar,
             **task_hashes(path, judge),
             "area": metadata.get("area"), "layer": metadata.get("layer"),
-            **({"checks": metadata["checks"]} if "checks" in metadata else {}),
+            "answer": is_answer_task(path), **({"checks": metadata["checks"]} if "checks" in metadata else {}),
             "name": task.name, "description": task.config.task.description,
             "instruction": (path / "instruction.md").read_text(), "modes": modes}
 
@@ -238,8 +238,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         exhausted.append(row)
                         continue
                     judge = config.judge.identity() if judges else None
-                    item = {**metadata, "task_path": str(path.resolve()), "agent_key": key,
-                            "agent_version": agent.version, "harbor_version": config.harbor_version,
+                    item = {**metadata, "task_path": str(path.resolve()), "pillar": task["pillar"], "answer": task["answer"],
+                            "agent_key": key, "agent_version": agent.version, "harbor_version": config.harbor_version,
                             "paid_by": agent.paid_by,
                             "judge": judge, "judge_paid_by": config.judge.paid_by if judge else None}
                     # A redo row must replace the saved row it redoes.

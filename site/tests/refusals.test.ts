@@ -10,7 +10,7 @@ import { TipBody, formulas } from "../components/scores";
 
 const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
 const task = (id: string): Eval => ({
-  id, title: `Task ${id}`, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  id, title: `Task ${id}`, pillar: "build", answer: false, hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["internet", "vanilla"], checks: { finding_a: "judgment", finding_b: "judgment" },
 });
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
