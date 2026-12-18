@@ -370,14 +370,18 @@
   .compare-presets .eyebrow { @apply mr-1; }
   /* Square chips: pressed takes the pillar's color, or the accent for presets. */
   .compare-chip { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-border-strong bg-sheet px-2.5 py-1.5 text-[11px] text-muted transition-colors; }
-  .compare-chip svg { width: 12px; height: 12px; }
+  .compare-chip svg { @apply size-3 shrink-0; }
   .compare-chip:hover:not(:disabled), .compare-chip[aria-pressed="true"] { color: var(--pillar, var(--color-accent)); border-color: var(--pillar, var(--color-accent)); background: color-mix(in srgb, var(--pillar, var(--color-accent)) 9%, var(--color-sheet)); }
   .compare-workspace { @apply grid items-start gap-[18px]; grid-template-columns: 258px minmax(0, 1fr); }
   .compare-rail { @apply min-w-0 border border-border bg-sheet p-3; }
   .compare-options { @apply mb-3 grid gap-2 border-b border-border-strong pb-2.5; }
   .compare-pillars { @apply grid gap-1.5; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
   .compare-pillars:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .compare-pillars .compare-chip { @apply px-0.5; }
+  .compare-pillars:has(> :nth-child(3):last-child) { grid-template-columns: 1fr .85fr 1.35fr; }
+  .compare-pillars .compare-chip { @apply gap-1 px-0.5; }
+  .compare-shared-control { @apply flex items-center; }
+  .compare-shared-control .security-switch { @apply gap-1; }
+  .compare-shared-control .info-hint { @apply shrink-0; }
   .compare-railhead { @apply mb-1.5 flex items-center justify-between gap-2; }
   .compare-railhead small { @apply text-[11px] text-muted; }
   .compare-check { @apply flex cursor-pointer items-center gap-2.5 px-1.5 py-[5px] text-[11.5px] leading-snug text-muted; }
@@ -516,6 +520,10 @@
   .compare-toolbar { column-gap: 10px; }
   .compare-presets .eyebrow { display: none; }
 }
+@media (min-width: 761px) and (max-width: 1100px) {
+  .compare-shared-control { margin-right: -4px; }
+  .compare-shared-control .security-switch { font-size: 11px; }
+}
 @media (max-width: 960px) {
   .compare-cards { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); }
   .comparison thead th:first-child { width: 115px; }
@@ -608,9 +616,26 @@
   .pillars-grid li:nth-child(n+3) { border-top: 1px solid var(--color-border); }
 }
 @media (max-width: 560px) { .pillars-grid { grid-template-columns: 1fr; } .pillars-grid li { border-right: 0; } .pillars-grid li + li { border-top: 1px solid var(--color-border); } }
-@media (max-width: 380px) {
-  .topnav { padding-inline: 12px; gap: 8px; }
-  .brand { width: 74px; }
-  .navlinks { gap: 10px; font-size: 10px; }
+@media (max-width: 800px) {
+  .compare-toolbar .mode-toggle { gap: 6px; }
+  .compare-toolbar .mode-toggle button { padding-inline: 6px; }
+}
+@media (max-width: 460px) {
+  .topnav { padding-inline: 12px; gap: 0 8px; }
+  .brand { width: clamp(60px, 100vw - 300px, 74px); }
+  .navlinks { gap: 0 8px; font-size: clamp(10px, 2.7vw, 11px); }
+  .navlinks a { min-height: 58px; }
+  .compare-page .section-head { row-gap: 8px; }
+  .compare-toolbar .toolbar-end { margin-left: auto; }
+  .compare-breakdown summary { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+  .compare-breakdown summary span { grid-column: 1; }
+  .compare-breakdown summary svg { grid-area: 1 / 2 / 3; }
+  .compare-breakdown p:has(.refusal-text, .compare-unscored) { flex-direction: column; gap: 2px; }
+  .compare-breakdown p > span:last-child { text-align: left; }
+}
+@media (max-width: 359px) {
+  .topnav { justify-content: center; }
+  .navlinks { margin-left: 0; }
+  .navlinks a { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; } }

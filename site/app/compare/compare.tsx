@@ -8,7 +8,7 @@ import { readMode } from "../../src/modes";
 import { costNote, names, pillarClass } from "../../src/labels";
 import { Configuration } from "../../components/configuration";
 import { ModeToggle } from "../../components/mode-toggle";
-import { CornerMarks, Hint, RefusalRatio, Spend, percent, peers, pp, standing, tile } from "../../components/scores";
+import { CornerMarks, Hint, InfoHint, RefusalRatio, Spend, percent, peers, pp, standing, tile } from "../../components/scores";
 import { MarkLegend } from "../../components/mark-legend";
 import { defensiveBullets, refusalBullets, sentences } from "../../src/refusals";
 import { TooltipProvider } from "../../components/ui/tooltip";
@@ -86,9 +86,12 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
             return <button type="button" key={pillar} className={`compare-chip ${pillarClass(pillar)}`} aria-pressed={on} disabled={on && active.length === 1}
               onClick={() => updateQuery({ ...pinPick, ...togglePillar(pillar, active, available) })}>{names[pillar]}{on && <Check aria-hidden="true" />}</button>;
           })}</div>
-          <Hint text={sharedWhy}><button type="button" role="switch" aria-checked={query.get("shared") === "1"} className="security-switch"
-            onClick={() => updateQuery({ ...pinPick, shared: query.get("shared") === "1" ? null : "1" })}>
-            <span className="security-switch-track" aria-hidden="true"><span /></span>Shared non-refused tasks</button></Hint>
+          <div className="compare-shared-control">
+            <Hint text={sharedWhy}><button type="button" role="switch" aria-checked={query.get("shared") === "1"} className="security-switch"
+              onClick={() => updateQuery({ ...pinPick, shared: query.get("shared") === "1" ? null : "1" })}>
+              <span className="security-switch-track" aria-hidden="true"><span /></span>Shared non-refused tasks</button></Hint>
+            <InfoHint label="Shared non-refused tasks" text={sharedWhy} />
+          </div>
         </div>}
         <div className="compare-railhead"><b>Models</b><small role="status">{chosen.length}/{maxPicks} selected</small></div>
         <div className="compare-checks">{ranked.map((key) => {
