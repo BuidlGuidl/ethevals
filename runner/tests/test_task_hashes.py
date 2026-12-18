@@ -30,20 +30,19 @@ def test_display_metadata_and_check_tags_leave_all_three_hashes_unchanged(tmp_pa
     assert (changed["instruction_hash"], changed["checks_hash"]) == (before["instruction_hash"], before["checks_hash"])
 
 
-def test_moving_a_build_to_security_keeps_the_legacy_trial(tmp_path):
+def test_regrouping_a_task_keeps_the_legacy_trial(tmp_path):
+    # An older row names the task by its pillar folder; a new pillar, topic, and stack keep the trial.
     config = load_job(job_config(tmp_path, "free"))
     task = task_folder(tmp_path, pillar="build")
     row, = plan([task], config, [], n_attempts=1)["missing"]
     row.update(schema_version=8, task_id="build/question", status="passed")
     path = tmp_path / "rows.jsonl"
     write_rows(path, [row])
-    moved = tmp_path / "tasks/security/question"
-    moved.parent.mkdir()
-    task.rename(moved)
-    settings = moved / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "security"\narea = "Audits"'))
+    settings = task / "task.toml"
+    settings.write_text(settings.read_text().replace('pillar = "build"\ntopic = "tokens"',
+                                                     'pillar = "security"\ntopic = "bridges"\nstack = ["contracts"]'))
     saved = previous_rows(tmp_path, path)
-    report = plan([moved], config, saved, n_attempts=1)
+    report = plan([task], config, saved, n_attempts=1)
     write_rows(path, saved)
     assert json.loads(path.read_text()) == row
     assert [identity[0] for identity in report["selected"]] == ["question"]
@@ -86,25 +85,33 @@ def test_changes_outside_the_agent_and_checks_keep_finished_trials(tmp_path, fil
 @pytest.mark.parametrize("filename", ["instruction.md", "environment/Dockerfile", "unknown-input.txt"])
 def test_agent_changes_rerun_every_mode(tmp_path, filename):
     config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
-    config.modes = ["vanilla", "internet", "skills"]
-    config.agents["local"].modes = ["internet", "skills"]
-    config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["vanilla"]})
+    config.modes = ["model-only", "agent", "skills"]
+    config.agents["local"].modes = ["agent", "skills"]
+    config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["model-only"]})
     declaration = task / "task.toml"
-    declaration.write_text(declaration.read_text().replace('["internet"]', '["vanilla", "internet", "skills"]'))
+    declaration.write_text(declaration.read_text().replace('["agent"]', '["model-only", "agent", "skills"]'))
     previous = [{**row, "status": "passed"} for row in plan([task], config, [], n_attempts=1)["missing"]]
     file = task / filename
     file.write_text((file.read_text() if file.exists() else "") + "Changed.\n")
     assert [(row["mode"], row["trial"], row["retry"]) for row in plan([task], config, previous, n_attempts=1)["missing"]] == [
-        ("internet", 1, 0), ("skills", 1, 0), ("vanilla", 1, 0)]
+        ("agent", 1, 0), ("skills", 1, 0), ("model-only", 1, 0)]
 
 
-def test_switch_over_uses_the_historical_folder_and_can_repeat_after_check_edits(tmp_path):
+# Tasks sit flat at tasks/<slug>; older commits kept them under a pillar folder.
+@pytest.mark.parametrize("folder", ["tasks/question", "tasks/build/question"])
+def test_switch_over_uses_the_historical_folder_and_can_repeat_after_check_edits(tmp_path, folder):
     task = task_folder(tmp_path)
+    entry = task_entry(task)
+    saved = tmp_path / folder
+    if saved != task:
+        saved.parent.mkdir()
+        task.rename(saved)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", "tasks"], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.org",
                     "commit", "-qm", "Save the task"], check=True)
-    entry = task_entry(task)
+    if saved != task:
+        saved.rename(task)
     row = {"schema_version": 8, "task_id": entry["id"], "task_hash": entry["hash"], "status": "failed", "judge": None}
     (task / "tests/test.sh").write_text("Changed checks.\n")
     stamped, = stamp_rows([row], tmp_path)

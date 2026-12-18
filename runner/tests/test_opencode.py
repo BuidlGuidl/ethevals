@@ -77,7 +77,7 @@ def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeyp
     from harbor.models.trial.config import EnvironmentConfig
     from harbor.models.trial.paths import TrialPaths
 
-    task = Task(Path(__file__).parent / "fixtures/harbor/concepts/question")
+    task = Task(Path(__file__).parent / "fixtures/harbor/question")
     paths = TrialPaths(tmp_path / "trial")
     paths.mkdir()
     environment = EnvironmentFactory.create_environment_from_config(

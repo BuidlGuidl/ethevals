@@ -1,0 +1,19 @@
+schema_version = "1.3"
+artifacts = ["/logs/agent/trajectory.json"]
+
+[task]
+name = "buidlguidl/evm-try-catch-empty-return"
+description = "Check whether return-data decoding outside catch lets an EOA notification hook block liquidation."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "security", "audits", "evm"]
+
+[metadata]
+topic = "solidity-evm"
+modes = ["model-only"]
+
+[verifier]
+environment_mode = "separate"
+
+[environment]
+cpus = 1
+memory_mb = 1024

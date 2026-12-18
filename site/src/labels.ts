@@ -1,13 +1,20 @@
-import type { Agent, Layer, Mode, Pillar } from "./board";
+import type { Agent, Mode, Pillar, Stack, Topic } from "./board";
 
-export const names: Record<Pillar, string> = { concepts: "Concepts", build: "Build", act: "Act", security: "Security" };
-export const layerNames: Record<Layer, string> = { contracts: "Contracts", frontend: "Frontend", backend: "Backend" };
-export const modeHints: Record<Mode, string> = {
-  internet: "Measures how agents do Ethereum work with web access, the way developers use them",
-  skills: "Measures whether giving agents skills makes them better at Ethereum work",
-  vanilla: "Measures what the model learned in training, with no web or tools",
+export const names: Record<Pillar, string> = { build: "Build", act: "Act", security: "Security", questions: "Questions" };
+// Questions reuse the old Concepts color.
+export const pillarClass = (pillar: Pillar) => `pillar-${pillar === "questions" ? "concepts" : pillar}`;
+export const topicNames: Record<Topic, string> = {
+  swaps: "Swaps", lending: "Lending", vaults: "Vaults", tokens: "Tokens", governance: "Governance",
+  "accounts-wallets": "Accounts & Wallets", signatures: "Signatures", bridges: "Bridges",
+  "solidity-evm": "Solidity & EVM", "privacy-attestation": "Privacy & Attestation", agents: "Agents",
 };
-export const modeNames: Record<Mode, string> = { internet: "Internet", skills: "Internet + Skills", vanilla: "Model only" };
+export const stackNames: Record<Stack, string> = { contracts: "Contracts", frontend: "Frontend", backend: "Backend", scripts: "Scripts" };
+export const modeHints: Record<Mode, string> = {
+  agent: "Measures how coding agents do Ethereum work with a shell, files, and the web",
+  skills: "Measures whether giving agents skills makes them better at Ethereum work",
+  "model-only": "Measures what the model learned in training, with one API call and no tools",
+};
+export const modeNames: Record<Mode, string> = { agent: "Agent", skills: "Agent + Skills", "model-only": "Model only" };
 
 const programs = new Map([
   ["claude-code", { label: "Claude Code", logo: "claude-code" }],

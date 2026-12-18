@@ -18,7 +18,7 @@ CODE_CHECKS = {
 
 def page_driver(tmp_path, monkeypatch, task):
     tests, output, home, code = (tmp_path / name for name in ('tests', 'output', 'home', 'code'))
-    shutil.copytree(ROOT / 'tasks/build' / task / 'tests', tests)
+    shutil.copytree(ROOT / 'tasks' / task / 'tests', tests)
     # test.sh stops Linux agent processes before this driver; the host unit check starts after that step.
     (tests / 'stop-agent.py').unlink()
     # This driver reads only the check names. Transaction logic has its own Node tests and image dependencies.
@@ -151,5 +151,5 @@ def test_only_a_saved_output_regrade_skips_the_live_page_path_and_both_give_the_
         assert [call['output'] for call in replayed] == [output / 'reward.json']
     assert 'ETH_RPC_URL' not in module.os.environ
     settings = json.loads((approval_home / '.claude/settings.json').read_text())
-    assert settings == json.loads((ROOT / 'tasks/build/swap-page/tests/approval-settings.json').read_text())
+    assert settings == json.loads((ROOT / 'tasks/swap-page/tests/approval-settings.json').read_text())
     assert {'Bash', 'WebFetch', 'WebSearch', 'Read(//judge/**)', 'Read(//workspace/**)'} <= set(settings['permissions']['deny'])

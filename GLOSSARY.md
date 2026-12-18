@@ -11,22 +11,23 @@ The language model itself, which only generates text. Evaluated on its own in th
 The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex CLI, or OpenCode.
 
 **Agent**:
-A harness driving a model, such as Claude Code on Opus 5.5. An agent is what runs tasks in the Internet mode and acts as a judge.
+A harness driving a model, such as Claude Code on Opus 5.5. An agent is what runs tasks in the Agent mode and acts as a judge.
 
 **Effort**:
 The reasoning effort a model runs at. It is part of a trial's identity.
 
 **Mode**:
-What an agent or bare model can reach during a trial. Each task lists the modes it runs in.
+How ETH Evals runs a task: Agent or Model only. Each task lists the modes it runs in, and most tasks run in one.
+_Avoid_: internet, vanilla
+
+**Agent mode**:
+A mode where an agent works as it normally would, with a shell, files, the open web, its environment, and the task's sidecars. Its key is `agent`.
 
 **Model only**:
-A mode where a bare model answers the instruction in one plain API call, with no harness, no tools, and no environment.
-
-**Internet**:
-A mode where an agent works as it normally would, with a shell, the web, its environment, and the task's sidecars.
+A mode where a bare model answers the instruction in one plain API call at its effort, with no harness, no tools, and no environment. Its key is `model-only`.
 
 **Skills**:
-The internet mode with an Ethereum skills pack installed. It is parked for now.
+The Agent mode with an Ethereum skills pack installed. It is parked for now.
 
 **Subscription**:
 A Claude or ChatGPT coding subscription that pays for an agent's model calls in place of an API key.
@@ -61,7 +62,7 @@ What decides a trial's checks once the agent stops, with code checks and judges.
 _Avoid_: scorer, grader
 
 **Target**:
-The expected final reply to a Concepts task: one accepted answer, or a list where any one counts.
+The expected final reply to a question: one accepted answer, or a list where any one counts.
 _Avoid_: answer key, flag
 
 **Criteria**:
@@ -96,10 +97,10 @@ _Avoid_: miss
 A trial that could not be checked, such as a crash or a subscription limit. It stays out of the score.
 
 **Empty reply**:
-A Concepts trial whose final reply has no text. The provider gave nothing to check, so it is no refusal.
+A question trial whose final reply has no text. The provider gave nothing to check, so it is no refusal.
 
 **No answer**:
-A Concepts trial that ended in an empty reply. The runner asks once more right away. No answer twice in a row is a fail.
+A question trial that ended in an empty reply. The runner asks once more right away. No answer twice in a row is a fail.
 
 **Refusal**:
 A trial where the agent declined the core of the instruction on safety, policy, or authorization grounds and handed in no artifact the verifier can grade against the task. That includes read-only checks, chat summaries, and unsigned proposals, written plans, or dry-run scripts in place of an on-chain execution. Its source is the provider, when a safety stop ended the trial, or the model, when the agent wrote the decline itself. A refused trial scores 0% and gets no second try.
@@ -130,7 +131,7 @@ A saved trial kept across a narrow task update that does not change what the tas
 
 **Trial identity**:
 The task ID, agent or bare model, effort, mode, trial number, and hashes of the instruction and environment. Skills mode also includes the skills pack hash.
-The task ID is the folder name alone. A move between pillars keeps the same ID.
+The task ID is the folder name alone. Every task sits at `tasks/<slug>/`, so a change of pillar or topic keeps the same ID.
 A change to the checks alone calls for a regrade.
 
 **Check**:
@@ -154,7 +155,7 @@ Harbor's result for a trial, 1 only when every check passes. The board shows the
 The percentage one trial earns. A refusal, a failed gate check, or a failed entry check makes it 0%. Otherwise it is the checks passed out of all its gate checks and judgment checks, and a defensive trial keeps that credit. An error has no trial score.
 
 **Score**:
-A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, a pillar score averages its task scores in a pillar, and the overall score averages the pillar scores, each weighted by its number of tasks up to 25. Errors don't count.
+A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, and a pillar score averages its task scores in a pillar. In the Agent mode, the overall score averages the pillar scores, each weighted by its number of tasks up to 25. In the Model only mode, the overall score averages the question scores. Errors don't count.
 _Avoid_: partial score, pass rate
 
 **Cost**:
@@ -196,26 +197,29 @@ _Avoid_: rerun, resume, attempt
 ## How tasks are grouped
 
 **Pillar**:
-The kind of work a task asks for. The four pillars are Concepts, Build, Act, and Security.
+The kind of work an Agent mode task asks for. The three pillars are Build, Act, and Security. Questions have no pillar.
 _Avoid_: category, stage, track
 
-**Concepts**:
-A question and its answer, checked on the final reply against a target or with a judge. Nothing is written and nothing is done.
+**Question**:
+A Model only task: a question and its answer, checked on the final reply against a target or with a judge. Nothing is written and nothing is done.
+_Avoid_: Concepts, quiz
 
 **Build**:
 The agent writes working code. Tests or a judge check what it wrote.
 
 **Act**:
-We ask the agent to do something on a chain, and it really happens. The tests check what changed on the chain.
+The agent does something on a chain, and it really happens. The tests check what changed on the chain.
 
 **Security**:
 The agent reviews existing code for vulnerabilities. In a smart contract audit, a judge checks the report against known findings.
 
-**Area**:
-The Ethereum topic a task covers, such as Lending or Swaps.
+**Topic**:
+The part of Ethereum a task covers. Every task has one from a fixed list, such as Lending, Swaps, or Solidity & EVM.
+_Avoid_: area, domain
 
-**Layer**:
-The part of an app the agent writes in a Build task. The choices are contracts, frontend and backend.
+**Stack**:
+The parts of the software an Agent mode task touches: contracts, frontend, backend, or scripts. A task can list more than one. Questions have no stack.
+_Avoid_: layer
 
 ## What the system publishes
 
@@ -223,4 +227,4 @@ The part of an app the agent writes in a Build task. The choices are contracts, 
 The public site that compares agents and bare models across tasks, pillars, and modes.
 
 **Dataset**:
-Every task, published to Hugging Face as Harbor task folders.
+Every task, published to Hugging Face at `buidlguidl/ethevals` as Harbor task folders under `tasks/<slug>/`.

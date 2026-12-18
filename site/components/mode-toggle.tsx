@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 // Each tab draws its own border: solid when live, dashed when coming soon.
 const edge = "border border-border-strong";
 
-function UpcomingMode({ value }: { value: "skills" | "vanilla" }) {
+function UpcomingMode({ value }: { value: "skills" | "model-only" }) {
   const [open, setOpen] = useState(false);
   const disabled = !isLiveMode(value);
   const button = <ToggleGroupItem value={value} disabled={disabled} className={disabled ? "disabled:pointer-events-none" : edge}>{modeNames[value]}</ToggleGroupItem>;
@@ -26,12 +26,12 @@ export function ModeToggle({ mode, onChange, label = "Which results" }: { mode: 
   const change = (value: string) => { if (isLiveMode(value)) onChange(value); };
   return <div className="mode-toggle" role="group" aria-label={label}>
     <ToggleGroup type="single" value={mode} onValueChange={change} className="border-0 [&>*+*]:-ml-px" aria-label="Agent modes">
-      <ToggleGroupItem value="internet" className={edge}>{modeNames.internet}</ToggleGroupItem>
+      <ToggleGroupItem value="agent" className={edge}>{modeNames.agent}</ToggleGroupItem>
       <UpcomingMode value="skills" />
     </ToggleGroup>
     <span className="mode-separator" aria-hidden="true" />
     <ToggleGroup type="single" value={mode} onValueChange={change} className="border-0" aria-label="Bare model mode">
-      <UpcomingMode value="vanilla" />
+      <UpcomingMode value="model-only" />
     </ToggleGroup>
   </div>;
 }

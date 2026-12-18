@@ -1,7 +1,9 @@
 ---
-status: accepted, amended by ADR-0011
+status: accepted, amended by ADR-0011, ADR-0052 and ADR-0053
 ---
 
+[ADR 0052](0052-v2-evaluation-modes.md) renames the internet mode to `agent` and the vanilla mode to `model-only`.
+[ADR 0053](0053-v2-task-taxonomy-and-flat-layout.md) moves the dataset from `buidlguidl/ethevals-test` to `buidlguidl/ethevals`.
 [ADR 0042](0042-limit-each-subscription-with-its-own-trial-ci-job.md) replaces the rule below that each subscription runs one trial at a time on CI.
 
 # Run tasks on Harbor
@@ -43,7 +45,7 @@ We switched for four reasons:
   Any other tool can write the same records.
 - **Where the verifier runs.** Tasks without a chain use Harbor's separate verifier. Tasks with a chain run the verifier in the agent's container, because a separate verifier starts after the chain has stopped and only sees copied files.
 - **Criteria replace rubrics.** RewardKit's judge answers each criteria question as its own check. The judge is Opus 5.5, paid by API key. It reads the trajectory and the files the task lists, and every result records which judge ran.
-- **Modes.** The vanilla mode runs through our own Harbor agent, which makes one plain API call with no tools. The internet mode is the agent as it ships. The skills mode adds the repo's skills pack.
+- **Modes.** The `model-only` mode runs through our own Harbor agent, which makes one plain API call with no tools. The `agent` mode is the agent as it ships. The skills mode adds the repo's skills pack.
 - **The agent must not know it's tested.** Lint rejects eval words in the instruction and in the files the agent can see, as ADR 0008 did.
 
 ## Running
@@ -52,7 +54,7 @@ We switched for four reasons:
 - **Billing:**
   - Claude Code runs on BuidlGuidl's Claude subscription, and Codex on BuidlGuidl's ChatGPT subscription, locally and on CI. The Codex login is rotated weekly.
   - OpenCode runs Kimi and GLM on OpenRouter keys.
-  - The judge and the vanilla agent use API keys.
+  - The judge and the Model only agent use API keys.
   - On CI, each subscription runs one trial at a time.
 - **Cost.** Every trial records the API-price cost of its model calls, whether a subscription or an API key paid, and the result records which one paid. The board shows that cost for every trial.
 - **The budget gate stays.** A paid run plans only the missing trials, and API-key spend has to fit the budget before anything starts.
@@ -67,7 +69,7 @@ We switched for four reasons:
 
 ## Publishing
 
-- **Every push to `main` uploads the task folders to `buidlguidl/ethevals-test`,** along with a `registry.json` and an `eval.yaml` that names `evaluation_framework: harbor`. The dataset card carries the `rl-environment` and `harbor` tags.
+- **Every push to `main` uploads the task folders to `buidlguidl/ethevals`,** along with a `registry.json` and an `eval.yaml` that names `evaluation_framework: harbor`. The dataset card carries the `rl-environment` and `harbor` tags.
 - **The folders run with a plain `harbor run --repo`** and no ETH Evals code, because the images are prebuilt on ghcr.
 - **No canary string.** We want models to train on the public tasks, and measuring stays the main purpose. The cost: a model trained on our tasks can score from memory, and the board can't tell. A held-out set is the fix if that happens.
 

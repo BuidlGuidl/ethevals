@@ -1,17 +1,16 @@
-import { pillars } from "../../src/board";
+import { agentPillars } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
 import { names } from "../../src/labels";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
 const scope = {
-  concepts: "Concepts tasks ask questions about Ethereum. A bare model or an agent answers, and the verifier checks the reply.",
   build: "The agent writes contracts, pages, or apps, and the tests run what it wrote.",
   act: "The agent acts on a chain. It sends transactions, or writes a script that sends them, and the tests check what changed.",
   security: "The agent reviews code and writes a report. The verifier checks which known bugs it found and explained.",
 };
 const evalFiles = [
-  ["├──", "task.toml", "settings, description, and modes"],
+  ["├──", "task.toml", "settings, description, mode, pillar, and topic"],
   ["├──", "instruction.md", "the instruction the agent receives"],
   ["├──", "environment/", ""],
   ["│   ├──", "Dockerfile", "the agent's tools and starting files"],
@@ -24,22 +23,23 @@ const evalFiles = [
 
 export default function Page() {
   return <main id="main" className="page how-page">
-    <header className="how-hero"><h1>Automated, open tasks for AI on Ethereum</h1><p className="lead">Experts add tasks by pull request. After review, an automated pipeline runs them on every agent and model, checks each trial, and publishes the results with their full trajectories.</p></header>
+    <header className="how-hero"><h1>Automated, open tasks for AI on Ethereum</h1><p className="lead">Experts add tasks by pull request. After review, an automated pipeline runs each task in its declared mode, checks each trial, and publishes the results with their full trajectories.</p></header>
     <section id="hw-pipe" className="how-section"><div className="how-head"><p className="eyebrow">The pipeline</p><h2>One pull request starts everything</h2>
       <p>A new model is one line of config, so it can be tested the day it launches. New tasks run after merge. Instruction or environment changes rerun trials; check changes regrade saved work when possible.</p></div>
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
-    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2></div>
-      <ol className="pillars-grid">{pillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
+    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Three pillars</h2>
+      <p>Agent tasks sit in three pillars. Model only questions ask what a bare model knows about Ethereum, and the verifier checks the reply.</p></div>
+      <ol className="pillars-grid">{agentPillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
       <div className="how-modes"><h3>Three ways to run a task</h3>
         <div className="modes-grid"><article className="model-only"><p className="eyebrow">Model only</p><h3>What does the model know?</h3><p>The bare model answers in one API call, with no tools or web.</p></article>
-          <article><p className="eyebrow">Internet</p><h3>Can an agent do the work?</h3><p>A coding agent with a shell, the web, and its own chain when the task needs one.</p></article>
-          <article><p className="eyebrow">Internet + Skills</p><h3>Do Ethereum&apos;s own guides help?</h3><p>The same agent, plus a pack of <a href="https://ethskills.com">ethskills</a> guides. The difference between the two is the skill lift.</p></article></div>
+          <article><p className="eyebrow">Agent</p><h3>Can an agent do the work?</h3><p>A coding agent with a shell, the web, and its own chain when the task needs one.</p></article>
+          <article><p className="eyebrow">Agent + Skills</p><h3>Do Ethereum&apos;s own guides help?</h3><p>Coming soon. The same agent, plus a pack of <a href="https://ethskills.com">ethskills</a> guides. The difference between the two is the skill lift.</p></article></div>
       </div>
     </section>
     <section id="hw-eval" className="how-section"><div className="how-head"><p className="eyebrow">Inside a task</p><h2>A task is a folder</h2>
       <p>Each Harbor task declares its instruction, environment, verifier, and solution.</p></div>
-      <div className="eval-tree" aria-label="Task folder contents"><div className="eval-tree-root">tasks/&lt;pillar&gt;/&lt;name&gt;/</div>
+      <div className="eval-tree" aria-label="Task folder contents"><div className="eval-tree-root">tasks/&lt;name&gt;/</div>
         <ul>{evalFiles.map(([branch, name, comment]) => <li key={name} className={[
           branch.startsWith("│") ? "eval-tree-child" : "",
           branch.startsWith("│") && branch.includes("└") ? "eval-tree-child-last" : "",

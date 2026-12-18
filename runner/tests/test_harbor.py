@@ -9,11 +9,11 @@ from support import cli, in_process, task_folder
 
 @pytest.fixture
 def harbor_task(tmp_path):
-    task = tmp_path / "concepts/question"
+    task = tmp_path / "question"
     (task / "environment").mkdir(parents=True)
     (task / "tests").mkdir()
     (task / "solution").mkdir()
-    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\npillar = "concepts"\n')
+    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n')
     (task / "instruction.md").write_text("What is the unit?\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
@@ -33,7 +33,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
         package.pop(field)
     else:
         package[field] = value
-    settings.write_text('schema_version = "1.3"\n[metadata]\npillar = "concepts"\n[task]\n' + "".join(
+    settings.write_text('schema_version = "1.3"\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n[task]\n' + "".join(
         f"{key} = {json.dumps(item)}\n" for key, item in package.items()))
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])
@@ -43,7 +43,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
 def test_task_lint_requires_a_package_table(harbor_task):
     from ethevals.cli import main
 
-    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\npillar = "concepts"\n')
+    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n')
 
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])
@@ -155,7 +155,7 @@ def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_task
         (directory / "instruction.md").write_text("Name a unit.\n")
     resources = task("resources", extra="\n[verifier.environment]\nmemory_mb = 4096\n")
     tasks = [task("small"), chain, verifier, steps, resources, task("large", memory=4096), task("cpu", cpus=2),
-             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/concepts/question"]
+             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/question"]
     batches = stub_free_check_jobs(monkeypatch)
     if concurrency is None:
         monkeypatch.delenv("ETHEVALS_FREE_CONCURRENCY", raising=False)
@@ -277,7 +277,7 @@ def test_task_lint_accepts_an_external_bridge(harbor_task):
 def test_task_lint_accepts_all_real_tasks(capsys):
     from ethevals.cli import main
 
-    paths = sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/*/task.toml"))
+    paths = sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/task.toml"))
     assert main(["lint", "--tasks", *(str(path.parent) for path in paths)]) == 0
     assert capsys.readouterr().out == "".join(f"{path.parent}: lint passed\n" for path in paths)
 
@@ -286,7 +286,7 @@ def test_every_real_task_readme_quotes_its_instruction_and_names_every_check():
     import re
     from ethevals.harbor_tasks import task_judges
 
-    for path in sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/*/task.toml")):
+    for path in sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/task.toml")):
         task = path.parent
         readme = (task / "README.md").read_text()
         sections = re.findall(r"^## (.+)$", readme, re.MULTILINE)
@@ -344,19 +344,6 @@ def test_task_cannot_declare_the_default_judge_key(harbor_task, capsys):
         main(["lint", "--tasks", str(harbor_task)])
     assert error.value.code == 2
     assert "ANTHROPIC_API_KEY is a job credential" in capsys.readouterr().err
-
-
-def test_task_lint_requires_the_declared_pillar_to_match_the_folder(tmp_path):
-    from ethevals.cli import main
-
-    task = task_folder(tmp_path)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "build"'))
-    with pytest.raises(SystemExit) as error:
-        main(["lint", "--tasks", str(task)])
-    assert error.value.code == 2
-    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "concepts"'))
-    assert main(["lint", "--tasks", str(task)]) == 0
 
 
 @pytest.mark.parametrize("build", [

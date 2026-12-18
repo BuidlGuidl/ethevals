@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 from support import cli, in_process, job_config, recorded_trial, task_folder
@@ -9,7 +10,7 @@ def test_catalog_hashes_every_real_task_with_harbors_package_digest(tmp_path):
     from harbor.publisher.packager import Packager
     from ethevals.jobs import write_catalog
 
-    paths = sorted(path.parent for path in (Path(__file__).resolve().parents[2] / "tasks").glob("*/*/task.toml"))
+    paths = sorted(path.parent for path in (Path(__file__).resolve().parents[2] / "tasks").glob("*/task.toml"))
     write_catalog(paths, tmp_path)
     entries = json.loads((tmp_path / "catalog.json").read_text())["tasks"]
     assert len(entries) == len(paths)
@@ -27,17 +28,15 @@ def test_catalog_lists_the_jobs_model_names(tmp_path):
     assert catalog["n_attempts"] == load_job().n_attempts
 
 
-@pytest.mark.parametrize("pillar", ["audit", "transactions", "building"])
-def test_catalog_refuses_removed_pillars(tmp_path, pillar):
+@pytest.mark.parametrize("parent", ["act", "swaps"])
+def test_catalog_refuses_a_nested_task_folder(tmp_path, parent):
     task = task_folder(tmp_path)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', f'pillar = "{pillar}"'))
-    renamed = task.parent.parent / pillar / task.name
-    renamed.parent.mkdir()
-    task.rename(renamed)
-    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", renamed, "--output", tmp_path / "catalog")
+    nested = task.parent / parent / task.name
+    nested.parent.mkdir()
+    task.rename(nested)
+    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", nested, "--output", tmp_path / "catalog")
     assert result.returncode == 2
-    assert "the task folder must sit under concepts, build, act or security" in result.stderr
+    assert "tasks sit flat under tasks/<slug>/" in result.stderr
 
 
 def test_row_builder_refuses_a_saved_trial_with_a_different_lock_digest(tmp_path):
@@ -78,9 +77,9 @@ def test_board_job_uses_harbor_timeouts_without_overrides(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize("record,mode,compose,saved_work,recorded", [
-    (True, "internet", False, False, True), (False, "internet", False, False, False),
-    (True, "internet", True, False, False), (True, "vanilla", False, False, False),
-    (True, "internet", False, True, False)])
+    (True, "agent", False, False, True), (False, "agent", False, False, False),
+    (True, "agent", True, False, False), (True, "model-only", False, False, False),
+    (True, "agent", False, True, False)])
 def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, record, mode, compose, saved_work,
                                                          recorded):
     # Harbor refuses to start a Compose environment with recording on; a Model only trial and a saved-work regrade
@@ -90,11 +89,9 @@ def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, 
     from ethevals.job_config import load_job
     from ethevals.jobs import budget_check, plan, run
 
-    config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
+    config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path, modes=[mode])
     config.record = record
     config.modes = config.agents["local"].modes = [mode]
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('modes = ["internet"]', f'modes = ["{mode}"]'))
     if compose:
         (task / "environment/docker-compose.yaml").write_text("services:\n  main: {}\n")
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
@@ -165,18 +162,18 @@ def test_plan_reserves_no_agent_spend_for_a_subscription_but_run_requires_budget
     assert not (tmp_path / "out/jobs").exists()
 
 
-def test_vanilla_plans_only_declared_tasks_and_configured_models(tmp_path):
+def test_model_only_plans_only_declared_tasks_and_configured_models(tmp_path):
     config, task = job_config(tmp_path, "api_key"), task_folder(tmp_path)
     data = json.loads(config.read_text())
-    data["modes"] = ["vanilla", "internet"]
+    data["modes"] = ["model-only", "agent"]
     data["agents"]["bare"] = {**data["agents"]["local"],
-                              "name": "ethevals.vanilla:VanillaAgent", "modes": ["vanilla"]}
+                              "name": "ethevals.model_only:ModelOnlyAgent", "modes": ["model-only"]}
     config.write_text(json.dumps(data))
-    quiz = tmp_path / "tasks/concepts/quiz"
+    quiz = tmp_path / "tasks/quiz"
     import shutil
     shutil.copytree(task, quiz)
     settings = quiz / "task.toml"
-    settings.write_text(settings.read_text().replace('["internet"]', '["vanilla", "internet"]')
+    settings.write_text(settings.read_text().replace('["agent"]', '["model-only", "agent"]')
                         .replace('buidlguidl/question', 'buidlguidl/quiz'))
     args = ["--config", config, "--tasks", task, quiz, "--n-attempts", 1,
             "--output", tmp_path / "out", "--rows", tmp_path / "none"]
@@ -185,11 +182,11 @@ def test_vanilla_plans_only_declared_tasks_and_configured_models(tmp_path):
     report = json.loads(result.stdout)
     assert [(row["task_id"], row["agent_key"], row["mode"], row["model"])
             for row in report["missing"]] == [
-        ("question", "local", "internet", "local/model"),
-        ("quiz", "local", "internet", "local/model"),
-        ("quiz", "bare", "vanilla", "local/model")]
+        ("question", "local", "agent", "local/model"),
+        ("quiz", "local", "agent", "local/model"),
+        ("quiz", "bare", "model-only", "local/model")]
     assert report["worst_case_usd"] == 18
-    selected = in_process("-m", "ethevals.cli", "plan", *args, "--agents", "bare", "--modes", "vanilla")
+    selected = in_process("-m", "ethevals.cli", "plan", *args, "--agents", "bare", "--modes", "model-only")
     assert selected.returncode == 0, selected.stderr
     assert [(row["task_id"], row["paid_by"]) for row in json.loads(selected.stdout)["missing"]] == [
         ("quiz", "api_key")]
@@ -231,11 +228,11 @@ def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
     from ethevals.jobs import budget_check, plan, run
 
     config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
-    config.modes = ["vanilla", "internet", "skills"]
-    config.agents["local"].modes = ["internet", "skills"]
-    config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["vanilla"]})
+    config.modes = ["model-only", "agent", "skills"]
+    config.agents["local"].modes = ["agent", "skills"]
+    config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["model-only"]})
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('["internet"]', '["vanilla", "internet", "skills"]'))
+    settings.write_text(settings.read_text().replace('["agent"]', '["model-only", "agent", "skills"]'))
     skill = tmp_path / "skills/units/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nname: units\ndescription: Units.\n---\nOne metre.\n")
@@ -243,7 +240,7 @@ def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
     report = plan([task], config, [], n_attempts=1)
     before = report["missing"]
     assert [(row["mode"], row["skills_hash"] is not None) for row in before] == [
-        ("internet", False), ("skills", True), ("vanilla", False)]
+        ("agent", False), ("skills", True), ("model-only", False)]
     previous = [{**row, "status": "passed"} for row in before]
     assert plan([task], config, previous, n_attempts=1)["missing_trials"] == 0
     skill.write_text(skill.read_text().replace("One metre.", "Two metres."))
@@ -349,8 +346,8 @@ def test_recovery_restarts_a_job_interrupted_at_its_first_config_write(tmp_path,
     from ethevals.jobs import budget_check, plan, run
 
     config = load_job(job_config(tmp_path, "free"))
-    task = tmp_path / "concepts/question"
-    shutil.copytree(Path(__file__).parent / "fixtures/harbor/concepts/question", task)
+    task = tmp_path / "question"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
     config.agents["local"].name = "oracle"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
@@ -452,23 +449,23 @@ def test_catalog_contains_only_public_task_fields(tmp_path):
     entry = catalog["tasks"][0]
     assert {key: value for key, value in entry.items() if key not in {
         "hash", "instruction_hash", "environment_hash", "checks_hash"}} == {
-        "id": "question", "pillar": "act", "answer": True, "area": None, "layer": None,
+        "id": "question", "pillar": "act", "answer": True, "topic": "tokens", "stack": None,
         "name": "buidlguidl/question", "description": "Check a reply.",
-        "instruction": "Name a unit.\n", "modes": ["internet"]}
+        "instruction": "Name a unit.\n", "modes": ["agent"]}
     assert entry["hash"] == "sha256:" + Packager.compute_content_hash(task)[0]
 
 
-def build_task_folder(tmp_path, layer):
-    task = task_folder(tmp_path, pillar="build")
+def with_metadata(task, lines):
+    """Replace the task's [metadata] keys, keeping any [metadata.checks] table."""
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "build"', f'pillar = "build"\nlayer = {layer}'))
+    settings.write_text(re.sub(r"\[metadata\]\n(?:[^\[\n].*\n)*", "[metadata]\n" + lines + "\n", settings.read_text()))
     return task
 
 
 @pytest.mark.parametrize("command", ["lint", "export-hf"])
 def test_duplicate_slugs_fail_even_with_distinct_registry_names(tmp_path, command):
     concepts = task_folder(tmp_path)
-    build = task_folder(tmp_path, pillar="build")
+    build = task_folder(tmp_path / "other", pillar="build")
     settings = build / "task.toml"
     settings.write_text(settings.read_text().replace("buidlguidl/question", "buidlguidl/page"))
     output = ["--output", tmp_path / "out"] if command == "export-hf" else []
@@ -477,20 +474,21 @@ def test_duplicate_slugs_fail_even_with_distinct_registry_names(tmp_path, comman
     assert "Duplicate task ID: question" in result.stderr
 
 
-def test_catalog_carries_a_tasks_area_and_build_layer(tmp_path):
-    concepts = task_folder(tmp_path)
-    settings = concepts / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "concepts"\narea = "Tokens"'))
-    build = build_task_folder(tmp_path, '"frontend"')
-    build = build.rename(build.with_name("page"))
-    settings = build / "task.toml"
+def test_catalog_carries_topic_and_stack_and_leaves_a_question_without_a_pillar(tmp_path):
+    question = with_metadata(task_folder(tmp_path, modes=["model-only"]), 'topic = "signatures"\nmodes = ["model-only"]')
+    page = task_folder(tmp_path / "page", pillar="build")
+    page = page.rename(tmp_path / "tasks/page")
+    settings = page / "task.toml"
     settings.write_text(settings.read_text().replace('name = "buidlguidl/question"', 'name = "buidlguidl/page"'))
+    with_metadata(page, 'pillar = "build"\ntopic = "swaps"\nstack = ["contracts", "frontend"]\nmodes = ["agent"]')
     output = tmp_path / "catalog"
-    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", concepts, build, "--output", output)
+    result = in_process("-m", "ethevals.cli", "catalog", "--tasks", question, page, "--output", output)
     assert result.returncode == 0, result.stderr
     entries = json.loads((output / "catalog.json").read_text())["tasks"]
-    assert {entry["id"]: (entry["area"], entry["layer"]) for entry in entries} == {
-        "question": ("Tokens", None), "page": (None, "frontend")}
+    assert {entry["id"]: (entry["pillar"], entry["topic"], entry["stack"], entry["modes"]) for entry in entries} == {
+        "question": (None, "signatures", None, ["model-only"]),
+        "page": ("build", "swaps", ["contracts", "frontend"], ["agent"])}
+    assert not any("area" in entry or "layer" in entry for entry in entries)
 
 
 def test_catalog_carries_check_tags(tmp_path):
@@ -528,26 +526,75 @@ def test_catalog_lists_the_old_instructions_and_environments_a_task_carries_to_i
     assert (entry["carried_instruction_hashes"], entry["carried_environment_hashes"]) == (sorted(old), [old[0]])
 
 
-LAYER = "metadata.layer must be contracts, frontend, or backend, on a build task"
-AREA = "metadata.area must be a nonempty string"
+UNKNOWN_KEYS = "unknown metadata keys"
+MODES = "metadata.modes must list unique modes"
+PILLAR = "an agent task needs metadata.pillar"
+NO_PILLAR = "a model-only question has no metadata.pillar"
+TOPIC = "metadata.topic must be one of"
+STACK = "metadata.stack must list unique values"
+NO_STACK = "a model-only question has no metadata.stack"
 
 
-@pytest.mark.parametrize("pillar,line,message", [
-    pytest.param("build", 'layer = "pages"', LAYER, id="unknown-layer"),
-    pytest.param("build", 'layer = ""', LAYER, id="empty-layer"),
-    pytest.param("build", 'layer = ["contracts"]', LAYER, id="layer-list"),
-    pytest.param("concepts", 'layer = "contracts"', LAYER, id="layer-outside-build"),
-    pytest.param("concepts", 'area = ""', AREA, id="empty-area"),
-    pytest.param("concepts", 'area = "   "', AREA, id="blank-area"),
-    pytest.param("concepts", "area = 42", AREA, id="number-area"),
+@pytest.mark.parametrize("lines,message", [
+    pytest.param('pillar = "act"\ntopic = "swaps"\narea = "Swaps"\nmodes = ["agent"]', UNKNOWN_KEYS, id="legacy-key"),
+    pytest.param('pillar = "act"\ntopic = "swaps"', MODES, id="no-modes"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = []', MODES, id="empty-modes"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["internet"]', MODES, id="old-mode-name"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["agent", "agent"]', MODES, id="repeated-mode"),
+    pytest.param('topic = "swaps"\nmodes = ["agent"]', PILLAR, id="agent-without-pillar"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["model-only"]', NO_PILLAR, id="pillar-on-question"),
+    pytest.param('pillar = "act"\nmodes = ["agent"]', TOPIC, id="no-topic"),
+    pytest.param('pillar = "act"\ntopic = "Swaps"\nmodes = ["agent"]', TOPIC, id="unknown-topic"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nstack = "scripts"\nmodes = ["agent"]', STACK, id="stack-string"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nstack = []\nmodes = ["agent"]', STACK, id="empty-stack"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nstack = ["pages"]\nmodes = ["agent"]', STACK, id="unknown-stack"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nstack = ["scripts", "scripts"]\nmodes = ["agent"]', STACK,
+                 id="repeated-stack"),
+    pytest.param('topic = "swaps"\nstack = ["contracts"]\nmodes = ["model-only"]', NO_STACK, id="stack-on-question"),
 ])
-def test_task_lint_refuses_a_bad_layer_or_area(tmp_path, pillar, line, message):
-    task = task_folder(tmp_path, pillar)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace(f'pillar = "{pillar}"', f'pillar = "{pillar}"\n{line}'))
+def test_task_lint_refuses_bad_metadata(tmp_path, lines, message):
+    task = with_metadata(task_folder(tmp_path), lines)
     result = in_process("-m", "ethevals.cli", "lint", "--tasks", task)
     assert result.returncode == 2
     assert message in result.stderr
+
+
+def test_task_lint_refuses_model_only_without_answer_verifier(tmp_path):
+    task = task_folder(tmp_path, modes=["model-only"])
+    (task / "tests/answer.py").unlink()
+    with_metadata(task, 'topic = "swaps"\nmodes = ["model-only"]\n\n[metadata.checks]\nworks = "gate"')
+    result = in_process("-m", "ethevals.cli", "lint", "--tasks", task)
+    assert result.returncode == 2
+    assert "a model-only task needs tests/answer.py" in result.stderr
+
+
+def test_plan_matches_saved_rows_written_with_legacy_mode_names(tmp_path):
+    from ethevals.job_config import load_job
+    from ethevals.jobs import plan
+    from ethevals.trial_rows import read_rows, write_rows
+
+    agent_task = task_folder(tmp_path / "a", pillar="act", modes=["agent"])
+    swap = agent_task.with_name("swap")
+    agent_task.rename(swap)
+    (swap / "task.toml").write_text((swap / "task.toml").read_text().replace("buidlguidl/question", "buidlguidl/swap"))
+    question_task = task_folder(tmp_path / "q", modes=["model-only"])
+    config = load_job(job_config(tmp_path, "free"))
+    config.modes = ["agent", "model-only"]
+    config.agents["local"].modes = ["agent", "model-only"]
+    initial = plan([swap, question_task], config, [], n_attempts=1)
+    assert len(initial["missing"]) == 2
+    legacy_mode = {"agent": "internet", "model-only": "vanilla"}
+    rows_file = tmp_path / "legacy-rows.jsonl"
+    write_rows(rows_file, [{
+        "schema_version": 8, "task_id": item["task_id"], "task_hash": item["task_hash"],
+        "instruction_hash": item["instruction_hash"], "environment_hash": item["environment_hash"],
+        "checks_hash": item["checks_hash"], "skills_hash": item["skills_hash"],
+        "agent": item["agent"], "model": item["model"], "effort": item["effort"],
+        "mode": legacy_mode[item["mode"]], "trial": item["trial"], "retry": 0, "status": "passed",
+    } for item in initial["missing"]])
+    after = plan([swap, question_task], config, read_rows(rows_file), n_attempts=1)
+    assert after["missing"] == []
+    assert after["selected"] == initial["selected"]
 
 
 @pytest.mark.parametrize("command", ["lint", "catalog", "plan", "export-hf"])
@@ -627,8 +674,8 @@ def test_any_configured_agent_keeps_api_price_cost_when_a_subscription_or_key_pa
     data["agents"]["local"]["kwargs"] = {"delay": 6}
     config.write_text(json.dumps(data))
     fixture = Path(__file__).parent / "fixtures/harbor"
-    task = tmp_path / "concepts/question"
-    shutil.copytree(fixture / "concepts/question", task)
+    task = tmp_path / "question"
+    shutil.copytree(fixture / "question", task)
     settings = task / "task.toml"
     settings.write_text(settings.read_text() + "\n[agent]\ntimeout_sec = 5\n")
     monkeypatch.setenv("PYTHONPATH", str(fixture.resolve()) + os.pathsep + os.environ.get("PYTHONPATH", ""))
@@ -661,15 +708,15 @@ def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, 
 
     fixture = Path(__file__).parent / "fixtures/harbor"
     monkeypatch.syspath_prepend(str(fixture.resolve()))
-    task = tmp_path / "concepts/question"
-    shutil.copytree(fixture / "concepts/question", task)
+    task = tmp_path / "question"
+    shutil.copytree(fixture / "question", task)
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('["internet"]', '["internet", "skills"]'))
+    settings.write_text(settings.read_text().replace('["agent"]', '["agent", "skills"]'))
     if skills_dir:
         with settings.open("a") as file:
             file.write(f'skills_dir = "{skills_dir}"\n')
     config = load_job(job_config(tmp_path, "free"))
-    config.modes = config.agents["local"].modes = ["internet", "skills"]
+    config.modes = config.agents["local"].modes = ["agent", "skills"]
     config.agents["local"].name = "local_agent:SkillsAgent"
     captured = pack_skills()
     report = budget_check(plan([task], config, [], n_attempts=1, skills_pack=captured), 0)
@@ -682,7 +729,7 @@ def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, 
     assert asyncio.run(run(report, config, output, [], skills_pack=captured)) is True
     rows = previous_rows(output, tmp_path / "none")
     assert [(row["mode"], row["status"], row["skills_hash"]) for row in rows] == [
-        ("internet", "passed", None), ("skills", "passed", captured.hash)]
+        ("agent", "passed", None), ("skills", "passed", captured.hash)]
     expected = {name.removeprefix("/skills/"): data.hex() for name, data in captured.files.items()}
     for row in rows:
         trial = Path(row["trajectory_file"]).parent.parent
@@ -709,8 +756,8 @@ def test_agent_trial_records_the_files_its_agent_writes(tmp_path, monkeypatch):
 
     fixture = Path(__file__).parent / "fixtures/harbor"
     monkeypatch.syspath_prepend(str(fixture.resolve()))
-    task = tmp_path / "concepts/question"
-    shutil.copytree(fixture / "concepts/question", task)
+    task = tmp_path / "question"
+    shutil.copytree(fixture / "question", task)
     config = load_job(job_config(tmp_path, "free"))
     config.agents["local"].name = "local_agent:WritingAgent"
     config.record = True
@@ -737,7 +784,7 @@ def test_killed_job_resumes_without_repeating_its_finished_trial(tmp_path):
     data = json.loads(config.read_text())
     data["agents"]["local"]["name"] = "oracle"
     config.write_text(json.dumps(data))
-    task = Path(__file__).parent / "fixtures/harbor/concepts/question"
+    task = Path(__file__).parent / "fixtures/harbor/question"
     output = tmp_path / "out"
     args = [sys.executable, "-m", "ethevals.cli", "run", "--config", str(config),
             "--tasks", str(task), "--output", str(output), "--rows", str(tmp_path / "none"), "--budget", "0"]
@@ -783,7 +830,7 @@ def test_cli_runs_a_real_oracle_and_recovers_rows_without_repeating_finished_tri
     data["agents"]["local"]["name"] = "oracle"
     data["n_attempts"] = 1
     config.write_text(json.dumps(data))
-    task = Path(__file__).parent / "fixtures/harbor/concepts/question"
+    task = Path(__file__).parent / "fixtures/harbor/question"
     output = tmp_path / "out"
     args = ["--config", config, "--tasks", task, "--output", output, "--rows", tmp_path / "absent.jsonl"]
     ran = cli("-m", "ethevals.cli", "run", *args, "--budget", "0")

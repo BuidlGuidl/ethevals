@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { buildBoard, layers, pillars, agentKey, type BoardData, type Eval } from "./board";
+import { buildBoard, agentPillars, modes, stacks, topics, agentKey, type BoardData, type Eval } from "./board";
 import { rowSchema, type Row } from "./rows";
 import { siteRoot } from "./paths";
 import { taskSlug } from "./task-id";
@@ -13,15 +13,15 @@ const catalogSchema = z.object({
   models: z.array(z.string().min(1)),
   n_attempts: z.number().int().positive(),
   tasks: z.array(z.object({
-    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(pillars),
+    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(agentPillars).nullish(),
     instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
     carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
     carried_environment_hashes: z.array(z.string().min(1)).min(1).optional(),
     answer: z.boolean(),
     checks: z.record(z.string().refine((name) => name.trim().length > 0), z.enum(checkKinds)).optional(),
-    area: z.string().trim().min(1).nullish(), layer: z.enum(layers).nullish(),
+    topic: z.enum(topics), stack: z.array(z.enum(stacks)).min(1).nullish(),
     description: z.string().min(1), instruction: z.string().min(1),
-    modes: z.array(z.enum(["vanilla", "internet", "skills"])).min(1),
+    modes: z.array(z.enum(modes)).min(1),
   })),
 });
 
@@ -62,15 +62,12 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
       const row = rowSchema.parse(value);
       // Every row enters the board with a bare slug, including rows from older pillars.
       row.task_id = taskSlug(row.task_id);
-      if (row.mode !== "vanilla" && !row.agent) throw new Error("Agent rows require an agent.");
-      if (row.mode === "vanilla" && row.agent !== null) throw new Error("Vanilla rows cannot have an agent.");
+      if (row.mode !== "model-only" && !row.agent) throw new Error("Agent rows require an agent.");
+      if (row.mode === "model-only" && row.agent !== null) throw new Error("Model only rows cannot have an agent.");
       const evaluation = current.get(row.task_id);
       if (evaluation && evaluation.checks_hash === row.checks_hash) {
         const untagged = Object.keys(row.checks).filter((name) => checkKind(evaluation, name) === undefined);
         if (untagged.length) throw new Error(`Missing check tags for ${row.task_id}: ${untagged.join(", ")}.`);
-      }
-      if (evaluation && carriedHashes(evaluation, row) !== undefined) {
-        if (!evaluation.modes.includes(row.mode)) throw new Error("The task does not declare this mode.");
       }
       const key = JSON.stringify([row.task_id, row.instruction_hash, row.environment_hash, row.checks_hash, row.skills_hash, agentKey(row), row.mode, row.trial]);
       if (identities.has(key)) throw new Error(`Duplicate trial for ${row.task_id}, ${row.model}, trial ${row.trial}.`);
@@ -100,7 +97,9 @@ export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>
   const carried = (row: Row) => carriedHashes(current.get(row.task_id)!, row)!;
   // Trials past the job's n_attempts stay in the data but leave the board.
   const identities = new Set<string>();
+  // A row in a mode the task no longer declares stays in the data but leaves the board.
   return rows.filter((row) => current.has(row.task_id) && carriedHashes(current.get(row.task_id)!, row) !== undefined
+    && current.get(row.task_id)!.modes.includes(row.mode)
     && models.has(row.model)
     && row.trial <= catalog.n_attempts
     && (row.mode !== "skills" || row.skills_hash === catalog.skills_hash))

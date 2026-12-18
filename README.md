@@ -6,7 +6,7 @@
   <a href="docs/add-a-task.md">Add a task</a>
 </h4>
 
-ETH Evals is an open task framework built on [Harbor](https://harborframework.com). It evaluates AI agents and models across four pillars. Concepts tests knowledge, Build tests coding, Act tests onchain work, and Security tests how well agents review code for vulnerabilities.
+ETH Evals is an open task framework built on [Harbor](https://harborframework.com). It runs tasks in two modes. In the Agent mode, agents work across three pillars: Build tests coding, Act tests onchain work, and Security tests how well agents review code for vulnerabilities. In the Model only mode, bare models answer Ethereum questions in one API call.
 
 - **A task is a Harbor folder**: an instruction, an environment, a verifier, and a solution.
 - **New models on launch day**: adding one is a config change.

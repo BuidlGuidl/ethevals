@@ -1,11 +1,11 @@
 {
   "task_id": "concepts/question",
-  "task_hash": "sha256:032ac50b2dc376c1ca37c27abdaf95f56adbc880f34dbd1639c76281545ec57c",
+  "task_hash": "sha256:2592982c985fea12377e09e38cf22c727d63db621290e1cc4df30026f8b01a44",
   "skills_hash": null,
   "agent": "oracle",
   "model": "local/model",
   "effort": "high",
-  "mode": "internet",
+  "mode": "agent",
   "trial": 1,
   "task_path": "/Users/shivbhonde/.t3/worktrees/ethevals/t3-1b793618/runner/tests/fixtures/harbor/question",
   "agent_key": "local",

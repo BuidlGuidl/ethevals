@@ -3,11 +3,19 @@ import { isDefensiveTrial, isRefusedTrial } from "./refusals";
 import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
 export type { Row } from "./rows";
 
-export const pillars = ["concepts", "build", "act", "security"] as const;
+// The pillars of agent work. A model-only question has no pillar.
+export const agentPillars = ["build", "act", "security"] as const;
+export type AgentPillar = (typeof agentPillars)[number];
+// Board groups: the agent pillars, and one group for model-only questions.
+export const pillars = ["build", "act", "security", "questions"] as const;
 export type Pillar = (typeof pillars)[number];
-export type Mode = "vanilla" | "internet" | "skills";
-export const layers = ["contracts", "frontend", "backend"] as const;
-export type Layer = (typeof layers)[number];
+export const modes = ["agent", "skills", "model-only"] as const;
+export type Mode = (typeof modes)[number];
+export const topics = ["swaps", "lending", "vaults", "tokens", "governance", "accounts-wallets", "signatures", "bridges",
+  "solidity-evm", "privacy-attestation", "agents"] as const;
+export type Topic = (typeof topics)[number];
+export const stacks = ["contracts", "frontend", "backend", "scripts"] as const;
+export type Stack = (typeof stacks)[number];
 
 export interface Eval {
   id: string;
@@ -23,9 +31,9 @@ export interface Eval {
   answer: boolean;
   checks?: CheckTags;
   title: string;
-  pillar: Pillar;
-  area?: string | null;
-  layer?: Layer | null;
+  pillar?: AgentPillar | null;
+  topic: Topic;
+  stack?: Stack[] | null;
   description: string;
   instruction: string;
   modes: Mode[];
@@ -142,9 +150,22 @@ export function emptyTrialLabel(cell: EvalCell): string {
   return cell.state === "na" ? "Not applicable" : cell.errors ? `${cell.errors} ${cell.errors === 1 ? "error" : "errors"}. No scored trials.` : "No trials yet";
 }
 
-export function skillLift(skills: number | null, internet: number | null): number | null {
-  return skills === null || internet === null ? null : (skills - internet) * 100;
+export function skillLift(skills: number | null, agent: number | null): number | null {
+  return skills === null || agent === null ? null : (skills - agent) * 100;
 }
+
+// Which board group holds a task in a mode's table: its pillar, or questions in Model only, which has no pillars.
+export function evalGroup(evaluation: Pick<Eval, "pillar">, mode: Mode = "agent"): Pillar {
+  return mode === "model-only" ? "questions" : evaluation.pillar ?? "questions";
+}
+
+// Older links name the questions group concepts.
+export function canonicalPillar(value: unknown): Pillar | undefined {
+  const mapped = value === "concepts" ? "questions" : value;
+  return pillars.find((pillar) => pillar === mapped);
+}
+
+const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["questions"] : agentPillars;
 
 function median(values: (number | null)[]): number | null {
   const sorted = values.filter((value): value is number => value !== null).sort((a, b) => a - b);
@@ -206,7 +227,7 @@ function configurationSummary({ pillars: rows, visible }: Table, key: string): C
   const trials = visible.flatMap((pillar) => rows[pillar].evals.flatMap((entry) => entry.cells[key].trials));
   const scored = trials.filter((trial) => trial.status !== "error");
   const overall = weightedOverall(visible.map((pillar) => ({ score: rows[pillar].cells[key].score, tasks: pillarTasks(rows[pillar], key) })));
-  const scores: ConfigurationSummary["scores"] = { overall, concepts: null, build: null, act: null, security: null };
+  const scores: ConfigurationSummary["scores"] = { overall, build: null, act: null, security: null, questions: null };
   for (const pillar of visible) scores[pillar] = rows[pillar].cells[key].score;
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
@@ -219,7 +240,7 @@ function configurationSummary({ pillars: rows, visible }: Table, key: string): C
 // `attempts` is the job's planned trials per task. Zero leaves planned trials uncounted.
 export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attempts = 0): BoardData {
   const groups = new Map<string, Row[]>();
-  const agents: Record<Mode, Map<string, Agent>> = { internet: new Map(), skills: new Map(), vanilla: new Map() };
+  const agents: Record<Mode, Map<string, Agent>> = { agent: new Map(), skills: new Map(), "model-only": new Map() };
   for (const row of rows) {
     const key = agentKey(row);
     agents[row.mode].set(key, { model: row.model, agent: row.agent, effort: row.effort });
@@ -228,15 +249,16 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     groups.get(group)!.push(row);
   }
   const tables = {} as BoardData["tables"];
-  const configurations = new Map([...agents.internet, ...agents.skills]);
-  for (const mode of ["internet", "skills", "vanilla"] as const) {
-    const columns = [...(mode === "vanilla" ? agents.vanilla : configurations).values()]
+  const configurations = new Map([...agents.agent, ...agents.skills]);
+  for (const mode of modes) {
+    const columns = [...(mode === "model-only" ? agents["model-only"] : configurations).values()]
       .sort((a, b) => agentKey(a).localeCompare(agentKey(b), "en"));
-    const table: Table = { visible: pillars, agents: columns, pillars: {} as Table["pillars"], summaries: {} };
-    // The knowledge table shows declared vanilla tasks. Both table and panel use these rows.
-    const eligible = evaluations.filter((evaluation) => mode !== "vanilla" || evaluation.modes.includes("vanilla"));
+    const table: Table = { visible: visibleGroups(mode), agents: columns, pillars: {} as Table["pillars"], summaries: {} };
+    // Agent tables show the tasks with a pillar. The Model only table shows the tasks that declare it.
+    const eligible = evaluations.filter((evaluation) => mode === "model-only"
+      ? evaluation.modes.includes("model-only") : evaluation.pillar != null);
     for (const pillar of pillars) {
-      const evals = eligible.filter((evaluation) => evaluation.pillar === pillar).map((evaluation) => ({
+      const evals = eligible.filter((evaluation) => evalGroup(evaluation, mode) === pillar).map((evaluation) => ({
         id: evaluation.id,
         cells: Object.fromEntries(columns.map((agent) => {
           const key = agentKey(agent);
@@ -256,7 +278,8 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
   return summarize({
     demo, tables, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
     evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
-      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer, area: evaluation.area,
+      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar ?? null, answer: evaluation.answer,
+      topic: evaluation.topic, stack: evaluation.stack ?? null,
       description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
       ...(evaluation.checks && { checks: evaluation.checks }),
     }])),
@@ -264,26 +287,28 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
 }
 
 export function withoutSecurity(data: BoardData): BoardData {
-  return summarize(data, pillars.filter((pillar) => pillar !== "security"));
+  return summarize(data, ["security"]);
 }
 
-function summarize(data: Omit<BoardData, "lifts">, visible: readonly Pillar[] = pillars): BoardData {
+function summarize(data: Omit<BoardData, "lifts">, hidden: readonly Pillar[] = []): BoardData {
   const tables = { ...data.tables };
-  for (const mode of ["internet", "skills", "vanilla"] as const) {
+  for (const mode of modes) {
+    const visible = visibleGroups(mode).filter((pillar) => !hidden.includes(pillar));
     const table: Table = { ...tables[mode], visible, summaries: {} };
     for (const agent of table.agents) table.summaries[agentKey(agent)] = configurationSummary(table, agentKey(agent));
     tables[mode] = table;
   }
   const lifts: BoardData["lifts"] = {};
-  for (const key of Object.keys(tables.internet.summaries)) {
-    const lift: ConfigurationSummary["scores"] = { overall: null, concepts: null, build: null, act: null, security: null };
+  const { visible } = tables.agent;
+  for (const key of Object.keys(tables.agent.summaries)) {
+    const lift: ConfigurationSummary["scores"] = { overall: null, build: null, act: null, security: null, questions: null };
     for (const pillar of visible) {
-      const internet = tables.internet.pillars[pillar].evals;
+      const agent = tables.agent.pillars[pillar].evals;
       const skills = tables.skills.pillars[pillar].evals;
-      const paired = internet.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
+      const paired = agent.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
       lift[pillar] = meanScore(paired);
     }
-    lift.overall = weightedOverall(visible.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.internet.pillars[pillar], key) })));
+    lift.overall = weightedOverall(visible.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.agent.pillars[pillar], key) })));
     lifts[key] = lift;
   }
   return { ...data, tables, lifts };

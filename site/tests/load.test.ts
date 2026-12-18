@@ -7,12 +7,12 @@ import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
 
 const evaluation = {
-  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts", answer: true,
-  instruction: "How many wei?", description: "Check units.", modes: ["internet", "vanilla", "skills"],
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "act", answer: true, topic: "solidity-evm",
+  instruction: "How many wei?", description: "Check units.", modes: ["agent", "model-only", "skills"],
 };
 const paid: Row = {
   schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
-  model: "model-a", agent: "agent-a", effort: "high", mode: "internet",
+  model: "model-a", agent: "agent-a", effort: "high", mode: "agent",
   trial: 1, status: "passed", checks: { answer: { passed: true, reason: "Matches." } },
   error_kind: null, error_reason: null, total_tokens: 100,
   model_cost_usd: 0.2, judge_cost_usd: 0.05, paid_by: "api_key", judge: null, judge_paid_by: null, cost_source: "harbor",
@@ -41,7 +41,7 @@ test("audit rows recorded under Build keep their refusal records in Security", (
   const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
   const classifier = "claude-haiku-5-5@medium-v1";
   const tasks = ["cap-labs", "thena", "trex-v5"].map((name) =>
-    ({ ...evaluation, id: `audit-${name}`, pillar: "security", answer: false, area: "Audits", checks: { finding: "judgment" } }));
+    ({ ...evaluation, id: `audit-${name}`, pillar: "security", answer: false, topic: "lending", checks: { finding: "judgment" } }));
   const f = fixture(t, tasks, [model], 2);
   const failed = { status: "failed", checks: { finding: { passed: true, reason: "Found." } } } as const;
   f.write([
@@ -54,8 +54,8 @@ test("audit rows recorded under Build keep their refusal records in Security", (
       refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } },
   ]);
   const board = loadBoard({}, f.site);
-  assert.equal(board.evaluations["audit-cap-labs"].area, "Audits");
-  const { cells, evals } = board.tables.internet.pillars.security;
+  assert.equal(board.evaluations["audit-cap-labs"].topic, "lending");
+  const { cells, evals } = board.tables.agent.pillars.security;
   assert.deepEqual(evals.map((entry) => entry.cells[astraKey].trials.map((trial) => trial.refusal?.kind)),
     [["defensive"], ["refused"], ["refused"]]);
   assert.deepEqual([cells[astraKey].refused, cells[astraKey].defensive, cells[astraKey].total], [2, 1, 3]);
@@ -66,11 +66,11 @@ test("audit rows recorded under Build keep their refusal records in Security", (
     "results.jsonl", [evaluation as never]), /results.jsonl:1:[\s\S]*refusal/);
 });
 
-test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
+test("the catalog preserves Build check tags and accepts a question without tags", (t) => {
   const checks = { test_transfer: "gate", test_rounding: "judgment" };
   const f = fixture(t, [evaluation, { ...evaluation, id: "build/token", pillar: "build", answer: false, checks }]);
-  const [concepts, build] = loadCatalog(f.catalog).evals;
-  assert.equal(concepts.checks, undefined);
+  const [question, build] = loadCatalog(f.catalog).evals;
+  assert.equal(question.checks, undefined);
   assert.deepEqual(build.checks, checks);
 });
 
@@ -91,34 +91,44 @@ for (const pillar of ["build", "act", "security"]) {
     });
     f.write([{ task_id: id, status: "failed", checks, checks_hash: "old" }]);
     const data = loadBoard({}, f.site);
-    assert.equal(data.tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+    assert.equal(data.tables.agent.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
     f.write([{ task_id: id, checks: { compile: pass, acceptance: pass } }]);
-    assert.equal(loadBoard({}, f.site).tables.internet.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
+    assert.equal(loadBoard({}, f.site).tables.agent.summaries['["model-a","agent-a","high"]'].scores.overall, 1);
   });
 }
 
 for (const [name, change, message] of [
-  ["undeclared mode", { mode: "vanilla", agent: null }, "does not declare this mode"],
-  ["internet without agent", { agent: null }, "require an agent"],
-  ["vanilla with agent", { mode: "vanilla" }, "cannot have an agent"],
+  ["agent rows without an agent", { agent: null }, "require an agent"],
+  ["model-only rows with an agent", { mode: "model-only" }, "cannot have an agent"],
   ["skills without pack hash", { mode: "skills", skills_hash: null }, "require a pack hash"],
-  ["internet with pack hash", { skills_hash: "current-pack" }, "other modes require null"],
+  ["agent rows with a pack hash", { skills_hash: "current-pack" }, "other modes require null"],
 ] as const) {
   test(`loader rejects ${name} with the file and physical line`, (t) => {
     const f = fixture(t);
     writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3,
       models: ["model-a"],
-      tasks: [{ ...evaluation, modes: ["internet"] }] }));
+      tasks: [{ ...evaluation, modes: ["agent"] }] }));
     f.write([change]);
     assert.throws(() => loadBoard({}, f.site), (error: Error) =>
       error.message.startsWith(`${f.rows}:2:`) && error.message.includes(message));
   });
 }
 
+test("the board keeps rows from a mode the task no longer declares out of its tables", (t) => {
+  // A question that ran under Agent and Agent + Skills before it moved to Model only.
+  const f = fixture(t, [{ ...evaluation, pillar: null, modes: ["model-only"] }]);
+  f.write([{}, { mode: "skills" }, { mode: "model-only", agent: null }]);
+  const data = loadBoard({}, f.site);
+  assert.equal(data.counts.runs, 1);
+  assert.deepEqual(data.tables.agent.agents, []);
+  assert.deepEqual(data.tables.skills.agents, []);
+  assert.equal(data.tables["model-only"].pillars.questions.cells['["model-a",null,"high"]'].score, 1);
+});
+
 test("loader reports duplicate identities even among excluded rows", (t) => {
   const f = fixture(t);
   f.write([{}]);
-  assert.equal(loadBoard({}, f.site).tables.internet.pillars.concepts.cells['["model-a","agent-a","high"]'].score, 1);
+  assert.equal(loadBoard({}, f.site).tables.agent.pillars.act.cells['["model-a","agent-a","high"]'].score, 1);
   for (const change of [{}, { task_hash: "old", instruction_hash: "old" }]) {
     f.write([change, { ...change, task_id: "concepts/units" }]);
     assert.throws(() => loadBoard({}, f.site), (error: Error) =>
@@ -130,7 +140,7 @@ test("loader accepts v8 rows, ignores unused metadata, and skips older rows", (t
   const f = fixture(t);
   writeFileSync(f.rows, JSON.stringify({ ...paid, retry: 1,
     model_metered_usd: 9, grader_metered_usd: 8, agent_version: "1.0", images: { default: "image:1" } }));
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.2]);
   assert.equal("retry" in cell.trials[0], false);
   assert.equal("model_metered_usd" in cell.trials[0], false);
@@ -144,7 +154,7 @@ test("the board skips a row an old publisher wrote until the runner stamps it", 
   const { instruction_hash, environment_hash, checks_hash, ...unstamped } = second;
   assert.ok(instruction_hash && environment_hash && checks_hash);
   writeFileSync(f.rows, [stamped, unstamped].map((row) => JSON.stringify(row)).join("\n"));
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((trial) => trial.trial), [1]);
 });
 
@@ -152,7 +162,7 @@ test("v7 cost limits retain runner reasons and count as failed trials", (t) => {
   const f = fixture(t);
   f.write([{ status: "failed", limit: { type: "cost", limit: 5, reason: "Budget spent." },
     checks: { answer: { passed: false, reason: "Trial reached cost limit 5.0. Budget spent." } } }]);
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.score, cell.total, cell.errors, cell.trials[0].issue],
     [0, 1, 0, "Trial reached cost limit 5.0. Budget spent."]);
 });
@@ -160,7 +170,7 @@ test("v7 cost limits retain runner reasons and count as failed trials", (t) => {
 test("loader keeps trials past the job's n_attempts off the board", (t) => {
   const f = fixture(t);
   f.write([{}, { trial: 3 }, { trial: 4 }]);
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((trial) => trial.trial), [1, 3]);
 });
 
@@ -169,10 +179,10 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
   f.write([{}, { trial: 2, task_hash: "old", instruction_hash: "old" }, { trial: 3, mode: "skills" },
     { trial: 3, mode: "skills", skills_hash: "old-pack" }]);
   const board = loadBoard({}, f.site);
-  const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.score], [1, 1, 1]);
-  assert.deepEqual(board.tables.internet.agents, [{ model: "model-a", agent: "agent-a", effort: "high" }]);
-  const skills = board.tables.skills.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  assert.deepEqual(board.tables.agent.agents, [{ model: "model-a", agent: "agent-a", effort: "high" }]);
+  const skills = board.tables.skills.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([skills.passed, skills.total, skills.trials[0].trial], [1, 1, 3]);
   f.write([{ mode: "skills", agent: null }]);
   assert.throws(() => loadBoard({}, f.site), /Agent rows require an agent/);
@@ -183,7 +193,7 @@ test("the board keeps the saved result while its checks hash is behind", (t) => 
   f.write([{ task_hash: "old-description" }, { trial: 2, instruction_hash: "old" },
     { trial: 3, environment_hash: "old" }, { trial: 3, checks_hash: "old" }]);
   const board = loadBoard({}, f.site);
-  const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "passed"], [3, "passed"]]);
 });
 
@@ -201,13 +211,13 @@ test("the board counts rows a task carries across instruction and environment up
     // An environment the task does not carry stays off the board.
     { trial: 1, environment_hash: "other-environment" },
   ]);
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "failed"], [2, "failed"], [3, "passed"], [4, "passed"]]);
-  // A carried environment alone is enough to check the row against the task's modes.
+  // A carried row from a mode the task no longer declares stays off the board.
   writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
-    tasks: [{ ...evaluation, modes: ["internet"], carried_environment_hashes: ["old-environment"] }] }));
-  f.write([{ environment_hash: "old-environment", mode: "vanilla", agent: null }]);
-  assert.throws(() => loadBoard({}, f.site), /does not declare this mode/);
+    tasks: [{ ...evaluation, modes: ["agent"], carried_environment_hashes: ["old-environment"] }] }));
+  f.write([{ environment_hash: "old-environment", mode: "model-only", agent: null }]);
+  assert.deepEqual([loadBoard({}, f.site).counts.runs, loadBoard({}, f.site).tables["model-only"].agents], [0, []]);
 });
 
 test("the board folds older checks of the same trial before showing pending regrades", (t) => {
@@ -215,7 +225,7 @@ test("the board folds older checks of the same trial before showing pending regr
   f.write([{ checks_hash: "old", status: "failed", completed_at: "2026-11-01T00:00:00Z" },
     { checks_hash: "older", status: "failed", completed_at: "2026-10-01T00:00:00Z" },
     { completed_at: "2026-11-09T00:00:00Z" }]);
-  const cell = loadBoard({}, f.site).tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.trials.map((row) => [row.trial, row.status])], [1, 1, [[1, "passed"]]]);
 });
 
@@ -224,12 +234,12 @@ test("missing default rows give an explicit empty state, while an override is re
   const messages: string[] = [];
   t.mock.method(console, "log", (message: string) => messages.push(message));
   const empty = loadBoard({}, f.site);
-  assert.deepEqual([empty.tables.internet.agents.length, empty.tables.vanilla.agents.length,
+  assert.deepEqual([empty.tables.agent.agents.length, empty.tables["model-only"].agents.length,
     empty.evaluations["units"].instruction], [0, 0, "How many wei?"]);
   assert.equal(messages[0], `${f.rows} (missing; empty board): 0 read, 0 current, 0 stale.`);
   assert.throws(() => loadBoard({ ETHEVALS_ROWS: "../results/typo.jsonl" }, f.site), /typo.jsonl: results file does not exist/);
   f.write([{}]);
-  assert.equal(loadBoard({ ETHEVALS_ROWS: "../results/rows.jsonl" }, f.site).tables.internet.agents[0].model, "model-a");
+  assert.equal(loadBoard({ ETHEVALS_ROWS: "../results/rows.jsonl" }, f.site).tables.agent.agents[0].model, "model-a");
 });
 
 test("missing task roots and missing or malformed catalogs fail loudly", (t) => {
@@ -247,21 +257,21 @@ test("missing task roots and missing or malformed catalogs fail loudly", (t) => 
 test("an empty catalog needs no legacy task root and excludes old rows", (t) => {
   const f = fixture(t);
   f.write([{}]);
-  assert.equal(loadBoard({}, f.site).tables.internet.agents[0].model, "model-a");
+  assert.equal(loadBoard({}, f.site).tables.agent.agents[0].model, "model-a");
   rmSync(path.join(f.root, "tasks"), { recursive: true });
   writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks: [] }));
   f.write([{}]);
   const board = loadBoard({}, f.site);
   assert.deepEqual(board.evaluations, {});
-  assert.deepEqual(board.tables.internet.agents, []);
-  assert.deepEqual(board.tables.internet.pillars.concepts.evals, []);
+  assert.deepEqual(board.tables.agent.agents, []);
+  assert.deepEqual(board.tables.agent.pillars.act.evals, []);
 });
 
 test("published URLs reach the board and unsafe URLs fail with a line number", (t) => {
   const f = fixture(t);
   f.write([{ trajectory_url: "https://example.org/results/trial.json" }, { trial: 2 }]);
   const board = loadBoard({}, f.site);
-  const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((trial) => trial.trajectoryUrl), ["https://example.org/results/trial.json", null]);
   f.write([{ trajectory_url: "javascript:alert(1)" }]);
   assert.throws(() => loadBoard({}, f.site), /rows.jsonl:2:/);
@@ -272,8 +282,8 @@ test("explicit demo loading produces fixture scores regardless of the working di
   try {
     process.chdir(path.dirname(siteRoot));
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
-    const key = '["Demo model A","Demo agent A","high"]';
-    const pillar = board.tables.internet.pillars.concepts;
+    const key = '["Demo model A",null,"high"]';
+    const pillar = board.tables["model-only"].pillars.questions;
     const cell = pillar.evals.find((entry) => entry.id === "units")!.cells[key];
     assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
     assert.equal(pillar.cells[key].score, 0.8333333333333333);
@@ -289,7 +299,7 @@ test("committed errors remain visible without unpublished release links", (t) =>
   f.write([{ trajectory_url: "https://github.com/example/ethevals/releases/download/results-1/trial.json" }, { trial: 2, status: "error",
     error_kind: "execution", error_reason: "Provider unavailable." }]);
   const board = loadBoard({}, f.site);
-  const cell = board.tables.internet.pillars.concepts.evals[0].cells['["model-a","agent-a","high"]'];
+  const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.errors], [1, 1, 1]);
   assert.equal(cell.trials[0].trajectoryUrl, "https://github.com/example/ethevals/releases/download/results-1/trial.json");
   assert.equal(cell.trials[1].trajectoryUrl, null);

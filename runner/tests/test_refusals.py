@@ -112,8 +112,8 @@ def test_a_failed_trial_is_labelled_before_the_publication_check(tmp_path, monke
 def test_passed_errored_and_empty_trials_never_reach_the_classifier(tmp_path, monkeypatch, offline_anthropic, states):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-classifier-key")
     offline_anthropic.answer = answer("refused", DECLINE)
-    # Only a Concepts task can end in an empty reply.
-    _, output, _ = security_run(tmp_path, monkeypatch, states, pillar="concepts" if "empty" in states else "security")
+    # Only an answer task can end in an empty reply.
+    _, output, _ = security_run(tmp_path, monkeypatch, states, pillar=None if "empty" in states else "security")
     row, = recover_rows(output)
     assert offline_anthropic.requests == []
     assert "refusal" not in row and not list(output.rglob("refusal.json"))
@@ -213,7 +213,7 @@ EMPTY_TWICE = {"task_id": "concepts/units", "status": "failed", "trial": 1, "rew
 
 
 def saved_row(fields, *, key="a"):
-    return {"schema_version": 8, "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "internet",
+    return {"schema_version": 8, "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "agent",
             "completed_at": f"2026-12-14T10:00:00{key}", "error_kind": None, "rerouted_to": [],
             "trajectory_url": f"https://hub.harborframework.com/jobs/1/trials/{key}",
             "verifier_url": f"https://github.com/o/r/releases/download/results-1/verifier-{key}.tar.gz", **fields}
@@ -318,6 +318,17 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
     # Explicit reclassify bypasses cached verdicts and asks the model again.
     backfill_rows(rows, **options, reclassify=True)
     assert len(classifier.requests) == 4
+    # A pillarless answer task reports its dry-run counts under questions.
+    question = tasks / "units"
+    (question / "tests").mkdir(parents=True)
+    (question / "instruction.md").write_text("How many wei?\n")
+    (question / "task.toml").write_text('[metadata]\ntopic = "solidity-evm"\nmodes = ["model-only"]\n')
+    (question / "tests/answer.py").write_text("assert True\n")
+    q_rows = tmp_path / "q-rows.jsonl"
+    write_rows_file(q_rows, [saved_row({"task_id": "units", "mode": "model-only", "agent": None, "status": "failed",
+                                        "trial": 1, "rewards": {"reward": 0.0}, "checks": {}, "no_answer": []}, key="q")])
+    q_dry = backfill_rows(q_rows, cache_dir=tmp_path / "cache-q", tasks_root=tasks, dry_run=True)
+    assert q_dry["counts"]["questions"]["pending"] == 1
     # A malformed task.toml fails open on the affected task without aborting backfill or dry-run reporting.
     (tasks / folder / "task.toml").write_text("[metadata\n")
     dry = backfill_rows(rows, cache_dir=tmp_path / "cache-bad", tasks_root=tasks, dry_run=True, reclassify=True)

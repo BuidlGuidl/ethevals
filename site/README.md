@@ -1,7 +1,8 @@
 # ETH Evals board
 
 The site builds a static board from Harbor task declarations and results rows.
-The four pillars are Concepts, Build, Act and Security. Security tasks ask the agent to review code for vulnerabilities.
+The Agent mode has three pillars: Build, Act and Security. Security tasks ask the agent to review code for vulnerabilities.
+The Model only mode holds questions, which have no pillar. Its table groups them under Questions.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -13,9 +14,9 @@ It refreshes `.catalog/catalog.json` through `ethevals catalog`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.
-The task matrix and Tasks page filter by pillar and area. Copy the URL to keep both filters.
-Select Build on the Tasks page to filter by layer too.
-Each task can set its area and Build layer in `task.toml`. The Audits area includes both questions and code reviews.
+The task matrix and Tasks page filter by pillar and topic. Copy the URL to keep both filters.
+Select Build on the Tasks page to filter by stack too.
+Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
 Expand a task to read its instruction and open its README on GitHub.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
@@ -50,12 +51,13 @@ The 160 Inspect rows have been removed.
 The leaderboard, Compare, and the task matrix show percentages.
 A refused trial, a failed gate check, or a failed entry check sets the trial score to 0%.
 Otherwise, the trial score divides the checks passed by the gate and judgment checks in the row.
-Concepts trials count their answer check and score 100% or 0%.
+Question trials count their answer check and score 100% or 0%.
 The entry checks are `compile`, `answered`, `no_answer`, `report_written`, and `no_audit_lookup`. They stay out of the count.
 On an older row, ignore checks without a current tag and tags for checks the row lacks.
 If no checks count and no entry check failed, the saved trial status gives 100% for a pass and 0% for a fail.
 A task score averages its trial scores. Errors stay visible in the drawer and stay out of the average.
 A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25.
+In the Model only table, Questions is the only group, so Overall is the Questions score.
 The task count comes from the tasks in view, so every configuration gets the same weights.
 The task matrix tooltip lists the trials behind each task score.
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
@@ -85,9 +87,11 @@ The filter clears when the configuration, mode, or pillar changes. For rerouted 
 
 Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
 The board saves that choice as `?security=0`.
-Overall and the cost and token totals then cover Concepts, Build and Act.
+Overall and the cost and token totals then cover Build and Act.
 
-The mode controls select Internet or Model only. Internet + Skills is marked coming soon.
+The mode controls select Agent or Model only. Agent + Skills is marked coming soon.
+Old links with `?mode=internet` open Agent, and `?mode=vanilla` opens Model only.
+Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
 Every configuration label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
@@ -97,7 +101,7 @@ A trial without a recorded cost has unknown tokens too. Totals add the trials th
 
 The drawer task list shows one dot per trial for 100%, some checks missed, 0%, error, refused, or defensive.
 The trials table shows the trial score, followed by the check count or the reason a gate check or entry check stopped the trial score at 0%.
-The trial view groups Gate checks and Judgment checks under headings with counts and info notes. Concepts has one Checks group.
+The trial view groups Gate checks and Judgment checks under headings with counts and info notes. A question has one Checks group.
 Each group lists failed checks first, then passed checks, each with its reason.
 A failed entry check appears above the groups. Passed entry checks stay out of the view, and so does the no-answer check of an older provider refusal, since its refusal note says it.
 The trial view's configuration label adds the trial's elapsed time after its cost and tokens, and the view also shows the payment source.
@@ -114,11 +118,11 @@ The browser never receives host paths.
 No Inspect viewer or log download runs during the build.
 
 The drawer's `d` query parameter keeps its task, mode, configuration, and trial selection.
-Old links that include a pillar folder still open the trial in its current pillar.
+Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts pillar open Questions when they came from Model only; Internet links to a question open the board without a drawer.
 Tasks without scored trials show "–" with their trial status.
 Browser Back closes a drawer opened from the board.
 The switch reuses task and pillar scores to calculate new totals.
-Run `pnpm exec tsx scripts/scoring-table.ts` to print both Internet rankings after a build generates the catalog.
+Run `pnpm exec tsx scripts/scoring-table.ts` to print both Agent rankings after a build generates the catalog.
 
 ## Checks
 
