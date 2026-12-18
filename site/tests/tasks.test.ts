@@ -18,7 +18,8 @@ function taskCatalog(t: TestContext) {
     { id: "units", pillar: "concepts", area: null, instruction: "Name a unit." },
     { id: "alpha-token", pillar: "build", area: "Tokens", layer: "frontend", instruction: "Build a token." },
     { id: "fees", pillar: "concepts", instruction: "Explain fees." },
-  ].map((entry) => ({ hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", description: "A task.", modes: ["internet"], ...entry }));
+  ].map((entry) => ({ hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", description: "A task.", modes: ["internet"],
+    answer: entry.pillar === "concepts", ...entry }));
   writeFileSync(path.join(root, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: entries }));
   return loadTaskCatalog({ ETHEVALS_ROWS: "missing-results.jsonl" }, root);
 }
@@ -167,7 +168,7 @@ test("the catalog loader selects demo tasks and rejects a blank area or an unkno
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(path.join(root, "demo"));
   const file = path.join(root, "demo/catalog.json");
-  const task = { id: "send-token", hash: "demo", instruction_hash: "demo", environment_hash: "demo", checks_hash: "demo", pillar: "act", description: "Send a token.",
+  const task = { id: "send-token", hash: "demo", instruction_hash: "demo", environment_hash: "demo", checks_hash: "demo", pillar: "act", answer: false, description: "Send a token.",
     instruction: "Send one token.", modes: ["internet"], area: "Tokens" };
   writeFileSync(file, JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: [task] }));
   assert.deepEqual(loadTaskCatalog({ ETHEVALS_DEMO: "1" }, root).evals,

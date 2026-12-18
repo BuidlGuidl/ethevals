@@ -127,7 +127,7 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   // The provider refusal note already explains an older row's failed no_answer check.
   const failedEntries = checks.filter(([name, check]) => !check.passed && checkKind(evaluation, name) === "entry"
     && !(name === "no_answer" && provider));
-  const groups = (evaluation.pillar === "concepts"
+  const groups = (evaluation.answer
     ? [{ kind: "concept", label: "Checks", note: undefined }]
     : [{ kind: "gate", label: "Gate checks", note: checkNotes.gate },
       { kind: "judgment", label: "Judgment checks", note: checkNotes.judgment },

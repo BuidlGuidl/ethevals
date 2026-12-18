@@ -442,7 +442,8 @@ def test_cli_selects_configured_entries(tmp_path, selection, message):
 
 def test_catalog_contains_only_public_task_fields(tmp_path):
     from harbor.publisher.packager import Packager
-    task = task_folder(tmp_path)
+    # The catalog names a task with tests/answer.py as an answer task, whatever its pillar.
+    task = task_folder(tmp_path, pillar="act", answer=True)
     (task / "tests/private.txt").write_text("Do not publish the verifier in the catalog.")
     output = tmp_path / "catalog"
     result = cli("-m", "ethevals.cli", "catalog", "--tasks", task, "--output", output)
@@ -451,7 +452,7 @@ def test_catalog_contains_only_public_task_fields(tmp_path):
     entry = catalog["tasks"][0]
     assert {key: value for key, value in entry.items() if key not in {
         "hash", "instruction_hash", "environment_hash", "checks_hash"}} == {
-        "id": "question", "pillar": "concepts", "area": None, "layer": None,
+        "id": "question", "pillar": "act", "answer": True, "area": None, "layer": None,
         "name": "buidlguidl/question", "description": "Check a reply.",
         "instruction": "Name a unit.\n", "modes": ["internet"]}
     assert entry["hash"] == "sha256:" + Packager.compute_content_hash(task)[0]
@@ -504,7 +505,7 @@ def test_catalog_carries_check_tags(tmp_path):
     write_catalog([task], output)
 
     entry, = json.loads((output / "catalog.json").read_text())["tasks"]
-    assert entry["checks"] == {"test_send": "gate", "test_rounding": "judgment"}
+    assert (entry["answer"], entry["checks"]) == (False, {"test_send": "gate", "test_rounding": "judgment"})
 
 
 def test_catalog_lists_the_old_instructions_and_environments_a_task_carries_to_its_current_ones(tmp_path):

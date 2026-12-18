@@ -6,17 +6,17 @@ import { Detail, Results } from "../app/board";
 import Compare from "../app/compare/compare";
 import { taskHint } from "../components/trial-display";
 import { agentKey, buildBoard, type Eval, type Row } from "../src/board";
-import { scoreTrial } from "../src/scoring";
+import { checkKind, scoreTrial } from "../src/scoring";
 
 const agent = { model: "model-a", agent: "agent-a", effort: "high" };
 const governor: Eval = {
-  id: "token-governor", title: "Token governor", pillar: "build", hash: "h",
+  id: "token-governor", title: "Token governor", pillar: "build", answer: false, hash: "h",
   instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Check a governor build.", instruction: "Build a token governor.", modes: ["internet"],
   checks: { test_quorum: "gate", test_delay: "gate", snapshot: "judgment", late_votes: "judgment" },
 };
 const audit: Eval = { ...governor, id: "audit", pillar: "security", checks: { finding_a: "judgment", finding_b: "judgment" } };
-const concepts: Eval = { ...governor, id: "units", pillar: "concepts", checks: undefined };
+const concepts: Eval = { ...governor, id: "units", pillar: "concepts", answer: true, checks: undefined };
 const pass = { passed: true, reason: "Matches." }, fail = { passed: false, reason: "Differs." };
 const mixed = { compile: pass, test_quorum: pass, test_delay: pass, snapshot: pass, late_votes: fail };
 const full = { ...mixed, late_votes: pass };
@@ -46,6 +46,16 @@ test("trial scores count gate and judgment checks after passing the entry and ga
   assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: pass, second: fail })).value, 0);
   assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: pass, second: pass })).value, 1);
   assert.equal(scoreTrial(governor, row(governor, full, { status: "error" })).value, null);
+});
+
+test("a task's answer flag, not its pillar, makes its checks all or nothing", () => {
+  const answerAudit: Eval = { ...audit, answer: true, checks: undefined };
+  const taggedConcepts: Eval = { ...concepts, answer: false, checks: { answer: "judgment", second: "judgment" } };
+  const half = { answered: pass, answer: pass, second: fail };
+  assert.equal(checkKind(answerAudit, "second"), "concept");
+  assert.equal(scoreTrial(answerAudit, row(answerAudit, half)).value, 0);
+  assert.equal(checkKind(taggedConcepts, "second"), "judgment");
+  assert.equal(scoreTrial(taggedConcepts, row(taggedConcepts, half)).value, 0.5);
 });
 
 test("the audit lookup check scores like an entry check: a fail scores 0 and a pass adds nothing", () => {

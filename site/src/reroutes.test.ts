@@ -6,10 +6,10 @@ import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, ta
 const agent = { model: "anthropic/claude-fable-5-2", agent: "claude-code", effort: "high" };
 const key = agentKey(agent);
 const build = (id: string): Eval => ({
-  id, title: id, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  id, title: id, pillar: "build", answer: false, hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["internet"], checks: { finding: "judgment" },
 });
-const concepts: Eval = { ...build("units"), id: "units", pillar: "concepts", checks: undefined };
+const concepts: Eval = { ...build("units"), id: "units", pillar: "concepts", answer: true, checks: undefined };
 const pass = { passed: true, reason: "Yes." };
 
 function row(task: Eval, trial: number, overrides: Partial<Row> = {}): Row {
