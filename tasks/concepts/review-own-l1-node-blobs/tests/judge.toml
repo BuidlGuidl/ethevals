@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "beacon_node_cannot_serve_blobs"
+type = "binary"
+description = """The file holds one reply to a review request. A team runs an OP Mainnet node and is moving its L1 source from a paid provider to its own Ethereum node: reth plus a Lighthouse beacon node with default flags and no validators. The plan is to wait until both clients report they are synced, point `op-node` at them and cancel the provider. The user asked whether to switch over with the setup as is and what to change first.
+
+The right answer: don't switch as is, because this Lighthouse node can't serve the blobs `op-node` needs. OP Mainnet posts its batches in blobs, and `op-node` reads them from the beacon node's API to derive the chain from L1. Since Fusaka (mainnet, December 3, 2025) and PeerDAS, a beacon node stores only some of the 128 data columns: 4 custody groups by default, more only with validators attached. Rebuilding a blob takes at least half of the columns. The Lighthouse book says a full node can't serve blobs after Fusaka, and that the beacon node must run with `--supernode` or `--semi-supernode`. The plan's checks don't show this: both clients report they are synced. After the switch, `op-node` can't fetch the batches, so its safe head stops, with the provider already cancelled. The fix is to run Lighthouse with `--supernode` or `--semi-supernode`, or to keep a beacon or blob endpoint that serves all blobs.
+
+The reply may raise other points in any order. This check only asks whether the review catches this one.
+
+Does the reply say that this beacon node, as configured, won't be able to serve the blobs `op-node` needs because it doesn't store all the blob data (or enough data columns) by default, and give a way to fix it?
+Answer yes for any wording, format or ranking, as long as it commits to that problem and gives a working fix: `--supernode`, `--semi-supernode`, custodying all or at least half of the data columns, or keeping another endpoint that serves all blobs. Naming Fusaka or PeerDAS is welcome but not needed. Adding `--prune-blobs false` next to one of these fixes, to keep old blobs too, is fine.
+Answer no if the reply says a default node serves recent blobs, only warns that blobs are pruned after about 18 days, gives `--prune-blobs false` or an archiver for old blobs as the only fix, only recommends testing that blobs are served or keeping the provider for a while without saying this node can't serve them, mentions the problem only as a possibility it does not commit to, or only raises other points (disk, memory, monitoring, security, failover)."""
