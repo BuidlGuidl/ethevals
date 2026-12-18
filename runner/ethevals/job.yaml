@@ -55,6 +55,9 @@ models:
   gemini-4-neon:
     name: openrouter/google/gemini-4-neon
     effort: high
+  gemini-helium:
+    name: openrouter/google/gemini-helium
+    effort: high
   ergo-1.0:
     name: openrouter/amazon/ergo-1.0
     effort: high
@@ -189,6 +192,20 @@ agents:
         extra_body:
           # OpenRouter tries Google AI Studio's flex tier first, then falls back to the standard endpoints.
           provider: &neon-flex-first {order: [google-ai-studio/flex]}
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  vanilla-gemini-helium:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: gemini-helium
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # OpenRouter tries Google AI Studio's flex tier first, then falls back to the standard endpoints.
+          provider: &helium-flex-first {order: [google-ai-studio/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   vanilla-ergo-1.0:
@@ -407,6 +424,45 @@ agents:
               google/gemini-4-neon:
                 options:
                   provider: *neon-flex-first
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-gemini-helium:
+    name: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: gemini-helium
+    modes: [internet, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              google/gemini-helium:
+                # models.dev does not list openrouter/google/gemini-helium yet; supply limits, reasoning, and standard list prices inline.
+                name: Gemini Helium
+                reasoning: true
+                attachment: true
+                tool_call: true
+                modalities:
+                  input: [text, image, video, audio, pdf]
+                  output: [text]
+                limit:
+                  context: 1048576
+                  output: 65536
+                cost:
+                  input: 1.5
+                  output: 7.5
+                  cache_read: 0.075
+                options:
+                  provider: *helium-flex-first
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
