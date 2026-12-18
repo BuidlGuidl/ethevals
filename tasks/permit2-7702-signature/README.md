@@ -20,7 +20,7 @@ The fixed answer is ERC-1271, because the delegated account has nonempty code.
 
 The check accepts Markdown around the first token and rejects replies that start with ecrecover.
 It checks the selected verification method, without judging the explanation or whether the account accepts the signature.
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

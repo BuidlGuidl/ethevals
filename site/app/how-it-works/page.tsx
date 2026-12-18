@@ -1,4 +1,4 @@
-import { agentPillars } from "../../src/board";
+import { pillars } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
 import { names } from "../../src/labels";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
@@ -8,6 +8,7 @@ const scope = {
   build: "The agent writes contracts, pages, or apps, and the tests run what it wrote.",
   act: "The agent acts on a chain. It sends transactions, or writes a script that sends them, and the tests check what changed.",
   security: "The agent reviews code and writes a report. The verifier checks which known bugs it found and explained.",
+  knowledge: "A question about Ethereum. It runs in the Model only and Agent modes, and the board shows the Model only score.",
 };
 const evalFiles = [
   ["├──", "task.toml", "settings, description, mode, pillar, and topic"],
@@ -28,9 +29,9 @@ export default function Page() {
       <p>A new model is one line of config, so it can be tested the day it launches. New tasks run after merge. Instruction or environment changes rerun trials; check changes regrade saved work when possible.</p></div>
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
-    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Three pillars</h2>
-      <p>Agent tasks sit in three pillars. Model only questions ask what a bare model knows about Ethereum, and the verifier checks the reply.</p></div>
-      <ol className="pillars-grid">{agentPillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
+    <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2>
+      <p>Every task sits in one pillar. Knowledge tasks run in the Model only and Agent modes. The other pillars run in the Agent mode.</p></div>
+      <ol className="pillars-grid">{pillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
       <div className="how-modes"><h3>Three ways to run a task</h3>
         <div className="modes-grid"><article className="model-only"><p className="eyebrow">Model only</p><h3>What does the model know?</h3><p>The bare model answers in one API call, with no tools or web.</p></article>
           <article><p className="eyebrow">Agent</p><h3>Can an agent do the work?</h3><p>A coding agent with a shell, the web, and its own chain when the task needs one.</p></article>

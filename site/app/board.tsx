@@ -260,7 +260,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> agents</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">We test agents and bare models on Ethereum work. You can read the tasks and follow each trial.</p>
-      <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">three pillars</Link> cover <b>Build</b>, <b>Act</b>, and <b>Security</b>, plus <b>Model only</b> questions.</p>
+      <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Build</b>, <b>Act</b>, <b>Security</b>, and <b>Knowledge</b>.</p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How coding agents do Ethereum work, and what bare models know.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>

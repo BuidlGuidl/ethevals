@@ -1,8 +1,8 @@
 import type { Agent, Mode, Pillar, Stack, Topic } from "./board";
 
-export const names: Record<Pillar, string> = { build: "Build", act: "Act", security: "Security", questions: "Questions" };
-// Questions reuse the old Concepts color.
-export const pillarClass = (pillar: Pillar) => `pillar-${pillar === "questions" ? "concepts" : pillar}`;
+export const names: Record<Pillar, string> = { build: "Build", act: "Act", security: "Security", knowledge: "Knowledge" };
+// Knowledge reuses the old Concepts color.
+export const pillarClass = (pillar: Pillar) => `pillar-${pillar === "knowledge" ? "concepts" : pillar}`;
 export const topicNames: Record<Topic, string> = {
   swaps: "Swaps", lending: "Lending", vaults: "Vaults", tokens: "Tokens", governance: "Governance",
   "accounts-wallets": "Accounts & Wallets", signatures: "Signatures", bridges: "Bridges",

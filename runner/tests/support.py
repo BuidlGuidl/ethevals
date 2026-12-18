@@ -89,19 +89,19 @@ def job_config(tmp_path, paid_by="plan"):
 
 
 def task_folder(tmp_path, pillar=None, answer=None, modes=None):
-    """A task at tasks/question. With no pillar it is a question that checks the final reply with tests/answer.py;
-    with a pillar it tags its checks. It runs in agent mode unless modes says otherwise, and an agent task needs
-    a pillar, so a question in agent mode sits under act."""
-    answer = pillar is None if answer is None else answer
-    modes = modes or ["agent"]
-    if pillar is None and ("agent" in modes or "skills" in modes):
+    """A task at tasks/question. An explicit knowledge pillar defaults to answer=True and both modes;
+    an omitted pillar keeps the default answer task under act in agent mode; any other pillar tags its checks."""
+    answer = (pillar in (None, "knowledge")) if answer is None else answer
+    if pillar is None:
         pillar = "act"
+    if modes is None:
+        modes = ["model-only", "agent"] if pillar == "knowledge" else ["agent"]
     task = tmp_path / "tasks" / "question"
     for name in ["environment", "tests", "solution"]:
         (task / name).mkdir(parents=True)
     (task / "task.toml").write_text(
         'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
-        'description = "Check a reply."\n[metadata]\n' + (f'pillar = "{pillar}"\n' if pillar else "")
+        'description = "Check a reply."\n[metadata]\n' + f'pillar = "{pillar}"\n'
         + 'topic = "tokens"\n' + f"modes = {json.dumps(modes)}\n"
         + ("" if answer else '\n[metadata.checks]\n'))
     (task / "instruction.md").write_text("Name a unit.\n")

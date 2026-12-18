@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_export_uses_bare_slug_folders_and_publishes_to_the_ethevals_dataset(tmp_path):
     tasks = ROOT / "tasks"
-    # agent-registries is a model-only question with no pillar.
+    # agent-registries is a Knowledge question.
     result = write_hf([tasks / name for name in ("agent-registries", "swap-page", "treasury-eth-sale",
                                                  "audit-cap-labs")], tmp_path)
     dataset, = json.loads((tmp_path / "registry.json").read_text())

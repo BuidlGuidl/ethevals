@@ -30,7 +30,7 @@ It refuses no, and it refuses a different first address.
 | --- | --- | --- |
 | `p256_precompile_0x100` | Starts with yes and gives 0x100 as the first hexadecimal address | passkey verification |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

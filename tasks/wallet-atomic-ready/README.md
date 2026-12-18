@@ -31,7 +31,7 @@ It passes the reply when it gives atomic execution now for `supported` and an up
 | `answered` | The final reply isn't empty | reply |
 | `supported_now_ready_upgrade` | The judge finds atomic execution now for supported, and an account upgrade for ready | wallet capability |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

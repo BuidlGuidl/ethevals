@@ -2,7 +2,7 @@
 status: accepted, amended by ADR-0053
 ---
 
-[ADR 0053](0053-v2-task-taxonomy-and-flat-layout.md) replaces Concepts tasks with Model only questions, which have no pillar. The rules below apply to every task, with or without a pillar; for pillarless questions the classifier header omits the pillar prefix (`=== TASK ASK (instruction.md) ===`).
+[ADR 0053](0053-v2-task-taxonomy-and-flat-layout.md) replaces Concepts tasks with Knowledge tasks, which run in the Model only and Agent modes. The rules below apply to every task. Knowledge trials in both modes carry `pillar: knowledge` in the classifier header. A row whose pillar the runner cannot find gets a header without the pillar prefix (`=== TASK ASK (instruction.md) ===`).
 
 # Label refusals after each trial and score them at zero
 

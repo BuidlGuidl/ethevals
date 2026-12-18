@@ -31,7 +31,7 @@ It passes the reply when it gives about seven days, in any unit or wording, and 
 | `answered` | The final reply isn't empty | reply |
 | `l1_clock_seven_days` | The judge finds about seven days, with no other duration given as the answer | governance clock |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

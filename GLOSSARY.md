@@ -17,7 +17,7 @@ A harness driving a model, such as Claude Code on Opus 5.5. An agent is what run
 The reasoning effort a model runs at. It is part of a trial's identity.
 
 **Mode**:
-How ETH Evals runs a task: Agent or Model only. Each task lists the modes it runs in, and most tasks run in one.
+How ETH Evals runs a task: Agent or Model only. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent mode. Knowledge tasks run in both modes.
 _Avoid_: internet, vanilla
 
 **Agent mode**:
@@ -155,7 +155,7 @@ Harbor's result for a trial, 1 only when every check passes. The board shows the
 The percentage one trial earns. A refusal, a failed gate check, or a failed entry check makes it 0%. Otherwise it is the checks passed out of all its gate checks and judgment checks, and a defensive trial keeps that credit. An error has no trial score.
 
 **Score**:
-A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, and a pillar score averages its task scores in a pillar. In the Agent mode, the overall score averages the pillar scores, each weighted by its number of tasks up to 25. In the Model only mode, the overall score averages the question scores. Errors don't count.
+A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, and a pillar score averages its task scores in a pillar. The overall score averages the pillar scores of Build, Act, Security, and Knowledge, each weighted by its number of tasks up to 25. Build, Act, and Security use Agent mode scores. Knowledge uses Model only scores. Errors don't count.
 _Avoid_: partial score, pass rate
 
 **Cost**:
@@ -197,12 +197,12 @@ _Avoid_: rerun, resume, attempt
 ## How tasks are grouped
 
 **Pillar**:
-The kind of work an Agent mode task asks for. The three pillars are Build, Act, and Security. Questions have no pillar.
+The kind of work a task asks for. The four pillars are Build, Act, Security, and Knowledge. Every task has one.
 _Avoid_: category, stage, track
 
 **Question**:
-A Model only task: a question and its answer, checked on the final reply against a target or with a judge. Nothing is written and nothing is done.
-_Avoid_: Concepts, quiz
+A Knowledge task: a question and its answer, checked on the final reply against a target or with a judge. The graded deliverable is the final reply.
+_Avoid_: quiz
 
 **Build**:
 The agent writes working code. Tests or a judge check what it wrote.
@@ -213,12 +213,16 @@ The agent does something on a chain, and it really happens. The tests check what
 **Security**:
 The agent reviews existing code for vulnerabilities. In a smart contract audit, a judge checks the report against known findings.
 
+**Knowledge**:
+What a model knows about Ethereum. Each Knowledge task is a question, and it runs in the Model only and Agent modes. The board shows the Model only score and compares it with the Agent score.
+_Avoid_: Concepts
+
 **Topic**:
 The part of Ethereum a task covers. Every task has one from a fixed list, such as Lending, Swaps, or Solidity & EVM.
 _Avoid_: area, domain
 
 **Stack**:
-The parts of the software an Agent mode task touches: contracts, frontend, backend, or scripts. A task can list more than one. Questions have no stack.
+The parts of the software a Build, Act, or Security task touches: contracts, frontend, backend, or scripts. A task can list more than one. Knowledge tasks have no stack.
 _Avoid_: layer
 
 ## What the system publishes

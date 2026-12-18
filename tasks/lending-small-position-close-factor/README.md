@@ -36,7 +36,7 @@ It needs 100%, and a reply that opens with 50% fails even if a later sentence co
 | --- | --- | --- |
 | `small_position_full_close` | Starts with 100% or one hundred percent | liquidation |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

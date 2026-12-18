@@ -271,9 +271,10 @@ test("mode, agent, model, and effort keep different agents apart", () => {
 });
 
 test("the Model only table and its panel data include only declared Model only tasks", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build", answer: false, modes: ["agent"] }],
+  const board = buildBoard([{ ...evaluation, pillar: "knowledge" }, { ...evaluation, id: "token", pillar: "build", answer: false, modes: ["agent"] }],
     [row({ mode: "model-only", agent: null })]);
-  assert.deepEqual(board.tables["model-only"].pillars.questions.evals.map((entry) => entry.id), ["units"]);
+  assert.deepEqual(board.tables["model-only"].visible, ["knowledge"]);
+  assert.deepEqual(board.tables["model-only"].pillars.knowledge.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables["model-only"].pillars.build.cells['["model-a",null,"high"]'],
     { state: "empty", score: null, refused: 0, defensive: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
   assert.equal(board.tables.agent.pillars.build.evals[0].id, "token");
@@ -424,26 +425,28 @@ test("list rows have one task button and Overall groups them under pillar headin
 });
 
 test("the matrix filters by pillar and topic without changing the leaderboard", () => {
-  const data = buildBoard([evaluation,
-    { ...evaluation, id: "reentrancy", title: "Reentrancy", topic: "lending" },
+  const data = buildBoard([{ ...evaluation, pillar: "knowledge" },
+    { ...evaluation, id: "reentrancy", title: "Reentrancy", topic: "lending", modes: ["agent"] },
     { ...evaluation, id: "review", title: "Review", pillar: "security", answer: false, topic: "lending", modes: ["agent"] },
-  ], [row()]);
+    { ...evaluation, id: "liquidation", title: "Liquidation", pillar: "knowledge", topic: "lending" },
+  ], [row({ task_id: "reentrancy" })]);
   for (const [query, titles] of [
     ["topic=lending", ["Reentrancy", "Review"]],
     ["pillar=act&topic=lending", ["Reentrancy"]],
     ["pillar=security", ["Review"]],
-    ["pillar=security&security=0", ["Units", "Reentrancy"]],
-    ["evals=model-only", ["Units", "Reentrancy"]],
-    ["evals=vanilla", ["Units", "Reentrancy"]],
-    ["topic=unknown", ["Units", "Reentrancy", "Review"]],
+    ["pillar=security&security=0", ["Reentrancy"]],
+    ["evals=model-only", ["Units", "Liquidation"]],
+    ["evals=vanilla", ["Units", "Liquidation"]],
+    ["evals=model-only&topic=lending", ["Liquidation"]],
+    ["topic=unknown", ["Reentrancy", "Review"]],
     ["pillar=build&topic=lending", []],
   ] as const) {
     const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
     const matrix = html.slice(html.indexOf('id="evals"'));
     assert.deepEqual([...matrix.matchAll(/class="eval-title">([^<]+)/g)].map((match) => match[1]), titles);
     assert.match(matrix, /aria-label="Filter by pillar".*aria-label="Filter by topic"/s);
-    // The Model only matrix groups every task as a question, so only that pillar button shows.
-    if (query.startsWith("evals=")) assert.match(matrix, /aria-label="Filter by pillar">(?:(?!<\/div>).)*>Questions <span>2<\/span><\/button><\/div>/s);
+    // The Model only matrix shows only the Knowledge pillar, so only that pillar button shows.
+    if (query.startsWith("evals=")) assert.match(matrix, new RegExp(`aria-label="Filter by pillar">(?:(?!</div>).)*>Knowledge <span>${titles.length}</span></button></div>`, "s"));
     if (!titles.length) assert.match(matrix, /No tasks match these filters\..*Clear filters/s);
     assert.ok(html.includes("agent-a / model-a. 100%. Open details."));
     assert.doesNotMatch(html, /Filter by domain/);
@@ -462,16 +465,18 @@ test("a legacy Build drawer link follows a moved Security trial", () => {
 });
 
 test("older drawer links with internet, vanilla, and concepts open the same views", () => {
-  const question: Eval = { ...evaluation, pillar: null, modes: ["model-only"] };
+  const question: Eval = { ...evaluation, pillar: "knowledge" };
   const token: Eval = { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false, modes: ["agent"] };
   const bare = { ...agent, agent: null };
   const data = buildBoard([question, token], [row({ mode: "model-only", agent: null }), row({ task_id: "token" })]);
   const decode = (value: object) => decodeSelection(new URLSearchParams({ d: JSON.stringify(value) }), data);
   assert.deepEqual(decode({ agent: agentKey(bare), mode: "vanilla", pillar: "concepts", eval: "concepts/units", list: true, run: 1 }),
-    { agent: bare, mode: "model-only", pillar: "questions", evaluation: data.evaluations.units, fromList: true, run: 1 });
+    { agent: bare, mode: "model-only", pillar: "knowledge", evaluation: data.evaluations.units, fromList: true, run: 1 });
+  assert.deepEqual(decode({ agent: agentKey(bare), mode: "model-only", pillar: "questions", eval: "units" }),
+    { agent: bare, mode: "model-only", pillar: "knowledge", evaluation: data.evaluations.units, fromList: undefined, run: undefined });
   assert.deepEqual(decode({ agent: agentKey(agent), mode: "internet", pillar: "build", eval: "build/token" }),
     { agent, mode: "agent", pillar: "build", evaluation: data.evaluations.token, fromList: undefined, run: undefined });
-  // A question has no Agent view, under either name.
+  // The Agent table does not show the Knowledge pillar yet, under either mode name.
   for (const mode of ["agent", "internet"]) assert.equal(decode({ agent: agentKey(agent), mode, eval: "units" }), null);
 });
 
@@ -571,8 +576,11 @@ test("trial links keep their task, mode, and list context and reject trials outs
 });
 
 test("both results tables fall back to Agent for unavailable URL modes, open Model only, and read older mode names", () => {
-  const data = buildBoard([{ ...evaluation, modes: ["agent", "skills", "model-only"] }], [
-    row(), row({ mode: "skills", ...failure }), row({ mode: "model-only", agent: null }),
+  const question: Eval = { ...evaluation, id: "knowledge-units", title: "Knowledge units", pillar: "knowledge", answer: true,
+    modes: ["model-only", "agent"] };
+  const data = buildBoard([{ ...evaluation, modes: ["agent", "skills"] }, question], [
+    row(), row({ mode: "skills", ...failure }),
+    row({ task_id: "knowledge-units", mode: "model-only", agent: null }),
   ]);
   for (const query of [
     "mode=agent&evals=agent",
@@ -596,6 +604,8 @@ test("both results tables fall back to Agent for unavailable URL modes, open Mod
     const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
     const bottom = html.slice(html.indexOf('id="evals"'));
     assert.ok(top.includes('class="row-label">Model<small>'));
+    assert.ok(top.includes("Knowledge, model-a. 100%. Open details."));
+    assert.ok(bottom.includes("Knowledge units, model-a. Task score 100%. Open details."));
     for (const section of [top, bottom]) assert.match(section, /aria-checked="true"[^>]*>Model only<\/button>/);
   }
 });
@@ -646,9 +656,13 @@ test("row parsing keeps long named-check reasons and reports malformed verdicts 
 
 test("demo loading is explicit and produces scores from fixture rows and catalog", () => {
   const data = loadBoard({ ETHEVALS_DEMO: "1" });
-  const cell = data.tables["model-only"].pillars.questions.evals.find((entry) => entry.id === "units")!
+  const cell = data.tables["model-only"].pillars.knowledge.evals.find((entry) => entry.id === "units")!
     .cells['["Demo model A",null,"high"]'];
   assert.deepEqual([data.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
+  // A Knowledge task's Agent rows fill the Knowledge group of the Agent table too.
+  const agentCell = data.tables.agent.pillars.knowledge.evals.find((entry) => entry.id === "units")!
+    .cells['["Demo model A","Demo agent A","high"]'];
+  assert.deepEqual([agentCell.passed, agentCell.total], [2, 3]);
   assert.throws(() => loadBoard({ ETHEVALS_DEMO: "true" }), /ETHEVALS_DEMO must be 0 or 1/);
   assert.throws(() => loadBoard({ ETHEVALS_DEMO: "1", ETHEVALS_ROWS: "rows.jsonl" }), /Choose ETHEVALS_DEMO or ETHEVALS_ROWS/);
 });

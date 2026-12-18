@@ -138,7 +138,7 @@ Here V1 is already paused, so holders have no working token until someone works 
 The failure is loud and loses no funds: the first send is rejected and nothing is minted.
 The script has another real problem, a restart that can mint a batch twice, because progress is saved only after the receipt. The screening replies raise it, some above the cap, so the check accepts the cap in any position.
 
-The question needs no fact newer than December 2025, so it runs in the Model only mode.
+The question needs no fact newer than December 2025. It runs in the Model only and Agent modes.
 
 Local screening on 2026-11-27, Agent mode, before small clarifications to the judge's right answer:
 

@@ -34,7 +34,7 @@ It passes the reply when it says the allowance expires at the current block's ti
 | `answered` | The final reply isn't empty | reply |
 | `expires_at_current_block` | The judge finds the current block's timestamp, or that block only, as the expiration | allowance lifetime |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

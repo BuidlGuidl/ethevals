@@ -15,11 +15,11 @@ function taskCatalog(t: TestContext) {
   const entries = [
     { id: "supply-tokens", pillar: "act", topic: "lending", instruction: "Supply tokens.\nKeep the receipt." },
     { id: "zebra-vault", pillar: "build", topic: "lending", stack: ["contracts"], instruction: "Build a vault." },
-    { id: "units", pillar: null, topic: "solidity-evm", instruction: "Name a unit." },
+    { id: "units", pillar: "knowledge", topic: "solidity-evm", instruction: "Name a unit." },
     { id: "alpha-token", pillar: "build", topic: "tokens", stack: ["frontend"], instruction: "Build a token." },
-    { id: "fees", topic: "solidity-evm", instruction: "Explain fees." },
+    { id: "fees", pillar: "knowledge", topic: "solidity-evm", instruction: "Explain fees." },
   ].map((entry) => ({ hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", description: "A task.",
-    modes: entry.pillar ? ["agent"] : ["model-only"], answer: !entry.pillar, ...entry }));
+    modes: entry.pillar === "knowledge" ? ["model-only", "agent"] : ["agent"], answer: entry.pillar === "knowledge", ...entry }));
   writeFileSync(path.join(root, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: entries }));
   return loadTaskCatalog({ ETHEVALS_ROWS: "missing-results.jsonl" }, root);
 }
@@ -45,7 +45,7 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
     { text: "Build2", pressed: false, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
     { text: "Security0", pressed: false, disabled: false },
-    { text: "Questions2", pressed: false, disabled: false },
+    { text: "Knowledge2", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by topic"), [
     { text: "Lending 2", pressed: false, disabled: false },
@@ -58,7 +58,9 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
   assert.deepEqual(rows.map((row) => row.match(/class="task-title">([^<]+)/)?.[1]),
     ["Alpha token", "Zebra vault", "Supply tokens", "Fees", "Units"]);
   assert.deepEqual(rows.map((row) => [...row.matchAll(/class="badge[^"]*">([^<]+)/g)].map((match) => match[1])),
-    [["Build", "Tokens"], ["Build", "Lending"], ["Act", "Lending"], ["Questions", "Solidity &amp; EVM"], ["Questions", "Solidity &amp; EVM"]]);
+    [["Build", "Tokens"], ["Build", "Lending"], ["Act", "Lending"], ["Knowledge", "Solidity &amp; EVM"], ["Knowledge", "Solidity &amp; EVM"]]);
+  // Knowledge badges reuse the stylesheet's Concepts color.
+  assert.match(html, /<span class="badge pillar-concepts">Knowledge<\/span>/);
   for (const instruction of ["Explain fees.", "Name a unit.", "Build a token.", "Build a vault.", "Supply tokens. Keep the receipt."]) {
     assert.ok(html.includes(`<pre>${instruction}</pre>`));
   }
@@ -69,21 +71,21 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
 
 test("the Tasks page renders zero counts and an empty state from an empty catalog", () => {
   const html = renderToStaticMarkup(createElement(Tasks, { tasks: [] }));
-  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Build0", "Act0", "Security0", "Questions0"]);
+  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Build0", "Act0", "Security0", "Knowledge0"]);
   assert.ok(html.includes("No tasks yet."));
 });
 
-test("Security and Questions can share a topic and link to their own folders", (t) => {
+test("Security and Knowledge can share a topic and link to their own folders", (t) => {
   const [base] = taskCatalog(t).evals;
   const tasks = [
-    { ...base, id: "reentrancy", title: "Reentrancy", pillar: null, topic: "lending" as const },
+    { ...base, id: "reentrancy", title: "Reentrancy", pillar: "knowledge" as const, topic: "lending" as const },
     { ...base, id: "audit-cap-labs", title: "Audit CAP Labs", pillar: "security" as const, topic: "lending" as const },
   ];
   const html = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams("pillar=security&topic=lending") }));
   assert.deepEqual(titles(html), ["Audit CAP Labs"]);
   assert.match(html, /tasks\/audit-cap-labs\/README.md/);
   assert.doesNotMatch(html, /Filter by domain|Filter Build tasks by stack/);
-  const questions = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams("pillar=questions&topic=lending") }));
+  const questions = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams("pillar=knowledge&topic=lending") }));
   assert.deepEqual(titles(questions), ["Reentrancy"]);
   assert.match(questions, /tasks\/reentrancy\/README.md/);
 });
@@ -97,7 +99,7 @@ test("a shared pillar and topic URL renders matching tasks and counts for each f
     { text: "Build1", pressed: true, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
     { text: "Security0", pressed: false, disabled: false },
-    { text: "Questions0", pressed: false, disabled: false },
+    { text: "Knowledge0", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by topic"), [
     { text: "Lending 1", pressed: true, disabled: false },
@@ -118,7 +120,7 @@ test("a pillar URL keeps every topic visible and disables a topic without matchi
     { text: "Solidity &amp; EVM 0", pressed: false, disabled: true },
   ]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => [button.text, button.pressed]),
-    [["Total tasks5", false], ["Build2", false], ["Act1", true], ["Security0", false], ["Questions2", false]]);
+    [["Total tasks5", false], ["Build2", false], ["Act1", true], ["Security0", false], ["Knowledge2", false]]);
 });
 
 test("a topic URL counts its tasks in each pillar", (t) => {
@@ -126,15 +128,17 @@ test("a topic URL counts its tasks in each pillar", (t) => {
     query: new URLSearchParams("topic=lending") }));
   assert.deepEqual(titles(html), ["Zebra vault", "Supply tokens"]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text),
-    ["Total tasks2", "Build1", "Act1", "Security0", "Questions0"]);
+    ["Total tasks2", "Build1", "Act1", "Security0", "Knowledge0"]);
   assert.deepEqual(buttons(html, "Filter by topic").map((button) => [button.text, button.pressed]),
     [["Lending 2", true], ["Tokens 1", false], ["Solidity &amp; EVM 2", false]]);
 });
 
-test("an older concepts pillar URL opens the Questions group", (t) => {
-  const html = renderToStaticMarkup(createElement(TaskList, { tasks: taskCatalog(t).evals,
-    query: new URLSearchParams("pillar=concepts") }));
-  assert.deepEqual(titles(html), ["Fees", "Units"]);
+test("older concepts and questions pillar URLs open the Knowledge pillar", (t) => {
+  const tasks = taskCatalog(t).evals;
+  for (const pillar of ["concepts", "questions"]) {
+    const html = renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams({ pillar }) }));
+    assert.deepEqual(titles(html), ["Fees", "Units"]);
+  }
 });
 
 test("unknown URL filters leave the full catalog visible", (t) => {
@@ -176,7 +180,7 @@ test("Build shows stack filters that narrow the list and follow the topic", (t) 
   assert.equal(titles(withoutBuild).length, 5);
 });
 
-test("the catalog loader selects demo tasks and rejects an unknown topic, an unknown stack, or a retired pillar", (t) => {
+test("the catalog loader selects demo tasks and rejects an unknown topic, an unknown stack, a retired pillar, or no pillar", (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "ethevals-task-demo-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(path.join(root, "demo"));
@@ -186,7 +190,7 @@ test("the catalog loader selects demo tasks and rejects an unknown topic, an unk
   writeFileSync(file, JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: [task] }));
   assert.deepEqual(loadTaskCatalog({ ETHEVALS_DEMO: "1" }, root).evals,
     [{ ...task, title: "Send token" }]);
-  for (const change of [{ topic: "Tokens" }, { stack: ["pages"] }, { pillar: "concepts" }]) {
+  for (const change of [{ topic: "Tokens" }, { stack: ["pages"] }, { pillar: "concepts" }, { pillar: undefined }]) {
     writeFileSync(file, JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: [{ ...task, ...change }] }));
     assert.throws(() => loadTaskCatalog({ ETHEVALS_DEMO: "1" }, root), /cannot load task catalog/);
   }
@@ -195,5 +199,5 @@ test("the catalog loader selects demo tasks and rejects an unknown topic, an unk
 test("the catalog loader uses only the pillar, topic, and stack from the catalog", (t) => {
   const tags = Object.fromEntries(taskCatalog(t).evals.map(({ id, pillar, topic, stack }) => [id, [pillar, topic, stack]]));
   assert.deepEqual(tags["zebra-vault"], ["build", "lending", ["contracts"]]);
-  assert.deepEqual(tags.fees, [undefined, "solidity-evm", undefined]);
+  assert.deepEqual(tags.fees, ["knowledge", "solidity-evm", undefined]);
 });

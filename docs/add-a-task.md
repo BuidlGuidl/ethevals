@@ -11,10 +11,10 @@ You write the instruction, what the agent starts with, the checks, and a solutio
 
 ## The task folder
 
-A task is either a question or an Agent mode task.
+Every task sits in one of four pillars.
 
-- A question runs in the Model only mode. It has no pillar.
-- An Agent mode task sits in one of three pillars. `build` holds builds, `act` holds tasks where the agent acts on a chain, and `security` holds hands-on security reviews, such as smart contract audits.
+- `build` holds builds, `act` holds tasks where the agent acts on a chain, and `security` holds hands-on security reviews, such as smart contract audits. These tasks run in the Agent mode.
+- `knowledge` holds questions. A question runs in the Model only and Agent modes.
 
 The pillar describes the work, not its tools. Start from the recipe with the same needs.
 
@@ -51,10 +51,10 @@ Let's look at each piece:
 | `[task].description`          | yes               | one line on why the task exists, shown on the website                     |
 | `[task].authors`              | no                | who wrote it, like `[{ name = "BuidlGuidl" }]`                            |
 | `[task].keywords`             | no                | a few words to find it by                                                 |
-| `[metadata].pillar`           | Agent mode tasks  | `build`, `act`, or `security`. Leave it out of a question.                |
+| `[metadata].pillar`           | yes               | `build`, `act`, `security`, or `knowledge` for a question                 |
 | `[metadata].topic`            | yes               | one of `swaps`, `lending`, `vaults`, `tokens`, `governance`, `accounts-wallets`, `signatures`, `bridges`, `solidity-evm`, `privacy-attestation`, or `agents` |
-| `[metadata].stack`            | no                | for an Agent mode task, a list of the parts it touches: `contracts`, `frontend`, `backend`, or `scripts` |
-| `[metadata].modes`            | yes               | `["agent"]` or `["model-only"]`                                           |
+| `[metadata].stack`            | no                | for a Build, Act, or Security task, a list of the parts it touches: `contracts`, `frontend`, `backend`, or `scripts` |
+| `[metadata].modes`            | yes               | `["agent"]`, or `["model-only", "agent"]` for a question                  |
 | `[metadata.checks]`           | Build, Act, Security | each check name and its tag, except entry checks                           |
 | `[verifier].environment_mode` | no                | `shared` for a task with a chain, `separate` for one without              |
 | `[verifier].user`             | no                | `root` for Forge tests                                                    |
@@ -64,10 +64,10 @@ Let's look at each piece:
 
 `modes` picks how the task runs:
 
-- `model-only`: sends the instruction to a bare model in one API call, with no tools. Use it only for a question a bare model can answer in one reply.
+- `model-only`: sends the instruction to a bare model in one API call, with no tools. Only a question uses it.
 - `agent`: runs an agent as it ships, with the web, a shell, its container, and the task's sidecars. Use it for work that needs an agent's tools or environment.
 
-A task runs in one mode. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says when a question may also run in `agent`.
+A question runs in both modes, and every other task runs in `agent`. The board shows a question's `model-only` score and compares it with its `agent` score. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
 The `skills` mode, which adds the [skills pack](../skills/README.md) to `agent`, is parked. Leave it out.
 
 Leave out what the board decides.
@@ -451,8 +451,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "erc", "agent-discovery"]
 
 [metadata]
+pillar = "knowledge"
 topic = "agents"
-modes = ["model-only"]  # (3)
+modes = ["model-only", "agent"]  # (3)
 
 [verifier]
 environment_mode = "separate"  # (4)
@@ -464,7 +465,7 @@ memory_mb = 1024
 
 1. Copies the agent's trajectory to the verifier, which reads the final reply from it.
 2. The website shows it. The agent never sees it.
-3. A question needs no tools, so it runs in `model-only`. A question has no pillar.
+3. A question sits in the Knowledge pillar and runs in both modes. A bare model answers it in one call, and an agent answers it with its tools.
 4. There's no chain to read, so the verifier checks the reply in a fresh container.
 
 `instruction.md` asks the way a person would:

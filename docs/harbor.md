@@ -40,7 +40,7 @@ The agent sends the instruction in one API call through Harbor's LiteLLM depende
 It disables request retries; the job's retry limit still applies.
 Its `kwargs.completion` accepts provider options such as `api_base` and `max_tokens`.
 Model names and effort come from the same model settings as Agent mode entries.
-Model only rows have `agent: null` and appear in the Model only table.
+Model only rows have `agent: null` and appear under Knowledge in the Model only table.
 
 Every missing agent trial requires an explicit `--budget`, including free stand-ins and subscription-paid trials.
 API-key trials reserve `cost_limit_usd` for the initial execution and each remaining retry.
@@ -116,7 +116,7 @@ The command lints every folder under `tasks/` that contains `task.toml`.
 Each task has a `[task]` table with a unique `buidlguidl/NAME`, a description, authors, and keywords.
 Lint requires the name and a nonempty description.
 Each task sits at `tasks/<slug>/`, and lint rejects a task under a pillar folder.
-Set the topic and modes in `[metadata]`, and the pillar on an Agent mode task. An Agent mode task can also list its stack.
+Set the pillar, topic and modes in `[metadata]`. A Knowledge task declares `modes = ["model-only", "agent"]`. A Build, Act or Security task can also list its stack.
 The task ID is the folder name.
 After lint, the free check runs Harbor's oracle and nop agents, one trial at a time.
 Use `--tasks` to select task folders.

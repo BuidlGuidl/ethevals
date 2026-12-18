@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { buildBoard, agentPillars, modes, stacks, topics, agentKey, type BoardData, type Eval } from "./board";
+import { buildBoard, pillars, modes, stacks, topics, agentKey, type BoardData, type Eval } from "./board";
 import { rowSchema, type Row } from "./rows";
 import { siteRoot } from "./paths";
 import { taskSlug } from "./task-id";
@@ -13,7 +13,7 @@ const catalogSchema = z.object({
   models: z.array(z.string().min(1)),
   n_attempts: z.number().int().positive(),
   tasks: z.array(z.object({
-    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(agentPillars).nullish(),
+    id: z.string().min(1).transform(taskSlug), hash: z.string().min(1), pillar: z.enum(pillars),
     instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
     carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
     carried_environment_hashes: z.array(z.string().min(1)).min(1).optional(),

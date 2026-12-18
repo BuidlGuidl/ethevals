@@ -84,7 +84,7 @@ test("task and pillar scores average their scored entries, and Overall weights p
   const table = buildBoard([governor, audit, quiz], rows).tables.agent;
   const key = agentKey(agent), summary = table.summaries[key];
   assert.equal(table.pillars.build.evals[0].cells[key].score, 0.875);
-  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, act: 0, security: 0.5, questions: null });
+  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, act: 0, security: 0.5, knowledge: null });
 });
 
 test("leaderboard, Compare and matrix use percentages and the matrix hint lists each trial", () => {

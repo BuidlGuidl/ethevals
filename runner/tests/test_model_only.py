@@ -72,7 +72,8 @@ def test_model_only_quiz_through_harbor_and_board_rows(tmp_path, model):
     task = tmp_path / "question"
     shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "act"\n', "").replace('modes = ["agent"]', 'modes = ["model-only"]'))
+    settings.write_text(settings.read_text().replace('pillar = "act"', 'pillar = "knowledge"')
+                        .replace('modes = ["agent"]', 'modes = ["model-only", "agent"]'))
     output, config = tmp_path / "out", tmp_path / "job.json"
     with stand_in(reply="metre") as (completion, requests):
         config.write_text(json.dumps({

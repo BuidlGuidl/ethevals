@@ -13,7 +13,7 @@ def harbor_task(tmp_path):
     (task / "environment").mkdir(parents=True)
     (task / "tests").mkdir()
     (task / "solution").mkdir()
-    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n')
+    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n')
     (task / "instruction.md").write_text("What is the unit?\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
@@ -33,7 +33,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
         package.pop(field)
     else:
         package[field] = value
-    settings.write_text('schema_version = "1.3"\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n[task]\n' + "".join(
+    settings.write_text('schema_version = "1.3"\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n[task]\n' + "".join(
         f"{key} = {json.dumps(item)}\n" for key, item in package.items()))
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])
@@ -43,7 +43,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
 def test_task_lint_requires_a_package_table(harbor_task):
     from ethevals.cli import main
 
-    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\ntopic = "tokens"\nmodes = ["model-only"]\n')
+    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n')
 
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])

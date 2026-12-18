@@ -84,12 +84,11 @@ def test_changes_outside_the_agent_and_checks_keep_finished_trials(tmp_path, fil
 
 @pytest.mark.parametrize("filename", ["instruction.md", "environment/Dockerfile", "unknown-input.txt"])
 def test_agent_changes_rerun_every_mode(tmp_path, filename):
-    config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
+    config = load_job(job_config(tmp_path, "free"))
+    task = task_folder(tmp_path, pillar="knowledge", modes=["model-only", "agent", "skills"])
     config.modes = ["model-only", "agent", "skills"]
     config.agents["local"].modes = ["agent", "skills"]
     config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["model-only"]})
-    declaration = task / "task.toml"
-    declaration.write_text(declaration.read_text().replace('["agent"]', '["model-only", "agent", "skills"]'))
     previous = [{**row, "status": "passed"} for row in plan([task], config, [], n_attempts=1)["missing"]]
     file = task / filename
     file.write_text((file.read_text() if file.exists() else "") + "Changed.\n")

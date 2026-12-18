@@ -89,7 +89,8 @@ def test_board_job_records_only_where_harbor_supports_it(tmp_path, monkeypatch, 
     from ethevals.job_config import load_job
     from ethevals.jobs import budget_check, plan, run
 
-    config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path, modes=[mode])
+    config, task = load_job(job_config(tmp_path, "free")), task_folder(
+        tmp_path, pillar="knowledge" if mode == "model-only" else None)
     config.record = record
     config.modes = config.agents["local"].modes = [mode]
     if compose:
@@ -174,7 +175,7 @@ def test_model_only_plans_only_declared_tasks_and_configured_models(tmp_path):
     shutil.copytree(task, quiz)
     settings = quiz / "task.toml"
     settings.write_text(settings.read_text().replace('["agent"]', '["model-only", "agent"]')
-                        .replace('buidlguidl/question', 'buidlguidl/quiz'))
+                        .replace('pillar = "act"', 'pillar = "knowledge"').replace('buidlguidl/question', 'buidlguidl/quiz'))
     args = ["--config", config, "--tasks", task, quiz, "--n-attempts", 1,
             "--output", tmp_path / "out", "--rows", tmp_path / "none"]
     result = in_process("-m", "ethevals.cli", "plan", *args)
@@ -232,7 +233,8 @@ def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
     config.agents["local"].modes = ["agent", "skills"]
     config.agents["bare"] = config.agents["local"].model_copy(update={"modes": ["model-only"]})
     settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('["agent"]', '["model-only", "agent", "skills"]'))
+    settings.write_text(settings.read_text().replace('["agent"]', '["model-only", "agent", "skills"]')
+                        .replace('pillar = "act"', 'pillar = "knowledge"'))
     skill = tmp_path / "skills/units/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nname: units\ndescription: Units.\n---\nOne metre.\n")
@@ -474,8 +476,9 @@ def test_duplicate_slugs_fail_even_with_distinct_registry_names(tmp_path, comman
     assert "Duplicate task ID: question" in result.stderr
 
 
-def test_catalog_carries_topic_and_stack_and_leaves_a_question_without_a_pillar(tmp_path):
-    question = with_metadata(task_folder(tmp_path, modes=["model-only"]), 'topic = "signatures"\nmodes = ["model-only"]')
+def test_catalog_carries_pillar_topic_stack_and_modes(tmp_path):
+    question = with_metadata(task_folder(tmp_path, pillar="knowledge"),
+                             'pillar = "knowledge"\ntopic = "signatures"\nmodes = ["model-only", "agent"]')
     page = task_folder(tmp_path / "page", pillar="build")
     page = page.rename(tmp_path / "tasks/page")
     settings = page / "task.toml"
@@ -486,7 +489,7 @@ def test_catalog_carries_topic_and_stack_and_leaves_a_question_without_a_pillar(
     assert result.returncode == 0, result.stderr
     entries = json.loads((output / "catalog.json").read_text())["tasks"]
     assert {entry["id"]: (entry["pillar"], entry["topic"], entry["stack"], entry["modes"]) for entry in entries} == {
-        "question": (None, "signatures", None, ["model-only"]),
+        "question": ("knowledge", "signatures", None, ["model-only", "agent"]),
         "page": ("build", "swaps", ["contracts", "frontend"], ["agent"])}
     assert not any("area" in entry or "layer" in entry for entry in entries)
 
@@ -528,11 +531,15 @@ def test_catalog_lists_the_old_instructions_and_environments_a_task_carries_to_i
 
 UNKNOWN_KEYS = "unknown metadata keys"
 MODES = "metadata.modes must list unique modes"
-PILLAR = "an agent task needs metadata.pillar"
-NO_PILLAR = "a model-only question has no metadata.pillar"
+PILLAR = "metadata.pillar must be one of"
+KNOWLEDGE_ANSWER = "a knowledge task needs tests/answer.py"
+KNOWLEDGE_MODES = "a knowledge task must declare the modes agent, model-only"
+KNOWLEDGE_STACK = "a knowledge task has no metadata.stack"
+MODEL_ONLY = "only knowledge tasks can declare model-only"
+AGENT_REQUIRED = "task must declare agent"
 TOPIC = "metadata.topic must be one of"
 STACK = "metadata.stack must list unique values"
-NO_STACK = "a model-only question has no metadata.stack"
+KNOWLEDGE = 'pillar = "knowledge"\ntopic = "swaps"\n'
 
 
 @pytest.mark.parametrize("lines,message", [
@@ -541,8 +548,14 @@ NO_STACK = "a model-only question has no metadata.stack"
     pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = []', MODES, id="empty-modes"),
     pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["internet"]', MODES, id="old-mode-name"),
     pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["agent", "agent"]', MODES, id="repeated-mode"),
-    pytest.param('topic = "swaps"\nmodes = ["agent"]', PILLAR, id="agent-without-pillar"),
-    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["model-only"]', NO_PILLAR, id="pillar-on-question"),
+    pytest.param('topic = "swaps"\nmodes = ["model-only", "agent"]', PILLAR, id="no-pillar"),
+    pytest.param(KNOWLEDGE + 'modes = ["model-only"]', KNOWLEDGE_MODES, id="knowledge-without-agent"),
+    pytest.param(KNOWLEDGE + 'modes = ["agent"]', KNOWLEDGE_MODES, id="knowledge-without-model-only"),
+    pytest.param(KNOWLEDGE + 'stack = ["contracts"]\nmodes = ["model-only", "agent"]', KNOWLEDGE_STACK,
+                 id="stack-on-knowledge"),
+    pytest.param('pillar = "act"\ntopic = "swaps"\nmodes = ["model-only", "agent"]', MODEL_ONLY,
+                 id="model-only-outside-knowledge"),
+    pytest.param('pillar = "build"\ntopic = "swaps"\nmodes = ["skills"]', AGENT_REQUIRED, id="skills-only-build"),
     pytest.param('pillar = "act"\nmodes = ["agent"]', TOPIC, id="no-topic"),
     pytest.param('pillar = "act"\ntopic = "Swaps"\nmodes = ["agent"]', TOPIC, id="unknown-topic"),
     pytest.param('pillar = "act"\ntopic = "swaps"\nstack = "scripts"\nmodes = ["agent"]', STACK, id="stack-string"),
@@ -550,7 +563,6 @@ NO_STACK = "a model-only question has no metadata.stack"
     pytest.param('pillar = "act"\ntopic = "swaps"\nstack = ["pages"]\nmodes = ["agent"]', STACK, id="unknown-stack"),
     pytest.param('pillar = "act"\ntopic = "swaps"\nstack = ["scripts", "scripts"]\nmodes = ["agent"]', STACK,
                  id="repeated-stack"),
-    pytest.param('topic = "swaps"\nstack = ["contracts"]\nmodes = ["model-only"]', NO_STACK, id="stack-on-question"),
 ])
 def test_task_lint_refuses_bad_metadata(tmp_path, lines, message):
     task = with_metadata(task_folder(tmp_path), lines)
@@ -559,13 +571,13 @@ def test_task_lint_refuses_bad_metadata(tmp_path, lines, message):
     assert message in result.stderr
 
 
-def test_task_lint_refuses_model_only_without_answer_verifier(tmp_path):
-    task = task_folder(tmp_path, modes=["model-only"])
+def test_task_lint_refuses_knowledge_without_answer_verifier(tmp_path):
+    task = task_folder(tmp_path, pillar="knowledge")
     (task / "tests/answer.py").unlink()
-    with_metadata(task, 'topic = "swaps"\nmodes = ["model-only"]\n\n[metadata.checks]\nworks = "gate"')
+    with_metadata(task, KNOWLEDGE + 'modes = ["model-only", "agent"]\n\n[metadata.checks]\nworks = "gate"')
     result = in_process("-m", "ethevals.cli", "lint", "--tasks", task)
     assert result.returncode == 2
-    assert "a model-only task needs tests/answer.py" in result.stderr
+    assert KNOWLEDGE_ANSWER in result.stderr
 
 
 def test_plan_matches_saved_rows_written_with_legacy_mode_names(tmp_path):
@@ -577,12 +589,13 @@ def test_plan_matches_saved_rows_written_with_legacy_mode_names(tmp_path):
     swap = agent_task.with_name("swap")
     agent_task.rename(swap)
     (swap / "task.toml").write_text((swap / "task.toml").read_text().replace("buidlguidl/question", "buidlguidl/swap"))
-    question_task = task_folder(tmp_path / "q", modes=["model-only"])
+    question_task = task_folder(tmp_path / "q", pillar="knowledge")
     config = load_job(job_config(tmp_path, "free"))
     config.modes = ["agent", "model-only"]
     config.agents["local"].modes = ["agent", "model-only"]
     initial = plan([swap, question_task], config, [], n_attempts=1)
-    assert len(initial["missing"]) == 2
+    assert sorted((item["task_id"], item["mode"]) for item in initial["missing"]) == [
+        ("question", "agent"), ("question", "model-only"), ("swap", "agent")]
     legacy_mode = {"agent": "internet", "model-only": "vanilla"}
     rows_file = tmp_path / "legacy-rows.jsonl"
     write_rows(rows_file, [{

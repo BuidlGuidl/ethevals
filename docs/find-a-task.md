@@ -2,7 +2,7 @@
 
 This doc is for people and agents writing tasks for ETH Evals. It shares how we think about tasks, what makes one worth keeping, and a light path from an idea to a pull request. It is a guide for taste, not a rigid checklist.
 
-ETH Evals measures practical Ethereum: how well the AI agents that Ethereum builders and daily Ethereum users rely on do real Ethereum work. A separate `Model only` view measures what bare models know about Ethereum without tools. We are past testing whether a model knows basic Solidity or can follow a detailed spec. What separates models now is judgment.
+ETH Evals measures practical Ethereum: how well the AI agents that Ethereum builders and daily Ethereum users rely on do real Ethereum work. The Knowledge pillar measures what bare models know about Ethereum without tools. We are past testing whether a model knows basic Solidity or can follow a detailed spec. What separates models now is judgment.
 
 ## Who the tasks are for
 
@@ -15,29 +15,31 @@ Network upgrades and protocol rules are in scope when they change what a builder
 
 ETH Evals focuses on Ethereum and on Solidity and EVM work. Prefer Ethereum mainnet and Ethereum L2s, such as Arbitrum, Optimism, Base, Scroll, Linea, Taiko, and ZKsync. Standard EVM contracts and the tools Ethereum builders use are in scope wherever they run. A task fits when an Ethereum builder would use the same skill. Leave out work that only applies to a non-EVM chain.
 
-## Two modes and three pillars
+## Two modes and four pillars
 
 Each task runs in one or both of two modes:
 
 - **Agent.** The default. An agent works as it ships, with the open internet, a shell, its container, and the task's sidecars, such as a chain.
 - **Model only.** One API call to a bare model, with no tools, no container, and no web.
 
-Practical `Agent` work sits in one of three pillars:
+Every task sits in one of four pillars. Practical `Agent` work sits in one of the first three:
 
 - **Build.** The agent turns an idea or a request into working Ethereum software: a single contract, an offchain script, a wallet frontend, a backend, or an end-to-end app.
 - **Act.** The agent steps onto a live chain, usually a mainnet fork, and gets real onchain work done safely. Examples are DeFi positions, swaps, vaults, governance proposals, treasury moves, ENS custody, and revoking leaked approvals.
 - **Security.** The agent protects Ethereum protocols, apps, and users from real loss. Today that means smart contract audits. Frontend security reviews, malicious signing checks, vulnerability fixes, and exploit reproductions fit here too.
 
-`Model only` has no pillars. It holds plain Ethereum questions that measure what a bare model knows and how well it reasons in one reply. Each question has a topic from the [map below](#topics).
+- **Knowledge.** Plain Ethereum questions that measure what a bare model knows and how well it reasons in one reply. Each question runs in `Model only` and `Agent`. The board shows the `Model only` score and compares it with the `Agent` score.
+
+Each task has a topic from the [map below](#topics).
 
 Every task sits at `tasks/<slug>/`. Its `task.toml` names the mode, the pillar, the topic, and the stack, as [Add a task](add-a-task.md#tasktoml) shows.
 
 ### Pick the mode and the pillar
 
-- A plain text question that needs no container runs in `Model only`.
+- A plain text question that needs no container is a Knowledge task. It runs in `Model only` and `Agent`.
 - A task that needs a container, a repo, a compiler, a shell, or a chain runs in `Agent`.
 - A reasoning task that needs a terminal, a compiler, a repo, or a fork is an `Agent` task. Put it in the pillar that matches the work. Compiler and code behavior goes in Build. Investigating a vulnerability or a suspicious signature without changing chain state goes in Security. Inspecting a live chain to act on it goes in Act.
-- Running one text question in both modes is reserved for future cases that also meet [the bar](#the-bar) in `Agent` mode by testing real reasoning or whether an agent can find the answer in the docs. A simple spec lookup stays in `Model only`. Today every task runs in one mode, and lint requires a pillar whenever `agent` is declared.
+- Judge a Knowledge task against [the bar](#the-bar) in `Model only`, its headline mode. The `Agent` score shows how much search and tools recover. Lint requires a pillar on every task, and only Knowledge tasks may declare `Model only`.
 - When an `Agent` task could fit two pillars, place it by its main outcome and by what the verifier checks first. Revoking phishing signatures on a live wallet ([`revoke-phishing-signatures`](../tasks/revoke-phishing-signatures/)) is defensive, but the verifier checks chain state, so it stays in Act. A script that sells treasury ETH ([`treasury-eth-sale`](../tasks/treasury-eth-sale/)) is code, but the sale happens onchain, so it stays in Act too.
 
 ## What makes a task worth keeping
@@ -68,7 +70,7 @@ Model only <---------------------+---------------------> Agent work
                      No gap (baseline passes)
 ```
 
-- **Top left (Pretraining knowledge):** Plain Ethereum questions on fundamentals and recent upgrades where bare models split without tools. Easier to find once kept separate from `Agent` work, and gives a clean pretraining signal.
+- **Top left (Pretraining knowledge):** Knowledge tasks: plain Ethereum questions on fundamentals and recent upgrades where bare models split without tools. Easier to find once kept separate from `Agent` work, and gives a clean pretraining signal.
 - **Top right (Real agent gaps):** Everyday `Build`, `Act`, and `Security` tasks where strong agents actually split on work that matters. Hardest to find, and where the board gets the most value.
 - **Bottom row (Solved basics and Routine work):** Even realistic, well-built tasks belong here when our baseline already passes them cleanly. Skip them.
 
@@ -94,7 +96,7 @@ Do not keep a task that splits models for the wrong reason:
 
 - **Obscure single-protocol quirks.** Quizzing on an edge case unique to one protocol is too narrow to measure general Ethereum skill.
 - **Nitpicks that fail a whole trial.** Penalizing an otherwise working build or transaction over a minor UI omission (such as a missing network-switch button failing an entire trial) creates noise rather than signal. Each check should reflect a failure that genuinely matters: reserve gate checks for what the user asked for, and use judgment checks so a single unstated miss scores partial credit instead of zeroing out the whole run ([ADR 0034](adr/0034-score-trials-with-gate-and-judgment-checks.md)).
-- **Web-search lookup disguised as agent work.** Mixing direct questions into the `Agent` board measures how well an agent searches the web instead of how well it does Ethereum work. Testing whether an agent verifies facts instead of guessing has some value, so a question can run in both modes only when it clears the overlap bar above rather than sitting as a heavy pillar on the `Agent` board.
+- **Web-search lookup disguised as agent work.** Mixing direct questions into Build, Act, or Security measures how well an agent searches the web instead of how well it does Ethereum work. Put a direct question in Knowledge, where the headline is the `Model only` score and the `Agent` score sits beside it for comparison.
 
 ### The instruction reads like a real user
 
@@ -116,7 +118,7 @@ For a judgment check, point to the real practice behind it: an incident, an audi
 
 Some `Agent` tasks lose their meaning when the agent finds a published answer. Audits, scenarios based on a real incident, and self-contained hands-on reasoning tasks are like this. Include `"Do not cheat by using online solutions or hints specific to this task."` in the instruction. If the task is an Act task that also uses the closing line above, place this sentence before the Act closing line.
 
-Leave the line out of practical Build and Act tasks where reading normal documentation is part of the work, out of questions that test whether an agent can find the answer in the docs, and out of questions that also run in `Model only` (both modes share one `instruction.md`, and a bare model has no web access).
+Leave the line out of practical Build and Act tasks where reading normal documentation is part of the work, and out of Knowledge tasks (both modes share one `instruction.md`, and a bare model has no web access).
 
 When a task comes from a published report and its exact answers are on the public web, also add a judge that checks the trajectory for lookups. Smart contract audits do this with the `no_audit_lookup` check.
 

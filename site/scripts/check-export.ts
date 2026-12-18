@@ -26,7 +26,7 @@ assert.ok(how.includes("<h1>Automated, open tasks for AI on Ethereum</h1>"));
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(sections, ["hw-pipe", "hw-pillars", "hw-eval", "hw-run", "hw-add"]);
 const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-eval"'));
-assert.ok(modes.includes("<h2>Three pillars</h2>") && modes.includes("<h3>Security</h3>"));
+assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>") && modes.includes("<h3>Knowledge</h3>"));
 assert.ok(modes.includes('<h3>Three ways to run a task</h3>') && modes.includes('class="modes-grid"'));
 assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
 assert.ok(modes.includes('<article class="model-only">'));

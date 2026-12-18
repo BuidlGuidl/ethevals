@@ -413,9 +413,9 @@ def _task_pillar(task: Path) -> str:
 
 
 def _count_group(meta: tuple) -> str:
-    """Backfill counts group by pillar; a model-only question has none."""
-    _, pillar, answer, _ = meta
-    return pillar or ("questions" if answer else "unknown")
+    """Backfill counts group by pillar, falling back to unknown when no pillar can be read."""
+    _, pillar, _, _ = meta
+    return pillar or "unknown"
 
 
 _FETCH_LOCKS_GUARD = threading.Lock()

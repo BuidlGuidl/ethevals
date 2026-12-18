@@ -318,17 +318,18 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
     # Explicit reclassify bypasses cached verdicts and asks the model again.
     backfill_rows(rows, **options, reclassify=True)
     assert len(classifier.requests) == 4
-    # A pillarless answer task reports its dry-run counts under questions.
+    # A knowledge task reports its dry-run counts under knowledge.
     question = tasks / "units"
     (question / "tests").mkdir(parents=True)
     (question / "instruction.md").write_text("How many wei?\n")
-    (question / "task.toml").write_text('[metadata]\ntopic = "solidity-evm"\nmodes = ["model-only"]\n')
+    (question / "task.toml").write_text(
+        '[metadata]\npillar = "knowledge"\ntopic = "solidity-evm"\nmodes = ["model-only", "agent"]\n')
     (question / "tests/answer.py").write_text("assert True\n")
     q_rows = tmp_path / "q-rows.jsonl"
     write_rows_file(q_rows, [saved_row({"task_id": "units", "mode": "model-only", "agent": None, "status": "failed",
                                         "trial": 1, "rewards": {"reward": 0.0}, "checks": {}, "no_answer": []}, key="q")])
     q_dry = backfill_rows(q_rows, cache_dir=tmp_path / "cache-q", tasks_root=tasks, dry_run=True)
-    assert q_dry["counts"]["questions"]["pending"] == 1
+    assert q_dry["counts"] == {"knowledge": {"pending": 1}}
     # A malformed task.toml fails open on the affected task without aborting backfill or dry-run reporting.
     (tasks / folder / "task.toml").write_text("[metadata\n")
     dry = backfill_rows(rows, cache_dir=tmp_path / "cache-bad", tasks_root=tasks, dry_run=True, reclassify=True)

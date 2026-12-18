@@ -12,7 +12,7 @@ export function encodeSelection(selection: Selection): string {
 export function decodeSelection(query: URLSearchParams, data: BoardData): Selection | null {
   try {
     const value = JSON.parse(query.get("d") ?? "null");
-    // Older links name the modes internet and vanilla, and the questions group concepts.
+    // Older links name the modes internet and vanilla, and the knowledge pillar concepts or questions.
     const mode = canonicalMode(value?.mode);
     if (!value || !mode) return null;
     const named = value.pillar === undefined ? undefined : canonicalPillar(value.pillar);

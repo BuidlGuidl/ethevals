@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["governance","arbitrum","clock"]
 
 [metadata]
+pillar = "knowledge"
 topic = "governance"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

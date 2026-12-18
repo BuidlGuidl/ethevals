@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "security", "audits", "compiler"]
 
 [metadata]
+pillar = "knowledge"
 topic = "solidity-evm"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

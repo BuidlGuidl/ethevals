@@ -2,7 +2,7 @@
 status: superseded by ADR-0053
 ---
 
-[ADR 0053](../0053-v2-task-taxonomy-and-flat-layout.md) keeps Build, Act and Security as the three Agent mode pillars, moves the questions to the Model only mode without a pillar, and replaces area and layer with topic and stack.
+[ADR 0053](../0053-v2-task-taxonomy-and-flat-layout.md) keeps Build, Act and Security, renames Concepts to Knowledge, runs Knowledge tasks in the Model only and Agent modes, and replaces area and layer with topic and stack.
 
 # Give Security its own pillar
 

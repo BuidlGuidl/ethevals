@@ -10,14 +10,15 @@ Text questions ran in both modes. On the 12 spec lookups, open models went from 
 On the other 14 text questions, 165 of 196 model and task results were the same in both modes.
 So a question in the agent tables mostly measured web search, or repeated the Model only score.
 Issues #203 and #221 settled the modes.
+Issue #233 then put the questions in both modes, as the Knowledge pillar, with the Model only score as the headline.
 
 ## The decision
 
 - **Two live modes.** `agent` replaces `internet`. A coding agent, at its effort, works in a container with a shell, files, the open web, and the task's sidecars. `model-only` replaces `vanilla`. A bare model at its effort answers in one plain API call, with no harness, no tools, and no container.
 - **Skills stays parked,** as [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) left it. If it returns, it adds the skills pack to `agent`.
 - **No offline container mode.** Provider-side web search and fetch skip a container's network block, and practical dapp and chain tasks need the network. `agent` always has the open web.
-- **A task runs in one mode by default.** A text question that needs no container declares `model-only`. A task that needs a container, files, a shell, a compiler, or a chain declares `agent`. Every task on the board today runs in one mode.
-- **A text question may run in both modes** only when it also meets the task bar in `agent` and tests real reasoning or whether an agent finds the right docs. A plain spec lookup stays in `model-only`. No task does this today.
+- **Build, Act, and Security tasks run in `agent`.** They need a container, files, a shell, a compiler, or a chain.
+- **Knowledge tasks run in both modes.** Each one declares `modes = ["model-only", "agent"]`, and only Knowledge tasks may declare `model-only`. The board shows the Model only score as the Knowledge score, because the Agent score mostly adds web search. A drawer compares the Model only and Agent scores on each question, so a reader sees how much search and tools recover.
 - **One rename everywhere.** `job.yaml`, the runner, CI, `task.toml`, `runner/redo.json`, `results/rows.jsonl`, and the board use `agent` and `model-only`. The one-call agent is `ethevals.model_only:ModelOnlyAgent` and keeps version `0.1.0`.
 - **The rename costs no rerun.** Mode is part of a trial's identity but not of its hashes. Saved rows take the new names in the same change as the runner, so every saved trial still matches its plan item. The runner reads `internet` and `vanilla` in old CI artifacts as the new names.
 - **Old board links still work.** `?mode=internet` opens Agent, and `?mode=vanilla` opens Model only.
@@ -26,7 +27,7 @@ Issues #203 and #221 settled the modes.
 
 ## Considered options
 
-- **Keep both modes on every question.** The agent tables would mix web search with Ethereum work, and authors would argue the mode of every question.
+- **Run each question in one mode.** Authors would argue the mode of every question, and the board would lose the comparison between a bare model and an agent on the same question. Issue #233 chose both modes for every Knowledge task instead.
 - **Block the network in the container.** Provider-side search goes around the block, and the practical tasks stop working.
 - **Add a scratchpad mode for reasoning with a shell.** A task that needs a shell or a compiler is already Agent work, in the pillar that matches it.
 - **Rename only the labels.** The runner, rows, and URLs would keep two names for one thing.
@@ -38,5 +39,5 @@ Issues #203 and #221 settled the modes.
 
 ## Known gaps
 
-- **1,478 saved agent rows on the 25 questions stay off the board.** They come back if a question declares `agent` again.
+- **Only 700 of the 1,478 saved agent rows on the 25 Knowledge tasks count.** Those 700 match the current models, trial numbers, and hashes, so the data loader admits them with no paid rerun, ready for the comparison drawer in the board UI change. The others come from models no longer on the board, extra trials, or older hashes.
 - **Old CI artifacts and pre-migration row files carry the old mode names.** The runner normalizes `internet` and `vanilla` to `agent` and `model-only` when reading or folding saved rows and when matching saved CI artifacts.

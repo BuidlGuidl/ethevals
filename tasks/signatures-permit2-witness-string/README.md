@@ -21,7 +21,7 @@ The [interface](https://github.com/Uniswap/permit2/blob/cc56ad0f3439c502c246fc5c
 | --- | --- | --- |
 | `witness_type_string` | The first string exactly completes the stub and lists TokenPermissions before VaultDeposit, with optional quotes or backticks | Permit2 and EIP-712 |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 The verifier checks the final reply through RewardKit in a separate container.
 
 ## Why it matters

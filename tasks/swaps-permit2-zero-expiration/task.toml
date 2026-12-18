@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["permit2","allowance","expiration"]
 
 [metadata]
+pillar = "knowledge"
 topic = "signatures"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

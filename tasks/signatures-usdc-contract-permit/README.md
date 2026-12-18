@@ -28,7 +28,7 @@ It refuses no, and it refuses a bare yes.
 | --- | --- | --- |
 | `usdc_permit_erc1271` | Starts with yes and names contract signatures, ERC-1271, isValidSignature, SignatureChecker, or v2.2 | contract signatures |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

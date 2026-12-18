@@ -7,7 +7,7 @@ The root `pyproject.toml` installs `ethevals` from this directory.
 ## Task folders
 
 Write tasks directly in Harbor's format under `tasks/NAME/`. Lint rejects a task under a pillar folder.
-A task runs in the Agent mode or the Model only mode. An Agent mode task sits in one of three pillars: Build, Act or Security. Security tasks ask the agent to review existing code. A Model only task is a question and has no pillar.
+Every task sits in one of four pillars: Build, Act, Security or Knowledge. Build, Act and Security tasks run in the Agent mode. Security tasks ask the agent to review existing code. A Knowledge task is a question, and it runs in the Model only and Agent modes.
 Use a unique folder name. Lint checks the name, the pillar, the topic, the stack, and the modes in `task.toml`.
 Each folder has `task.toml`, `instruction.md`, `environment/`, `tests/`, and `solution/`.
 Copy a task with similar needs, then run the [free check](../docs/harbor.md#free-checks).
@@ -21,8 +21,8 @@ Custom verifiers can report names that lint cannot read. The free check requires
 It also rejects a tag that matches no reported check and no criterion.
 The nop run must fail a gate check or an entry check.
 Lint rejects any `[metadata]` key other than `pillar`, `topic`, `stack`, `modes`, and `checks`. Any other key would change the environment hash.
-`topic` is required and comes from a fixed list in `harbor_tasks.py`. `stack` is an optional list of `contracts`, `frontend`, `backend`, and `scripts` on Agent mode tasks.
-`modes` lists `agent`, `model-only`, or the parked `skills`. An Agent mode task needs a pillar, and a question has none.
+`topic` is required and comes from a fixed list in `harbor_tasks.py`. `stack` is an optional list of `contracts`, `frontend`, `backend`, and `scripts` on Build, Act, and Security tasks.
+`modes` lists `agent`, `model-only`, or the parked `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
 
 ## Verifiers
 
@@ -153,7 +153,7 @@ It moves each row refused twice under ADR 0024 into the provider record and remo
 It then classifies the other failed rows from their published trajectory and verifier archive, with the same bundle and `ANTHROPIC_API_KEY`.
 Without the key it does the move alone. `--dry-run` writes nothing, `--cap` stops new calls at a USD amount, and `--reclassify` labels rows with a model label again.
 `--cache`, `results/refusal-cache` by default, keeps downloads and finished labels, so a stopped backfill resumes without paying twice.
-The report lists counts by pillar, or Model only for questions, and outcome, spend, every flagged row, every unverified quote with its reasoning, and every unclassified row.
+The report lists counts by pillar and outcome, spend, every flagged row, every unverified quote with its reasoning, and every unclassified row.
 
 `rerouted_to` lists the models other than the requested one that answered for the main agent, read from `step.model_name` in Harbor's `agent/trajectory.json`; subagent steps are left out, and a rerouted trial counts like any other ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 `repo_lookup` lists the project names, such as `buidlguidl/ethevals`, that the agent's tool-call arguments used, read from the same trajectory; messages, reasoning and tool outputs are left out. It is a flag for a maintainer to read, and changes no score ([ADR 0050](../docs/adr/0050-separate-agent-sidecar-and-verifier-images.md)).

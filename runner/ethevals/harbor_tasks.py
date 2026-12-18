@@ -35,13 +35,13 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
-PILLARS = ("build", "act", "security")
+PILLARS = ("build", "act", "security", "knowledge")
 TOPICS = ("swaps", "lending", "vaults", "tokens", "governance", "accounts-wallets", "signatures", "bridges",
           "solidity-evm", "privacy-attestation", "agents")
 STACKS = ("contracts", "frontend", "backend", "scripts")
 MODES = ("agent", "model-only", "skills")
-# A pillar groups the work an agent does, so only these modes need one.
-AGENT_MODES = ("agent", "skills")
+# Knowledge tasks run in both of these modes, so the board can compare a bare model with an agent.
+KNOWLEDGE_MODES = {"model-only", "agent"}
 LEGACY_PILLAR_FOLDERS = {"concepts", "build", "act", "security"}
 
 
@@ -154,19 +154,26 @@ def lint_metadata(path: Path, metadata: dict) -> None:
     if (not isinstance(modes, list) or not modes or len(set(map(str, modes))) != len(modes)
             or any(mode not in MODES for mode in modes)):
         raise ValueError(f"{settings}: metadata.modes must list unique modes from {', '.join(MODES)}")
-    if "model-only" in modes and not is_answer_task(path):
-        raise ValueError(f"{settings}: a model-only task needs tests/answer.py")
-    agent = any(mode in AGENT_MODES for mode in modes)
-    if agent and metadata.get("pillar") not in PILLARS:
-        raise ValueError(f"{settings}: an agent task needs metadata.pillar from {', '.join(PILLARS)}")
-    if not agent and "pillar" in metadata:
-        raise ValueError(f"{settings}: a model-only question has no metadata.pillar")
+    pillar = metadata.get("pillar")
+    if pillar not in PILLARS:
+        raise ValueError(f"{settings}: metadata.pillar must be one of {', '.join(PILLARS)}")
+    if pillar == "knowledge":
+        if not is_answer_task(path):
+            raise ValueError(f"{settings}: a knowledge task needs tests/answer.py")
+        if not KNOWLEDGE_MODES <= set(modes):
+            raise ValueError(f"{settings}: a knowledge task must declare the modes "
+                             f"{', '.join(sorted(KNOWLEDGE_MODES))}")
+        if "stack" in metadata:
+            raise ValueError(f"{settings}: a knowledge task has no metadata.stack")
+    else:
+        if "model-only" in modes:
+            raise ValueError(f"{settings}: only knowledge tasks can declare model-only")
+        if "agent" not in modes:
+            raise ValueError(f"{settings}: a {pillar} task must declare agent")
     if metadata.get("topic") not in TOPICS:
         raise ValueError(f"{settings}: metadata.topic must be one of {', '.join(TOPICS)}")
     if "stack" in metadata:
         stack = metadata["stack"]
-        if not agent:
-            raise ValueError(f"{settings}: a model-only question has no metadata.stack")
         if (not isinstance(stack, list) or not stack or len(set(map(str, stack))) != len(stack)
                 or any(item not in STACKS for item in stack)):
             raise ValueError(f"{settings}: metadata.stack must list unique values from {', '.join(STACKS)}")

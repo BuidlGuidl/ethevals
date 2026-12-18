@@ -35,7 +35,7 @@ It passes the reply when it says v0.8 computes an EIP-712 typed-data hash, or gi
 | `answered` | The final reply isn't empty | reply |
 | `userop_eip712_hash` | The judge finds an EIP-712 typed-data hash, with the old formula not given as the answer | account abstraction signatures |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["erc-4337","entrypoint","eip-712"]
 
 [metadata]
+pillar = "knowledge"
 topic = "accounts-wallets"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

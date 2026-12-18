@@ -2,7 +2,7 @@
 status: accepted, amended by ADR-0049 and ADR-0053
 ---
 
-[ADR 0053](0053-v2-task-taxonomy-and-flat-layout.md) replaces Concepts tasks with Model only questions. The rules below apply to questions.
+[ADR 0053](0053-v2-task-taxonomy-and-flat-layout.md) replaces Concepts tasks with Knowledge tasks. The rules below apply to Knowledge tasks in the Model only and Agent modes.
 
 # Ask again when a trial gets no answer
 

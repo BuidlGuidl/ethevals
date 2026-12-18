@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["p256","precompile","eip-7951"]
 
 [metadata]
+pillar = "knowledge"
 topic = "accounts-wallets"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

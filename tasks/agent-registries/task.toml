@@ -8,8 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "erc", "agent-discovery"]
 
 [metadata]
+pillar = "knowledge"
 topic = "agents"
-modes = ["model-only"]
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

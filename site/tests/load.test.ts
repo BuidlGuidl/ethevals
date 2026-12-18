@@ -114,15 +114,15 @@ for (const [name, change, message] of [
   });
 }
 
-test("the board keeps rows from a mode the task no longer declares out of its tables", (t) => {
-  // A question that ran under Agent and Agent + Skills before it moved to Model only.
-  const f = fixture(t, [{ ...evaluation, pillar: null, modes: ["model-only"] }]);
-  f.write([{}, { mode: "skills" }, { mode: "model-only", agent: null }]);
+test("a Knowledge task loads its Model only and Agent rows and keeps rows from an undeclared mode out", (t) => {
+  // A question that ran under Agent + Skills before it moved to Model only and Agent.
+  const f = fixture(t, [{ ...evaluation, pillar: "knowledge", modes: ["model-only", "agent"] }]);
+  f.write([{}, { mode: "skills" }, { mode: "model-only", agent: null, status: "failed", checks: { answer: { passed: false, reason: "Differs." } } }]);
   const data = loadBoard({}, f.site);
-  assert.equal(data.counts.runs, 1);
-  assert.deepEqual(data.tables.agent.agents, []);
-  assert.deepEqual(data.tables.skills.agents, []);
-  assert.equal(data.tables["model-only"].pillars.questions.cells['["model-a",null,"high"]'].score, 1);
+  assert.equal(data.counts.runs, 2);
+  assert.equal(data.tables.skills.pillars.knowledge.evals[0].cells['["model-a","agent-a","high"]'].state, "na");
+  assert.equal(data.tables.agent.pillars.knowledge.cells['["model-a","agent-a","high"]'].score, 1);
+  assert.equal(data.tables["model-only"].pillars.knowledge.cells['["model-a",null,"high"]'].score, 0);
 });
 
 test("loader reports duplicate identities even among excluded rows", (t) => {
@@ -283,7 +283,7 @@ test("explicit demo loading produces fixture scores regardless of the working di
     process.chdir(path.dirname(siteRoot));
     const board = loadBoard({ ETHEVALS_DEMO: "1" });
     const key = '["Demo model A",null,"high"]';
-    const pillar = board.tables["model-only"].pillars.questions;
+    const pillar = board.tables["model-only"].pillars.knowledge;
     const cell = pillar.evals.find((entry) => entry.id === "units")!.cells[key];
     assert.deepEqual([board.demo, cell.passed, cell.total, cell.score], [true, 2, 3, 2 / 3]);
     assert.equal(pillar.cells[key].score, 0.8333333333333333);

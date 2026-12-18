@@ -33,7 +33,7 @@ def _task_entry(path: Path, task: Task, config: JobSettings) -> dict:
     metadata = task.config.metadata
     digest, _ = Packager.compute_content_hash(path)
     judge = config.judge.identity() if task_judges(path) else None
-    # lint_task has checked the metadata; a model-only question has no pillar and no stack.
+    # lint_task has checked the metadata; a knowledge task has no stack.
     return {"id": path.name, "hash": "sha256:" + digest, "pillar": metadata.get("pillar"),
             **task_hashes(path, judge),
             "topic": metadata["topic"], "stack": metadata.get("stack"),

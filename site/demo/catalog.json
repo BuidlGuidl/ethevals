@@ -32,9 +32,11 @@
     {
       "description": "Check whether a model knows Ethereum units.",
       "modes": [
-        "model-only"
+        "model-only",
+        "agent"
       ],
       "id": "units",
+      "pillar": "knowledge",
       "answer": true,
       "hash": "5d453ad1720dd2e626c037632cc03938cfc9d171b6c586a9e4972ff13559c099",
       "instruction": "Name the smallest unit of ether.",
@@ -46,9 +48,11 @@
     {
       "description": "Check whether a model knows Ethereum's base unit conversion.",
       "modes": [
-        "model-only"
+        "model-only",
+        "agent"
       ],
       "id": "wei-per-ether",
+      "pillar": "knowledge",
       "answer": true,
       "hash": "2bdcae837b7d32f59e379c1d051c269ebb0cde5dc9e0a9187d7baf538c92564a",
       "instruction": "How many wei equal one ether?",

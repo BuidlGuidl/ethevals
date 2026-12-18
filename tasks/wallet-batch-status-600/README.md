@@ -33,7 +33,7 @@ It passes the reply when it says the batch reverted partially, in any wording, a
 | `answered` | The final reply isn't empty | reply |
 | `partial_onchain_revert` | The judge finds a partial revert, with no other batch outcome given as the answer | wallet batch status |
 
-The question runs in the Model only mode.
+The question runs in the Model only and Agent modes.
 
 ## Why it matters
 

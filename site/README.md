@@ -1,8 +1,8 @@
 # ETH Evals board
 
 The site builds a static board from Harbor task declarations and results rows.
-The Agent mode has three pillars: Build, Act and Security. Security tasks ask the agent to review code for vulnerabilities.
-The Model only mode holds questions, which have no pillar. Its table groups them under Questions.
+Tasks sit in four pillars: Build, Act, Security and Knowledge. Security tasks ask the agent to review code for vulnerabilities.
+Knowledge tasks are questions, and they run in the Model only and Agent modes. The Model only table shows the Knowledge pillar. The Agent table shows Build, Act and Security, and its data also holds the Agent scores on Knowledge tasks.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -57,7 +57,7 @@ On an older row, ignore checks without a current tag and tags for checks the row
 If no checks count and no entry check failed, the saved trial status gives 100% for a pass and 0% for a fail.
 A task score averages its trial scores. Errors stay visible in the drawer and stay out of the average.
 A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25.
-In the Model only table, Questions is the only group, so Overall is the Questions score.
+In the Model only table, Knowledge is the only pillar, so Overall is the Knowledge score.
 The task count comes from the tasks in view, so every configuration gets the same weights.
 The task matrix tooltip lists the trials behind each task score.
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
@@ -118,7 +118,7 @@ The browser never receives host paths.
 No Inspect viewer or log download runs during the build.
 
 The drawer's `d` query parameter keeps its task, mode, configuration, and trial selection.
-Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts pillar open Questions when they came from Model only; Internet links to a question open the board without a drawer.
+Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts or Questions pillar open Knowledge when they came from Model only. Agent and Internet links to a Knowledge task open the board without a drawer, because the Agent table does not show Knowledge yet.
 Tasks without scored trials show "–" with their trial status.
 Browser Back closes a drawer opened from the board.
 The switch reuses task and pillar scores to calculate new totals.

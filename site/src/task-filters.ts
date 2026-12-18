@@ -1,6 +1,6 @@
 import { canonicalPillar, evalGroup, pillars, stacks, topics, type DisplayEval, type Pillar } from "./board";
 
-// `group` places a task in the board's groups. The Model only table puts every task under questions.
+// `group` places a task in the board's groups, which are its pillar.
 export function taskFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams, matrixPillars?: readonly Pillar[],
   group: (task: T) => Pillar = (task) => evalGroup(task)) {
   const named = canonicalPillar(query.get("pillar"));

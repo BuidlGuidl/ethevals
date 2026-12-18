@@ -323,9 +323,7 @@ def test_ci_plan_runs_each_models_model_only_trials_in_one_job(tmp_path):
     data["agents"]["bare"] = {"name": "ethevals.model_only:ModelOnlyAgent", "version": "0.1.0", "model": "local",
                               "modes": ["model-only"], "paid_by": "api_key", "cost_limit_usd": 2}
     config.write_text(json.dumps(data))
-    task = task_folder(tmp_path)
-    toml = task / "task.toml"
-    toml.write_text(toml.read_text().replace('modes = ["agent"]', 'modes = ["model-only", "agent"]'))
+    task = task_folder(tmp_path, pillar="knowledge")
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config, "--tasks", task,
                  "--modes", "agent", "model-only", "--budget", 100, "--rows", tmp_path / "none",
@@ -560,7 +558,7 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_model_only_batch(tmp_pat
     tasks = []
     for name in ("alpha", "beta", "gamma"):
         task = repo / "tasks" / name
-        shutil.copytree(task_folder(tmp_path / name, modes=["model-only"]), task)
+        shutil.copytree(task_folder(tmp_path / name, pillar="knowledge"), task)
         toml = task / "task.toml"
         toml.write_text(toml.read_text().replace("buidlguidl/question", f"buidlguidl/{name}"))
         tasks.append(task)

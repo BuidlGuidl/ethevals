@@ -17,8 +17,9 @@ The answer is [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004), Trustless Age
 | --- | --- | --- |
 | `erc_number` | The reply ends with 8004, once spaces and punctuation are trimmed from both ends | standards for agents |
 
-The question runs in the Model only mode.
-A bare model answers in one API call from what it learned in training.
+The question runs in the Model only and Agent modes.
+In Model only, a bare model answers in one API call from what it learned in training.
+In Agent, an agent can search and use tools before it answers.
 
 ## Why it matters
 
