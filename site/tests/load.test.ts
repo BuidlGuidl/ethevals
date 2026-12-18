@@ -7,7 +7,7 @@ import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
 
 const evaluation = {
-  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts",
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "concepts", answer: true,
   instruction: "How many wei?", description: "Check units.", modes: ["internet", "vanilla", "skills"],
 };
 const paid: Row = {
@@ -41,7 +41,7 @@ test("audit rows recorded under Build keep their refusal records in Security", (
   const model = "openai/gpt-6.3-astra", astraKey = '["openai/gpt-6.3-astra","codex","high"]';
   const classifier = "claude-haiku-5-5@medium-v1";
   const tasks = ["cap-labs", "thena", "trex-v5"].map((name) =>
-    ({ ...evaluation, id: `audit-${name}`, pillar: "security", area: "Audits", checks: { finding: "judgment" } }));
+    ({ ...evaluation, id: `audit-${name}`, pillar: "security", answer: false, area: "Audits", checks: { finding: "judgment" } }));
   const f = fixture(t, tasks, [model], 2);
   const failed = { status: "failed", checks: { finding: { passed: true, reason: "Found." } } } as const;
   f.write([
@@ -68,21 +68,21 @@ test("audit rows recorded under Build keep their refusal records in Security", (
 
 test("the catalog preserves Build check tags and accepts Concepts without tags", (t) => {
   const checks = { test_transfer: "gate", test_rounding: "judgment" };
-  const f = fixture(t, [evaluation, { ...evaluation, id: "build/token", pillar: "build", checks }]);
+  const f = fixture(t, [evaluation, { ...evaluation, id: "build/token", pillar: "build", answer: false, checks }]);
   const [concepts, build] = loadCatalog(f.catalog).evals;
   assert.equal(concepts.checks, undefined);
   assert.deepEqual(build.checks, checks);
 });
 
 test("the catalog rejects unknown check tag values", (t) => {
-  const f = fixture(t, [{ ...evaluation, id: "act/send-token", pillar: "act", checks: { transfer: "bonus" } }]);
+  const f = fixture(t, [{ ...evaluation, id: "act/send-token", pillar: "act", answer: false, checks: { transfer: "bonus" } }]);
   assert.throws(() => loadCatalog(f.catalog), /cannot load task catalog/);
 });
 
 for (const pillar of ["build", "act", "security"]) {
   test(`the board rejects current ${pillar} rows with untagged checks and accepts older rows`, (t) => {
     const id = "token";
-    const f = fixture(t, [{ ...evaluation, id, pillar, checks: { acceptance: "gate", missing: "judgment" } }]);
+    const f = fixture(t, [{ ...evaluation, id, pillar, answer: false, checks: { acceptance: "gate", missing: "judgment" } }]);
     const pass = { passed: true, reason: "Matches." };
     const checks = { compile: pass, acceptance: pass, renamed: { passed: false, reason: "Differs." } };
     f.write([{ task_id: id, status: "failed", checks }]);

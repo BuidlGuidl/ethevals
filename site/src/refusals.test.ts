@@ -5,10 +5,10 @@ import { agentKey, buildBoard, type Eval, type Row } from "./board";
 const agent = { model: "model-a", agent: "agent-a", effort: null };
 const key = agentKey(agent);
 const build = (id: string): Eval => ({
-  id, title: id, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  id, title: id, pillar: "build", answer: false, hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["internet"], checks: { finding_a: "judgment", finding_b: "judgment" },
 });
-const concepts: Eval = { ...build("units"), id: "units", pillar: "concepts", checks: undefined };
+const concepts: Eval = { ...build("units"), id: "units", pillar: "concepts", answer: true, checks: undefined };
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
 
 function row(task: Eval, trial: number, overrides: Partial<Row> = {}): Row {

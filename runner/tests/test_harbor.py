@@ -18,6 +18,7 @@ def harbor_task(tmp_path):
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
     (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
+    (task / "tests/answer.py").write_text('TARGET = "wei"\n')
     return task
 
 

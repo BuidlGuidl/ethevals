@@ -37,6 +37,11 @@ FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
 
 
+def is_answer_task(path: Path) -> bool:
+    """An answer task checks the final reply with tests/answer.py; every other task tags its checks."""
+    return (path / "tests/answer.py").is_file()
+
+
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
     judges = {}
     for file in sorted((path / "tests").rglob("*.toml")):
@@ -72,14 +77,14 @@ def task_host_variables(path: Path) -> list[str]:
 
 def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
     settings = path / "task.toml"
-    if path.parent.name == "concepts":
+    if is_answer_task(path):
         if "checks" in metadata:
-            raise ValueError(f"{settings}: Concepts tasks cannot declare metadata.checks")
+            raise ValueError(f"{settings}: a task with tests/answer.py cannot declare metadata.checks")
         return
 
     tags = metadata.get("checks")
     if not isinstance(tags, dict):
-        raise ValueError(f"{settings}: Build, Act and Security tasks must declare a metadata.checks table")
+        raise ValueError(f"{settings}: a task without tests/answer.py must declare a metadata.checks table")
     for name, tag in tags.items():
         if not name.strip():
             raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
@@ -158,7 +163,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
         if not isinstance(area, str) or not area.strip():
             raise ValueError(f"{path / 'task.toml'}: metadata.area must be a nonempty string")
     if "layer" in task.config.metadata and (
-            path.parent.name != "build" or task.config.metadata["layer"] not in ("contracts", "frontend", "backend")):
+            task.config.metadata.get("pillar") != "build" or task.config.metadata["layer"] not in ("contracts", "frontend", "backend")):
         raise ValueError(f"{path / 'task.toml'}: metadata.layer must be contracts, frontend, or backend, on a build task")
     config = config or load_job()
     credentials = config.credential_names()
@@ -345,10 +350,10 @@ async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -
     tags = {}
     criteria = {}
     for path in available:
-        staged = output / "tasks" / path.parent.name / path.name
+        staged = output / "tasks" / path.name
         shutil.copytree(path, staged)
         originals[staged.resolve()] = path
-        if path.parent.name != "concepts":
+        if not is_answer_task(path):
             tags[path] = Task(staged).config.metadata["checks"]
         judges = task_judges(staged)
         # Criteria never run here, so remember their names before the judge files go.
