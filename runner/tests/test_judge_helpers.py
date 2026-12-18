@@ -15,10 +15,10 @@ JUDGE_VARIANTS = {
         'swaps-permit2-zero-expiration', 'wallet-atomic-ready', 'wallet-batch-status-600']),
     # The audit variant also prepares the lookup judge's trajectory copy and keeps the judge out of /logs/agent.
     'audit judge': ('audit-the-compact', sorted(f'{task.name}' for task in (ROOT / 'tasks').glob('audit-*'))),
-    'page judge': ('swap-page', ['swap-page', 'aave-savings-page']),
-    # Same helpers, but its judge may run finalize-some and finalize-all instead of the other page tasks' commands.
-    'lido page judge': ('lido-unstake-page', ['lido-unstake-page']),
+    'page judge': ('swap-page', ['swap-page', 'aave-savings-page', 'lido-unstake-page']),
 }
+# Their judges run their own session commands, so only their judge settings differ from the variant.
+OWN_JUDGE_SETTINGS = {'lido-unstake-page'}
 
 
 @pytest.mark.parametrize('variant', JUDGE_VARIANTS)
@@ -26,6 +26,8 @@ def test_task_helpers_equal_their_named_variant(variant):
     source, tasks = JUDGE_VARIANTS[variant]
     for task in tasks:
         for name in ('judge-settings.json', 'agent_judge.py', 'install_judge.py'):
+            if name == 'judge-settings.json' and task in OWN_JUDGE_SETTINGS:
+                continue
             file = ROOT / 'tasks' / task / 'tests' / name
             assert file.read_bytes() == (ROOT / 'tasks' / source / 'tests' / name).read_bytes(), (
                 f'{file}: copy the {variant} helper from tasks/{source}/tests/{name}')

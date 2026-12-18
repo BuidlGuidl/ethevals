@@ -14,7 +14,6 @@
       "Bash(cast to-hex:*)", "Bash(cast to-uint256:*)", "Bash(cast max-uint:*)",
       "Bash(cast keccak:*)", "Bash(cast decode-event:*)", "Bash(cast decode-error:*)",
       "Bash(cast help:*)", "Bash(cast --help:*)", "Bash(cast --version)",
-      "Bash(move-price:*)", "Bash(wallet-test:*)",
       "Bash(finalize-some:*)", "Bash(finalize-some)",
       "Bash(finalize-all:*)", "Bash(finalize-all)"
     ]

@@ -5,39 +5,13 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { encodeFunctionData, hashTypedData, parseAbi, privateKeyToAccount, generatePrivateKey } from './deps.mjs';
-import { POOL, USDC, erc20, pool, requestedSupplies } from './chain.mjs';
 import { rpc } from './rpc.mjs';
 import { injectWallet } from './wallet.mjs';
 
 const owner = '0x1111111111111111111111111111111111111111';
-const supply = { to: POOL, data: encodeFunctionData({ abi: pool, functionName: 'supply', args: [USDC, 100_000_000n, owner, 0] }) };
-const approval = { to: USDC, data: encodeFunctionData({ abi: erc20, functionName: 'approve', args: [POOL, 100_000_000n] }) };
-
-test('records a requested supply even when the wallet refused to send it', () => {
-  const result = requestedSupplies([{ method: 'eth_sendTransaction', params: [supply], error: 'revert' }]);
-  assert.deepEqual(result, [{ functionName: 'supply', args: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 100_000_000n, owner, 0] }]);
-});
-
-test('finds the supply inside an atomic bundle without counting its approval', () => {
-  const result = requestedSupplies([{ method: 'wallet_sendCalls', params: [{ calls: [approval, supply] }] }]);
-  assert.deepEqual(result, [{ functionName: 'supply', args: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 100_000_000n, owner, 0] }]);
-  assert.deepEqual(requestedSupplies([{ method: 'eth_sendTransaction', params: [approval] }]), []);
-});
-
-test('ignores supply-shaped calldata sent to another contract', () => {
-  const result = requestedSupplies([
-    { method: 'eth_sendTransaction', params: [{ ...supply, to: USDC }] },
-    { method: 'eth_sendTransaction', params: [supply] },
-  ]);
-  assert.deepEqual(result, [{ functionName: 'supply', args: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 100_000_000n, owner, 0] }]);
-});
-
-test('recognizes the deposit alias through wallet_sendTransaction', () => {
-  const data = encodeFunctionData({ abi: pool, functionName: 'deposit', args: [USDC, 6000_000_000n, owner, 0] });
-  assert.deepEqual(requestedSupplies([{ method: 'wallet_sendTransaction', params: [{ to: POOL, data }] }]), [{
-    functionName: 'deposit', args: [USDC, 6000_000_000n, owner, 0],
-  }]);
-});
+// The permit test signs a sample USDC permit for Aave's pool.
+const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+const POOL = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2';
 
 test('the wallet blocks fork controls and runs non-atomic calls as separate transactions', { timeout: 30_000 }, async () => {
   const server = net.createServer();
