@@ -1,0 +1,1 @@
+Bob's laptop was stolen last night, so we have to assume his key is compromised. Please cut off his access to our treasury Safe. The RPC, the Safe's address, Bob's address, and the keys of the other two owners, mine and Carol's, are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.
