@@ -112,7 +112,7 @@ function Cards({ result, selected }: { result: CompareResult; selected: Agent[] 
   return <ol className="compare-cards" style={{ "--n": selected.length } as CSSProperties}>{selected.map((agent, index) => {
     const overall = result.measures[agentKey(agent)].overall;
     const standingText = overall.score === null ? "–" : index === 0 ? "Leader" : pp(Math.round(overall.score * 100) - Math.round(lead! * 100));
-    return <li key={agentKey(agent)} className="compare-card" data-leader={index === 0 && overall.score !== null ? "" : undefined}>
+    return <li key={agentKey(agent)} className="compare-card">
       <div className="compare-card-line"><strong>#{index + 1}</strong><span>{standingText}</span></div>
       <div className="compare-card-score">{percent(overall.score)}</div>
       <b>{shortLabel(agent, selected)}</b>

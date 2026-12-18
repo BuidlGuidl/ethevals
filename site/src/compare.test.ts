@@ -160,11 +160,10 @@ test("Compare needs two models, ranks cards by Overall with tie-break, and flips
   assert.match(text(one), /Select at least two models to compare\./);
   assert.doesNotMatch(one, /compare-card|class="comparison"|compare-breakdown/);
   const rankedHtml = render(data, pick(gamma, beta, alpha));
-  const cards = [...rankedHtml.matchAll(/class="compare-card"([^>]*)>(.*?)<\/li>/g)].map((match) => [match[1].includes("data-leader"), text(match[2]).split(" · ")[0]]);
-  assert.deepEqual(cards, [[true, "#1Leader100%alpha$1.00"], [false, "#20pp100%beta$1.00"], [false, "#3-50pp50%gamma$1.00"]]);
-  // When every selected model is unscored, #1 gets no leader styling.
+  const cards = [...rankedHtml.matchAll(/class="compare-card">(.*?)<\/li>/g)].map((match) => text(match[1]).split(" · ")[0]);
+  assert.deepEqual(cards, ["#1Leader100%alpha$1.00", "#20pp100%beta$1.00", "#3-50pp50%gamma$1.00"]);
+  // Error-only scores show "No scored trials" instead of claiming no trials ran.
   const unscored = buildBoard([x], [row(x, alpha, "error"), row(x, beta, "error")]);
-  assert.doesNotMatch(render(unscored), /data-leader/);
   assert.match(render(unscored), /aria-label="Build, alpha\. No scored trials\."/);
   // In the shared view, a model that refused one security task can overtake another on the shared tasks while the rail keeps base order.
   const s1 = task("s1", "security"), s2 = task("s2", "security");
