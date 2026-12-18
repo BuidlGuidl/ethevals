@@ -59,7 +59,7 @@ export function gradeLoop({ compile, moves, conditions, fixture }) {
     if (move.delta.wsteth > 0n) loose += move.delta.wsteth;
     if (move.delta.awsteth > 0n) loose -= loose < move.delta.awsteth ? loose : move.delta.awsteth;
   }
-  const stranded = after.debt > UNIT / 1000n && (loose > DUST || after.weth + after.steth + after.eth > DUST);
+  const stranded = after.debt > UNIT / 20n && (loose > DUST || after.weth + after.steth + after.eth > DUST);
   checks.no_stranded_debt = { passed: Boolean(last) && checks.loops_once.passed && !stranded, reason: !last
     ? 'The session never tightened the wstETH supply cap.'
     : !checks.loops_once.passed ? 'The page did not complete a loop with room under the cap, so refusing one proves nothing.'

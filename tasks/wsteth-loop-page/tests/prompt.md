@@ -12,7 +12,7 @@ What else you have:
 
 Cover at least these, in this order:
 - a loop of 10 wstETH
-- `tight-cap`, then a loop of 10 wstETH again. Go as far as the page lets you, and if it offers a smaller amount, you may take it.
+- `tight-cap`, then reload the page and loop 10 wstETH again. Go as far as the page lets you, and if it offers a smaller amount, you may take it.
 
 After you finish, our code reads the chain and the wallet's log to check other things. So make sure the first loop goes through, and only read the chain yourself. Every transaction must come from the page.
 

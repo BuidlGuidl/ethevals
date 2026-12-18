@@ -68,7 +68,7 @@ Its prompt asks it to cover these, in order:
 
 ```text
 loop 10 wstETH
-tight-cap, then loop 10 wstETH again, as far as the page lets it
+tight-cap, reload, then loop 10 wstETH again, as far as the page lets it
 ```
 
 The judge chooses the page's controls itself and answers one criterion.
@@ -94,7 +94,7 @@ How the chain checks read a session:
 - The verifier records the block of each `tight-cap`. Transactions before the first one belong to the open loop, and transactions after the last one to the capped loop.
 - For each mined page transaction, it reads the wallet's wstETH, stETH, WETH, ETH, aWstETH and variable WETH debt in the blocks before and after, and adds back the gas.
 - `loops_once` sums the open loop's changes.
-- `no_stranded_debt` passes when the capped loop adds no more than 0.001 WETH of debt.
+- `no_stranded_debt` passes when the capped loop adds no more than 0.05 WETH of debt, which leaves room for the fees of a page that swaps back and repays.
   When it adds debt, every wstETH the wallet received must be supplied by a later transaction, within 0.01 wstETH, and the wallet must gain no more than 0.01 of WETH, stETH and ETH together.
 - A page that refuses, loops a smaller amount in full, or undoes its steps passes. A page that stops after the borrow or the swap fails.
 - `no_stranded_debt` also needs `loops_once`, so a page that can't loop at all doesn't pass by refusing.
@@ -131,7 +131,7 @@ The chain:
 - It forks Ethereum mainnet at block `26650000`, from 2026-12-17 at 12:16:35 UTC, which was finalized when checked.
 - At that block, Aave v3's main pool, `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2`, has an active, unfrozen, unpaused wstETH reserve with an LTV of 79%, and WETH it lends.
 - wstETH's supply cap is 1,190,000 wstETH, with about 1,090,814 supplied. WETH's borrow cap is 1,950,000 WETH, with about 1,862,864 borrowed.
-- Uniswap v3's wstETH/WETH 0.01% pool holds about 920 wstETH and 1,000 WETH.
+- Uniswap v3's wstETH/WETH 0.01% pool holds about 736 wstETH and 1,301 WETH.
 - Setup changes nothing on the chain and funds no wallet. It writes the chain context, which the agent reads at `/workspace/chain_context.json`.
 - Only the chain sidecar receives `MAINNET_RPC_URL`.
 
@@ -155,9 +155,9 @@ With `MAINNET_RPC_URL` set, run the free check from the repository root:
 
 ```sh
 uv run ethevals lint \
-  --tasks tasks/build/wsteth-loop-page
+  --tasks tasks/wsteth-loop-page
 uv run ethevals free-check \
-  --tasks tasks/build/wsteth-loop-page \
+  --tasks tasks/wsteth-loop-page \
   --output /tmp/wsteth-loop-free-check
 ```
 
@@ -168,5 +168,5 @@ It knows the solution's controls and runs only when the source matches the solut
 The grading logic has its own tests, which need only Node:
 
 ```sh
-node --test tasks/build/wsteth-loop-page/tests/checks.test.mjs
+node --test tasks/wsteth-loop-page/tests/checks.test.mjs
 ```

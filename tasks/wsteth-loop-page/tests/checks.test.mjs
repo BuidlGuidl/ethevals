@@ -58,8 +58,9 @@ test('a page that unwinds after the cap stops it passes', () => {
     const done = careful(state, 10n * E).slice(0, 3);
     const last = done.at(-1);
     const now = { ...last.after, eth: last.after.eth - last.gas };
-    // Swap the 5 wstETH back to 6.25 WETH, repay, and withdraw the first 10 wstETH.
-    return [...done, ...steps(now, [{ wsteth: -5n * E, weth: 625n * E / 100n }, { weth: -625n * E / 100n, debt: -625n * E / 100n },
+    // Swap the 5 wstETH back, which costs fees, repay what came back, and withdraw the first 10 wstETH.
+    const back = 625n * E / 100n - 3n * E / 1000n;
+    return [...done, ...steps(now, [{ wsteth: -5n * E, weth: back }, { weth: -back, debt: -back },
       { awsteth: -10n * E, wsteth: 10n * E }])];
   };
   assert.equal(gradeLoop(session({ tight: unwind })).no_stranded_debt.passed, true);
