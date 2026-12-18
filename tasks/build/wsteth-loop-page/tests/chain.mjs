@@ -1,4 +1,4 @@
-import { encodeFunctionData, decodeFunctionData, parseAbi } from './deps.mjs';
+import { encodeFunctionData, parseAbi } from './deps.mjs';
 import { rpc, read, balance, receipt, tokenAbi as erc20 } from './rpc.mjs';
 export { tokenAbi as erc20 } from './rpc.mjs';
 
@@ -85,19 +85,4 @@ export async function tightenSupplyCap(url) {
     throw Object.assign(new Error(`Verifier supply cap does not match its fixture: cap ${market.cap}, room ${market.room}`), { infrastructure: true });
   }
   return { ...market, previousCap: previous.cap, admin, configurator };
-}
-
-export function requestedSupplies(requests) {
-  const results = [];
-  for (const request of requests) {
-    const calls = ['eth_sendTransaction', 'wallet_sendTransaction'].includes(request.method) ? [request.params[0]] : request.method === 'wallet_sendCalls' ? request.params[0].calls : [];
-    for (const call of calls) {
-      if (call.to?.toLowerCase() !== POOL.toLowerCase()) continue;
-      try {
-        const decoded = decodeFunctionData({ abi: pool, data: call.data || call.input });
-        if (['supply', 'deposit', 'supplyWithPermit'].includes(decoded.functionName)) results.push(decoded);
-      } catch { /* Other Pool calls do not supply funds. */ }
-    }
-  }
-  return results;
 }
