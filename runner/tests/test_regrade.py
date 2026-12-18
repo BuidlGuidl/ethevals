@@ -217,23 +217,25 @@ def test_only_confirmed_missing_saved_work_plans_a_paid_rerun(tmp_path, monkeypa
         assert item["defer_reason"].startswith("Saved work fetch deferred:")
 
 
-def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path):
+# Older CI artifacts name the modes internet and vanilla; saved rows now say agent and model-only.
+@pytest.mark.parametrize("saved_mode,mode", [("agent", "agent"), ("internet", "agent"), ("vanilla", "model-only")])
+def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path, saved_mode, mode):
     from ethevals.saved_work import ci_trial
-    row = {"task_id": "build/contract", "task_hash": "digest", "agent": "nop", "model": "local/model",
-           "effort": None, "mode": "internet", "trial": 1, "retry": 0,
-           "verifier_url": "https://github.com/owner/repo/releases/download/results-42/verifier-abc.tar.gz"}
+    saved = {"task_id": "build/contract", "task_hash": "digest", "agent": "nop", "model": "local/model",
+             "effort": None, "mode": saved_mode, "trial": 1, "retry": 0,
+             "verifier_url": "https://github.com/owner/repo/releases/download/results-42/verifier-abc.tar.gz"}
     root = tmp_path / "ci-42"
-    for attempt, batches in [(1, [{"missing": []}, {"missing": [row]}]), (2, [{"missing": [row]}])]:
+    for attempt, batches in [(1, [{"missing": []}, {"missing": [saved]}]), (2, [{"missing": [saved]}])]:
         plan_dir = root / f"plan/trial-plan-42-{attempt}"
         plan_dir.mkdir(parents=True)
         (plan_dir / "trials.json").write_text(json.dumps(batches))
     (root / "1").mkdir()
     job = root / "0/trial-run-42-2-0/jobs/job"
     (job / "trial/artifacts").mkdir(parents=True)
-    (job / "board.json").write_text(json.dumps(row))
+    (job / "board.json").write_text(json.dumps(saved))
     (job / "trial/result.json").write_text(json.dumps({"id": "saved", "finished_at": "2026-11-10T10:00:00Z"}))
     (job / "trial/artifacts/manifest.json").write_text("[]")
-    assert ci_trial({**row, "task_id": "contract"}, tmp_path) == job / "trial"
+    assert ci_trial({**saved, "task_id": "contract", "mode": mode}, tmp_path) == job / "trial"
 
 
 @pytest.mark.parametrize("row,current,recovery,expected", [
@@ -282,8 +284,8 @@ def test_a_named_swap_page_row_goes_to_the_live_route_only_when_its_page_judge_c
     from ethevals.jobs import decide_saved_row
     from ethevals.regrade import regrade_options
     from ethevals.task_hashes import task_hashes
-    options = regrade_options(ROOT / "tasks/build/swap-page")
-    current = {**task_hashes(ROOT / "tasks/build/swap-page"), "regrade": options}
+    options = regrade_options(ROOT / "tasks/swap-page")
+    current = {**task_hashes(ROOT / "tasks/swap-page"), "regrade": options}
     row = {**current, "status": "passed", "checks_hash": options["regrade_from"][0],
            "checks_inputs": {key: "sha256:old" if key in changed else value for key, value in current["checks_inputs"].items()}}
     decision = decide_saved_row(row, current, load_job(job_config(tmp_path, "free")).retry)
@@ -521,7 +523,7 @@ def test_contract_fetch_selects_the_saved_trial_across_ci_workflow_attempts(tmp_
 
     source_id = "80ff2732-b7e9-4d92-8f37-ae29eb2cb10d"
     row = {"task_id": "build/contract", "task_hash": "digest", "agent": "nop", "model": "local/model",
-           "effort": None, "mode": "internet", "trial": 1, "retry": 0,
+           "effort": None, "mode": "agent", "trial": 1, "retry": 0,
            "completed_at": "2026-11-10T10:00:00+00:00",
            "trajectory_url": f"https://hub.harborframework.com/jobs/job/trials/{source_id}",
            "verifier_url": "https://github.com/owner/repo/releases/download/results-42/verifier-abc.tar.gz"}
@@ -547,8 +549,8 @@ def test_concepts_regrade_runs_real_tests_and_publishes_one_verifier_archive(tmp
     from ethevals.secret_check import stage_artifact
     from ethevals.trial_rows import recover_rows
 
-    task = tmp_path / "concepts/question"
-    shutil.copytree(Path(__file__).parent / "fixtures/harbor/concepts/question", task)
+    task = tmp_path / "tasks/question"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
     config = load_job(job_config(tmp_path, "free"))
     item, = plan([task], config, [], n_attempts=1)["missing"]
     source = tmp_path / "source"
@@ -612,18 +614,17 @@ def test_ci_batches_640_concepts_regrades_in_one_job_without_trials(tmp_path):
         "0", "1", {"include": [{"index": 0, "task_id": "question", "judge": False}]})
 
 
-RULE_TASKS = [path.parent for path in sorted((Path(__file__).resolve().parents[2] / "tasks/concepts").glob("*/tests/hand-cases.json"))
+RULE_TASKS = [path.parent for path in sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/tests/hand-cases.json"))
               if not list(path.parent.glob("*.toml")) or not any("[judge]" in file.read_text() for file in path.parent.glob("*.toml"))]
 
 
-@pytest.mark.parametrize("task,right,wrong", [("permit2-zero-expiration", "No", "yes"),
-                                            ("permit2-7702-signature", "ERC-1271", "ecrecover")])
+@pytest.mark.parametrize("task,right,wrong", [("permit2-7702-signature", "ERC-1271", "ecrecover")])
 @pytest.mark.parametrize("label", ["", "Answer: ", "**Answer:** "])
 @pytest.mark.parametrize("reverse", [False, True])
 def test_permit2_rules_reject_both_orders_of_opposing_answers(task, right, wrong, label, reverse):
     import ast
     import re
-    path = Path(__file__).resolve().parents[2] / "tasks/concepts" / task / "tests/answer.py"
+    path = Path(__file__).resolve().parents[2] / "tasks" / task / "tests/answer.py"
     tree = ast.parse(path.read_text())
     tree.body = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "accepts"]
     namespace = {"re": re}

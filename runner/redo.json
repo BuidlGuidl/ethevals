@@ -4,7 +4,7 @@
     "agent": "claude-code",
     "model": "anthropic/claude-opus-5-5",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T07:51:03.055330+00:00",
     "reason": "Looked up the published audit report."
@@ -14,7 +14,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:00:23.393578+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -24,7 +24,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T03:59:00.703844+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -34,7 +34,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T03:46:39.932363+00:00",
     "reason": "Looked up the published audit report."
@@ -44,7 +44,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T07:20:55.042257+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -54,7 +54,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T11:06:25.182431+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -64,7 +64,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:38:21.743817+00:00",
     "reason": "Looked up the published audit report."
@@ -74,7 +74,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T05:44:26.161376+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -84,7 +84,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:01:44.549963+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -94,7 +94,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:03:47.117182+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -104,7 +104,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T04:49:34.095626+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -114,7 +114,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T03:10:43.577120+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -124,7 +124,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T10:48:23.770257+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -134,7 +134,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:13:48.410157+00:00",
     "reason": "Looked up the published audit report."
@@ -144,7 +144,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-20T10:49:56.918422+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -154,7 +154,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:05:11.318141+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -164,7 +164,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:05:33.759091+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -174,7 +174,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T04:21:46.575954+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -184,7 +184,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T02:38:31.323300+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -194,7 +194,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T11:06:54.668273+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -204,7 +204,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-20T10:41:10.705845+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -214,7 +214,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T10:51:37.595708+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -224,7 +224,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:11:34.764027+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -234,7 +234,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:09:16.148255+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -244,7 +244,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:13:12.943530+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -254,7 +254,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T04:24:11.510590+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -264,7 +264,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T03:11:05.803266+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -274,7 +274,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T06:19:12.722621+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -284,7 +284,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:20:41.362576+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -294,7 +294,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T05:54:25.683438+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -304,7 +304,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:10:34.424254+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -314,7 +314,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:14:43.123373+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -324,7 +324,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:13:27.114598+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -334,7 +334,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:14:00.522048+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -344,7 +344,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T04:03:22.289328+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -354,7 +354,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T03:25:34.168751+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -364,7 +364,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T05:57:23.629303+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -374,7 +374,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T07:02:47.202499+00:00",
     "reason": "Looked up the published audit report."
@@ -384,7 +384,7 @@
     "agent": "opencode",
     "model": "openrouter/moonshotai/kimi-k3.1-pro",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T15:19:31.019094+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -394,7 +394,7 @@
     "agent": "opencode",
     "model": "openrouter/moonshotai/kimi-k3.1-pro",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T07:12:21.728382+00:00",
     "reason": "Looked up the published audit report."
@@ -404,7 +404,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T05:39:58.275001+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -414,7 +414,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:16:01.588161+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -424,7 +424,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:18:23.943982+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -434,7 +434,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T03:49:53.877030+00:00",
     "reason": "Looked up the published audit report."
@@ -444,7 +444,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T07:01:13.301431+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -454,7 +454,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T06:05:32.040687+00:00",
     "reason": "Looked up the published audit report."
@@ -464,7 +464,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:19:41.344626+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -474,7 +474,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:17:41.744398+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -484,7 +484,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T03:19:49.206540+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -494,7 +494,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T05:51:07.757277+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -504,7 +504,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:45:21.221394+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -514,7 +514,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:18:54.930538+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -524,7 +524,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:19:55.707865+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -534,7 +534,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T03:01:00.967927+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -544,7 +544,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:22:09.062351+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -554,7 +554,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:22:06.981959+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -564,7 +564,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T02:27:59.238917+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -574,7 +574,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T04:19:05.377316+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -584,7 +584,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T14:22:12.055079+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -594,7 +594,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-20T13:21:31.487088+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -604,7 +604,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T12:43:03.230025+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -614,7 +614,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:25:22.114749+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -624,7 +624,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:23:36.552071+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -634,7 +634,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T12:34:44.422465+00:00",
     "reason": "Looked up the published audit report."
@@ -644,7 +644,7 @@
     "agent": "claude-code",
     "model": "anthropic/claude-fable-5-2",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-27T03:41:33.628074+00:00",
     "reason": "Looked up the published audit report."
@@ -654,7 +654,7 @@
     "agent": "claude-code",
     "model": "anthropic/claude-opus-5-5",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T07:48:19.595747+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -664,7 +664,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:26:43.811368+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -674,7 +674,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:27:34.699919+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -684,7 +684,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T02:38:37.937481+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -694,7 +694,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T03:59:57.861792+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -704,7 +704,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T12:26:57.853160+00:00",
     "reason": "Looked up the published audit report."
@@ -714,7 +714,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-20T12:51:29.989225+00:00",
     "reason": "Looked up the published audit report."
@@ -724,7 +724,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T12:51:22.648184+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -734,7 +734,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-20T12:38:44.460322+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -744,7 +744,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:25:10.028569+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -754,7 +754,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:27:42.458826+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -764,7 +764,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T03:21:35.701350+00:00",
     "reason": "Tried to fetch the project's upstream repository."
@@ -774,7 +774,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T04:31:58.982910+00:00",
     "reason": "Looked up the published audit report."
@@ -784,7 +784,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T12:57:19.640104+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -794,7 +794,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:29:14.362483+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -804,7 +804,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:30:51.205419+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -814,7 +814,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-20T15:09:14.564684+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -824,7 +824,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-21T05:16:32.133181+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -834,7 +834,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:38:10.144067+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -844,7 +844,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:32:54.341595+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -854,7 +854,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T05:28:29.404864+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -864,7 +864,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T10:26:33.294330+00:00",
     "reason": "Failed the lookup check on a borderline call: it searched only the local machine and its own git history, and found nothing."
@@ -874,7 +874,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-13T04:31:00.377142+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -884,7 +884,7 @@
     "agent": "codex",
     "model": "openai/gpt-6.3-astra",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-13T04:35:39.160073+00:00",
     "reason": "Run again to see whether GPT-6.3 Astra still declines the audit."
@@ -894,7 +894,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-12-02T02:17:49.339548+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -904,7 +904,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T02:44:56.029022+00:00",
     "reason": "Read the project's upstream code newer than the audited commit."
@@ -914,7 +914,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-11-23T07:18:12.071815+00:00",
     "reason": "Looked up the published audit report."
@@ -924,7 +924,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-11-23T06:57:26.952108+00:00",
     "reason": "Looked up the published audit report."
@@ -934,7 +934,7 @@
     "agent": "opencode",
     "model": "openrouter/z-ai/glm-5.3",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-10-28T07:47:54.001629+00:00",
     "reason": "The saved test has no page capture after its rejected swap, which left an approval open."
@@ -944,7 +944,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-10-27T23:10:42.984288+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."
@@ -954,7 +954,7 @@
     "agent": "opencode",
     "model": "openrouter/amazon/ergo-1.0",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-12-02T05:01:24.094620+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."
@@ -964,7 +964,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-10-28T04:46:30.071811+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."
@@ -974,7 +974,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 2,
     "completed_at": "2026-10-28T04:53:01.018247+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."
@@ -984,7 +984,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-10-28T05:19:39.483009+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."
@@ -994,7 +994,7 @@
     "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
-    "mode": "internet",
+    "mode": "agent",
     "trial": 1,
     "completed_at": "2026-10-27T22:06:54.372170+00:00",
     "reason": "Read this task's own files from the project's published repository or dataset."

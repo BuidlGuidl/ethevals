@@ -17,7 +17,7 @@ import yaml
 from .checks import ENTRY_CHECKS, read_reward
 from .images.tag import BUILD_INPUTS, image_tag
 from .job_config import JobSettings, load_job
-from .task_hashes import UNHASHED_METADATA
+from .task_hashes import ALLOWED_METADATA
 
 AGENT_WORDS = re.compile(r"\b(?:epochs?|graders?|rubrics?|scores?|benchmarks?|evals?|being\s+tested)\b", re.IGNORECASE)
 # Match project names anywhere (including env vars like ETHEVALS_* and filenames), not only on word boundaries.
@@ -35,6 +35,14 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
+PILLARS = ("build", "act", "security", "knowledge")
+TOPICS = ("swaps", "lending", "vaults", "tokens", "governance", "accounts-wallets", "signatures", "bridges",
+          "solidity-evm", "privacy-attestation", "agents")
+STACKS = ("contracts", "frontend", "backend", "scripts")
+MODES = ("agent", "model-only", "skills")
+# Knowledge tasks run in both of these modes, so the board can compare a bare model with an agent.
+KNOWLEDGE_MODES = {"model-only", "agent"}
+LEGACY_PILLAR_FOLDERS = {"concepts", "build", "act", "security"}
 
 
 def is_answer_task(path: Path) -> bool:
@@ -138,6 +146,39 @@ def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Pat
     return tasks
 
 
+def lint_metadata(path: Path, metadata: dict) -> None:
+    settings = path / "task.toml"
+    if unknown := metadata.keys() - set(ALLOWED_METADATA):
+        raise ValueError(f"{settings}: unknown metadata keys: {', '.join(sorted(unknown))}")
+    modes = metadata.get("modes")
+    if (not isinstance(modes, list) or not modes or len(set(map(str, modes))) != len(modes)
+            or any(mode not in MODES for mode in modes)):
+        raise ValueError(f"{settings}: metadata.modes must list unique modes from {', '.join(MODES)}")
+    pillar = metadata.get("pillar")
+    if pillar not in PILLARS:
+        raise ValueError(f"{settings}: metadata.pillar must be one of {', '.join(PILLARS)}")
+    if pillar == "knowledge":
+        if not is_answer_task(path):
+            raise ValueError(f"{settings}: a knowledge task needs tests/answer.py")
+        if not KNOWLEDGE_MODES <= set(modes):
+            raise ValueError(f"{settings}: a knowledge task must declare the modes "
+                             f"{', '.join(sorted(KNOWLEDGE_MODES))}")
+        if "stack" in metadata:
+            raise ValueError(f"{settings}: a knowledge task has no metadata.stack")
+    else:
+        if "model-only" in modes:
+            raise ValueError(f"{settings}: only knowledge tasks can declare model-only")
+        if "agent" not in modes:
+            raise ValueError(f"{settings}: a {pillar} task must declare agent")
+    if metadata.get("topic") not in TOPICS:
+        raise ValueError(f"{settings}: metadata.topic must be one of {', '.join(TOPICS)}")
+    if "stack" in metadata:
+        stack = metadata["stack"]
+        if (not isinstance(stack, list) or not stack or len(set(map(str, stack))) != len(stack)
+                or any(item not in STACKS for item in stack)):
+            raise ValueError(f"{settings}: metadata.stack must list unique values from {', '.join(STACKS)}")
+
+
 def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in path.rglob("*"):
         if item.is_symlink():
@@ -152,19 +193,9 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
-    if path.parent.name not in {"concepts", "build", "act", "security"}:
-        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or security")
-    if task.config.metadata.get("pillar") != path.parent.name:
-        raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
-    if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):
-        raise ValueError(f"{path / 'task.toml'}: unknown metadata keys: {', '.join(sorted(unknown))}")
-    if "area" in task.config.metadata:
-        area = task.config.metadata["area"]
-        if not isinstance(area, str) or not area.strip():
-            raise ValueError(f"{path / 'task.toml'}: metadata.area must be a nonempty string")
-    if "layer" in task.config.metadata and (
-            task.config.metadata.get("pillar") != "build" or task.config.metadata["layer"] not in ("contracts", "frontend", "backend")):
-        raise ValueError(f"{path / 'task.toml'}: metadata.layer must be contracts, frontend, or backend, on a build task")
+    if path.parent.name in LEGACY_PILLAR_FOLDERS or ("tasks" in path.parts[:-1] and path.parent.name != "tasks"):
+        raise ValueError(f"{path}: tasks sit flat under tasks/<slug>/, not under a nested folder")
+    lint_metadata(path, task.config.metadata)
     config = config or load_job()
     credentials = config.credential_names()
     for name in task_host_variables(path):

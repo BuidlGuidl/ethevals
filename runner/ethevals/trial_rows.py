@@ -12,19 +12,26 @@ from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provid
 from .refusals import row_refusal
 from .repo_lookup import repo_lookups
 from .reroutes import rerouted_models
-from .task_hashes import task_slug
+from .task_hashes import canonical_mode, task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
 
 
 def normalized_row(row: dict) -> dict:
-    return {**row, "task_id": task_slug(row["task_id"])} if "/" in row["task_id"] else row
+    updated = {}
+    if "/" in row["task_id"]:
+        updated["task_id"] = task_slug(row["task_id"])
+    if (mode := canonical_mode(row.get("mode"))) != row.get("mode"):
+        updated["mode"] = mode
+    return {**row, **updated} if updated else row
 
 
 def trial_identity(row: dict) -> tuple:
-    return (task_slug(row["task_id"]),) + tuple(row.get(key) for key in (
-        "instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial"))
+    return (task_slug(row["task_id"]),) + tuple(
+        canonical_mode(row.get(key)) if key == "mode" else row.get(key)
+        for key in ("instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial")
+    )
 
 
 def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) -> dict:
@@ -198,13 +205,19 @@ def recover_regrades(output: Path) -> list[dict]:
 def read_rows(path: Path) -> list[dict]:
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
     from .stamp_rows import stamp_rows
-    return stamp_rows([row for row in rows if row.get("schema_version") == SCHEMA_VERSION], Path.cwd())
+    current = [
+        {**row, "mode": mode} if (mode := canonical_mode(row.get("mode"))) != row.get("mode") else row
+        for row in rows if row.get("schema_version") == SCHEMA_VERSION
+    ]
+    return stamp_rows(current, Path.cwd())
 
 
 def fold_rows(*groups: list[dict]) -> list[dict]:
     latest = {}
     for group in groups:
         for row in group:
+            if (mode := canonical_mode(row.get("mode"))) != row.get("mode"):
+                row = {**row, "mode": mode}
             identity = trial_identity(row)
             old = latest.get(identity)
             url, old_url = row.get("trajectory_url") or "", (old or {}).get("trajectory_url") or ""

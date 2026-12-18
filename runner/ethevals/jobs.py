@@ -31,18 +31,15 @@ def task_entry(path: Path, config: JobSettings | None = None) -> dict:
 
 def _task_entry(path: Path, task: Task, config: JobSettings) -> dict:
     metadata = task.config.metadata
-    pillar = metadata.get("pillar")
-    modes = metadata.get("modes")
-    if not isinstance(modes, list) or not modes or any(not isinstance(mode, str) or mode not in {"vanilla", "internet", "skills"} for mode in modes):
-        raise ValueError(f"{path}: metadata.modes must list supported modes")
     digest, _ = Packager.compute_content_hash(path)
     judge = config.judge.identity() if task_judges(path) else None
-    return {"id": path.name, "hash": "sha256:" + digest, "pillar": pillar,
+    # lint_task has checked the metadata; a knowledge task has no stack.
+    return {"id": path.name, "hash": "sha256:" + digest, "pillar": metadata.get("pillar"),
             **task_hashes(path, judge),
-            "area": metadata.get("area"), "layer": metadata.get("layer"),
+            "topic": metadata["topic"], "stack": metadata.get("stack"),
             "answer": is_answer_task(path), **({"checks": metadata["checks"]} if "checks" in metadata else {}),
             "name": task.name, "description": task.config.task.description,
-            "instruction": (path / "instruction.md").read_text(), "modes": modes}
+            "instruction": (path / "instruction.md").read_text(), "modes": metadata["modes"]}
 
 
 def write_catalog(paths: list[Path], output: Path) -> None:
@@ -211,7 +208,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                     metadata = {"task_id": task["id"], "task_hash": task["hash"],
                                 **{key: task[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
                                 "skills_hash": skills_pack.hash if mode == "skills" else None,
-                                "agent": None if mode == "vanilla" else agent.name, "model": model.name, "effort": model.effort,
+                                "agent": None if mode == "model-only" else agent.name, "model": model.name, "effort": model.effort,
                                 "mode": mode, "trial": number}
                     identity = trial_identity(metadata)
                     if identity in selected:
@@ -415,7 +412,7 @@ async def run_trial(item, harbor, config, output, secrets, rows):
         # no task uses either today.
         compose = (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists()
         replay = item.get("kind") == "workspace"
-        record = config.record and item["mode"] != "vanilla" and not replay and not compose
+        record = config.record and item["mode"] != "model-only" and not replay and not compose
         # Leave workspace regrades on the built-in provider. Harbor also checks
         # the saved provider on resume, so keep it for older jobs.
         environment = {"type": "docker", "record": record}

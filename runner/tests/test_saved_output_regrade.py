@@ -22,9 +22,9 @@ from ethevals.checks import read_reward
 from ethevals.task_hashes import task_hashes
 from support import ROOT
 
-SWAP = ROOT / "tasks/build/swap-page"
-TREASURY = ROOT / "tasks/act/treasury-eth-sale"
-VOTING = ROOT / "tasks/build/voting-page"
+SWAP = ROOT / "tasks/swap-page"
+TREASURY = ROOT / "tasks/treasury-eth-sale"
+VOTING = ROOT / "tasks/voting-page"
 FIXTURES = Path(__file__).parent / "fixtures/swap-page-regrade"
 # Every faked judge answer; the voting page checks that its judge's reasons carry this structure.
 DECISION = json.dumps({"decision": "pass", "trace": "The page reads and shows the value.",

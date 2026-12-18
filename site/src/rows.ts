@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-const mode = z.enum(["vanilla", "internet", "skills"]);
+// Skills is parked; older skills rows stay readable.
+const mode = z.enum(["model-only", "agent", "skills"]);
 const count = z.number().int().nonnegative();
 const measure = z.number().nonnegative().nullable();
 // The runner's refusal label (ADR 0049). A model label without a checked quote carries quote_verified: false.

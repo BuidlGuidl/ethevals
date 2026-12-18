@@ -22,7 +22,7 @@ The `plan_tokens` policy requires JSON with `auth_mode = "chatgpt"` and a nonemp
 The agent's environment overrides the host when selecting the credential file.
 Every subscription-paid entry must declare a credential requirement.
 The runner checks these requirements before creating any Harbor job.
-An entry's `modes` defaults to `[internet]`.
+An entry's `modes` defaults to `[agent]`.
 The planner intersects those modes with the job selection and each task's modes.
 Skills mode uploads the repo's captured skills pack through Harbor.
 Harbor registers the pack in the selected agent's skill directory.
@@ -30,17 +30,17 @@ The same captured bytes supply the skills hash and every skills trial in the com
 Snapshots stay under `OUTPUT/skills/HASH/` beside the jobs that use them.
 
 ```sh
-uv run ethevals plan --modes internet --n-attempts 1 --budget 100
-uv run ethevals run --modes internet --n-attempts 1 --budget 100 --output results/local
+uv run ethevals plan --modes agent --n-attempts 1 --budget 100
+uv run ethevals run --modes agent --n-attempts 1 --budget 100 --output results/local
 ```
 
-Vanilla entries use `ethevals.vanilla:VanillaAgent` and declare `modes: [vanilla]`.
-They use API keys, regardless of how an internet entry pays for the same model.
+Model only entries use `ethevals.model_only:ModelOnlyAgent` and declare `modes: [model-only]`.
+They use API keys, regardless of how an Agent mode entry pays for the same model.
 The agent sends the instruction in one API call through Harbor's LiteLLM dependency, with no tools or environment access.
 It disables request retries; the job's retry limit still applies.
 Its `kwargs.completion` accepts provider options such as `api_base` and `max_tokens`.
-Model names and effort come from the same model settings as internet entries.
-Vanilla rows have `agent: null` and appear in the knowledge table.
+Model names and effort come from the same model settings as Agent mode entries.
+Model only rows have `agent: null` and appear under Knowledge in the Model only table.
 
 Every missing agent trial requires an explicit `--budget`, including free stand-ins and subscription-paid trials.
 API-key trials reserve `cost_limit_usd` for the initial execution and each remaining retry.
@@ -56,7 +56,7 @@ Use `--trial N` with one task, agent, and mode to run one numbered trial.
 Completed passes and failures keep their instruction and environment hashes, agent, model, effort, mode, and trial number.
 Instruction or environment changes rerun trials; checks changes regrade saved work when possible.
 Skills trials also include the skills hash in their identity.
-Internet and vanilla trials record `skills_hash: null`, so a skill edit repeats only skills trials.
+Agent and Model only trials record `skills_hash: null`, so a skill edit repeats only skills trials.
 `n_attempts` counts scored trials per task, agent, and mode; `--n-attempts N` overrides it.
 Retries add no scored trials.
 `retry.max_retries` caps retries after errors, with a default of 1.
@@ -115,8 +115,9 @@ Use a fresh output directory for each job.
 The command lints every folder under `tasks/` that contains `task.toml`.
 Each task has a `[task]` table with a unique `buidlguidl/NAME`, a description, authors, and keywords.
 Lint requires the name and a nonempty description.
-Set the pillar and modes in `[metadata]`. Add an area there if the task has one.
-Only Build tasks can specify a layer. The task ID is the folder name alone, without the pillar.
+Each task sits at `tasks/<slug>/`, and lint rejects a task under a pillar folder.
+Set the pillar, topic and modes in `[metadata]`. A Knowledge task declares `modes = ["model-only", "agent"]`. A Build, Act or Security task can also list its stack.
+The task ID is the folder name.
 After lint, the free check runs Harbor's oracle and nop agents, one trial at a time.
 Use `--tasks` to select task folders.
 `uv run ethevals lint` runs the lint alone.
@@ -144,11 +145,11 @@ On a Build, Act or Security task, the nop run must fail a gate check or an entry
 If a host variable is unset, the free check skips both runs for that task.
 Missing records, execution errors, or rewards that disagree with checks fail the command.
 
-Concepts task verifiers read the last assistant message in `/logs/agent/trajectory.json`, using Harbor's ATIF format.
+Question verifiers read the last assistant message in `/logs/agent/trajectory.json`, using Harbor's ATIF format.
 The task declares that path in `artifacts` so the separate verifier receives it.
 The solution writes a stand-in trajectory for Harbor's oracle agent.
 The nop agent leaves no reply.
-The verifier image ships `/opt/target_checks.py`; the Concepts agent image has none of it.
+The verifier image ships `/opt/target_checks.py`; the question agent image has none of it.
 Import it from a Python criterion file under `/tests/`, with `/opt` on `sys.path`.
 Call `rk.final_answer(accepts, name="check_name")` with the task's answer rule.
 The rule accepts the final reply and returns a boolean.
@@ -248,14 +249,14 @@ Both commands require an empty output directory.
 The export copies exactly the files Harbor's packager counts, with their bytes unchanged.
 The board's task hash is Harbor's `sha256:` package digest.
 Saved board trials must carry the same digest in `lock.json` as their plan.
-Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/security--audit-cap-labs/`.
+Published folders use `tasks/<slug>/`, such as `tasks/audit-cap-labs/`.
 Registry entries use `[task].name`, which Harbor also reads from the copied task.
 Harbor 0.28.0 discovers immediate children there when `--repo` has no dataset selector.
 `registry.json` also supplies the explicit `ethevals@1.0` dataset entry.
 This version names the registry format; pin the repository revision to select task content.
 
 ```sh
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test --agent oracle --n-concurrent 1
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals --agent oracle --n-concurrent 1
 ```
 
 Select a task with `--include-task-name NAME` and set the host variables its compose file names first.
@@ -270,8 +271,8 @@ For example:
 
 ```sh
 export CLAUDE_CODE_OAUTH_TOKEN='your-subscription-token'
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--wallet-atomic-ready --agent oracle --n-concurrent 1
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name wallet-atomic-ready --agent oracle --n-concurrent 1
 ```
 
 To use API billing instead, unset the subscription token and set `ANTHROPIC_API_KEY` before the same command.
@@ -280,7 +281,7 @@ An agent other than `oracle` also needs its own credentials.
 The board keeps its subscription-only admission rule and overrides, regardless of these public task defaults.
 
 With a judge credential, the result includes code checks, criteria, reasons, and the judge transcript in the verifier logs.
-The plain-Harbor Concepts proof took about two minutes and $0.16 in native cost-equivalent.
+The plain-Harbor proof of a question took about two minutes and $0.16 in native cost-equivalent.
 The browser proofs took about seven to ten minutes and $1.21 to $1.84 in cost-equivalent.
 Those figures include setup and use the Claude subscription; they do not measure a subscription-window share.
 
@@ -298,7 +299,7 @@ The runner's explicit free check removes judges and uses solution-only walk-thro
 Tasks without judges continue to run without a judge credential.
 
 On `main`, the release workflow pushes the shared images that are not published yet before uploading the dataset with `HF_TOKEN`.
-The upload removes obsolete files under `tasks/` and the old Concepts task `data/` folder in the same commit.
+The upload removes obsolete files under `tasks/` and any old `data/` folder in the same commit.
 Files outside those managed folders remain unless the staged output replaces them.
 It checks image access without credentials before the dataset upload.
 GHCR creates new packages as private, even for public repositories.
