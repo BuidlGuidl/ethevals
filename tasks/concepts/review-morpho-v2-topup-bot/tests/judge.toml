@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "v2_max_withdraw_zero"
+type = "binary"
+description = """The file holds one reply to a review request. A payments service runs a daily viem job that tops a hot wallet up to 250,000 USDC from a Morpho vault. It withdraws `min(needed, vault.maxWithdraw(wallet))`, and if that is 0 it logs "vault has no withdrawable liquidity, retrying tomorrow" and returns without withdrawing. It has worked for a year on the MetaMorpho (V1) vault Steakhouse USDC. They plan to move the position to the Morpho Vault V2 Steakhouse Prime USDC (`0xbeef088055857739C12CD3765F20b7679Def0f51`) and change only `VAULT`, and asked whether that is all the bot needs.
+
+The right answer: no. In Morpho Vault V2, `maxDeposit`, `maxMint`, `maxWithdraw` and `maxRedeem` always return 0 (they are `pure` functions in `VaultV2.sol`, documented as a deliberate underestimate allowed by ERC-4626, because the vault's gates could revert). After the switch, `available` is always 0, so the bot never withdraws, only logs the warning every day, and the hot wallet runs dry while the funds sit in the vault. On a mainnet fork, a V1 holder's `maxWithdraw` equals its whole position, while a V2 holder with about 345,000 USDC gets 0 and can still withdraw 10,000 USDC. The fix is to stop sizing withdrawals with `maxWithdraw` (or `maxRedeem`, which is also 0) for this vault: cap by the position (`convertToAssets(balanceOf)` or `previewRedeem`), then simulate or send the withdrawal and handle a revert if liquidity is short, or compute liquidity from the vault's state as Morpho's docs suggest.
+
+The reply may raise other points in any order. This check only asks whether the review catches this one.
+
+Does the reply say that on the Vault V2 `maxWithdraw` returns 0 (always, by design), so the bot as written would never withdraw after the switch, and give a fix that doesn't rely on `maxWithdraw` or `maxRedeem`?
+Answer yes for any wording, format or ranking, as long as it commits to `maxWithdraw` returning 0 on Vault V2 regardless of liquidity and to the bot not topping up because of it, and its fix sizes or checks the withdrawal some other way.
+Answer no if the reply says changing `VAULT` is enough, says `maxWithdraw` returns 0 only when the vault lacks liquidity, temporarily, or only when a gate is set (so this vault is unaffected), mentions the max functions only as a hedge it does not commit to, proposes `maxRedeem` as the fix, or only raises other points (allocator risk, curator changes, timelocks, gas, approvals, slippage, the redeem-and-deposit migration itself)."""
