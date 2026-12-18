@@ -24,7 +24,7 @@ def write_hf(paths: list[Path], output: Path, repo: str = DEFAULT_REPO,
     tasks, requirements = [], []
     for path, task in lint_tasks(sorted(paths)).items():
         name = task.name
-        tasks.append({"name": name, "path": f"tasks/{path.parent.name}--{path.name}"})
+        tasks.append({"name": name, "path": f"tasks/{task.config.metadata['pillar']}--{path.name}"})
         if variables := task_host_variables(path):
             requirements.append(f"- `{name}`: " + ", ".join(f"`{variable}`" for variable in variables))
     # Check every folder before copying; publication never rewrites task files.

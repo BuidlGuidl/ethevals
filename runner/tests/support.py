@@ -88,7 +88,9 @@ def job_config(tmp_path, paid_by="plan"):
     return path
 
 
-def task_folder(tmp_path, pillar="concepts"):
+def task_folder(tmp_path, pillar="concepts", answer=None):
+    """A task that checks the final reply with tests/answer.py, or one that tags its checks. Concepts tasks answer by default."""
+    answer = pillar == "concepts" if answer is None else answer
     task = tmp_path / "tasks" / pillar / "question"
     for name in ["environment", "tests", "solution"]:
         (task / name).mkdir(parents=True)
@@ -96,11 +98,13 @@ def task_folder(tmp_path, pillar="concepts"):
         'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
         f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
         'modes = ["internet"]\n'
-        + ('\n[metadata.checks]\n' if pillar in {"build", "act", "security"} else ""))
+        + ("" if answer else '\n[metadata.checks]\n'))
     (task / "instruction.md").write_text("Name a unit.\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
     (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
+    if answer:
+        (task / "tests/answer.py").write_text('TARGET = "wei"\n')
     return task
 
 
