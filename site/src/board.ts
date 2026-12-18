@@ -19,6 +19,8 @@ export interface Eval {
   carried_instruction_hashes?: string[];
   // Old environment hashes whose saved trials carry over to the current environment.
   carried_environment_hashes?: string[];
+  // The task checks the final reply with tests/answer.py, all or nothing, instead of tagging its checks.
+  answer: boolean;
   checks?: CheckTags;
   title: string;
   pillar: Pillar;
@@ -254,7 +256,7 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
   return summarize({
     demo, tables, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
     evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
-      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, area: evaluation.area,
+      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer, area: evaluation.area,
       description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
       ...(evaluation.checks && { checks: evaluation.checks }),
     }])),

@@ -539,6 +539,19 @@ def test_an_unreadable_download_is_not_cached_so_a_later_plan_fetches_it_again(t
     assert saved_work.asset("https://example.test/trajectory-1.json", tmp_path).read_bytes() == b'{"steps": []}'
 
 
+@pytest.mark.parametrize(("pillar", "answer", "kind"), [
+    ("security", True, "concepts"), ("concepts", False, None), ("build", True, "concepts")])
+def test_a_task_with_answer_py_regrades_from_its_saved_final_reply(tmp_path, pillar, answer, kind):
+    from ethevals.regrade import regrade_options
+    task = task_folder(tmp_path, pillar=pillar, answer=answer)
+    if pillar == "build":
+        (task / "environment/foundry.toml").write_text("[profile.default]\n")
+        settings = task / "task.toml"
+        # A build task with foundry.toml and a separate verifier still regrades by final reply when tests/answer.py exists.
+        settings.write_text(settings.read_text() + '\n[verifier.environment]\ndocker_image = "ubuntu:24.04"\n')
+    assert regrade_options(task)["kind"] == kind
+
+
 def test_changed_concepts_checks_plan_regrades_and_missing_work_plans_a_rerun(tmp_path):
     task, config, row = saved_trial(tmp_path)
     (task / "tests/test.sh").write_text("Changed checks.\n")

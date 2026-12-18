@@ -42,9 +42,9 @@ def provider_refusal(folder: Path, exception: str | None) -> dict | None:
     return None
 
 
-def no_answer(folder: Path, pillar: str, exception: str | None) -> dict | None:
-    """An empty final reply to a Concepts task. A provider refusal is no empty reply."""
-    if exception is not None or pillar != "concepts" or provider_refusal(folder, exception):
+def no_answer(folder: Path, answer: bool, exception: str | None) -> dict | None:
+    """An empty final reply to an answer task. A provider refusal is no empty reply."""
+    if exception is not None or not answer or provider_refusal(folder, exception):
         return None
     trajectory = folder / "agent/trajectory.json"
     if trajectory.is_file() and final_reply(trajectory).strip():

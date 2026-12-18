@@ -6,7 +6,6 @@ from ethevals.harbor_tasks import lint_task
 from support import task_folder
 
 
-@pytest.mark.parametrize("pillar", ["build", "act", "security"])
 @pytest.mark.parametrize("tags,error", [
     ("", "must declare a metadata.checks table"),
     ('checks = "gate"\n', "must declare a metadata.checks table"),
@@ -16,8 +15,9 @@ from support import task_folder
     ('[metadata.checks]\ntest_transfer = "gate"\ntest_old = "judgment"\n', "unknown check tags: test_old"),
     ('[metadata.checks]\ntest_transfer = "gate"\n" " = "judgment"\n', "needs nonempty check names"),
 ])
-def test_lint_rejects_bad_forge_tags(tmp_path, pillar, tags, error):
-    task = task_folder(tmp_path, pillar=pillar)
+def test_lint_rejects_bad_forge_tags(tmp_path, tags, error):
+    # A task without tests/answer.py needs check tags, even under the concepts pillar.
+    task = task_folder(tmp_path, pillar="concepts", answer=False)
     (task / "tests/Transfer.t.sol").write_text("function test_transfer() public {}\n")
     settings = task / "task.toml"
     settings.write_text(settings.read_text().replace("[metadata.checks]\n", tags))
@@ -55,12 +55,13 @@ def test_lint_rejects_a_duplicate_tag(tmp_path):
         lint_task(task)
 
 
-def test_lint_rejects_check_tags_on_concepts_tasks(tmp_path):
-    task = task_folder(tmp_path)
+def test_lint_rejects_check_tags_on_a_task_with_answer_py(tmp_path):
+    task = task_folder(tmp_path, pillar="security", answer=True)
+    lint_task(task)
     settings = task / "task.toml"
     settings.write_text(settings.read_text() + "\n[metadata.checks]\n")
 
-    with pytest.raises(ValueError, match="Concepts tasks cannot declare metadata.checks"):
+    with pytest.raises(ValueError, match="cannot declare metadata.checks"):
         lint_task(task)
 
 

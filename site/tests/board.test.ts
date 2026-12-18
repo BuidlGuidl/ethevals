@@ -12,7 +12,7 @@ import { money, peers } from "../components/scores";
 import { taskHint } from "../components/trial-display";
 
 const evaluation: Eval = {
-  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Units", pillar: "concepts",
+  id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Units", pillar: "concepts", answer: true,
   description: "Check units.", instruction: "How many wei equal one ether?", modes: ["internet", "vanilla"],
 };
 const agent = { model: "model-a", agent: "agent-a", effort: "high" };
@@ -180,8 +180,8 @@ test("a Concepts task score averages its trial scores and excludes errors", () =
 });
 
 test("planned trials without a score are counted and marked on the board", () => {
-  const tasks: Eval[] = [evaluation, { ...evaluation, id: "token", title: "Token", pillar: "build" },
-    { ...evaluation, id: "page", title: "Page", pillar: "build" }, { ...evaluation, id: "swap", title: "Swap", pillar: "act", modes: ["vanilla"] }];
+  const tasks: Eval[] = [evaluation, { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false },
+    { ...evaluation, id: "page", title: "Page", pillar: "build", answer: false }, { ...evaluation, id: "swap", title: "Swap", pillar: "act", answer: false, modes: ["vanilla"] }];
   const data = buildBoard(tasks, [row(), row({ trial: 2, ...failure }),
     row({ task_id: "token" }), row({ task_id: "token", trial: 2, ...error })], false, 2);
   const table = data.tables.internet, key = agentKey(agent);
@@ -271,7 +271,7 @@ test("mode, agent, model, and effort keep different agents apart", () => {
 });
 
 test("the knowledge table and its panel data include only declared vanilla tasks", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build", modes: ["internet"] }],
+  const board = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build", answer: false, modes: ["internet"] }],
     [row({ mode: "vanilla", agent: null })]);
   assert.deepEqual(board.tables.vanilla.pillars.concepts.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables.vanilla.pillars.build.cells['["model-a",null,"high"]'],
@@ -280,7 +280,7 @@ test("the knowledge table and its panel data include only declared vanilla tasks
 });
 
 test("a pillar with no declared tasks for a mode differs from an unsupported task", () => {
-  const board = buildBoard([evaluation, { ...evaluation, id: "check", pillar: "build", modes: ["vanilla"] }], [row()]);
+  const board = buildBoard([evaluation, { ...evaluation, id: "check", pillar: "build", answer: false, modes: ["vanilla"] }], [row()]);
   assert.deepEqual(board.tables.internet.pillars.act.cells[agentKey(agent)],
     { state: "empty", score: null, refused: 0, defensive: 0, passed: 0, total: 0, errors: 0, missing: 0, cost: null, tokens: null, scoredEvals: 0 });
   assert.equal(board.tables.internet.pillars.build.cells[agentKey(agent)].state, "empty");
@@ -308,7 +308,7 @@ test("the board labels null effort as the provider default", () => {
 });
 
 test("each label shows what the agents spent on the trials under it, errors and refusals included, judges left out", () => {
-  const build: Eval = { ...evaluation, id: "mint", title: "Mint", pillar: "build", area: "Audits", modes: ["internet"] };
+  const build: Eval = { ...evaluation, id: "mint", title: "Mint", pillar: "build", answer: false, area: "Audits", modes: ["internet"] };
   // Agent costs and tokens only. Units: 0.25 + a refused trial 0.5 = 0.75, 100 + 200 tokens.
   // Mint: an error 1 + 2 = 3, 1,000 + 2,000 tokens. Row: 3.75 and 3,300 tokens.
   const rows = [row({ model_cost_usd: 0.25, judge_cost_usd: 0.5, total_tokens: 100 }),
@@ -408,7 +408,7 @@ test("selection decoding accepts known ids and closes unknown or prototype-named
 });
 
 test("list rows have one task button and Overall groups them under pillar headings", () => {
-  const data = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build" }], [row()]);
+  const data = buildBoard([evaluation, { ...evaluation, id: "token", pillar: "build", answer: false }], [row()]);
   const panel = renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "internet" }, onSelect: () => {} }));
   assert.equal((panel.match(/class="eval-list-row"/g) ?? []).length, 2);
   assert.ok(panel.includes('<h3>Concepts</h3>') && panel.includes('<h3>Build</h3>'));
@@ -425,7 +425,7 @@ test("list rows have one task button and Overall groups them under pillar headin
 test("the matrix filters by pillar and area without changing the leaderboard", () => {
   const data = buildBoard([evaluation,
     { ...evaluation, id: "reentrancy", title: "Reentrancy", area: "Audits" },
-    { ...evaluation, id: "review", title: "Review", pillar: "security", area: "Audits", modes: ["internet"] },
+    { ...evaluation, id: "review", title: "Review", pillar: "security", answer: false, area: "Audits", modes: ["internet"] },
   ], [row()]);
   for (const [query, titles] of [
     ["area=Audits", ["Reentrancy", "Review"]],
@@ -448,7 +448,7 @@ test("the matrix filters by pillar and area without changing the leaderboard", (
 });
 
 test("a legacy Build drawer link follows a moved Security trial", () => {
-  const audit: Eval = { ...evaluation, id: "audit-cap-labs", pillar: "security" };
+  const audit: Eval = { ...evaluation, id: "audit-cap-labs", pillar: "security", answer: false };
   const data = buildBoard([audit], [row({ task_id: "audit-cap-labs" })]);
   const legacy = { agent: agentKey(agent), mode: "internet", pillar: "build", eval: "build/audit-cap-labs", list: true, run: 1 };
   const d = JSON.stringify(legacy);
@@ -653,7 +653,7 @@ test("the board shows a carried old row until its trial has a row on the current
 
 test("tile colors and drawer chips compare each score with the best in its column or task row", () => {
   const second = { ...agent, model: "model-b" }, third = { ...agent, model: "model-c" };
-  const buildTask: Eval = { ...evaluation, id: "vault", title: "Vault", pillar: "build", modes: ["internet"] };
+  const buildTask: Eval = { ...evaluation, id: "vault", title: "Vault", pillar: "build", answer: false, modes: ["internet"] };
   // Concepts/Units: model-a 100%, model-b 50%, model-c 0%, model-d error only.
   // Build/Vault:    model-a 50%,  model-b 75%, model-c 0%, model-d unrun.
   // Overall:        model-a 75%,  model-b 63%, model-c 0%, model-d error only.
