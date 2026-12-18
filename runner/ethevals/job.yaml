@@ -129,6 +129,11 @@ agents:
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # OpenRouter tries Fireworks' spot endpoint first, then falls back to its other providers (ADR 0052).
+          provider: &kimi-low-cost {order: [fireworks/spot]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   vanilla-glm-5.3:
@@ -138,6 +143,11 @@ agents:
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # OpenRouter tries Cloudflare, then Fireworks' spot flex endpoint, then falls back to its other providers (ADR 0052).
+          provider: &glm-low-cost {order: [cloudflare, fireworks/spot/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   vanilla-deepseek-v4.1-flash-1017:
@@ -188,6 +198,11 @@ agents:
     modes: [vanilla]
     paid_by: api_key
     cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # OpenRouter tries Amazon Bedrock's global endpoint first, then falls back to its other providers (ADR 0052).
+          provider: &ergo-low-cost {order: [amazon-bedrock/global]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   claude-code-opus-5.5:
@@ -288,9 +303,19 @@ agents:
     modes: [internet, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              moonshotai/kimi-k3.1-pro:
+                options:
+                  provider: *kimi-low-cost
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -302,9 +327,19 @@ agents:
     modes: [internet, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              z-ai/glm-5.3:
+                options:
+                  provider: *glm-low-cost
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -319,6 +354,8 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -333,6 +370,8 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -347,6 +386,8 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -369,6 +410,8 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
@@ -380,9 +423,19 @@ agents:
     modes: [internet, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              amazon/ergo-1.0:
+                options:
+                  provider: *ergo-low-cost
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
       # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
