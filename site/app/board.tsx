@@ -28,22 +28,39 @@ type Sort = "overall" | Pillar;
 // Knowledge text for the leaderboard's info icon and the note under it.
 const knowledgeNote = "Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access).";
 
-// `compare` holds the Agent cells for the Knowledge group, shown beside each task's Model only score.
+const agentPillTone = (score: number | null) => score === null ? "empty" : score >= 1 ? "full" : score <= 0 ? "zero" : "part";
+
+// `compare` holds the Agent cells for the Knowledge group, shown in an aligned Model only | Agent table.
 function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, compare }: {
   table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar;
   filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void; compare?: PillarRow;
 }) {
   const key = agentKey(agent), scope = pillar ? table.pillars[pillar].cells[key] : table.summaries[key];
   const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
+  const knowledgeOnly = Boolean(compare && pillar === "knowledge");
   return <div className="eval-list">
     {filter && <p className="flex items-center justify-between text-[11px] text-muted tabular-nums mb-3">
       <span>{shown} of {total} tasks</span><button type="button" className="text-link" onClick={onClear}>Clear filter</button></p>}
-    <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />{groups.map(({ value, entries }) =>
+    {!knowledgeOnly && <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />}{groups.map(({ value, entries }) =>
     <section key={value} className={pillarClass(value)}>{!pillar && <h3>{names[value]}</h3>}
-      {compare && value === "knowledge" && entries.length > 0 && <p className="mode-compare-note">Model only score, with the Agent score beside it.</p>}
-      {entries.map((entry) => {
+      {compare && value === "knowledge" ? entries.length > 0 && <table className="knowledge-table">
+        <thead><tr><th scope="col">Task</th><th scope="col">Model only</th><th scope="col">Agent</th></tr></thead>
+        <tbody>{entries.map((entry) => {
+          const evaluation = evaluations[entry.id], cell = entry.cells[key];
+          const agentCell = compare.evals.find((item) => item.id === entry.id)?.cells[key];
+          const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
+          const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
+          return <tr key={entry.id}>
+            <td><button type="button" className="knowledge-open" onClick={() => onEval(evaluation)}>{evaluation.title}</button></td>
+            <td className="knowledge-score"><span className="heat-pill" {...chip} title={cell.score === null ? emptyTrialLabel(cell) : rerouteText}>
+              {rerouteText && <span className="heat-chip-mark" role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
+              {percent(cell.score)}</span></td>
+            <td className="knowledge-score"><span className="agent-pill" data-tone={agentPillTone(agentCell?.score ?? null)}
+              title={agentCell?.score === null ? emptyTrialLabel(agentCell) : undefined}>{percent(agentCell?.score ?? null)}</span></td>
+          </tr>;
+        })}</tbody>
+      </table> : entries.map((entry) => {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
-        const agentCell = compare && value === "knowledge" ? compare.evals.find((item) => item.id === entry.id)?.cells[key] : undefined;
         const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
         const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
         return <button key={entry.id} className="eval-list-row" onClick={() => onEval(evaluation)}>
@@ -52,9 +69,7 @@ function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, 
           <span className="heat-chip" {...chip} title={cell.score === null ? emptyTrialLabel(cell) : rerouteText}>
             {rerouteText && <span className="heat-chip-mark" role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
             <span>{percent(cell.score)}</span>
-            {cell.score !== null && row.top !== null && <small className="heat-best">{chip["data-tone"] === "leader" ? "best" : `best ${row.top}%`}</small>}</span>
-          {agentCell && <span className="mode-chip" title={agentCell.score === null ? emptyTrialLabel(agentCell) : undefined}>
-            <small>Agent</small>{agentCell.trials.length > 0 && <TrialDots trials={agentCell.trials} />}<b>{percent(agentCell.score)}</b></span>}</span>
+            {cell.score !== null && row.top !== null && <small className="heat-best">{chip["data-tone"] === "leader" ? "best" : `best ${row.top}%`}</small>}</span></span>
         </button>;
       })}
       {!filter && table.pillars[value].cells[key].state === "empty" && <p className="muted">No tasks yet for this mode.</p>}
@@ -80,23 +95,34 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
   </>;
 }
 
-// Model only and Agent side by side: score, scored trials and spend for each.
+// Model only and Agent side by side in the Knowledge pillar drawer header: score, spend and scored trials for each.
 type ModeCells = { mode: TrialMode; cell: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined }[];
 function ModeComparison({ cells }: { cells: ModeCells }) {
   return <div className="mode-compare" role="group" aria-label="Model only and Agent scores">{cells.map(({ mode, cell }) =>
-    <div key={mode}><span className="eyebrow">{modeNames[mode]}</span><b>{percent(cell?.score ?? null)}</b>
-      <small>{scoredTrials(cell?.total ?? 0)}</small><small><Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} /></small></div>)}</div>;
+    <div key={mode}>
+      <div><span className="eyebrow">{modeNames[mode]}</span>
+        <small><Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} /> · {scoredTrials(cell?.total ?? 0)}</small></div>
+      <b>{percent(cell?.score ?? null)}</b>
+    </div>)}</div>;
 }
 
-// A Knowledge task's trials in both modes. The Model only score is the one the board shows.
-function KnowledgeView({ evaluation, cells, onRun }: {
-  evaluation: Eval; cells: { mode: TrialMode; cell: EvalCell | undefined }[]; onRun: (run: number, mode: TrialMode) => void;
+// A Knowledge task's trials in both modes, with each mode's score, trial count and spend folded into its table header.
+function KnowledgeView({ evaluation, cells, rowPeers, onRun }: {
+  evaluation: Eval; cells: { mode: TrialMode; cell: EvalCell | undefined }[];
+  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void;
 }) {
   return <>
     <TaskIntro evaluation={evaluation} />
-    <ModeComparison cells={cells} />
     {cells.map(({ mode, cell }) => <section key={mode} className="detail-section mode-section">
-      <h3>{modeNames[mode]} · {percent(cell?.score ?? null)}</h3>
+      <div className="mode-section-head">
+        <div className="mode-section-title">
+          <h3>{modeNames[mode]}</h3>
+          {mode === "model-only"
+            ? <span className="heat-pill" {...tile(cell?.score ?? null, rowPeers)}>{percent(cell?.score ?? null)}</span>
+            : <span className="agent-pill" data-tone={agentPillTone(cell?.score ?? null)}>{percent(cell?.score ?? null)}</span>}
+        </div>
+        <span className="mode-section-meta">{scoredTrials(cell?.total ?? 0)} · <Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} /></span>
+      </div>
       <TrialsTable trials={cell?.trials ?? []} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onRun(run, mode)} label={`${modeNames[mode]} trials`} />
     </section>)}
   </>;
@@ -229,20 +255,22 @@ export function Detail({ selection, data, onSelect }: {
   if (filterState.scope !== filterScope) setFilterState({ scope: filterScope, kind: null });
   const filter = filterState.scope === filterScope ? filterState.kind : null;
   const toggleFilter = (kind: StatusKind | null) => setFilterState({ scope: filterScope, kind });
-  // Knowledge comparison drawers show the headline (Model only) spend in the header so it matches the leaderboard,
-  // while the two mode cards below show each mode's spend. A Model only trial shows the bare model and its own payment source.
+  const taskRow = evaluation && compare ? selectedRow(data, mode, evaluation, "model-only") : undefined;
+  const taskPeers = peers(taskRow ? table.agents.map((other) => taskRow.cells[agentKey(other)].score) : []);
+  // Knowledge comparison drawers show each mode's spend inside its summary card or table header rather than repeating it on the configuration label.
   const spent = trial ? { cost: trial.cost, tokens: trial.tokens }
     : evaluation ? { cost: cell?.cost ?? null, tokens: cell?.tokens ?? null } : { cost: scope.cost, tokens: scope.tokens };
   const headerAgent = trial && compare && trialMode === "model-only" ? { ...agent, agent: null } : agent;
   const headerSubscription = trial ? trial.paid_by === "plan" : summary.subscription;
   const noTrials = compare ? modeCells.every(({ cell: value }) => !value || value.score === null) : summary.scores[pillar ?? "overall"] === null;
-  const modeLabel = compare ? trial ? modeNames[trialMode ?? "model-only"] : "Model only vs Agent" : modeNames[mode];
+  const modeLabel = compare ? trial ? modeNames[trialMode ?? "model-only"] : null : modeNames[mode];
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
       Trial {trial.trial}/{trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
     </> : evaluation?.title ?? (pillar ? names[pillar] : "All pillars")}</h1>
       {trial && <p>{evaluation!.title}</p>}
-      <Configuration agent={headerAgent} cost={spent.cost} tokens={spent.tokens} seconds={trial?.total_seconds} subscription={headerSubscription} /><p className="muted">{modeLabel}</p>
+      <Configuration agent={headerAgent} cost={spent.cost} tokens={spent.tokens} seconds={trial?.total_seconds} subscription={headerSubscription} showSpend={!(compare && !trial)} />
+      {modeLabel && <p className="muted">{modeLabel}</p>}
       {!evaluation && (compare ? <ModeComparison cells={modeCells} /> : <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>)}
       {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted}
         active={filter} onToggle={toggleFilter} />}
@@ -252,7 +280,7 @@ export function Detail({ selection, data, onSelect }: {
       : evaluation && fromList && <button className="back-button" onClick={() => onSelect({ agent, mode, pillar })}>
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
     {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} /> :
-      evaluation && compare ? <KnowledgeView evaluation={evaluation} cells={taskCells}
+      evaluation && compare ? <KnowledgeView evaluation={evaluation} cells={taskCells} rowPeers={taskPeers}
         onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} /> :
       evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
       <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar} filter={filter} onClear={() => toggleFilter(null)}

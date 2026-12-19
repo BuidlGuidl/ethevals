@@ -1,13 +1,4 @@
 import { canonicalPillar, pillars, stacks, topics, type DisplayEval, type Pillar, type Stack, type Topic } from "./board";
-import { canonicalMode } from "./modes";
-
-// The Tasks page filters by these modes. No mode shows every task.
-export type TaskMode = "agent" | "model-only";
-export const taskModes: readonly TaskMode[] = ["agent", "model-only"];
-export function readTaskMode(value: string | null): TaskMode | undefined {
-  const mode = canonicalMode(value);
-  return taskModes.find((item) => item === mode);
-}
 
 export interface TopicFilterState<T extends DisplayEval = DisplayEval> {
   topics: readonly Topic[];
@@ -21,27 +12,24 @@ function presentTopics<T extends DisplayEval>(tasks: T[], query: URLSearchParams
   return { topics: topicList, topic: topicList.find((value) => value === query.get("topic")) };
 }
 
-// Filters for the Tasks catalog (`/evals/`): mode, pillar, stack, and topic.
+// Filters for the Tasks catalog (`/evals/`): pillar, stack, and topic.
+// Older `?mode=` links are ignored so the catalog stays free of internal mode controls.
 // Each count list leaves out its own filter so counts show what selecting another option will match.
 export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams) {
-  const mode = readTaskMode(query.get("mode"));
-  const pool = mode ? tasks.filter((task) => task.modes.includes(mode)) : tasks;
-  // Every Model only task is a Knowledge question, so Model only needs no pillar filter.
-  const pillarList: readonly Pillar[] = mode === "model-only" ? [] : pillars;
-  const pillar = pillarList.find((value) => value === canonicalPillar(query.get("pillar")));
+  const pillar = pillars.find((value) => value === canonicalPillar(query.get("pillar")));
   const inPillar = (task: T) => !pillar || task.pillar === pillar;
-  const modeHasStacks = pool.some((task) => task.stack?.length);
-  const stack = modeHasStacks ? stacks.find((value) => value === query.get("stack")) : undefined;
-  const stackList: readonly Stack[] = stack || pool.some((task) => inPillar(task) && task.stack?.length) ? stacks : [];
+  const hasStacks = tasks.some((task) => task.stack?.length);
+  const stack = hasStacks ? stacks.find((value) => value === query.get("stack")) : undefined;
+  const stackList: readonly Stack[] = stack || tasks.some((task) => inPillar(task) && task.stack?.length) ? stacks : [];
   const inStack = (task: T) => !stack || (task.stack?.includes(stack) ?? false);
-  const { topics: topicList, topic } = presentTopics(pool, query);
+  const { topics: topicList, topic } = presentTopics(tasks, query);
   const inTopic = (task: T) => !topic || task.topic === topic;
   return {
-    mode, pillars: pillarList, stacks: stackList, topics: topicList, pillar, stack, topic,
-    forPillars: pool.filter((task) => inStack(task) && inTopic(task)),
-    forStacks: pool.filter((task) => inPillar(task) && inTopic(task)),
-    forTopics: pool.filter((task) => inPillar(task) && inStack(task)),
-    filtered: pool.filter((task) => inPillar(task) && inStack(task) && inTopic(task)),
+    pillars, stacks: stackList, topics: topicList, pillar, stack, topic,
+    forPillars: tasks.filter((task) => inStack(task) && inTopic(task)),
+    forStacks: tasks.filter((task) => inPillar(task) && inTopic(task)),
+    forTopics: tasks.filter((task) => inPillar(task) && inStack(task)),
+    filtered: tasks.filter((task) => inPillar(task) && inStack(task) && inTopic(task)),
   };
 }
 

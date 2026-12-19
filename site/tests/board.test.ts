@@ -627,14 +627,19 @@ test("the Knowledge drawer compares Model only with Agent for the pillar, each q
   const detail = (selection: Omit<Selection, "agent" | "mode">) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { agent, mode: "agent", ...selection }, onSelect: () => {} }));
   const pillar = detail({ pillar: "knowledge" });
-  assert.match(pillar, /<h1[^>]*>Knowledge<\/h1>.*<p class="muted">Model only vs Agent<\/p>/s);
-  // The Knowledge drawer header shows the headline (Model only) spend matching the leaderboard, while both mode cards break down each mode.
-  assert.equal(spend(pillar), "$0.40 · 200 tok");
-  assert.match(strip(pillar), /Model only50%2 scored trials\$0\.40 · 200 tokAgent100%1 scored trial\$0\.20 · 100 tok/);
-  assert.match(pillar, /class="heat-chip"[^>]*><span>50%<\/span>.*?class="mode-chip"[^>]*><small>Agent<\/small>.*?<b>100%<\/b>/s);
+  assert.match(pillar, /<h1[^>]*>Knowledge<\/h1>/);
+  // Knowledge comparison drawers omit the duplicated spend line and "Model only vs Agent" label from the header,
+  // showing each mode's spend and score inside the two summary cards and an aligned Model only | Agent table.
+  assert.equal(spend(pillar), undefined);
+  assert.doesNotMatch(pillar, /Model only vs Agent|trial-legend|mode-compare-note/);
+  assert.match(strip(pillar), /Model only\$0\.40 · 200 tok · 2 scored trials50%Agent\$0\.20 · 100 tok · 1 scored trial100%/);
+  assert.match(pillar, /class="knowledge-table"[\s\S]*<th scope="col">Model only<\/th><th scope="col">Agent<\/th>[\s\S]*class="knowledge-open">Gas<\/button>[\s\S]*class="heat-pill"[^>]*>50%<\/span>[\s\S]*class="agent-pill" data-tone="full">100%<\/span>/);
   const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
+  assert.equal(spend(task), undefined);
+  assert.doesNotMatch(task, /mode-compare|Model only vs Agent/);
   assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
-  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only · 50%", "Agent · 100%"]);
+  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only", "Agent"]);
+  assert.match(strip(task), /Model only50%2 scored trials · \$0\.40 · 200 tok[\s\S]*Agent100%1 scored trial · \$0\.20 · 100 tok/);
   assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
   assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
   // Viewing a Model only trial shows the bare model label (no harness) and its own API-key payment source even when the Agent row uses a subscription.
@@ -645,8 +650,8 @@ test("the Knowledge drawer compares Model only with Agent for the pillar, each q
   const agentTrial = detail({ evaluation: data.evaluations.gas, run: 1, trialMode: "agent" });
   assert.match(agentTrial, /<h1[^>]*>Trial 1\/1 <span class="trial-heading-score">100%<\/span><\/h1>.*agent-a · effort high.*<p class="muted">Agent<\/p>/s);
   assert.ok(agentTrial.includes("Paid by subscription"));
-  // The Overall drawer lists the question by its Model only score.
-  assert.match(detail({}), /<h3>Knowledge<\/h3>.*class="eval-list-title"><b>Gas<\/b>.*class="heat-chip"[^>]*><span>50%<\/span>/s);
+  // The Overall drawer keeps Build/Act/Security rows as-is and renders Knowledge with the aligned Model only | Agent table.
+  assert.match(detail({}), /<h3>Knowledge<\/h3><table class="knowledge-table">[\s\S]*class="knowledge-open">Gas<\/button>[\s\S]*class="heat-pill"[^>]*>50%<\/span>[\s\S]*class="agent-pill" data-tone="full">100%<\/span>/);
   // Links name the trial's mode, a trial number only counts in its own mode, and trialMode is rejected on non-Knowledge tasks.
   const link = { evaluation: data.evaluations.gas, agent, mode: "agent" as const, run: 1, trialMode: "agent" as const };
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(link) }), data), { ...link, pillar: undefined, fromList: undefined });

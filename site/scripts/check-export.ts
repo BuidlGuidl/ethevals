@@ -20,7 +20,8 @@ for (const page of [html, comparison]) {
   else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
-assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"') && tasks.includes('aria-label="Filter by mode"'));
+assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
+assert.doesNotMatch(tasks, /aria-label="Filter by mode"/, "The Tasks catalog must not expose internal mode filters.");
 // Both the demo catalog and the real one have tasks with a stack.
 assert.ok(tasks.includes('aria-label="Filter by stack"'), "Tasks with a stack must get the stack filter.");
 const tasksLink = tasks.match(/<a\b[^>]*href="\/evals\/"[^>]*>Tasks<\/a>/)?.[0];

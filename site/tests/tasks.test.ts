@@ -40,8 +40,7 @@ function titles(html: string) {
 test("the Tasks page renders catalog counts, titles, badges, instructions, and README links without results", (t) => {
   const catalog = taskCatalog(t);
   const html = renderToStaticMarkup(createElement(Tasks, { tasks: catalog.evals }));
-  assert.deepEqual(buttons(html, "Filter by mode").map((button) => [button.text, button.pressed]),
-    [["All", true], ["Agent", false], ["Model only", false]]);
+  assert.doesNotMatch(html, /aria-label="Filter by mode"/);
   assert.deepEqual(buttons(html, "Filter by pillar"), [
     { text: "Total tasks5", pressed: true, disabled: false },
     { text: "Build2", pressed: false, disabled: false },
@@ -60,8 +59,8 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
   assert.deepEqual(rows.map((row) => row.match(/class="task-title">([^<]+)/)?.[1]),
     ["Alpha token", "Zebra vault", "Supply tokens", "Fees", "Units"]);
   assert.deepEqual(rows.map((row) => [...row.matchAll(/class="badge[^"]*">([^<]+)/g)].map((match) => match[1])),
-    [["Build", "Tokens", "Frontend", "Agent"], ["Build", "Lending", "Contracts", "Agent"], ["Act", "Lending", "Agent"],
-      ["Knowledge", "Solidity &amp; EVM", "Agent", "Model only"], ["Knowledge", "Solidity &amp; EVM", "Agent", "Model only"]]);
+    [["Build", "Tokens", "Frontend"], ["Build", "Lending", "Contracts"], ["Act", "Lending"],
+      ["Knowledge", "Solidity &amp; EVM"], ["Knowledge", "Solidity &amp; EVM"]]);
   // Knowledge badges reuse the stylesheet's Concepts color.
   assert.match(html, /<span class="badge pillar-concepts">Knowledge<\/span>/);
   for (const instruction of ["Explain fees.", "Name a unit.", "Build a token.", "Build a vault.", "Supply tokens. Keep the receipt."]) {
@@ -161,32 +160,14 @@ test("valid URL filters with no shared tasks show an empty result and can be cle
   assert.ok(html.includes(">Clear filters</button>"));
 });
 
-test("the mode filter narrows the catalog to Agent or Model only tasks and reads older mode names", (t) => {
+test("older mode query links land cleanly on the full Tasks catalog with no mode controls", (t) => {
   const tasks = taskCatalog(t).evals;
-  const [, , units] = tasks;
-  // A question that runs only in Model only.
-  tasks.push({ ...units, id: "blob-fees", title: "Blob fees", modes: ["model-only"] });
   const render = (query: string) => renderToStaticMarkup(createElement(TaskList, { tasks, query: new URLSearchParams(query) }));
-  assert.deepEqual(titles(render("")), ["Alpha token", "Zebra vault", "Supply tokens", "Blob fees", "Fees", "Units"]);
-  for (const query of ["mode=agent", "mode=internet"]) {
-    const html = render(query);
-    assert.deepEqual(titles(html), ["Alpha token", "Zebra vault", "Supply tokens", "Fees", "Units"]);
-    assert.deepEqual(buttons(html, "Filter by mode").map((button) => button.pressed), [false, true, false]);
-    // Knowledge questions run in Agent mode too, so Agent keeps all four pillar cards.
-    assert.deepEqual(buttons(html, "Filter by pillar").map((button) => [button.text, button.pressed]),
-      [["Total tasks5", true], ["Build2", false], ["Act1", false], ["Security0", false], ["Knowledge2", false]]);
-    assert.ok(html.includes(">Clear filters</button>"));
+  const full = render("");
+  for (const query of ["mode=agent", "mode=internet", "mode=model-only", "mode=vanilla"]) {
+    assert.equal(render(query), full);
   }
-  for (const query of ["mode=model-only", "mode=vanilla"]) {
-    const html = render(query);
-    assert.deepEqual(titles(html), ["Blob fees", "Fees", "Units"]);
-    assert.deepEqual(buttons(html, "Filter by mode").map((button) => button.pressed), [false, false, true]);
-    // Every Model only task is a Knowledge question, so the pillar cards and stack filter go away.
-    assert.doesNotMatch(html, /aria-label="Filter by pillar"|aria-label="Filter by stack"/);
-    assert.deepEqual(buttons(html, "Filter by topic").map((button) => button.text), ["Solidity &amp; EVM 3"]);
-    assert.ok(html.includes('<p role="status">3 tasks</p>') && html.includes(">Clear filters</button>"));
-  }
-  assert.match(render(""), /class="task-title">Blob fees<\/span><span class="task-badges"><span class="badge pillar-concepts">Knowledge<\/span><span class="badge">Solidity &amp; EVM<\/span><span class="badge">Model only<\/span><\/span>/);
+  assert.doesNotMatch(full, /aria-label="Filter by mode"|class="badge">Agent<|class="badge">Model only</);
 });
 
 test("stack filters cover every Agent pillar, and each filter counts with the others applied", (t) => {
@@ -221,11 +202,8 @@ test("stack filters cover every Agent pillar, and each filter counts with the ot
   ] as const) {
     assert.deepEqual(titles(render(query)), expected);
   }
-  // Knowledge has no stack, so Model only and plain Knowledge views hide the stack filter, and Model only ignores a stack link.
+  // Knowledge has no stack, so a plain Knowledge view hides the stack filter.
   assert.doesNotMatch(render("pillar=knowledge"), /aria-label="Filter by stack"/);
-  const bareWithStack = render("mode=model-only&stack=contracts");
-  assert.doesNotMatch(bareWithStack, /aria-label="Filter by stack"/);
-  assert.deepEqual(titles(bareWithStack), ["Fees", "Units"]);
 });
 
 test("the catalog loader selects demo tasks and rejects an unknown topic, an unknown stack, a retired pillar, or no pillar", (t) => {

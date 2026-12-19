@@ -17,14 +17,11 @@ It refreshes `.catalog/catalog.json` through `ethevals catalog`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.
-It filters by mode, pillar, stack, and topic, and the URL keeps every filter.
-The mode filter picks All, Agent, or Model only, saved as `?mode=agent` or `?mode=model-only`. Old links with `internet` or `vanilla` still work.
-All and Agent show the Build, Act, Security and Knowledge counts. Model only holds only Knowledge questions, so it hides the pillar and stack filters and keeps the topics.
-The stack filter covers every task that lists a stack, in Build, Act and Security.
+It filters by pillar, stack, and topic, and the URL keeps every filter. Old links with `?mode=` still land on the catalog cleanly.
+The stack filter covers every task that lists a stack, in Build, Act and Security, and hides when viewing Knowledge.
 Each count applies the other filters, so a pillar count matches the tasks opened when you select it.
-Changing the mode clears pillar, stack, and topic filters.
 Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
-Each row shows its pillar, topic, stack and mode badges. Expand a task to read its instruction and open its README on GitHub.
+Each row shows its pillar, topic, and stack badges. Expand a task to read its instruction and open its README on GitHub.
 The task matrix on `/` shows the same four pillars as the leaderboard and filters by pillar and topic. Its Knowledge rows show Model only scores.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
@@ -99,9 +96,9 @@ Overall and the cost and token totals then cover Build, Act and Knowledge.
 
 The board keeps `agent` and `model-only` as task modes, but `/` has no mode controls. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
 Open a Knowledge score to compare Model only with Agent for that configuration in the drawer.
-The Knowledge drawer shows both scores, scored trials and spend, then lists each question with its Model only score and its Agent score beside it.
-A question opens its instruction and two trials tables, Model only and Agent. A trial opens in its own mode, and its switcher stays in that mode.
-The Overall drawer lists Knowledge questions by their Model only scores, and opens the same comparison.
+The Knowledge drawer shows both scores, scored trials and spend in two summary cards, then lists each question in an aligned Model only | Agent table.
+A question opens its instruction and two trials tables, Model only and Agent, with each mode's score, trial count and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
+The Overall drawer keeps Build, Act and Security task rows unchanged and renders Knowledge in the same aligned Model only | Agent table.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
