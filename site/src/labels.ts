@@ -32,6 +32,7 @@ const models = new Map([
   ["openrouter/google/gemini-4-neon", "Gemini 4 Neon"],
   ["openrouter/google/gemini-helium", "Gemini Helium"],
   ["openrouter/amazon/ergo-1.0", "Ergo 1.0"],
+  ["openrouter/meta/muse-glimmer-1.5", "Muse Glimmer 1.5"],
   // Models an agent can fall back to mid-trial.
   ["anthropic/claude-opus-4-8", "Opus 4.8"],
   ["anthropic/claude-opus-5", "Opus 5"],
