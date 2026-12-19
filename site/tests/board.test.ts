@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
 import Compare from "../app/compare/compare";
-import { buildBoard, agentKey, evalGroup, type Eval, type Row, type Agent } from "../src/board";
+import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
 import { Configuration } from "../components/configuration";
@@ -38,7 +38,7 @@ const spend = (html: string) => {
 const taskSpends = (html: string) => [...html.matchAll(/class="task-cost">((?:<span[^>]*>[^<]*<\/span>|[^<])*)<\/span>/g)].map((match) => strip(match[1]));
 
 function getCell(evaluation: Eval, agent: Agent, mode: "agent" | "model-only", rows: Row[]) {
-  return buildBoard([evaluation], rows).tables[mode].pillars[evalGroup(evaluation, mode)].evals[0].cells[agentKey(agent)];
+  return buildBoard([evaluation], rows).tables[mode].pillars[evaluation.pillar].evals[0].cells[agentKey(agent)];
 }
 
 test("the drawer labels the full Harbor Hub trial and the release fallback", () => {
@@ -378,15 +378,11 @@ test("costs show whole dollars from $10, cents from $1, and two significant digi
   assert.equal(money(null), "–");
 });
 
-test("the mode switch disables Agent + Skills, enables Model only, and retains skills details", () => {
+test("the board has no mode switch, and the skills table keeps its trial details", () => {
   const data = buildBoard([{ ...evaluation, modes: ["model-only", "agent", "skills"] }],
     [row(), row({ mode: "skills", ...failure })]);
   const html = renderToStaticMarkup(createElement(Board, { data }));
-  assert.ok(html.includes('aria-label="Which results"'));
-  assert.match(html, /aria-checked="true"[^>]*>Agent<\/button>/);
-  assert.ok(html.includes(">Measures how coding agents do Ethereum work with a shell, files, and the web</p>"));
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Agent \+ Skills<\/button>/);
-  assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>Model only<\/button>/);
+  assert.doesNotMatch(html, /aria-label="Which (task )?results"|Agent \+ Skills|Measures how coding agents/);
   const panel = renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, pillar: "act", agent, mode: "skills", run: 1 },
     onSelect: () => {},
@@ -415,42 +411,46 @@ test("list rows have one task button and Overall groups them under pillar headin
   assert.ok(panel.includes('<h3>Act</h3>') && panel.includes('<h3>Build</h3>'));
   assert.ok(panel.includes('class="run-dot" data-state="full"') && panel.includes('class="heat-chip"'));
   const board = renderToStaticMarkup(createElement(Board, { data }));
-  assert.equal((board.match(/aria-label="Which results"/g) ?? []).length, 1);
-  assert.equal((board.match(/aria-label="Which task results"/g) ?? []).length, 1);
   assert.ok(board.includes('id="eval-units"') && board.includes('<span class="eval-title">Units</span>'));
   assert.ok(board.includes('<span class="matrix-cell" data-empty="true" title="No trials yet">–</span>'));
   assert.ok(!board.includes("$ / pass"));
-  // Overall plus the three agent pillars.
-  assert.equal((board.match(/class="sort-button"/g) ?? []).length, 4);
+  // Overall plus the four pillars.
+  assert.deepEqual([...board.matchAll(/class="sort-button">([A-Za-z]+)/g)].map((match) => match[1]),
+    ["Overall", "Build", "Act", "Security", "Knowledge"]);
 });
 
-test("the matrix filters by pillar and topic without changing the leaderboard", () => {
+test("the matrix shows all four pillars, filters by pillar and topic, and ignores older mode links", () => {
   const data = buildBoard([{ ...evaluation, pillar: "knowledge" },
     { ...evaluation, id: "reentrancy", title: "Reentrancy", topic: "lending", modes: ["agent"] },
     { ...evaluation, id: "review", title: "Review", pillar: "security", answer: false, topic: "lending", modes: ["agent"] },
     { ...evaluation, id: "liquidation", title: "Liquidation", pillar: "knowledge", topic: "lending" },
   ], [row({ task_id: "reentrancy" })]);
-  for (const [query, titles] of [
-    ["topic=lending", ["Reentrancy", "Review"]],
-    ["pillar=act&topic=lending", ["Reentrancy"]],
-    ["pillar=security", ["Review"]],
-    ["pillar=security&security=0", ["Reentrancy"]],
-    ["evals=model-only", ["Units", "Liquidation"]],
-    ["evals=vanilla", ["Units", "Liquidation"]],
-    ["evals=model-only&topic=lending", ["Liquidation"]],
-    ["topic=unknown", ["Reentrancy", "Review"]],
-    ["pillar=build&topic=lending", []],
+  const all = ["Reentrancy", "Review", "Units", "Liquidation"];
+  for (const [query, titles, counts] of [
+    ["", all, "Build 0|Act 1|Security 1|Knowledge 2"],
+    ["topic=lending", ["Reentrancy", "Review", "Liquidation"], "Build 0|Act 1|Security 1|Knowledge 1"],
+    ["pillar=act&topic=lending", ["Reentrancy"], "Build 0|Act 1|Security 1|Knowledge 1"],
+    ["pillar=security", ["Review"], "Build 0|Act 1|Security 1|Knowledge 2"],
+    // Without Security the pillar link falls back to every task left.
+    ["pillar=security&security=0", ["Reentrancy", "Units", "Liquidation"], "Build 0|Act 1|Knowledge 2"],
+    ["pillar=knowledge", ["Units", "Liquidation"], "Build 0|Act 1|Security 1|Knowledge 2"],
+    ["pillar=concepts&topic=lending", ["Liquidation"], "Build 0|Act 1|Security 1|Knowledge 1"],
+    ["evals=model-only", all, "Build 0|Act 1|Security 1|Knowledge 2"],
+    ["topic=unknown", all, "Build 0|Act 1|Security 1|Knowledge 2"],
+    ["pillar=build&topic=lending", [], "Build 0|Act 1|Security 1|Knowledge 1"],
   ] as const) {
     const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
     const matrix = html.slice(html.indexOf('id="evals"'));
     assert.deepEqual([...matrix.matchAll(/class="eval-title">([^<]+)/g)].map((match) => match[1]), titles);
+    const pillars = matrix.split('aria-label="Filter by pillar">')[1].split("</div>")[0];
+    assert.equal([...pillars.matchAll(/>([A-Za-z]+) <span>(\d+)<\/span>/g)].map((match) => `${match[1]} ${match[2]}`).join("|"), counts);
     assert.match(matrix, /aria-label="Filter by pillar".*aria-label="Filter by topic"/s);
-    // The Model only matrix shows only the Knowledge pillar, so only that pillar button shows.
-    if (query.startsWith("evals=")) assert.match(matrix, new RegExp(`aria-label="Filter by pillar">(?:(?!</div>).)*>Knowledge <span>${titles.length}</span></button></div>`, "s"));
     if (!titles.length) assert.match(matrix, /No tasks match these filters\..*Clear filters/s);
     assert.ok(html.includes("agent-a / model-a. 100%. Open details."));
-    assert.doesNotMatch(html, /Filter by domain/);
+    assert.doesNotMatch(html, /Filter by domain|aria-label="Which task results"/);
   }
+  const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
+  assert.deepEqual([...html.matchAll(/class="band-label">([A-Za-z]+)/g)].map((match) => match[1]), ["Act", "Security", "Knowledge"]);
 });
 
 test("a legacy Build drawer link follows a moved Security trial", () => {
@@ -468,7 +468,12 @@ test("older drawer links with internet, vanilla, and concepts open the same view
   const question: Eval = { ...evaluation, pillar: "knowledge" };
   const token: Eval = { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false, modes: ["agent"] };
   const bare = { ...agent, agent: null };
-  const data = buildBoard([question, token], [row({ mode: "model-only", agent: null }), row({ task_id: "token" })]);
+  // Opposite outcomes and distinct trajectories in the two modes ensure a legacy Internet trial link opens the Agent trial.
+  const data = buildBoard([question, token], [
+    row({ mode: "model-only", agent: null, ...failure, trajectory_url: "https://example.com/bare-1.json" }),
+    row({ mode: "agent", status: "passed", trajectory_url: "https://example.com/agent-1.json" }),
+    row({ task_id: "token" }),
+  ]);
   const decode = (value: object) => decodeSelection(new URLSearchParams({ d: JSON.stringify(value) }), data);
   assert.deepEqual(decode({ agent: agentKey(bare), mode: "vanilla", pillar: "concepts", eval: "concepts/units", list: true, run: 1 }),
     { agent: bare, mode: "model-only", pillar: "knowledge", evaluation: data.evaluations.units, fromList: true, run: 1 });
@@ -476,8 +481,16 @@ test("older drawer links with internet, vanilla, and concepts open the same view
     { agent: bare, mode: "model-only", pillar: "knowledge", evaluation: data.evaluations.units, fromList: undefined, run: undefined });
   assert.deepEqual(decode({ agent: agentKey(agent), mode: "internet", pillar: "build", eval: "build/token" }),
     { agent, mode: "agent", pillar: "build", evaluation: data.evaluations.token, fromList: undefined, run: undefined });
-  // The Agent table does not show the Knowledge pillar yet, under either mode name.
-  for (const mode of ["agent", "internet"]) assert.equal(decode({ agent: agentKey(agent), mode, eval: "units" }), null);
+  // The Agent table shows Knowledge too, so Agent links to a question open its comparison drawer.
+  for (const mode of ["agent", "internet"]) assert.deepEqual(decode({ agent: agentKey(agent), mode, eval: "units" }),
+    { agent, mode: "agent", pillar: undefined, evaluation: data.evaluations.units, fromList: undefined, run: undefined });
+  const legacyRun = decode({ agent: agentKey(agent), mode: "internet", pillar: "concepts", eval: "concepts/units", run: 1 });
+  assert.deepEqual(legacyRun,
+    { agent, mode: "agent", pillar: "knowledge", evaluation: data.evaluations.units, fromList: undefined, run: 1, trialMode: "agent" });
+  const rendered = renderToStaticMarkup(createElement(Detail, { data, selection: legacyRun!, onSelect: () => {} }));
+  assert.ok(rendered.includes('href="https://example.com/agent-1.json"'));
+  assert.ok(!rendered.includes("bare-1.json"));
+  assert.match(rendered, /Trial 1\/1 <span class="trial-heading-score">100%<\/span>[\s\S]*?<p class="muted">Agent<\/p>/);
 });
 
 test("the Agent matrix orders configuration columns by Agent Overall score when Skills has no rows", () => {
@@ -575,39 +588,76 @@ test("trial links keep their task, mode, and list context and reject trials outs
   assert.equal(decode({ ...input, eval: undefined }), null);
 });
 
-test("both results tables fall back to Agent for unavailable URL modes, open Model only, and read older mode names", () => {
+test("older mode links land on the one board, whose Knowledge column shows the Model only score with an info icon", () => {
   const question: Eval = { ...evaluation, id: "knowledge-units", title: "Knowledge units", pillar: "knowledge", answer: true,
     modes: ["model-only", "agent"] };
   const data = buildBoard([{ ...evaluation, modes: ["agent", "skills"] }, question], [
     row(), row({ mode: "skills", ...failure }),
+    // The bare model passes the question and the agent fails it. The board shows the bare model's score.
     row({ task_id: "knowledge-units", mode: "model-only", agent: null }),
+    row({ task_id: "knowledge-units", ...failure }),
   ]);
-  for (const query of [
-    "mode=agent&evals=agent",
-    "mode=skills&evals=skills",
-    "mode=unknown&evals=unknown",
-    // Older links name Agent mode internet.
-    "mode=internet&evals=internet",
-  ]) {
-    const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
-    const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
-    const bottom = html.slice(html.indexOf('id="evals"'));
-    assert.ok(top.includes('class="row-label">Configuration<small>'));
-    assert.ok(bottom.includes("<h2>Results by task</h2>"));
-    assert.ok(bottom.includes("Task score 100%. Open details."));
-    assert.ok(top.includes("agent-a / model-a. 100%. Open details."));
-    for (const section of [top, bottom]) assert.match(section, /aria-checked="true"[^>]*>Agent<\/button>/);
-  }
-  // Older links name Model only mode vanilla.
-  for (const query of ["mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) {
-    const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
-    const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
-    const bottom = html.slice(html.indexOf('id="evals"'));
-    assert.ok(top.includes('class="row-label">Model<small>'));
-    assert.ok(top.includes("Knowledge, model-a. 100%. Open details."));
-    assert.ok(bottom.includes("Knowledge units, model-a. Task score 100%. Open details."));
-    for (const section of [top, bottom]) assert.match(section, /aria-checked="true"[^>]*>Model only<\/button>/);
-  }
+  const render = (query: string) => renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
+  const html = render("");
+  for (const query of ["mode=agent&evals=agent", "mode=skills&evals=skills", "mode=unknown&evals=unknown", "mode=internet&evals=internet",
+    "mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
+  const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
+  const bottom = html.slice(html.indexOf('id="evals"'));
+  assert.ok(top.includes('class="row-label">Configuration<small>'));
+  assert.doesNotMatch(html, /role="radiogroup"|aria-label="Which (task )?results"/);
+  assert.ok(top.includes("Knowledge, agent-a / model-a. 100%. Open details."));
+  assert.ok(top.includes("Overall, agent-a / model-a. 100%. Open details."));
+  assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Open details."));
+  // The info icon sits beside the sort button, not inside it.
+  assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
+    + 'Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access). Open a cell to compare bare model vs Agent."'));
+  assert.ok(top.includes("Overall weights each pillar by its task count, up to 25. Knowledge scores come from direct LLM API calls "
+    + "(high reasoning, no tools or web access). Open a Knowledge cell to compare bare model vs Agent. "));
+});
+
+test("the Knowledge drawer compares Model only with Agent for the pillar, each question, and each trial", () => {
+  const question: Eval = { ...evaluation, id: "gas", title: "Gas", pillar: "knowledge" };
+  const token: Eval = { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false, modes: ["agent"] };
+  const bare = { mode: "model-only" as const, agent: null, paid_by: "api_key" as const };
+  const data = buildBoard([question, token], [
+    row({ task_id: "gas", ...bare }), row({ task_id: "gas", ...bare, trial: 2, ...failure }),
+    row({ task_id: "gas", trial: 1, paid_by: "plan" }),
+    row({ task_id: "token", trial: 1, paid_by: "plan" }),
+  ]);
+  const detail = (selection: Omit<Selection, "agent" | "mode">) => renderToStaticMarkup(createElement(Detail, {
+    data, selection: { agent, mode: "agent", ...selection }, onSelect: () => {} }));
+  const pillar = detail({ pillar: "knowledge" });
+  assert.match(pillar, /<h1[^>]*>Knowledge<\/h1>.*<p class="muted">Model only vs Agent<\/p>/s);
+  // The Knowledge drawer header shows the headline (Model only) spend matching the leaderboard, while both mode cards break down each mode.
+  assert.equal(spend(pillar), "$0.40 · 200 tok");
+  assert.match(strip(pillar), /Model only50%2 scored trials\$0\.40 · 200 tokAgent100%1 scored trial\$0\.20 · 100 tok/);
+  assert.match(pillar, /class="heat-chip"[^>]*><span>50%<\/span>.*?class="mode-chip"[^>]*><small>Agent<\/small>.*?<b>100%<\/b>/s);
+  const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
+  assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
+  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only · 50%", "Agent · 100%"]);
+  assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
+  assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
+  // Viewing a Model only trial shows the bare model label (no harness) and its own API-key payment source even when the Agent row uses a subscription.
+  const bareTrial = detail({ evaluation: data.evaluations.gas, run: 2, trialMode: "model-only" });
+  assert.match(bareTrial, /<h1[^>]*>Trial 2\/2 <span class="trial-heading-score">0%<\/span><\/h1>.*API call · no tools · effort high.*<p class="muted">Model only<\/p>/s);
+  assert.ok(!bareTrial.includes("agent-a"));
+  assert.ok(bareTrial.includes("Paid by API key"));
+  const agentTrial = detail({ evaluation: data.evaluations.gas, run: 1, trialMode: "agent" });
+  assert.match(agentTrial, /<h1[^>]*>Trial 1\/1 <span class="trial-heading-score">100%<\/span><\/h1>.*agent-a · effort high.*<p class="muted">Agent<\/p>/s);
+  assert.ok(agentTrial.includes("Paid by subscription"));
+  // The Overall drawer lists the question by its Model only score.
+  assert.match(detail({}), /<h3>Knowledge<\/h3>.*class="eval-list-title"><b>Gas<\/b>.*class="heat-chip"[^>]*><span>50%<\/span>/s);
+  // Links name the trial's mode, a trial number only counts in its own mode, and trialMode is rejected on non-Knowledge tasks.
+  const link = { evaluation: data.evaluations.gas, agent, mode: "agent" as const, run: 1, trialMode: "agent" as const };
+  assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(link) }), data), { ...link, pillar: undefined, fromList: undefined });
+  const decode = (value: object) => decodeSelection(new URLSearchParams({ d: JSON.stringify({ agent: agentKey(agent), mode: "agent", eval: "gas", ...value }) }), data);
+  assert.equal(decode({ run: 2, trialMode: "model-only" })?.trialMode, "model-only");
+  assert.equal(decode({ run: 2, trialMode: "agent" }), null);
+  assert.equal(decode({ run: 2 }), null);
+  assert.equal(decode({ run: 1 })?.trialMode, "agent");
+  assert.equal(decode({ run: 1, trialMode: "skills" }), null);
+  assert.equal(decode({ eval: "token", run: 1, trialMode: "agent" }), null);
+  assert.equal(decode({ trialMode: "model-only" }), null);
 });
 
 test("details link directly to the trial trajectory and show its payment source", () => {

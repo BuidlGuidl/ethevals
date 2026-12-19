@@ -241,7 +241,7 @@
   .pillar-security { --pillar: var(--color-security); }
   .task-totals button[class*="pillar-"]:not([aria-pressed="true"]) .eyebrow { color: var(--pillar); }
   .task-totals button[class*="pillar-"][aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
-  .task-areas.pillar-build button[aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
+  .task-areas[class*="pillar-"] button[aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
   .task-badges .badge[class*="pillar-"] { color: var(--pillar); border-color: color-mix(in srgb, var(--pillar) 45%, transparent); }
   .task-areas { @apply flex flex-wrap gap-2; }
   .task-areas button { @apply inline-flex min-h-9 items-center gap-2 text-xs transition-colors; }
@@ -277,6 +277,18 @@
   .eval-list-title { @apply grid grow gap-1 text-left; }
   .eval-list-title, .checks li > div { min-width: 0; }
   .eval-list-title small { @apply text-[10px] text-muted; }
+  /* The Knowledge drawer: Model only beside Agent, in square boxes. */
+  .col-head { @apply inline-flex items-center gap-1; }
+  .mode-compare { @apply grid grid-cols-2 gap-2; }
+  .mode-compare > div { @apply grid gap-0.5 bg-tint px-3 py-2; }
+  .mode-compare b { @apply text-[20px] leading-tight; }
+  .mode-compare small { @apply text-[11px] text-muted; }
+  .mode-compare-note { @apply mb-2 px-3 text-[11px] text-muted; }
+  .mode-chip { @apply inline-flex min-w-[96px] items-center justify-end gap-2 whitespace-nowrap border border-border px-2 py-1.5 text-[13px]; }
+  .eval-list-result:has(.mode-chip) > * { flex-shrink: 0; }
+  .eval-list-result:has(.mode-chip) { @apply flex-wrap justify-end gap-y-1.5; min-width: 0; }
+  .mode-chip small { @apply text-[10px] uppercase tracking-[.08em] text-dim; }
+  .mode-section h3 { @apply text-[16px]; }
   .run-dots { @apply inline-flex flex-wrap items-center gap-1; max-width: 110px; }
   /* Squares for scores, the board's icons for stops: filled, outline, red, warning triangle, shield. */
   .run-dot { @apply inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center; }

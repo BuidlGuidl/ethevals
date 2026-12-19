@@ -6,19 +6,23 @@ assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
-assert.ok(html.includes("Agent + Skills") && html.includes("Model only"));
-assert.equal((html.match(/aria-label="Which results"/g) ?? []).length, 1, "The leaderboard must have a mode toggle.");
-assert.equal((html.match(/aria-label="Which task results"/g) ?? []).length, 1, "The matrix must have its own mode toggle.");
-assert.equal((html.match(/<button[^>]*disabled=""[^>]*>Agent \+ Skills<\/button>/g) ?? []).length, 2, "Agent + Skills must be coming soon in both toggles.");
-assert.equal((html.match(/<button(?![^>]*disabled="")[^>]*>Model only<\/button>/g) ?? []).length, 2, "Model only must be selectable in both toggles.");
-assert.equal((html.match(/aria-checked="true"[^>]*>Agent<\/button>/g) ?? []).length, 2);
+assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
+const knowledgeNote = "Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access).";
+// The empty export has no leaderboard table, only its note.
+if (expected === "demo") {
+  assert.ok(html.includes('<button class="sort-button">Knowledge</button>'), "The leaderboard must have a Knowledge column.");
+  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} Open a cell to compare bare model vs Agent."`), "The Knowledge header must have its info hint.");
+}
+assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} Open a Knowledge cell to compare bare model vs Agent.`), "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
 for (const page of [html, comparison]) {
   if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
   else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
-assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
+assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"') && tasks.includes('aria-label="Filter by mode"'));
+// Both the demo catalog and the real one have tasks with a stack.
+assert.ok(tasks.includes('aria-label="Filter by stack"'), "Tasks with a stack must get the stack filter.");
 const tasksLink = tasks.match(/<a\b[^>]*href="\/evals\/"[^>]*>Tasks<\/a>/)?.[0];
 assert.ok(tasksLink?.includes('aria-current="page"'));
 const how = readFileSync("out/how-it-works/index.html", "utf8");

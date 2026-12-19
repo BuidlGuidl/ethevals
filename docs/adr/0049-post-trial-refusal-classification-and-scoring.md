@@ -45,7 +45,7 @@ Issues #206, #207, and #211 settled one label for every pillar, applied by the r
 - **Trials that ran while the key was missing stay unlabelled** until someone runs the backfill.
 - **A row classified `none` carries no marker in `results/rows.jsonl`**, so a later backfill without the trial's local cache classifies it again.
 - **Migrated provider-refused rows keep their synthetic `no_answer` check from ADR 0024** while new provider-refused rows carry no `no_answer` check. The board hides that check on provider-refused trials.
-- **The opt-in view that leaves refused trials out of the score is not built yet.**
+- **Only Compare leaves refused trials out, and only on request.** Issues #219 and #234 amend #206 §4: the leaderboard at `/` stays default-only so every configuration is graded on the same tasks, while `/compare/` carries the opt-in `Shared non-refused tasks` toggle (tracked in PR #229).
 
 ## Changes to earlier decisions
 

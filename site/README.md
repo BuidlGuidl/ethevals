@@ -2,7 +2,10 @@
 
 The site builds a static board from Harbor task declarations and results rows.
 Tasks sit in four pillars: Build, Act, Security and Knowledge. Security tasks ask the agent to review code for vulnerabilities.
-Knowledge tasks are questions, and they run in the Model only and Agent modes. The Model only table shows the Knowledge pillar. The Agent table shows Build, Act and Security, and its data also holds the Agent scores on Knowledge tasks.
+Knowledge tasks are questions, and they run in the Model only and Agent modes.
+The leaderboard at `/` is one table: Configuration, Overall, Build, Act, Security and Knowledge, with no mode switch.
+Build, Act and Security show each configuration's Agent scores. Knowledge shows the Model only score of the same model and effort.
+An info icon in the Knowledge header, and the note under the table, say that Knowledge scores come from direct LLM API calls with no tools or web access.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -14,10 +17,15 @@ It refreshes `.catalog/catalog.json` through `ethevals catalog`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.
-The task matrix and Tasks page filter by pillar and topic. Copy the URL to keep both filters.
-Select Build on the Tasks page to filter by stack too.
+It filters by mode, pillar, stack, and topic, and the URL keeps every filter.
+The mode filter picks All, Agent, or Model only, saved as `?mode=agent` or `?mode=model-only`. Old links with `internet` or `vanilla` still work.
+All and Agent show the Build, Act, Security and Knowledge counts. Model only holds only Knowledge questions, so it hides the pillar and stack filters and keeps the topics.
+The stack filter covers every task that lists a stack, in Build, Act and Security.
+Each count applies the other filters, so a pillar count matches the tasks opened when you select it.
+Changing the mode clears pillar, stack, and topic filters.
 Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
-Expand a task to read its instruction and open its README on GitHub.
+Each row shows its pillar, topic, stack and mode badges. Expand a task to read its instruction and open its README on GitHub.
+The task matrix on `/` shows the same four pillars as the leaderboard and filters by pillar and topic. Its Knowledge rows show Model only scores.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
 
@@ -56,8 +64,8 @@ The entry checks are `compile`, `answered`, `no_answer`, `report_written`, and `
 On an older row, ignore checks without a current tag and tags for checks the row lacks.
 If no checks count and no entry check failed, the saved trial status gives 100% for a pass and 0% for a fail.
 A task score averages its trial scores. Errors stay visible in the drawer and stay out of the average.
-A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25.
-In the Model only table, Knowledge is the only pillar, so Overall is the Knowledge score.
+A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25 ([ADR 0035](../docs/adr/0035-weight-overall-by-pillar-task-count.md)).
+Knowledge counts with its Model only score, so Overall, cost and token totals, and marks cover Agent Build, Act and Security plus Model only Knowledge.
 The task count comes from the tasks in view, so every configuration gets the same weights.
 The task matrix tooltip lists the trials behind each task score.
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
@@ -87,10 +95,13 @@ The filter clears when the configuration, mode, or pillar changes. For rerouted 
 
 Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
 The board saves that choice as `?security=0`.
-Overall and the cost and token totals then cover Build and Act.
+Overall and the cost and token totals then cover Build, Act and Knowledge.
 
-The mode controls select Agent or Model only. Agent + Skills is marked coming soon.
-Old links with `?mode=internet` open Agent, and `?mode=vanilla` opens Model only.
+The board keeps `agent` and `model-only` as task modes, but `/` has no mode controls. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
+Open a Knowledge score to compare Model only with Agent for that configuration in the drawer.
+The Knowledge drawer shows both scores, scored trials and spend, then lists each question with its Model only score and its Agent score beside it.
+A question opens its instruction and two trials tables, Model only and Agent. A trial opens in its own mode, and its switcher stays in that mode.
+The Overall drawer lists Knowledge questions by their Model only scores, and opens the same comparison.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Different agents, models, and efforts stay separate.
 Compare shows Overall and pillar scores for up to five configurations.
@@ -118,11 +129,12 @@ The browser never receives host paths.
 No Inspect viewer or log download runs during the build.
 
 The drawer's `d` query parameter keeps its task, mode, configuration, and trial selection.
-Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts or Questions pillar open Knowledge when they came from Model only. Agent and Internet links to a Knowledge task open the board without a drawer, because the Agent table does not show Knowledge yet.
+A Knowledge trial link adds `trialMode`, `model-only` or `agent`. Without it, an older Agent or Internet trial link opens the Agent trial.
+Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts or Questions pillar open Knowledge. Agent and Internet links to a Knowledge task open its comparison drawer, and Model only and Vanilla links open its Model only drawer.
 Tasks without scored trials show "–" with their trial status.
 Browser Back closes a drawer opened from the board.
 The switch reuses task and pillar scores to calculate new totals.
-Run `pnpm exec tsx scripts/scoring-table.ts` to print both Agent rankings after a build generates the catalog.
+Run `pnpm exec tsx scripts/scoring-table.ts` to print the leaderboard rankings, with and without Security, after a build generates the catalog.
 
 ## Checks
 

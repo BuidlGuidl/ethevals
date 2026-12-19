@@ -49,6 +49,5 @@ Issue #233 named the questions' pillar Knowledge, and issue #234 kept the overal
 
 - **Open task pull requests need a rebase** onto `tasks/<slug>/` and the new metadata.
 - **Rows keep their legacy task IDs,** such as `concepts/wallet-atomic-ready`. The runner and the board read them by slug.
-- **The board does not show Knowledge on the main table yet.** The data has Knowledge in both the Model only and Agent tables (so the hero trial count includes the 700 loaded Knowledge Agent trials), while the Agent overall still covers Build, Act, and Security. The board change that adds the Knowledge column, its drawer, and the four-pillar overall follows in its own pull request.
 - **Older board links name the pillar `concepts` or `questions`.** The board opens Knowledge for both.
 - **The `buidlguidl/ethevals` dataset must exist** before the release workflow uploads to it.
