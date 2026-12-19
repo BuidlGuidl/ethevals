@@ -2322,26 +2322,6 @@
   {
     "task_id": "voting-page",
     "agent": "opencode",
-    "model": "openrouter/z-ai/glm-5.3",
-    "effort": "high",
-    "mode": "internet",
-    "trial": 2,
-    "completed_at": "2026-10-29T06:11:59.045094+00:00",
-    "reason": "OpenCode 1.18.33 ran without OPENCODE_ENABLE_EXA, so websearch was unavailable (ADR 0052)."
-  },
-  {
-    "task_id": "voting-page",
-    "agent": "opencode",
-    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
-    "effort": "high",
-    "mode": "internet",
-    "trial": 1,
-    "completed_at": "2026-10-29T06:11:41.168384+00:00",
-    "reason": "OpenCode 1.18.33 ran without OPENCODE_ENABLE_EXA, so websearch was unavailable (ADR 0052)."
-  },
-  {
-    "task_id": "voting-page",
-    "agent": "opencode",
     "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "effort": "high",
     "mode": "internet",
@@ -2387,16 +2367,6 @@
     "mode": "internet",
     "trial": 1,
     "completed_at": "2026-12-02T08:15:12.978124+00:00",
-    "reason": "OpenCode 1.18.33 ran without OPENCODE_ENABLE_EXA, so websearch was unavailable (ADR 0052)."
-  },
-  {
-    "task_id": "voting-page",
-    "agent": "opencode",
-    "model": "openrouter/amazon/ergo-1.0",
-    "effort": "high",
-    "mode": "internet",
-    "trial": 2,
-    "completed_at": "2026-12-02T02:28:10.317848+00:00",
     "reason": "OpenCode 1.18.33 ran without OPENCODE_ENABLE_EXA, so websearch was unavailable (ADR 0052)."
   },
   {
@@ -4998,5 +4968,35 @@
     "trial": 2,
     "completed_at": "2026-12-02T06:01:47.257756+00:00",
     "reason": "OpenCode 1.18.33 ran without OPENCODE_ENABLE_EXA, so websearch was unavailable (ADR 0052)."
+  },
+  {
+    "task_id": "voting-page",
+    "agent": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 1,
+    "completed_at": "2026-12-18T14:01:39.839171+00:00",
+    "reason": "The judge's reply missed a required field, so the verifier wrote no reward file; RewardFileNotFoundError gets no automatic retry."
+  },
+  {
+    "task_id": "voting-page",
+    "agent": "opencode",
+    "model": "openrouter/z-ai/glm-5.3",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-18T14:09:21.562308+00:00",
+    "reason": "The judge's reply missed a required field, so the verifier wrote no reward file; RewardFileNotFoundError gets no automatic retry."
+  },
+  {
+    "task_id": "voting-page",
+    "agent": "opencode",
+    "model": "openrouter/amazon/ergo-1.0",
+    "effort": "high",
+    "mode": "internet",
+    "trial": 2,
+    "completed_at": "2026-12-18T14:06:24.430110+00:00",
+    "reason": "The judge's reply missed a required field, so the verifier wrote no reward file; RewardFileNotFoundError gets no automatic retry."
   }
 ]

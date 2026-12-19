@@ -68,6 +68,7 @@ def test_opencode_and_vanilla_send_the_same_openrouter_routing_for_a_model(tmp_p
         "opencode-ergo-1.0": {"order": ["amazon-bedrock/global"]},
         "opencode-gemini-4-neon": {"order": ["google-ai-studio/flex"]},
         "opencode-gemini-helium": {"order": ["google-ai-studio/flex"]},
+        "opencode-muse-glimmer-1.5": {"order": ["deepinfra/fp4"]},
     }
     routed = {}
     for key, agent, built in found:

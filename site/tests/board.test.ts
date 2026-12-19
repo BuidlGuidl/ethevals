@@ -591,6 +591,7 @@ test("configurations show one agent logo beside the name, or one provider logo f
     ["openrouter/google/gemini-4-neon", "opencode", "openrouter", "opencode", "Gemini 4 Neon"],
     ["openrouter/google/gemini-helium", "opencode", "openrouter", "opencode", "Gemini Helium"],
     ["openrouter/amazon/ergo-1.0", "opencode", "openrouter", "opencode", "Ergo 1.0"],
+    ["openrouter/meta/muse-glimmer-1.5", "opencode", "openrouter", "opencode", "Muse Glimmer 1.5"],
   ]) {
     const html = renderToStaticMarkup(createElement(Configuration, { agent: { model, agent, effort: null }, cost: null, tokens: null, subscription: false }));
     assert.ok(html.match(/<b>([\s\S]*?)<\/b>/)?.[1].includes(`src="/logos/${icon}.svg"`));

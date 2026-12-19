@@ -61,6 +61,9 @@ models:
   ergo-1.0:
     name: openrouter/amazon/ergo-1.0
     effort: high
+  muse-glimmer-1.5:
+    name: openrouter/meta/muse-glimmer-1.5
+    effort: high
 agents:
   vanilla-opus-5.5:
     name: ethevals.vanilla:VanillaAgent
@@ -220,6 +223,21 @@ agents:
         extra_body:
           # OpenRouter tries Amazon Bedrock's global endpoint first, then falls back to its other providers (ADR 0052).
           provider: &ergo-low-cost {order: [amazon-bedrock/global]}
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  vanilla-muse-glimmer-1.5:
+    name: ethevals.vanilla:VanillaAgent
+    version: 0.1.0
+    model: muse-glimmer-1.5
+    modes: [vanilla]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # DeepInfra is the only OpenRouter endpoint that takes tool calls, so OpenCode always lands there.
+          # Model only asks for it first too, so both modes run the same weights; other providers stay as fallbacks.
+          provider: &glimmer-deepinfra {order: [deepinfra/fp4]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   claude-code-opus-5.5:
@@ -487,6 +505,32 @@ agents:
               amazon/ergo-1.0:
                 options:
                   provider: *ergo-low-cost
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-muse-glimmer-1.5:
+    name: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: muse-glimmer-1.5
+    modes: [internet, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              meta/muse-glimmer-1.5:
+                # models.dev lists openrouter/meta/muse-glimmer-1.5 with tool_call false, which hides OpenCode's tools from it.
+                tool_call: true
+                options:
+                  provider: *glimmer-deepinfra
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
