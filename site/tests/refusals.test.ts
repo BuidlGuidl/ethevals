@@ -75,12 +75,14 @@ test("tooltips put each formula sentence on its own line and render refusal fact
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row">Security<\/th>.*aria-label="1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
-  assert.doesNotMatch(compare("mode=model-only"), /role="switch"/);
+  const security = compare("").split('<th scope="row">Security')[1].split("</tr>")[0];
+  assert.match(security, /aria-label="Security, careful\. 0%\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   const off = compare("security=0");
-  assert.doesNotMatch(off, /<th scope="row">Security<\/th>|refusal-info/);
-  assert.match(off, /href="\/\?mode=agent&amp;security=0"/);
-  assert.match(off, /role="switch" aria-checked="false"/);
+  assert.doesNotMatch(off, /<th scope="row">Security|refusal-info/);
+  assert.match(off, /href="\/\?security=0"/);
+  assert.match(off, /class="compare-chip pillar-security" aria-pressed="false"/);
+  assert.match(compare(""), /href="\/"/);
+  assert.equal(compare("mode=model-only"), compare(""));
 });
 
 const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
@@ -95,8 +97,9 @@ test("a defensive score shows a slate shield and never the purple refusal shield
     assert.match(score, /class="defensive-info"[^>]*aria-label="1 defensive\."[^>]*>.*lucide-shield-alert/);
     assert.doesNotMatch(score, /refusal-ratio|refusal-info|lucide-shield-ban/);
   }
-  const compare = renderToStaticMarkup(createElement(Comparison, { data: marked, query: new URLSearchParams("") }));
-  assert.match(compare, /class="defensive-info defensive-inline-mark" role="img" aria-label="1 defensive\."/);
+  const compared = buildBoard([a, b], [row(a, careful, defensive), row(b, careful, defensive), row(a, steady), row(b, steady)]);
+  const compare = renderToStaticMarkup(createElement(Comparison, { data: compared, query: new URLSearchParams("") }));
+  assert.match(compare, /class="defensive-info" role="img" aria-label="1 defensive\."/);
   assert.doesNotMatch(compare, /refusal-info|refusal-ratio|lucide-shield-ban/);
 });
 
@@ -120,13 +123,17 @@ test("the Legend shows on Results when any visible score has a mark, and on Comp
   const hasLegend = (html: string) => /<button[^>]*class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/.test(html);
   const results = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Results, { data: board, query: new URLSearchParams(query) }));
   const compare = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Comparison, { data: board, query: new URLSearchParams(query) }));
-  const pick = (agent: typeof careful) => `pick=${encodeURIComponent(JSON.stringify([agentKey(agent)]))}`;
+  const pick = (...agents: (typeof careful)[]) => `pick=${encodeURIComponent(JSON.stringify(agents.map(agentKey)))}`;
   assert.ok(hasLegend(results(data)));
   assert.ok(hasLegend(compare(data)));
-  assert.ok(hasLegend(compare(data, pick(careful))));
-  assert.ok(!hasLegend(compare(data, pick(steady))));
+  assert.ok(hasLegend(compare(data, pick(careful, steady))));
+  // Turning off Security or switching to shared non-refused tasks removes the only refusal mark, so the Legend hides.
+  assert.ok(!hasLegend(compare(data, `${pick(careful, steady)}&security=0`)));
+  assert.ok(!hasLegend(compare(data, `${pick(careful, steady)}&shared=1`)));
+  // One configuration compares with nothing, so Compare draws no scores and no Legend.
+  assert.ok(!hasLegend(compare(data, pick(careful))));
   assert.ok(!hasLegend(compare(data, "pick=[]")));
-  const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
+  const clean = buildBoard([a, b], [row(a, careful), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(!hasLegend(results(clean)));
   assert.ok(!hasLegend(compare(clean)));
   // A refusal only on a Model only Knowledge trial still surfaces the Legend on the unified board.
@@ -137,11 +144,12 @@ test("the Legend shows on Results when any visible score has a mark, and on Comp
       refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
   ]);
   assert.ok(hasLegend(results(knowledgeRefused)));
-  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful)]);
+  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(hasLegend(results(rerouted)));
   assert.ok(hasLegend(compare(rerouted)));
   // Compare draws no unscored marks, so a board whose only mark is unscored keeps its Legend on Results alone.
-  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" })], false, 1);
+  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" }),
+    row(a, steady), row(b, steady)], false, 1);
   assert.ok(hasLegend(results(unscored)));
   assert.ok(!hasLegend(compare(unscored)));
 });

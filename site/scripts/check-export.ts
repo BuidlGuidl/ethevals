@@ -15,9 +15,15 @@ if (expected === "demo") {
 }
 assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} Open a Knowledge cell to compare bare model vs Agent.`), "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
-for (const page of [html, comparison]) {
-  if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
-  else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
+if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
+else assert.match(html, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
+// Compare turns Security off with its pillar chips, has no mode toggle, and its only switch is the shared view.
+assert.doesNotMatch(comparison, /Include Security|aria-label="Which (task )?results"/);
+const compareLink = comparison.match(/<a\b[^>]*href="\/compare\/"[^>]*>Compare<\/a>/)?.[0];
+assert.ok(compareLink?.includes('aria-current="page"'));
+if (expected === "demo") {
+  assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
+  assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote}"`), "Compare must explain Knowledge.");
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));

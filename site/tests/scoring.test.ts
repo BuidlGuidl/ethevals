@@ -94,8 +94,12 @@ test("leaderboard, Compare and matrix use percentages and the matrix hint lists 
   assert.match(html, /class="matrix-cell"[^>]*data-tone="leader"[^>]*>75%<\/button>/);
   assert.equal(taskHint(data.tables.agent.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
     "\u221213 pts · best 88%\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
-  const comparison = renderToStaticMarkup(createElement(Compare, { data }));
-  assert.equal((comparison.match(/>75%<\/span>/g) ?? []).length, 2);
+  const other = { ...agent, model: "model-b" };
+  const compared = buildBoard([governor], [row(governor, mixed), row(governor, full, { trial: 2, status: "error" }),
+    row(governor, gateFailure, other)], false, 2);
+  const comparison = renderToStaticMarkup(createElement(Compare, { data: compared }));
+  assert.deepEqual([...comparison.matchAll(/aria-label="(Overall|Build), (model-[ab])\. ([^."]+)\./g)].map((match) => match.slice(1)),
+    [["Overall", "model-a", "75%"], ["Overall", "model-b", "0%"], ["Build", "model-a", "75%"], ["Build", "model-b", "0%"]]);
 });
 
 const drawerFor = (task: Eval, trials: Row[]) => {
