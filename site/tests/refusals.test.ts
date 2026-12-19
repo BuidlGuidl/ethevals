@@ -77,12 +77,12 @@ test("Compare shows the refusal ratio and preserves the Security choice in the l
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
   const security = compare("").split('<th scope="row">Security')[1].split("</tr>")[0];
   assert.match(security, /aria-label="Security, careful\. 0%\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
-  assert.doesNotMatch(compare("mode=model-only"), /role="switch"/);
   const off = compare("security=0");
   assert.doesNotMatch(off, /<th scope="row">Security|refusal-info/);
-  assert.match(off, /href="\/\?mode=agent&amp;security=0"/);
+  assert.match(off, /href="\/\?security=0"/);
   assert.match(off, /class="compare-chip pillar-security" aria-pressed="false"/);
-  assert.match(compare(""), /href="\/\?mode=agent"/);
+  assert.match(compare(""), /href="\/"/);
+  assert.equal(compare("mode=model-only"), compare(""));
 });
 
 const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },

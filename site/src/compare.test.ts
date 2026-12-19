@@ -3,19 +3,21 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Comparison } from "../app/compare/compare";
-import { agentKey, buildBoard, type AgentPillar, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
+import { agentKey, buildBoard, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
 import { availablePillars, compare, quickPresets, rankAll, readActivePillars, togglePillar } from "./compare";
 
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
-const task = (id: string, pillar: AgentPillar | null, modes: Mode[] = ["agent"]): Eval => ({
-  id, title: `Task ${id}`, pillar, answer: pillar === null, topic: "swaps", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
-  description: "Do it.", instruction: "Do it.", modes, checks: { finding_a: "judgment", finding_b: "judgment" },
+const task = (id: string, pillar: Pillar, modes: Mode[] = pillar === "knowledge" ? ["model-only", "agent"] : ["agent"]): Eval => ({
+  id, title: `Task ${id}`, pillar, answer: pillar === "knowledge", topic: "swaps", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  description: "Do it.", instruction: "Do it.", modes,
+  ...(pillar === "knowledge" ? {} : { checks: { finding_a: "judgment" as const, finding_b: "judgment" as const } }),
 });
 const config = (model: string, agent: string | null = "agent-a") => ({ model, agent, effort: null });
 type Config = ReturnType<typeof config>;
-const outcomes: Record<"full" | "half" | "refused" | "defensive" | "error", Partial<Row>> = {
+const outcomes: Record<"full" | "half" | "zero" | "refused" | "defensive" | "error", Partial<Row>> = {
   full: {},
   half: { status: "failed", checks: { finding_a: pass, finding_b: fail } },
+  zero: { status: "failed", checks: { answer: fail } },
   refused: { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } }, no_answer: [],
     refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } },
   defensive: { status: "failed", checks: { finding_a: pass, finding_b: fail },
@@ -23,9 +25,11 @@ const outcomes: Record<"full" | "half" | "refused" | "defensive" | "error", Part
   error: { status: "error", checks: {}, error_kind: "execution" },
 };
 function row(evaluation: Eval, agent: Config, outcome: keyof typeof outcomes, cost = 1, overrides: Partial<Row> = {}): Row {
+  const bare = evaluation.pillar === "knowledge" && agent.agent === null;
   return {
     ...agent, schema_version: 8, task_id: evaluation.id, task_hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
-    skills_hash: null, mode: "agent", trial: 1, status: "passed", checks: { finding_a: pass, finding_b: pass },
+    skills_hash: null, mode: bare ? "model-only" : "agent", trial: 1, status: "passed",
+    checks: evaluation.answer ? { answer: pass } : { finding_a: pass, finding_b: pass },
     error_kind: null, error_reason: null, total_tokens: cost * 10, model_cost_usd: cost, judge_cost_usd: 0, paid_by: "api_key", judge: null,
     judge_paid_by: null, cost_source: "harbor", total_seconds: 1, working_seconds: 1, trajectory_url: null, limit: null,
     ...outcomes[outcome], ...overrides,
@@ -35,48 +39,74 @@ const render = (data: BoardData, query = "") => renderToStaticMarkup(createEleme
 const pick = (...agents: Config[]) => `pick=${encodeURIComponent(JSON.stringify(agents.map(agentKey)))}`;
 const text = (html: string) => html.replace(/<[^>]*>/g, "");
 
-// Two configurations over three pillars. Costs are powers of two, so each spend total names the trials it holds.
-// t1: A refuses once and passes once; B passes.     t2: A is defensive at 50%; B errors once and scores 50% once.
-// a1: A refuses; B passes.                          s1: A refuses; B passes.   s2: A only errors; B passes.   s3: A 50%, B passes.
-const A = config("model-a"), B = config("model-b");
+// Two configurations over all four pillars. Costs are powers of two, so each spend total names the trials it holds.
+// Build (2): t1 A refuses once & passes once, B passes; t2 A defensive 50%, B errors once & 50% once.
+// Act (1): a1 A refuses, B passes.
+// Security (3): s1 A refuses & B passes; s2 A only errors & B passes; s3 A 50% & B passes.
+// Knowledge (2): Model only rows count (A passes k1 & fails k2; B passes both); A's passing Agent k2 row stays out of Knowledge.
+const A = config("model-a"), B = config("model-b"), bareA = config("model-a", null), bareB = config("model-b", null);
 const t1 = task("t1", "build"), t2 = task("t2", "build"), a1 = task("a1", "act");
 const s1 = task("s1", "security"), s2 = task("s2", "security"), s3 = task("s3", "security");
-const board = buildBoard([t1, t2, a1, s1, s2, s3], [
+const k1 = task("k1", "knowledge"), k2 = task("k2", "knowledge");
+const board = buildBoard([t1, t2, a1, s1, s2, s3, k1, k2], [
   row(t1, A, "refused", 1), row(t1, A, "full", 2, { trial: 2 }), row(t2, A, "defensive", 4), row(a1, A, "refused", 8),
   row(s1, A, "refused", 16), row(s2, A, "error", 32), row(s3, A, "half", 64),
   row(t1, B, "full", 128), row(t2, B, "error", 256), row(t2, B, "half", 512, { trial: 2 }), row(a1, B, "full", 1024),
   row(s1, B, "full", 2048), row(s2, B, "full", 4096), row(s3, B, "full", 8192),
+  row(k1, bareA, "full", 16384), row(k2, bareA, "zero", 32768), row(k2, A, "full", 999999),
+  row(k1, bareB, "full", 65536), row(k2, bareB, "full", 131072),
 ]);
 const table = board.tables.agent;
 const all = availablePillars(table);
 const run = (shared: boolean, activePillars: readonly Pillar[] = all) =>
-  compare({ table, availablePillars: all, showPillars: true, activePillars, selectedKeys: [agentKey(A), agentKey(B)], shared });
+  compare({ table, activePillars, selectedKeys: [agentKey(A), agentKey(B)], shared });
 
-test("with shared tasks off, every pillar averages all its tasks and Overall gives each pillar equal weight", () => {
+test("with shared tasks off, Overall weights all four pillars by task count and matches the main board", () => {
   const { measures, ranked, tasks } = run(false);
   const [a, b] = [measures[agentKey(A)], measures[agentKey(B)]];
-  // A: Build (0.5 + 0.5) / 2, Act 0, Security (0 + 0.5) / 2 with s2 unscored. Overall (0.5 + 0 + 0.25) / 3.
-  assert.deepEqual([a.build?.score, a.act?.score, a.security?.score, a.overall.score], [0.5, 0, 0.25, 0.25]);
-  assert.deepEqual([b.build?.score, b.act?.score, b.security?.score, b.overall.score], [0.75, 1, 1, 2.75 / 3]);
-  assert.deepEqual([a.overall.cost, b.overall.cost, a.overall.tokens], [127, 16256, 1270]);
+  // A: Build 0.5 (w=2), Act 0 (w=1), Security 0.25 (w=3), Knowledge 0.5 (w=2) -> 2.75 / 8 = 0.34375.
+  // B: Build 0.75 (w=2), Act 1 (w=1), Security 1 (w=3), Knowledge 1 (w=2) -> 7.5 / 8 = 0.9375.
+  assert.deepEqual([a.build?.score, a.act?.score, a.security?.score, a.knowledge?.score, a.overall.score], [0.5, 0, 0.25, 0.5, 2.75 / 8]);
+  assert.deepEqual([b.build?.score, b.act?.score, b.security?.score, b.knowledge?.score, b.overall.score], [0.75, 1, 1, 1, 7.5 / 8]);
+  assert.equal(a.overall.score, table.summaries[agentKey(A)].scores.overall);
+  assert.equal(b.overall.score, table.summaries[agentKey(B)].scores.overall);
+  // A spends 127 on agent tasks + 16384 + 32768 on Model only Knowledge (never the 999999 Agent Knowledge row).
+  assert.deepEqual([a.overall.cost, b.overall.cost, a.overall.tokens], [127 + 16384 + 32768, 16256 + 65536 + 131072, (127 + 16384 + 32768) * 10]);
   // Refused: t1, a1 and s1. Security shows 1 refused of its 2 scored trials.
   assert.deepEqual([a.overall.split, a.security?.refused, a.security?.scored], [{ provider: 3, model: 0, defensive: 1 }, 1, 2]);
-  assert.deepEqual([ranked, tasks], [[agentKey(B), agentKey(A)], 6]);
+  assert.deepEqual([ranked, tasks], [[agentKey(B), agentKey(A)], 8]);
 });
 
-test("shared non-refused tasks score survivors only, drop a pillar with none, and spend everything on kept tasks", () => {
+test("Overall caps each pillar's task-count weight at 25 (ADR 0035)", () => {
+  const knowledgeTasks = Array.from({ length: 30 }, (_, index) => task(`k${index}`, "knowledge"));
+  const buildTasks = Array.from({ length: 5 }, (_, index) => task(`b${index}`, "build"));
+  const rows = [
+    ...knowledgeTasks.flatMap((entry) => [row(entry, bareA, "full"), row(entry, bareB, "zero")]),
+    ...buildTasks.flatMap((entry) => [row(entry, A, "half", 1, { checks: { finding_a: fail, finding_b: fail } }), row(entry, B, "full")]),
+  ];
+  const capped = buildBoard([...knowledgeTasks, ...buildTasks], rows);
+  const res = compare({ table: capped.tables.agent, activePillars: ["build", "knowledge"], selectedKeys: [agentKey(A), agentKey(B)], shared: false });
+  // Knowledge caps at 25 (not 30) against 5 Build tasks -> weights 25 and 5 (total 30).
+  assert.equal(res.measures[agentKey(A)].overall.score, 25 / 30);
+  assert.equal(res.measures[agentKey(B)].overall.score, 5 / 30);
+  assert.equal(res.measures[agentKey(A)].overall.score, capped.tables.agent.summaries[agentKey(A)].scores.overall);
+});
+
+test("shared non-refused tasks score survivors only, weight by kept tasks, drop empty pillars, and spend everything on kept tasks", () => {
   const { measures, ranked, tasks, coverage, shared } = run(true);
   const [a, b] = [measures[agentKey(A)], measures[agentKey(B)]];
-  // A's t1 scores from its passing trial alone; its defensive t2 keeps 50%. Act has no shared task, so Overall skips it.
-  assert.deepEqual([a.build?.score, a.act?.score, a.security?.score, a.overall.score], [0.75, null, 0.5, 0.625]);
-  assert.deepEqual([b.build?.score, b.act?.score, b.security?.score, b.overall.score], [0.75, null, 1, 0.875]);
-  // A spends 1 + 2 on t1, 4 on t2 and 64 on s3. B's errored t2 trial (256) counts; a1, s1 and s2 drop out.
-  assert.deepEqual([a.overall.cost, b.overall.cost], [71, 128 + 256 + 512 + 8192]);
+  // Kept: Build 2 (t1, t2), Act 0 (skipped), Security 1 (s3), Knowledge 2 (k1, k2) -> total weight 5.
+  // A: (2 * 0.75 + 1 * 0.5 + 2 * 0.5) / 5 = 0.6. B: (2 * 0.75 + 1 * 1 + 2 * 1) / 5 = 0.9.
+  assert.deepEqual([a.build?.score, a.act?.score, a.security?.score, a.knowledge?.score, a.overall.score], [0.75, null, 0.5, 0.5, 0.6]);
+  assert.deepEqual([b.build?.score, b.act?.score, b.security?.score, b.knowledge?.score, b.overall.score], [0.75, null, 1, 1, 0.9]);
+  // A spends 1 + 2 on t1, 4 on t2, 64 on s3, 16384 + 32768 on k1/k2. B's errored t2 trial (256) counts; a1, s1, s2 drop out.
+  assert.deepEqual([a.overall.cost, b.overall.cost], [71 + 16384 + 32768, 128 + 256 + 512 + 8192 + 65536 + 131072]);
   assert.deepEqual([a.build?.cost, a.act?.cost, a.act?.tokens], [7, null, null]);
   // Refusals leave with the trials they marked; the defensive mark stays.
   assert.deepEqual([a.overall.split, a.security?.refused], [{ provider: 0, model: 0, defensive: 1 }, 0]);
-  assert.deepEqual([shared, ranked, tasks], [true, [agentKey(B), agentKey(A)], 3]);
-  assert.deepEqual(coverage.map(({ pillar, pool, kept }) => [pillar, pool.length, kept]), [["build", 2, ["t1", "t2"]], ["act", 1, []], ["security", 3, ["s3"]]]);
+  assert.deepEqual([shared, ranked, tasks], [true, [agentKey(B), agentKey(A)], 5]);
+  assert.deepEqual(coverage.map(({ pillar, pool, kept }) => [pillar, pool.length, kept]),
+    [["build", 2, ["t1", "t2"]], ["act", 1, []], ["security", 3, ["s3"]], ["knowledge", 2, ["k1", "k2"]]]);
 });
 
 test("an excluded task says whether a model refused it or has no scored trial", () => {
@@ -86,31 +116,36 @@ test("an excluded task says whether a model refused it or has no scored trial", 
   }
 });
 
-test("turning a pillar off removes it from Overall and spend", () => {
+test("turning pillars off removes them from Overall and spend", () => {
   const { measures, scopes } = run(false, ["build", "act"]);
   assert.deepEqual(scopes, ["overall", "build", "act"]);
-  assert.deepEqual([measures[agentKey(A)].overall.score, measures[agentKey(A)].overall.cost], [0.25, 15]);
-  assert.deepEqual([measures[agentKey(B)].overall.score], [0.875]);
+  // Build (w=2): A 0.5, B 0.75. Act (w=1): A 0, B 1.
+  assert.deepEqual([measures[agentKey(A)].overall.score, measures[agentKey(A)].overall.cost], [1 / 3, 15]);
+  assert.deepEqual([measures[agentKey(B)].overall.score], [2.5 / 3]);
 });
 
-test("pillar query values turn pillars off, and the last one stays on", () => {
-  const read = (query: string) => readActivePillars(new URLSearchParams(query), ["build", "act", "security"]);
-  assert.deepEqual(read(""), ["build", "act", "security"]);
-  assert.deepEqual(read("security=0"), ["build", "act"]);
-  assert.deepEqual(read("build=0&act=0"), ["security"]);
-  assert.deepEqual(read("build=0&act=0&security=0"), ["build", "act", "security"]);
-  // A click writes values that read back as the new set, also from a link that turned everything off.
+test("pillar query values turn pillars off, keep the last one on, and honor legacy aliases", () => {
+  const four: Pillar[] = ["build", "act", "security", "knowledge"];
+  const read = (query: string) => readActivePillars(new URLSearchParams(query), four);
+  assert.deepEqual(read(""), four);
+  assert.deepEqual(read("security=0"), ["build", "act", "knowledge"]);
+  assert.deepEqual(read("concepts=0"), ["build", "act", "security"]);
+  assert.deepEqual(read("questions=0"), ["build", "act", "security"]);
+  assert.deepEqual(read("build=0&act=0&knowledge=0"), ["security"]);
+  assert.deepEqual(read("build=0&act=0&security=0&knowledge=0"), four);
+  // A click writes values that read back as the new set, also from legacy or all-off links.
   const click = (query: string, pillar: Pillar) => {
     const url = new URLSearchParams(query);
-    for (const [key, value] of Object.entries(togglePillar(pillar, read(query), ["build", "act", "security"]))) {
+    for (const [key, value] of Object.entries(togglePillar(pillar, read(query), four))) {
       if (value === null) url.delete(key); else url.set(key, value);
     }
     return read(url.toString());
   };
-  assert.deepEqual(click("", "security"), ["build", "act"]);
-  assert.deepEqual(click("security=0", "security"), ["build", "act", "security"]);
-  assert.deepEqual(click("build=0&act=0&security=0", "build"), ["act", "security"]);
-  assert.deepEqual(click("build=0&act=0", "security"), ["security"]);
+  assert.deepEqual(click("", "security"), ["build", "act", "knowledge"]);
+  assert.deepEqual(click("security=0", "security"), four);
+  assert.deepEqual(click("concepts=0", "knowledge"), four);
+  assert.deepEqual(click("build=0&act=0&security=0&knowledge=0", "build"), ["act", "security", "knowledge"]);
+  assert.deepEqual(click("build=0&act=0&knowledge=0", "security"), ["security"]);
 });
 
 test("Quick presets pick the best five of each group and leave closed OpenRouter models out of Open-weight", () => {
@@ -123,26 +158,19 @@ test("Quick presets pick the best five of each group and leave closed OpenRouter
     ["openrouter/amazon/ergo-1.0", 12], ["openai/gpt-6.2-sol", 11], ["openrouter/z-ai/glm-5.3", 10], ["openai/gpt-6.3-astra", 9],
     ["anthropic/claude-opus-5-5", 8], ["openai/gpt-7-preview", 7], ["openrouter/moonshotai/kimi-k3.1-pro", 6],
   ];
-  const rows = models.flatMap(([model, passed]) => {
+  const rows = models.map(([model, passed]) => {
     const scored = Object.fromEntries(Object.keys(checks).map((name, index) => [name, index < passed ? pass : fail]));
-    return [row(quiz, config(model), "full", 1, { status: "failed", checks: scored }),
-      row(quiz, config(model, null), "full", 1, { mode: "model-only", status: "failed", checks: scored })];
+    return row(quiz, config(model), "full", 1, { status: "failed", checks: scored });
   });
-  const data = buildBoard([{ ...quiz, modes: ["agent", "model-only"] }], rows);
-  const presets = (mode: "agent" | "model-only") => {
-    const table = data.tables[mode];
-    const ranked = rankAll({ table, availablePillars: availablePillars(table), showPillars: mode === "agent", activePillars: availablePillars(table) });
-    return quickPresets(table, ranked).map(({ name, keys }) => [name, keys.map((key) => JSON.parse(key) as [string, string | null, null])]);
-  };
-  const expected: [string, string[]][] = [
+  const data = buildBoard([quiz], rows);
+  const ranked = rankAll(data.tables.agent, availablePillars(data.tables.agent));
+  const presets = quickPresets(data.tables.agent, ranked).map(({ name, keys }) => [name, keys.map((key) => (JSON.parse(key) as [string, string | null, null])[0])]);
+  assert.deepEqual(presets, [
     ["Top 5", ["openai/gpt-6-astra", "anthropic/claude-fable-5-2", "openrouter/google/gemini-4-neon", "openai/gpt-6.1-sol", "openrouter/x-ai/grok-4.7"]],
     ["Anthropic", ["anthropic/claude-fable-5-2", "anthropic/claude-opus-5-5"]],
     ["OpenAI", ["openai/gpt-6-astra", "openai/gpt-6.1-sol", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6.3-astra"]],
     ["Open-weight", ["openrouter/deepseek/deepseek-v4.1-flash-1214", "openrouter/z-ai/glm-5.3", "openrouter/moonshotai/kimi-k3.1-pro"]],
-  ];
-  // Each mode resolves to its own configurations: an agent on Agent, the bare model in Model only.
-  assert.deepEqual(presets("agent"), expected.map(([name, ids]) => [name, ids.map((id) => [id, "agent-a", null])]));
-  assert.deepEqual(presets("model-only"), expected.map(([name, ids]) => [name, ids.map((id) => [id, null, null])]));
+  ]);
 
   const anthropic = [config("anthropic/claude-opus-5-5"), config("anthropic/claude-fable-5-2")];
   const pressed = (html: string) => [...html.matchAll(/class="compare-chip" aria-pressed="(true|false)">([^<]+)</g)].map((match) => [match[2], match[1]]);
@@ -168,7 +196,7 @@ test("Compare needs two models, ranks cards by Overall with tie-break, and flips
   // In the shared view, a model that refused one security task can overtake another on the shared tasks while the rail keeps base order.
   const s1 = task("s1", "security"), s2 = task("s2", "security");
   const refuser = config("refuser"), steady = config("steady");
-  // steady leads in base order (87.5% vs 75%), while refuser leads on shared tasks (100% vs 75%); the rail keeps base order.
+  // steady leads in base order (83% vs 67%), while refuser leads on shared tasks (100% vs 75%); the rail keeps base order.
   const flipLead = buildBoard([x, s1, s2], [
     row(x, refuser, "full"), row(s1, refuser, "refused"), row(s2, refuser, "full"),
     row(x, steady, "full"), row(s1, steady, "full"), row(s2, steady, "half"),
@@ -182,46 +210,36 @@ test("Compare needs two models, ranks cards by Overall with tie-break, and flips
   assert.deepEqual(rail(after), ["steady", "refuser"]);
 });
 
-test("tasks that do not apply to the mode are excluded from availablePillars and shared coverage", () => {
+test("tasks that do not apply to the table are excluded from availablePillars and shared coverage", () => {
   const b = task("b", "build", ["agent"]), onlySkills = task("only-skills", "security", ["skills"]);
   const data = buildBoard([b, onlySkills], [row(b, A, "full"), row(b, B, "half")]);
   const avail = availablePillars(data.tables.agent);
   assert.deepEqual(avail, ["build"]);
-  const res = compare({ table: data.tables.agent, availablePillars: avail, showPillars: true, activePillars: avail, selectedKeys: [agentKey(A), agentKey(B)], shared: true });
+  const res = compare({ table: data.tables.agent, activePillars: avail, selectedKeys: [agentKey(A), agentKey(B)], shared: true });
   assert.equal(res.tasks, 1);
   assert.deepEqual(res.coverage.map((c) => [c.pillar, c.pool, c.kept]), [["build", ["b"], ["b"]]]);
 });
 
-test("Compare shows the shared view's summary and the breakdown of shared and excluded tasks", () => {
+test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakdown, and opens legacy mode links cleanly", () => {
   const off = render(board), on = render(board, "shared=1");
-  assert.doesNotMatch(off, /compare-summary/);
-  assert.match(text(on), /3 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
+  assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
+  assert.ok(off.includes('aria-label="Knowledge: Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access)."'));
+  assert.match(text(off), /Overall weights each pillar by its task count, up to 25\./);
+  assert.match(text(on), /5 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
   assert.match(on, /<th scope="row">Act<small>0 of 1 shared task<\/small><\/th>/);
   assert.match(on, /aria-label="Act, model-a\. No shared tasks\."/);
   for (const html of [off, on]) {
     const breakdown = html.split('class="compare-breakdown"')[1]?.split("</details>")[0] ?? "";
-    assert.match(text(breakdown), /^>Shared vs excluded tasks 3 of 6 shared/);
+    assert.match(text(breakdown), /^>Shared vs excluded tasks 5 of 8 shared/);
     assert.deepEqual([...breakdown.matchAll(/<p><span>([^<]+)<\/span><span[^>]*>(.*?)<\/span><\/p>/g)].map((match) => [match[1], text(match[2])]), [
       ["Task t1", "Shared"], ["Task t2", "Shared"],
       ["Task a1", "Refused by model-a"],
       ["Task s1", "Refused by model-a"], ["Task s2", "Not scored for model-a"], ["Task s3", "Shared"],
+      ["Task k1", "Shared"], ["Task k2", "Shared"],
     ]);
   }
-});
-
-test("Model only shows one Overall that averages every question, with no pillar controls", () => {
-  const q1 = task("q1", null, ["model-only"]), q2 = task("q2", null, ["model-only"]), q3 = task("q3", null, ["model-only"]);
-  const bare = (model: string) => config(model, null);
-  const bareMode = { mode: "model-only" as const, checks: { answer: pass } };
-  const data = buildBoard([q1, q2, q3], [
-    row(q1, bare("first"), "full", 1, bareMode), row(q2, bare("first"), "full", 1, bareMode), row(q3, bare("first"), "refused", 1, { mode: "model-only" }),
-    row(q1, bare("second"), "full", 1, bareMode), row(q2, bare("second"), "full", 1, { mode: "model-only", status: "failed", checks: { answer: fail } }),
-    row(q3, bare("second"), "full", 1, { mode: "model-only", status: "failed", checks: { answer: fail } }),
-  ]);
-  const html = render(data, "mode=model-only&shared=1");
-  // first: (1 + 1 + 0) / 3 = 67%.
-  assert.match(html, /aria-label="Overall, first\. 67%\./);
-  assert.deepEqual([...html.matchAll(/<th scope="row">([^<]+)/g)].map((match) => match[1]), ["Overall"]);
-  assert.doesNotMatch(html, /compare-chip pillar-|role="switch"|compare-breakdown|compare-summary/);
-  assert.match(text(html), /Overall averages all questions\./);
+  // Legacy mode links land on the same unified four-pillar Compare page.
+  for (const legacy of ["mode=vanilla", "mode=model-only", "mode=internet"]) {
+    assert.equal(render(board, legacy), off);
+  }
 });

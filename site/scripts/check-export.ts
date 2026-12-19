@@ -17,11 +17,14 @@ assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} Open a Know
 const comparison = readFileSync("out/compare/index.html", "utf8");
 if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
 else assert.match(html, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
-// Compare turns Security off with its pillar chips, and its only switch is the shared view.
-assert.doesNotMatch(comparison, /Include Security/);
+// Compare turns Security off with its pillar chips, has no mode toggle, and its only switch is the shared view.
+assert.doesNotMatch(comparison, /Include Security|aria-label="Which (task )?results"/);
 const compareLink = comparison.match(/<a\b[^>]*href="\/compare\/"[^>]*>Compare<\/a>/)?.[0];
 assert.ok(compareLink?.includes('aria-current="page"'));
-if (expected === "demo") assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
+if (expected === "demo") {
+  assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
+  assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote}"`), "Compare must explain Knowledge.");
+}
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
 assert.doesNotMatch(tasks, /aria-label="Filter by mode"/, "The Tasks catalog must not expose internal mode filters.");

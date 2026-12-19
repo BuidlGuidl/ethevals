@@ -1,10 +1,9 @@
-import { agentKey, pillars, type Agent, type EvalCell, type Pillar, type PillarRow, type Table, type Trial } from "./board";
+import { agentKey, pillarTaskCap, pillars, type Agent, type EvalCell, type Pillar, type PillarRow, type Table, type Trial } from "./board";
 import { modelLabel, programLabel } from "./labels";
 import { cellRefusalSplit, isRefusedTrial, type RefusalSplit } from "./refusals";
 import { boardRerouteLines } from "./reroutes";
 
-// Compare's own math: pillar toggles, the shared non-refused view, equal-pillar Overall, presets and ranking.
-// It takes the table and the pillars to count, and knows no mode by name.
+// Compare's own math: pillar toggles, the shared non-refused view, ADR 0035 weighted Overall, presets and ranking.
 
 export const maxPicks = 5;
 export type Scope = Pillar | "overall";
@@ -30,37 +29,36 @@ export interface Coverage { pillar: Pillar; pool: string[]; kept: string[]; excl
 
 export interface CompareInput {
   table: Table;
-  // Pillars with tasks applicable to this table's mode.
-  availablePillars: readonly Pillar[];
-  // False in a mode without pillars: Overall averages every task, and there are no toggles or shared view.
-  showPillars: boolean;
   activePillars: readonly Pillar[];
   selectedKeys: readonly string[];
   shared: boolean;
 }
 
 export interface CompareResult {
-  // Overall, then each active pillar when the mode has pillars.
+  // Overall, then each active pillar.
   scopes: Scope[];
   // Selected configurations by Overall, best first.
   ranked: string[];
   measures: Record<string, ConfigMeasures>;
-  // One entry per active pillar when the mode has pillars and at least two configurations are selected.
+  // One entry per active pillar when at least two configurations are selected.
   coverage: Coverage[];
-  // The shared view applies only with pillars and at least two configurations.
+  // The shared view applies when at least two configurations are selected.
   shared: boolean;
   // Tasks behind the scores: every task in the active pillars, or only the shared ones.
   tasks: number;
 }
 
-// Tasks that actually apply to the table's mode (excluding `state === "na"` placeholders).
+// Tasks that actually apply to the table (excluding `state === "na"` placeholders).
 const modeEvals = (row: PillarRow) => row.evals.filter((entry) => Object.values(entry.cells).some((cell) => cell.state !== "na"));
 
 export const availablePillars = (table: Table) => pillars.filter((pillar) => modeEvals(table.pillars[pillar]).length > 0);
 
+const pillarOff = (query: URLSearchParams, pillar: Pillar) =>
+  query.get(pillar) === "0" || (pillar === "knowledge" && (query.get("concepts") === "0" || query.get("questions") === "0"));
+
 // `<pillar>=0` turns a pillar off. Turning them all off would leave no Overall, so that link shows them all.
 export function readActivePillars(query: URLSearchParams, available: readonly Pillar[]): Pillar[] {
-  const active = available.filter((pillar) => query.get(pillar) !== "0");
+  const active = available.filter((pillar) => !pillarOff(query, pillar));
   return active.length ? active : [...available];
 }
 
@@ -69,7 +67,7 @@ export function togglePillar(pillar: Pillar, active: readonly Pillar[], availabl
   const on = active.includes(pillar);
   if (on && active.length === 1) return {};
   const next = on ? active.filter((value) => value !== pillar) : [...active, pillar];
-  return Object.fromEntries(available.map((value) => [value, next.includes(value) ? null : "0"]));
+  return { concepts: null, questions: null, ...Object.fromEntries(available.map((value) => [value, next.includes(value) ? null : "0"])) };
 }
 
 // Ignore malformed or stale configuration links without hiding the page.
@@ -88,6 +86,13 @@ const knownTotal = (values: (number | null)[]) => {
   const known = values.filter((value): value is number => value !== null);
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 };
+
+// Overall weights each scored pillar by its tasks in view, capped at 25 (ADR 0035).
+function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
+  const scored = parts.filter((part): part is { score: number; tasks: number } => part.score !== null);
+  const weight = scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap), 0);
+  return weight ? scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap) * part.score, 0) / weight : null;
+}
 
 // Trials that count in the shared view: scored and not refused. Defensive trials keep their credit.
 const survivors = (cell: EvalCell): Trial[] => cell.trials.filter((trial) => trial.score.value !== null && !isRefusedTrial(trial));
@@ -119,14 +124,15 @@ const byScore = (scoreOf: (key: string) => number | null) => (a: string, b: stri
   return a.localeCompare(b, "en");
 };
 
-function baseOverallScore(table: Table, key: string, active: readonly Pillar[], showPillars: boolean): number | null {
-  if (!showPillars) return mean(active.flatMap((pillar) => modeEvals(table.pillars[pillar]).map((entry) => entry.cells[key].score)));
-  return mean(active.map((pillar) => mean(modeEvals(table.pillars[pillar]).map((entry) => entry.cells[key].score))));
+function baseOverallScore(table: Table, key: string, active: readonly Pillar[]): number | null {
+  return weightedOverall(active.map((pillar) => {
+    const evals = modeEvals(table.pillars[pillar]);
+    return { score: mean(evals.map((entry) => entry.cells[key].score)), tasks: evals.length };
+  }));
 }
 
-export function compare({ table, availablePillars: available, showPillars, activePillars, selectedKeys, shared: wanted }: CompareInput): CompareResult {
-  const active = showPillars ? activePillars : available;
-  const covered = showPillars && selectedKeys.length >= 2
+export function compare({ table, activePillars: active, selectedKeys, shared: wanted }: CompareInput): CompareResult {
+  const covered = selectedKeys.length >= 2
     ? active.map((pillar) => coverage(table.pillars[pillar], pillar, selectedKeys)) : [];
   const shared = wanted && covered.length > 0;
   const keptIds = new Map(covered.map((entry) => [entry.pillar, new Set(entry.kept)]));
@@ -163,12 +169,11 @@ export function compare({ table, availablePillars: available, showPillars, activ
   for (const key of selectedKeys) {
     const pillarMeasures: Partial<Record<Pillar, Measure>> = {};
     for (const pillar of active) pillarMeasures[pillar] = measure(key, pillar, mean(scoped(pillar).map((entry) => taskScore(entry.cells[key]))));
-    const overall = showPillars ? mean(active.map((pillar) => pillarMeasures[pillar]!.score))
-      : mean(active.flatMap((pillar) => scoped(pillar).map((entry) => entry.cells[key].score)));
+    const overall = weightedOverall(active.map((pillar) => ({ score: pillarMeasures[pillar]!.score, tasks: scoped(pillar).length })));
     measures[key] = { ...pillarMeasures, overall: measure(key, "overall", overall) };
   }
   return {
-    scopes: showPillars ? ["overall", ...active] : ["overall"],
+    scopes: ["overall", ...active],
     ranked: [...selectedKeys].sort(byScore((key) => measures[key].overall.score)),
     measures, coverage: covered, shared,
     tasks: active.reduce((sum, pillar) => sum + scoped(pillar).length, 0),
@@ -176,11 +181,10 @@ export function compare({ table, availablePillars: available, showPillars, activ
 }
 
 // Every configuration by Overall over the active pillars, without the shared view: the rail order, the default pick and the presets.
-export function rankAll({ table, availablePillars: available, showPillars, activePillars }: Omit<CompareInput, "selectedKeys" | "shared">): string[] {
-  const active = showPillars ? activePillars : available;
+export function rankAll(table: Table, activePillars: readonly Pillar[]): string[] {
   const scores = new Map(table.agents.map((agent) => {
     const key = agentKey(agent);
-    return [key, baseOverallScore(table, key, active, showPillars)] as const;
+    return [key, baseOverallScore(table, key, activePillars)] as const;
   }));
   return [...scores.keys()].sort(byScore((key) => scores.get(key) ?? null));
 }
@@ -212,21 +216,4 @@ export function shortLabel(agent: Agent, among: readonly Agent[]): string {
   const twin = among.some((other) => agentKey(other) !== agentKey(agent) && modelLabel(other.model) === name);
   if (!twin) return name;
   return [name, agent.agent && programLabel(agent.agent), agent.effort && `effort ${agent.effort}`].filter(Boolean).join(" · ");
-}
-
-// Selected models carried to another mode: keep exact configuration keys when present, otherwise match by model, best first.
-export function carryPick(selected: readonly Agent[], ranked: readonly string[], table: Table): string[] {
-  const byKey = new Map(table.agents.map((agent) => [agentKey(agent), agent]));
-  const exact = selected.map(agentKey).filter((key) => byKey.has(key));
-  const kept = new Set(exact);
-  const models = new Set(selected.filter((agent) => !kept.has(agentKey(agent))).map((agent) => agent.model));
-  const seen = new Set(exact.map((key) => byKey.get(key)!.model));
-  const matched = ranked.filter((key) => {
-    if (kept.has(key)) return false;
-    const model = byKey.get(key)?.model;
-    if (!model || !models.has(model) || seen.has(model)) return false;
-    seen.add(model);
-    return true;
-  });
-  return [...exact, ...matched].slice(0, maxPicks);
 }

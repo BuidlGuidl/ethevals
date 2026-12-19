@@ -81,10 +81,6 @@
   .section-head { @apply flex flex-wrap items-start justify-between gap-5; }
   .section-head p { @apply mt-2 max-w-[850px] text-muted; }
   .toolbar { @apply flex flex-wrap items-center gap-4; }
-  .mode-toggle { @apply flex flex-wrap items-center gap-3; }
-  .mode-toggle > div { @apply min-w-0 max-w-full flex-wrap; }
-  .mode-separator { @apply h-6 w-px bg-border-strong; }
-  .mode-note { @apply bg-tint px-3 py-2 text-xs text-muted; }
   .badge { @apply inline-block border border-border-strong bg-tint px-2 py-0.5 text-[10px] text-muted; }
   .button { @apply inline-flex items-center justify-center gap-2 border border-border-strong px-3 py-2 text-xs text-ink; }
   .button:hover { @apply bg-accent text-sheet; text-decoration: none; }
@@ -366,7 +362,7 @@
   .compare-page { @apply grid gap-5; }
   .compare-head-end { @apply flex flex-wrap items-center gap-x-5 gap-y-1 text-xs; }
   .compare-toolbar { @apply gap-x-3.5 gap-y-3; }
-  .compare-presets { @apply flex flex-wrap items-center gap-1.5 border-l border-border-strong pl-3.5; }
+  .compare-presets { @apply flex flex-wrap items-center gap-1.5; }
   .compare-presets .eyebrow { @apply mr-1; }
   /* Square chips: pressed takes the pillar's color, or the accent for presets. */
   .compare-chip { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-border-strong bg-sheet px-2.5 py-1.5 text-[11px] text-muted transition-colors; }
@@ -408,6 +404,8 @@
   .comparison tr > th:first-child { @apply sticky left-0 z-10 bg-sheet; }
   .comparison thead tr > th:first-child { @apply bg-tint; }
   .comparison tbody th { @apply px-3 py-2 text-[13px]; color: var(--pillar, var(--color-ink)); }
+  .comparison tbody th .col-head { @apply gap-0.5; }
+  .comparison tbody th .info-hint { @apply size-5; }
   .comparison tbody th small { @apply mt-0.5 block text-[10px] font-normal text-muted; }
   .comparison td { @apply h-[59px] p-1 text-center; }
   .comparison .score-cell { @apply min-h-[53px] text-[16px]; }
@@ -526,7 +524,7 @@
 }
 @media (max-width: 960px) {
   .compare-cards { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); }
-  .comparison thead th:first-child { width: 115px; }
+  .comparison thead th:first-child { width: 122px; }
 }
 @media (min-width: 761px) and (max-height: 810px) {
   .compare-card { padding-block: 8px; }
@@ -585,13 +583,13 @@
   .score-cell { min-height: 58px; font-size: 19px; }
   .matrix .row-label { padding: 8px 10px; }
   .matrix .row-label small { display: none; }
-  /* The rail sits above the canvas; presets take their own row under the mode and Legend. */
+  /* The rail sits above the canvas on narrow screens. */
   .compare-workspace { grid-template-columns: minmax(0, 1fr); }
   .compare-checks { display: grid; grid-template-columns: 1fr 1fr; }
   .compare-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .compare-options .eyebrow { display: none; }
   .compare-pillars { min-width: 215px; flex: auto; }
-  .compare-presets { order: 4; width: 100%; padding-left: 0; border-left: 0; }
+  .compare-toolbar .toolbar-end { margin-left: auto; }
   .comparison .score-cell { min-height: 48px; font-size: 15px; }
   .trial-legend { column-gap: 8px; font-size: 10px; }
   .eval-title { font-size: 12px; }
@@ -616,10 +614,6 @@
   .pillars-grid li:nth-child(n+3) { border-top: 1px solid var(--color-border); }
 }
 @media (max-width: 560px) { .pillars-grid { grid-template-columns: 1fr; } .pillars-grid li { border-right: 0; } .pillars-grid li + li { border-top: 1px solid var(--color-border); } }
-@media (max-width: 800px) {
-  .compare-toolbar .mode-toggle { gap: 6px; }
-  .compare-toolbar .mode-toggle button { padding-inline: 6px; }
-}
 @media (max-width: 460px) {
   .topnav { padding-inline: 12px; gap: 0 8px; }
   .brand { width: clamp(60px, 100vw - 300px, 74px); }

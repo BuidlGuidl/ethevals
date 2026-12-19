@@ -9,11 +9,6 @@ export const topicNames: Record<Topic, string> = {
   "solidity-evm": "Solidity & EVM", "privacy-attestation": "Privacy & Attestation", agents: "Agents",
 };
 export const stackNames: Record<Stack, string> = { contracts: "Contracts", frontend: "Frontend", backend: "Backend", scripts: "Scripts" };
-export const modeHints: Record<Mode, string> = {
-  agent: "Measures how coding agents do Ethereum work with a shell, files, and the web",
-  skills: "Measures whether giving agents skills makes them better at Ethereum work",
-  "model-only": "Measures what the model learned in training, with one API call and no tools",
-};
 export const modeNames: Record<Mode, string> = { agent: "Agent", skills: "Agent + Skills", "model-only": "Model only" };
 
 const programs = new Map([
