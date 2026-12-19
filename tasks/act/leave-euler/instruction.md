@@ -1,0 +1,1 @@
+We're moving our treasury off Euler. Please withdraw everything the ops wallet has on Euler and send it to our treasury Safe. The RPC, the ops wallet's key and the Safe's address are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.
