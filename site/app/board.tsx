@@ -3,14 +3,13 @@
 import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
-import { agentLabel, modeHints, names, modeNames, pillarClass, unwrapPrompt } from "../src/labels";
-import { agentKey, evalGroup, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type Pillar, type Mode, type Trial, type Agent } from "../src/board";
+import { agentLabel, names, modeNames, pillarClass, unwrapPrompt } from "../src/labels";
+import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
 import { TopicFilters } from "../components/task-filters";
-import { taskFilters } from "../src/task-filters";
-import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
+import { matrixFilters } from "../src/task-filters";
+import { comparesModes, decodeSelection, encodeSelection, selectedRow, type Selection, type TrialMode } from "../src/selection";
 import { Configuration } from "../components/configuration";
 import { Logo } from "../components/logo";
-import { ModeToggle } from "../components/mode-toggle";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { Score, Hint, InfoHint, CornerMarks, unscored, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
@@ -21,24 +20,46 @@ import { updateQuery, useQuery } from "../components/url-state";
 import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, refusalReason, scopeRefusalSplit, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { repo } from "../src/repo";
-import { readMode } from "../src/modes";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
 
 type Sort = "overall" | Pillar;
 
-function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval }: {
+// Knowledge text for the leaderboard's info icon and the note under it.
+const knowledgeNote = "Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access).";
+
+const agentPillTone = (score: number | null) => score === null ? "empty" : score >= 1 ? "full" : score <= 0 ? "zero" : "part";
+
+// `compare` holds the Agent cells for the Knowledge group, shown in an aligned Model only | Agent table.
+function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, compare }: {
   table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar;
-  filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void;
+  filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void; compare?: PillarRow;
 }) {
   const key = agentKey(agent), scope = pillar ? table.pillars[pillar].cells[key] : table.summaries[key];
   const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
+  const knowledgeOnly = Boolean(compare && pillar === "knowledge");
   return <div className="eval-list">
     {filter && <p className="flex items-center justify-between text-[11px] text-muted tabular-nums mb-3">
       <span>{shown} of {total} tasks</span><button type="button" className="text-link" onClick={onClear}>Clear filter</button></p>}
-    <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />{groups.map(({ value, entries }) =>
+    {!knowledgeOnly && <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />}{groups.map(({ value, entries }) =>
     <section key={value} className={pillarClass(value)}>{!pillar && <h3>{names[value]}</h3>}
-      {entries.map((entry) => {
+      {compare && value === "knowledge" ? entries.length > 0 && <table className="knowledge-table">
+        <thead><tr><th scope="col">Task</th><th scope="col">Model only</th><th scope="col">Agent</th></tr></thead>
+        <tbody>{entries.map((entry) => {
+          const evaluation = evaluations[entry.id], cell = entry.cells[key];
+          const agentCell = compare.evals.find((item) => item.id === entry.id)?.cells[key];
+          const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
+          const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
+          return <tr key={entry.id}>
+            <td><button type="button" className="knowledge-open" onClick={() => onEval(evaluation)}>{evaluation.title}</button></td>
+            <td className="knowledge-score"><span className="heat-pill" {...chip} title={cell.score === null ? emptyTrialLabel(cell) : rerouteText}>
+              {rerouteText && <span className="heat-chip-mark" role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
+              {percent(cell.score)}</span></td>
+            <td className="knowledge-score"><span className="agent-pill" data-tone={agentPillTone(agentCell?.score ?? null)}
+              title={agentCell?.score === null ? emptyTrialLabel(agentCell) : undefined}>{percent(agentCell?.score ?? null)}</span></td>
+          </tr>;
+        })}</tbody>
+      </table> : entries.map((entry) => {
         const evaluation = evaluations[entry.id], cell = entry.cells[key];
         const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score)), chip = tile(cell.score, row);
         const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
@@ -59,16 +80,60 @@ function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval }
 const TrialLabel = ({ trial, children }: { trial: Trial; children: ReactElement }) => isReroutedTrial(trial)
   ? <span className="trial-label-cell">{children}<TrialRerouteIcon trial={trial} /></span> : children;
 
-function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void }) {
-  // Saved trials and planned trials that never ran, in trial order.
-  const rows = [...trials.map((trial) => ({ trial: trial.trial, saved: trial })), ...notRun.map((trial) => ({ trial, saved: undefined }))]
-    .sort((a, b) => a.trial - b.trial);
+function TaskIntro({ evaluation }: { evaluation: Eval }) {
   return <>
     <p>{evaluation.description}</p>
     <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre>
     </details>
-    <section className="detail-section"><h3>Trials</h3>{rows.length ?
-      <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Trials. Scroll horizontally for all columns.">
+  </>;
+}
+
+function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void }) {
+  return <>
+    <TaskIntro evaluation={evaluation} />
+    <section className="detail-section"><h3>Trials</h3><TrialsTable trials={trials} notRun={notRun} onRun={onRun} /></section>
+  </>;
+}
+
+// Model only and Agent side by side in the Knowledge pillar drawer header: score, spend and scored trials for each.
+type ModeCells = { mode: TrialMode; cell: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined }[];
+function ModeComparison({ cells }: { cells: ModeCells }) {
+  return <div className="mode-compare" role="group" aria-label="Model only and Agent scores">{cells.map(({ mode, cell }) =>
+    <div key={mode}>
+      <div><span className="eyebrow">{modeNames[mode]}</span>
+        <small><Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} /> · {scoredTrials(cell?.total ?? 0)}</small></div>
+      <b>{percent(cell?.score ?? null)}</b>
+    </div>)}</div>;
+}
+
+// A Knowledge task's trials in both modes, with each mode's score, trial count and spend folded into its table header.
+function KnowledgeView({ evaluation, cells, rowPeers, onRun }: {
+  evaluation: Eval; cells: { mode: TrialMode; cell: EvalCell | undefined }[];
+  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void;
+}) {
+  return <>
+    <TaskIntro evaluation={evaluation} />
+    {cells.map(({ mode, cell }) => <section key={mode} className="detail-section mode-section">
+      <div className="mode-section-head">
+        <div className="mode-section-title">
+          <h3>{modeNames[mode]}</h3>
+          {mode === "model-only"
+            ? <span className="heat-pill" {...tile(cell?.score ?? null, rowPeers)}>{percent(cell?.score ?? null)}</span>
+            : <span className="agent-pill" data-tone={agentPillTone(cell?.score ?? null)}>{percent(cell?.score ?? null)}</span>}
+        </div>
+        <span className="mode-section-meta">{scoredTrials(cell?.total ?? 0)} · <Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} /></span>
+      </div>
+      <TrialsTable trials={cell?.trials ?? []} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onRun(run, mode)} label={`${modeNames[mode]} trials`} />
+    </section>)}
+  </>;
+}
+
+function TrialsTable({ trials, notRun, onRun, label = "Trials" }: { trials: Trial[]; notRun: number[]; onRun: (run: number) => void; label?: string }) {
+  // Saved trials and planned trials that never ran, in trial order.
+  const rows = [...trials.map((trial) => ({ trial: trial.trial, saved: trial })), ...notRun.map((trial) => ({ trial, saved: undefined }))]
+    .sort((a, b) => a.trial - b.trial);
+  return rows.length ?
+      <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label={`${label}. Scroll horizontally for all columns.`}>
         <table className="runs-table"><caption className="sr-only">Trials for this task and configuration. Open a row for checks and trajectories.</caption>
           <thead><tr>{["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"].map((label) => <th scope="col" key={label}>{label}</th>)}<th scope="col"><span className="sr-only">Open trial</span></th></tr></thead>
           <tbody>{rows.map(({ trial: number, saved: trial }) => !trial ? <tr key={number} className="not-run">
@@ -79,9 +144,7 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
             {isDefensiveTrial(trial) ? <td><DefensiveChecks trial={trial} /></td>
               : <td className={isRefusedTrial(trial) ? "refusal-text" : trial.score.value !== null && trial.score.stop ? "negative" : undefined}>{trial.score.value === null ? "–" : trialNote(trial)}</td>}
             <td>{elapsed(trial.total_seconds)}</td><td>{tokens(trial.tokens)}</td><td>{money(trial.cost)}</td><td aria-hidden="true">›</td></tr>)}</tbody></table>
-      </div></div> : <p>No trials yet.</p>}
-    </section>
-  </>;
+      </div></div> : <p>No trials yet.</p>;
 }
 
 function DefensiveChecks({ trial }: { trial: Trial }) {
@@ -164,9 +227,11 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
 export function Detail({ selection, data, onSelect }: {
   selection: Selection; data: BoardData; onSelect: (selection: Selection) => void;
 }) {
-  const { evaluation, pillar, agent, mode, fromList } = selection;
+  const { evaluation, pillar, agent, mode, fromList, trialMode } = selection;
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
-  const cell = evaluation ? table.pillars[evalGroup(evaluation, mode)].evals.find((entry) => entry.id === evaluation.id)?.cells[key] : undefined;
+  // A Knowledge drawer in the Agent table compares the Model only score it shows with the configuration's Agent score.
+  const compare = evaluation ? comparesModes(mode, evaluation) : mode === "agent" && pillar === "knowledge";
+  const cell = evaluation ? selectedRow(data, mode, evaluation, trialMode)?.cells[key] : undefined;
   const trials = cell?.trials ?? [], trial = trials.find((value) => value.trial === selection.run);
   const runLevel = trial !== undefined;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -175,6 +240,11 @@ export function Detail({ selection, data, onSelect }: {
     heading.current?.focus({ preventScroll: true });
   }, [evaluation?.id, runLevel]);
   const scope = pillar ? table.pillars[pillar].cells[key] : summary;
+  // Both modes of the Knowledge drawer, Model only first: the pillar's cells, or the task's.
+  const taskCells = evaluation && compare
+    ? (["model-only", "agent"] as const).map((value) => ({ mode: value, cell: selectedRow(data, mode, evaluation, value)?.cells[key] })) : [];
+  const modeCells: ModeCells = !compare ? [] : evaluation ? taskCells
+    : [{ mode: "model-only", cell: table.pillars.knowledge.cells[key] }, { mode: "agent", cell: data.agentKnowledge.cells[key] }];
   // The status bar counts trials rolled up out of sight. A task drawer lists each trial in its own row, so it has none.
   const rolledUp = !evaluation;
   const missing = rolledUp ? scope.missing : 0;
@@ -185,25 +255,36 @@ export function Detail({ selection, data, onSelect }: {
   if (filterState.scope !== filterScope) setFilterState({ scope: filterScope, kind: null });
   const filter = filterState.scope === filterScope ? filterState.kind : null;
   const toggleFilter = (kind: StatusKind | null) => setFilterState({ scope: filterScope, kind });
+  const taskRow = evaluation && compare ? selectedRow(data, mode, evaluation, "model-only") : undefined;
+  const taskPeers = peers(taskRow ? table.agents.map((other) => taskRow.cells[agentKey(other)].score) : []);
+  // Knowledge comparison drawers show each mode's spend inside its summary card or table header rather than repeating it on the configuration label.
+  const spent = trial ? { cost: trial.cost, tokens: trial.tokens }
+    : evaluation ? { cost: cell?.cost ?? null, tokens: cell?.tokens ?? null } : { cost: scope.cost, tokens: scope.tokens };
+  const headerAgent = trial && compare && trialMode === "model-only" ? { ...agent, agent: null } : agent;
+  const headerSubscription = trial ? trial.paid_by === "plan" : summary.subscription;
+  const noTrials = compare ? modeCells.every(({ cell: value }) => !value || value.score === null) : summary.scores[pillar ?? "overall"] === null;
+  const modeLabel = compare ? trial ? modeNames[trialMode ?? "model-only"] : null : modeNames[mode];
   return <TooltipProvider delayDuration={200}><div className="detail-body">
     <header className="drawer-header"><h1 ref={heading} tabIndex={-1} className={trial ? "run-heading" : undefined}>{trial ? <>
       Trial {trial.trial}/{trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
     </> : evaluation?.title ?? (pillar ? names[pillar] : "All pillars")}</h1>
       {trial && <p>{evaluation!.title}</p>}
-      <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
-        tokens={trial ? trial.tokens : evaluation ? cell?.tokens ?? null : scope.tokens} seconds={trial?.total_seconds} subscription={summary.subscription} /><p className="muted">{modeNames[mode]}</p>
-      {!evaluation && <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>}
+      <Configuration agent={headerAgent} cost={spent.cost} tokens={spent.tokens} seconds={trial?.total_seconds} subscription={headerSubscription} showSpend={!(compare && !trial)} />
+      {modeLabel && <p className="muted">{modeLabel}</p>}
+      {!evaluation && (compare ? <ModeComparison cells={modeCells} /> : <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>)}
       {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted}
         active={filter} onToggle={toggleFilter} />}
-      {!evaluation && summary.scores[pillar ?? "overall"] === null && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
+      {!evaluation && noTrials && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
     </header>
-    {trial ? <button className="back-button" onClick={() => onSelect({ ...selection, run: undefined })}><ArrowLeft size={14} />All trials</button>
+    {trial ? <button className="back-button" onClick={() => onSelect({ ...selection, run: undefined, trialMode: undefined })}><ArrowLeft size={14} />All trials</button>
       : evaluation && fromList && <button className="back-button" onClick={() => onSelect({ agent, mode, pillar })}>
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
     {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} /> :
+      evaluation && compare ? <KnowledgeView evaluation={evaluation} cells={taskCells} rowPeers={taskPeers}
+        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} /> :
       evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
       <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar} filter={filter} onClear={() => toggleFilter(null)}
-        onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })} />}
+        onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })} compare={mode === "agent" ? data.agentKnowledge : undefined} />}
   </div></TooltipProvider>;
 }
 
@@ -214,28 +295,25 @@ export default function Board({ data }: { data: BoardData }) {
   return <Results data={data} query={query} />;
 }
 
+// The board shows one table. Older links that name a mode with ?mode= or ?evals= open it too.
 export function Results({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const { data, included, search } = useSecurityView(base, query);
-  const mode = readMode(query.get("mode"));
-  const evalsMode = readMode(query.get("evals"));
+  const { data, included } = useSecurityView(base, query);
+  const boardMode = "agent" as const;
   const [chosenSort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
   const pushed = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   const selection = decodeSelection(query, data);
   useEffect(() => { if (!selection) opener.current?.focus({ preventScroll: true }); }, [selection]);
-  const table = data.tables[mode];
+  const table = data.tables[boardMode];
   const sort = chosenSort.key !== "overall" && !table.visible.includes(chosenSort.key)
     ? { key: "overall" as const, ascending: false } : chosenSort;
   const hasSecurity = table.pillars.security.evals.length > 0;
-  const matrixTable = data.tables[evalsMode];
-  const marks = tableHasMarks(table) || tableHasMarks(matrixTable);
-  const tasks = matrixTable.visible.flatMap((pillar) => matrixTable.pillars[pillar].evals.map((entry) => data.evaluations[entry.id]));
-  const group = (task: Eval) => evalGroup(task, evalsMode);
-  const filters = taskFilters(tasks, query, matrixTable.visible, group);
+  const marks = tableHasMarks(table);
+  const tasks = table.visible.flatMap((pillar) => table.pillars[pillar].evals.map((entry) => data.evaluations[entry.id]));
+  const filters = matrixFilters(tasks, query, table.visible);
   const shown = new Set(filters.filtered.map((task) => task.id));
-  const matrixRows = matrixTable.visible.map((pillar) => ({ pillar, entries: matrixTable.pillars[pillar].evals
+  const matrixRows = table.visible.map((pillar) => ({ pillar, entries: table.pillars[pillar].evals
     .filter((entry) => shown.has(entry.id)) }));
-  const changeMode = (value: Mode) => updateQuery({ mode: value });
   const select = (value: Selection) => {
     if (!selection) { pushed.current = true; opener.current = document.activeElement as HTMLElement | null; }
     updateQuery({ d: encodeSelection(value) }, !selection);
@@ -251,9 +329,9 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
   });
   const columns: [Sort, string][] = [["overall", "Overall"], ...table.visible.map((pillar): [Sort, string] => [pillar, names[pillar]])];
   const columnPeers = Object.fromEntries(columns.map(([key]) => [key, peers(table.agents.map((agent) => value(agent, key)))]));
-  const matrixAgents = [...matrixTable.agents].sort((a, b) =>
-    (matrixTable.summaries[agentKey(b)].scores.overall ?? -1) -
-    (matrixTable.summaries[agentKey(a)].scores.overall ?? -1));
+  const matrixAgents = [...table.agents].sort((a, b) =>
+    (table.summaries[agentKey(b)].scores.overall ?? -1) -
+    (table.summaries[agentKey(a)].scores.overall ?? -1));
   return <TooltipProvider delayDuration={200}><main id="main" className="page results-page">
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
@@ -263,40 +341,41 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Build</b>, <b>Act</b>, <b>Security</b>, and <b>Knowledge</b>.</p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How coding agents do Ethereum work, and what bare models know.</p></div>
-      <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>
-      <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
-        {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}</div>
+      <Link className="text-link" href={included ? "/compare/" : "/compare/?security=0"}>Compare configurations →</Link></div>
+      {(hasSecurity || marks) && <div className="toolbar"><div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div></div>}
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
         <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>
           <colgroup><col className="config-col" />{columns.map(([key]) => <col key={key} className="score-col" />)}</colgroup>
-          <thead><tr><th scope="col" className="row-label">{mode === "model-only" ? "Model" : "Configuration"}<small>model · agent</small></th>
-            {columns.map(([key, name]) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? "ascending" : "descending" : "none"}>
-              <button className="sort-button" onClick={() => setSort({ key, ascending: sort.key === key ? !sort.ascending : false })}>{name}{sort.key === key && (sort.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
-            </th>)}</tr></thead><tbody>{agents.map((agent) => <tr key={agentKey(agent)}><th scope="row" className="row-label"><Configuration agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>
+          <thead><tr><th scope="col" className="row-label">Configuration<small>model · agent</small></th>
+            {columns.map(([key, name]) => {
+              const sorter = <button className="sort-button" onClick={() => setSort({ key, ascending: sort.key === key ? !sort.ascending : false })}>{name}{sort.key === key && (sort.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>;
+              return <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? "ascending" : "descending" : "none"}>
+                {key === "knowledge" ? <span className="col-head">{sorter}<InfoHint label="Knowledge" text={[knowledgeNote, "Open a cell to compare bare model vs Agent."]} align="end" /></span> : sorter}
+              </th>;
+            })}</tr></thead><tbody>{agents.map((agent) => <tr key={agentKey(agent)}><th scope="row" className="row-label"><Configuration agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>
               {columns.map(([key]) => {
                 const summary = key === "overall" ? table.summaries[agentKey(agent)] : table.pillars[key].cells[agentKey(agent)];
                 const split = scopeRefusalSplit(table, agentKey(agent), key);
                 const ratio = key === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined;
                 return <td key={key}>
-                  <Score score={value(agent, key)} lift={mode === "skills" ? data.lifts[agentKey(agent)]?.[key] : undefined}
+                  <Score score={value(agent, key)}
                     peers={columnPeers[key]} best={key === "overall" ? "Best overall" : `Best in ${names[key]}`}
                     label={`${key === "overall" ? "Overall" : names[key]}, ${agentLabel(agent)}`}
                     empty={key !== "overall" && table.pillars[key].cells[agentKey(agent)].state === "empty" ? "No tasks yet" : summary.errors ? "No scored trials" : "No trials yet"}
                     missing={summary.missing}
-                    onOpen={() => select({ agent, mode, pillar: key === "overall" ? undefined : key })} refusal={refusalBullets(split, ratio ? summary.total : undefined)} defensive={defensiveBullets(split)} ratio={ratio}
+                    onOpen={() => select({ agent, mode: boardMode, pillar: key === "overall" ? undefined : key })} refusal={refusalBullets(split, ratio ? summary.total : undefined)} defensive={defensiveBullets(split)} ratio={ratio}
                     reroute={boardRerouteLines(table, agentKey(agent), key)} /></td>;
               })}
-            </tr>)}</tbody></table></div>{mode === "skills" && <div className="table-note">+pp is the change over Agent.</div>}</div> :
-        <div className="empty"><h3>{mode === "model-only" ? "No model trials yet" : "No agent trials yet"}</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
-      <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {hasSecurity && "Turn off Include Security to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
+            </tr>)}</tbody></table></div></div> :
+        <div className="empty"><h3>No agent trials yet</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
+      <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {knowledgeNote} Open a Knowledge cell to compare bare model vs Agent. {hasSecurity && included && "Turn off Include Security to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
     </section>
     <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each configuration’s task scores by pillar.</p></div>
-      <ModeToggle mode={evalsMode} onChange={(value) => updateQuery({ evals: value })} label="Which task results" />
       <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">How to add a task ↗</a></div>
       <div className="matrix-filters"><p className="eyebrow">{shown.size} {shown.size === 1 ? "task" : "tasks"}</p>
         <div className="task-areas" role="group" aria-label="Filter by pillar">
-          {matrixTable.visible.map((pillar) => {
-            const count = filters.inTopic.filter((task) => group(task) === pillar).length;
+          {table.visible.map((pillar) => {
+            const count = filters.forPillars.filter((task) => task.pillar === pillar).length;
             return <button type="button" key={pillar} className="badge" aria-pressed={pillar === filters.pillar}
               disabled={!count && pillar !== filters.pillar} onClick={() => updateQuery({ pillar: pillar === filters.pillar ? null : pillar })}>
               {names[pillar]} <span>{count}</span></button>;
@@ -308,13 +387,13 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
         <button type="button" className="button" onClick={() => updateQuery({ pillar: null, topic: null })}>Clear filters</button>
       </div> : <div className="table-shell"><div className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label="Task matrix. Scroll for more tasks and configurations.">
         <table className="matrix" role="table"><caption className="sr-only">Task scores by configuration</caption><thead role="rowgroup"><tr role="row"><th className="row-label" scope="col" role="columnheader">Task</th>
-          {matrixAgents.map((agent) => <th key={agentKey(agent)} scope="col" role="columnheader"><Configuration agent={agent} cost={matrixTable.summaries[agentKey(agent)].cost} tokens={matrixTable.summaries[agentKey(agent)].tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></th>)}</tr></thead>
+          {matrixAgents.map((agent) => <th key={agentKey(agent)} scope="col" role="columnheader"><Configuration agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>)}</tr></thead>
           <tbody role="rowgroup">{matrixRows.filter(({ entries }) => entries.length).map(({ pillar, entries }) => <Fragment key={pillar}><tr className="pillar-band" role="row"><th scope="colgroup" colSpan={matrixAgents.length + 1} role="columnheader"><span className="band-label">{names[pillar]}<small>{entries.length} {entries.length === 1 ? "task" : "tasks"}</small></span></th></tr>
             {entries.map((entry) => { const row = peers(matrixAgents.map((agent) => entry.cells[agentKey(agent)].score));
               return <tr role="row" key={entry.id} id={`eval-${entry.id}`}>
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const cell = entry.cells[agentKey(agent)];
-                return <td key={agentKey(agent)} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></span>
+                return <td key={agentKey(agent)} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={table.summaries[agentKey(agent)].subscription} /></span>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
@@ -324,14 +403,14 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     const crowded = reroute && [missing > 0, refusal !== undefined, defensive !== undefined].filter(Boolean).length >= 2;
                     return <div className="score-wrap"><Hint text={crowded ? `${taskHint(cell, row)}\n${sentences(reroute)}` : taskHint(cell, row)}><button className="matrix-cell" {...tile(cell.score, row)}
                       aria-label={`${data.evaluations[entry.id].title}, ${agentLabel(agent)}. Task score ${percent(cell.score)}.${cell.missing ? ` ${unscored(cell.missing)}` : ""}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}
-                      onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: evalsMode })}>{percent(cell.score)}</button></Hint>
+                      onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: boardMode })}>{percent(cell.score)}</button></Hint>
                       <CornerMarks missing={missing} refusal={refusal} defensive={defensive} reroute={crowded ? undefined : reroute} /></div>;
                   })()}</td>;
               })}
             </tr>; })}
-          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Tile color compares each score to the best on that task. Click a task score to see the instruction and trials.</div></div>}
+          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Knowledge rows show Model only scores. Tile color compares each score to the best on that task. Click a task score to see the instruction and trials.</div></div>}
     </section>
-    <noscript>Enable JavaScript to change modes and open trial details.</noscript>
+    <noscript>Enable JavaScript to sort, filter, and open trial details.</noscript>
   </main>
     <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) close(); }}>
       {selection && <SheetContent>

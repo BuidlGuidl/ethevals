@@ -3,8 +3,8 @@ import { isDefensiveTrial, isRefusedTrial } from "./refusals";
 import { scoreTrial, type CheckTags, type TrialScore } from "./scoring";
 export type { Row } from "./rows";
 
-// The pillars the Agent table shows. Knowledge tasks also run in Agent mode, and their Agent cells fill
-// tables.agent.pillars.knowledge, but the Agent overall leaves them out.
+// The pillars whose tasks score with an agent. Knowledge scores without one: the board's Knowledge cells hold
+// each configuration's Model only score (ADR 0053).
 export const agentPillars = ["build", "act", "security"] as const;
 export type AgentPillar = (typeof agentPillars)[number];
 // Every task has one of these pillars. Knowledge holds the questions, which run in Model only and Agent.
@@ -103,7 +103,11 @@ export interface ConfigurationSummary extends Omit<Counts, "score"> {
 export interface BoardData {
   demo: boolean;
   evaluations: Record<string, DisplayEval>;
+  // tables.agent shows all four pillars. Its Knowledge cells hold the Model only score of the same model and effort,
+  // so Overall, spend and marks count Knowledge the way the board shows it.
   tables: Record<Mode, Table>;
+  // Each Agent configuration's own Knowledge cells, for the drawer that compares them with Model only.
+  agentKnowledge: PillarRow;
   lifts: Record<string, Record<Pillar | "overall", number | null>>;
   counts: { evals: number; agents: number; runs: number };
 }
@@ -155,19 +159,13 @@ export function skillLift(skills: number | null, agent: number | null): number |
   return skills === null || agent === null ? null : (skills - agent) * 100;
 }
 
-// Which board group holds a task: its pillar. Kept accepting an optional mode only until the board UI PR drops it.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function evalGroup(evaluation: Pick<Eval, "pillar">, _mode?: Mode): Pillar {
-  return evaluation.pillar;
-}
-
 // Older links name the knowledge pillar concepts or questions.
 export function canonicalPillar(value: unknown): Pillar | undefined {
   const mapped = value === "concepts" || value === "questions" ? "knowledge" : value;
   return pillars.find((pillar) => pillar === mapped);
 }
 
-const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : agentPillars;
+const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : pillars;
 
 function median(values: (number | null)[]): number | null {
   const sorted = values.filter((value): value is number => value !== null).sort((a, b) => a - b);
@@ -213,6 +211,13 @@ function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): 
     tokens: knownTotal(trials.map((trial) => trial.tokens)),
     trials,
   };
+}
+
+function pillarRow(evals: PillarRow["evals"], agents: Agent[]): PillarRow {
+  return { evals, cells: Object.fromEntries(agents.map((agent) => {
+    const key = agentKey(agent);
+    return [key, pillarCell(evals.map((entry) => entry.cells[key]))];
+  })) };
 }
 
 function pillarCell(cells: EvalCell[]): PillarCell {
@@ -261,25 +266,34 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     const eligible = mode === "model-only"
       ? evaluations.filter((evaluation) => evaluation.modes.includes("model-only")) : evaluations;
     for (const pillar of pillars) {
-      const evals = eligible.filter((evaluation) => evalGroup(evaluation, mode) === pillar).map((evaluation) => ({
+      const evals = eligible.filter((evaluation) => evaluation.pillar === pillar).map((evaluation) => ({
         id: evaluation.id,
         cells: Object.fromEntries(columns.map((agent) => {
           const key = agentKey(agent);
           return [key, evalCell(evaluation, mode, groups.get(JSON.stringify([evaluation.id, mode, key])) ?? [], attempts)];
         })),
       }));
-      table.pillars[pillar] = {
-        evals,
-        cells: Object.fromEntries(columns.map((agent) => {
-          const key = agentKey(agent);
-          return [key, pillarCell(evals.map((entry) => entry.cells[key]))];
-        })),
-      };
+      table.pillars[pillar] = pillarRow(evals, columns);
     }
     tables[mode] = table;
   }
+  // The Agent table's Knowledge cells move aside for the drawer. In their place each configuration reuses the
+  // Model only cell already built for its model and effort, the score the board shows for Knowledge.
+  const agentKnowledge = tables.agent.pillars.knowledge;
+  const bareKnowledge = new Map(tables["model-only"].pillars.knowledge.evals.map((entry) => [entry.id, entry.cells]));
+  const knowledge = evaluations.filter((evaluation) => evaluation.pillar === "knowledge").map((evaluation) => {
+    const bareCells = bareKnowledge.get(evaluation.id);
+    return {
+      id: evaluation.id,
+      cells: Object.fromEntries(tables.agent.agents.map((agent) => {
+        const bare = agentKey({ ...agent, agent: null });
+        return [agentKey(agent), bareCells?.[bare] ?? evalCell(evaluation, "model-only", [], attempts)];
+      })),
+    };
+  });
+  tables.agent = { ...tables.agent, pillars: { ...tables.agent.pillars, knowledge: pillarRow(knowledge, tables.agent.agents) } };
   return summarize({
-    demo, tables, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
+    demo, tables, agentKnowledge, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
     evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
       id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer,
       topic: evaluation.topic, stack: evaluation.stack ?? null,
@@ -302,16 +316,16 @@ function summarize(data: Omit<BoardData, "lifts">, hidden: readonly Pillar[] = [
     tables[mode] = table;
   }
   const lifts: BoardData["lifts"] = {};
-  const { visible } = tables.agent;
+  const liftPillars = tables.agent.visible.filter((pillar) => pillar !== "knowledge");
   for (const key of Object.keys(tables.agent.summaries)) {
     const lift: ConfigurationSummary["scores"] = { overall: null, build: null, act: null, security: null, knowledge: null };
-    for (const pillar of visible) {
+    for (const pillar of liftPillars) {
       const agent = tables.agent.pillars[pillar].evals;
       const skills = tables.skills.pillars[pillar].evals;
       const paired = agent.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
       lift[pillar] = meanScore(paired);
     }
-    lift.overall = weightedOverall(visible.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.agent.pillars[pillar], key) })));
+    lift.overall = weightedOverall(liftPillars.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.agent.pillars[pillar], key) })));
     lifts[key] = lift;
   }
   return { ...data, tables, lifts };

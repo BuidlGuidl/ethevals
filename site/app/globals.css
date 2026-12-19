@@ -121,12 +121,12 @@
   .sort-button:hover { @apply text-ink; }
   th[aria-sort="ascending"], th[aria-sort="descending"] { box-shadow: inset 0 -2px 0 var(--color-accent); @apply text-ink; }
   /* One relative scale for every score tile: the fade runs from the best score among peers down to the lowest. */
-  .score-cell, .matrix-cell, .heat-chip { background: color-mix(in srgb, var(--heat-hi) var(--heat), var(--heat-lo)); }
-  :is(.score-cell, .matrix-cell, .heat-chip)[data-tone="leader"] { background: var(--heat-lead); }
-  :is(.score-cell, .matrix-cell, .heat-chip)[data-tone="zero"] { background: var(--heat-zero); color: var(--color-muted); }
-  :is(.score-cell, .matrix-cell, .heat-chip)[data-tone="far"] { color: var(--color-muted); }
-  :is(.score-cell, .heat-chip)[data-tone="leader"] { color: #fff; font-weight: 700; }
-  :is(.score-cell, .matrix-cell, .heat-chip)[data-empty="true"] { @apply bg-transparent text-dim; }
+  .score-cell, .matrix-cell, .heat-chip, .heat-pill { background: color-mix(in srgb, var(--heat-hi) var(--heat), var(--heat-lo)); }
+  :is(.score-cell, .matrix-cell, .heat-chip, .heat-pill)[data-tone="leader"] { background: var(--heat-lead); }
+  :is(.score-cell, .matrix-cell, .heat-chip, .heat-pill)[data-tone="zero"] { background: var(--heat-zero); color: var(--color-muted); }
+  :is(.score-cell, .matrix-cell, .heat-chip, .heat-pill)[data-tone="far"] { color: var(--color-muted); }
+  :is(.score-cell, .heat-chip, .heat-pill)[data-tone="leader"] { color: #fff; font-weight: 700; }
+  :is(.score-cell, .matrix-cell, .heat-chip, .heat-pill)[data-empty="true"] { @apply bg-transparent text-dim; }
   .score-cell { @apply relative flex min-h-[64px] w-full flex-col items-center justify-center text-[22px] font-semibold; }
   .score-cell:hover { box-shadow: inset 0 0 0 2px var(--color-accent); }
   .score-cell small { @apply absolute bottom-1 right-2 text-[10px] font-medium; }
@@ -241,7 +241,7 @@
   .pillar-security { --pillar: var(--color-security); }
   .task-totals button[class*="pillar-"]:not([aria-pressed="true"]) .eyebrow { color: var(--pillar); }
   .task-totals button[class*="pillar-"][aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
-  .task-areas.pillar-build button[aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
+  .task-areas[class*="pillar-"] button[aria-pressed="true"] { background: var(--pillar); border-color: var(--pillar); }
   .task-badges .badge[class*="pillar-"] { color: var(--pillar); border-color: color-mix(in srgb, var(--pillar) 45%, transparent); }
   .task-areas { @apply flex flex-wrap gap-2; }
   .task-areas button { @apply inline-flex min-h-9 items-center gap-2 text-xs transition-colors; }
@@ -277,6 +277,35 @@
   .eval-list-title { @apply grid grow gap-1 text-left; }
   .eval-list-title, .checks li > div { min-width: 0; }
   .eval-list-title small { @apply text-[10px] text-muted; }
+  /* The Knowledge drawer: aligned Model only | Agent table and compact summary cards. */
+  .col-head { @apply inline-flex items-center gap-1; }
+  .mode-compare { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .mode-compare > div { @apply flex items-baseline justify-between gap-3 bg-tint px-3 py-2.5; }
+  .mode-compare > div > div { @apply grid gap-0.5 min-w-0; }
+  .mode-compare b { @apply shrink-0 text-[20px] leading-none tabular-nums; }
+  .mode-compare small { @apply text-[11px] text-muted tabular-nums; }
+  .knowledge-table { @apply w-full border-collapse; }
+  .knowledge-table thead th { @apply border-b border-border-strong bg-transparent px-2 py-2 text-right text-[10px] font-medium uppercase tracking-[.06em] text-dim whitespace-nowrap; }
+  .knowledge-table thead th:first-child { @apply pl-3 text-left; }
+  .knowledge-table tbody tr { position: relative; cursor: pointer; }
+  .knowledge-table tbody tr:hover { @apply bg-tint; }
+  .knowledge-table td { @apply border-b border-border px-2 py-2.5 align-middle; }
+  .knowledge-table tbody tr:last-child td { border-bottom: 0; }
+  .knowledge-table td:first-child { @apply pl-3; }
+  .knowledge-open { @apply text-left font-medium text-ink; }
+  .knowledge-open::after { content: ""; position: absolute; inset: 0; }
+  .knowledge-open:focus-visible { outline: none; }
+  .knowledge-open:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .knowledge-score { @apply w-[82px] text-right whitespace-nowrap; }
+  .heat-pill, .agent-pill { @apply relative inline-block min-w-[54px] px-2 py-1 text-center text-[13px] font-semibold tabular-nums; }
+  .agent-pill { @apply border border-border bg-tint text-ink; }
+  .agent-pill[data-tone="full"] { border-color: var(--heat-lead); @apply text-green; }
+  .agent-pill[data-tone="zero"] { border-color: var(--heat-zero); @apply text-red; }
+  .agent-pill[data-tone="empty"] { @apply bg-transparent text-dim; }
+  .mode-section-head { @apply flex flex-wrap items-baseline justify-between gap-2 border-b border-border-strong pb-2; }
+  .mode-section-title { @apply inline-flex items-center gap-2.5; }
+  .mode-section-title h3 { @apply text-[15px]; }
+  .mode-section-meta { @apply text-[11px] text-muted tabular-nums; }
   .run-dots { @apply inline-flex flex-wrap items-center gap-1; max-width: 110px; }
   /* Squares for scores, the board's icons for stops: filled, outline, red, warning triangle, shield. */
   .run-dot { @apply inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center; }
