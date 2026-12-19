@@ -589,7 +589,6 @@
   .compare-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .compare-options .eyebrow { display: none; }
   .compare-pillars { min-width: 215px; flex: auto; }
-  .compare-toolbar .toolbar-end { margin-left: auto; }
   .comparison .score-cell { min-height: 48px; font-size: 15px; }
   .trial-legend { column-gap: 8px; font-size: 10px; }
   .eval-title { font-size: 12px; }
@@ -620,7 +619,6 @@
   .navlinks { gap: 0 8px; font-size: clamp(10px, 2.7vw, 11px); }
   .navlinks a { min-height: 58px; }
   .compare-page .section-head { row-gap: 8px; }
-  .compare-toolbar .toolbar-end { margin-left: auto; }
   .compare-breakdown summary { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
   .compare-breakdown summary span { grid-column: 1; }
   .compare-breakdown summary svg { grid-area: 1 / 2 / 3; }
