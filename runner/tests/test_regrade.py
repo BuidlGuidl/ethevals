@@ -275,6 +275,11 @@ def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path):
      {"checks_hash": "new", "checks_inputs": {"@artifacts": ["new"]}}, False, {"action": "exhausted"}),
     ({"status": "error", "error_kind": "RewardFileNotFoundError"},
      {"checks_hash": "new", "regrade": {"kind": None, "judge_files": []}}, False, {"action": "exhausted"}),
+    # A verification error is not in Harbor's retry exclusions, so a missing route must not fall through to a retry.
+    ({"status": "error", "error_kind": "verification", "judge": {"model": "judge"}},
+     {"checks_hash": "new", "checks_inputs": {"tests/judge.toml": "new"},
+      "regrade": {"kind": "concepts", "judge_files": ["tests/judge.toml"], "live_judge": ["tests/judge.toml"]}}, False,
+     {"action": "exhausted"}),
 ])
 def test_saved_row_decision_table(tmp_path, row, current, recovery, expected):
     from ethevals.jobs import decide_saved_row
@@ -304,48 +309,159 @@ def test_a_named_swap_page_row_goes_to_the_live_route_only_when_its_page_judge_c
     assert decision == {"action": "regrade", "kind": kind, "judge_required": True}
 
 
-@pytest.mark.parametrize("saved_state,expected_kind,expected_exhausted", [
-    ("evidence", "evidence", 0),
-    ("workspace_only", "workspace", 0),
-    ("none", None, 1),
-])
-def test_verifier_error_regrade_falls_back_to_workspace_or_stays_exhausted_without_rerunning_agent(
-        tmp_path, monkeypatch, saved_state, expected_kind, expected_exhausted):
-    """Behavior: a verifier-errored row on a stale checks_hash regrades from saved evidence when complete, falls back
-    to workspace regrade when evidence is incomplete, and stays exhausted (never scheduling a paid agent rerun) when
-    no saved work exists (ADR 0053). No existing test covers prepare_regrades fallback or no_rerun exhaustion."""
+VOTING = ROOT / "tasks/build/voting-page"
+
+
+def errored_voting_row(tmp_path):
+    """A saved voting page trial whose verifier crashed on a checks hash its regrade-from.json names."""
     from ethevals.job_config import JudgeSettings
 
-    task = ROOT / "tasks/build/voting-page"
     config = load_job(job_config(tmp_path, "api_key"))
     config.judge = JudgeSettings()
-    item, = plan([task], config, [], n_attempts=1)["missing"]
+    item, = plan([VOTING], config, [], n_attempts=1)["missing"]
     folder = tmp_path / "saved"
-    recorded_trial(folder, task)
+    recorded_trial(folder, VOTING)
     row = results_row(folder, item)
-    old_hash = "sha256:4d6f507ce329d35c73ba0ab229151c4bb573b6ff2a4e8d414b3234f17913562b"
     row.update(status="error", error_kind="RewardFileNotFoundError", error_reason="No reward file found.",
-               checks_hash=old_hash, checks_inputs={"tests/test.sh": "old",
-               "@artifacts": item["checks_inputs"]["@artifacts"]})
+               checks_hash=json.loads((VOTING / "tests/regrade-from.json").read_text())[-1],
+               checks_inputs={"tests/test.sh": "old", "@artifacts": item["checks_inputs"]["@artifacts"]})
+    (folder / "verifier/reward-details.json").unlink()
+    return config, row, folder
+
+
+def save_workspace(folder):
+    (folder / "artifacts/workspace").mkdir(parents=True)
+    (folder / "artifacts/manifest.json").write_text(json.dumps([
+        {"source": "/workspace", "destination": "artifacts/workspace", "status": "ok"}]))
+
+
+@pytest.mark.parametrize("saved_state,expected_kind", [
+    ("evidence", "evidence"),
+    ("input_missing", "workspace"),
+    ("workspace_only", "workspace"),
+    ("none", None),
+])
+def test_verifier_error_regrade_falls_back_to_workspace_or_stays_exhausted_without_rerunning_agent(
+        tmp_path, saved_state, expected_kind):
+    """Bugs: a verifier-errored row judged again on incomplete saved output, so the judge fails the page for files it
+    never saw, or a row with no usable saved work rerun as a paid agent trial instead of staying exhausted (ADR 0053)."""
+    config, row, folder = errored_voting_row(tmp_path)
     verifier = folder / "verifier"
-    (verifier / "reward-details.json").unlink()
-    if saved_state == "evidence":
+    if saved_state in {"evidence", "input_missing"}:
         (verifier / "checks.json").write_text('{"compile":{"passed":true,"reason":"Built."}}')
         (verifier / "judge-inputs.json").write_text('{"source-evidence.txt":"abc"}')
-    elif saved_state == "workspace_only":
-        # Crashed before writing checks.json/judge-inputs.json, but saved /workspace artifact exists.
-        (folder / "artifacts/workspace").mkdir(parents=True)
-        (folder / "artifacts/manifest.json").write_text(json.dumps([
-            {"source": "/workspace", "destination": "artifacts/workspace", "status": "ok"}]))
-    else:
+    if saved_state == "evidence":
+        (verifier / "judge-inputs").mkdir()
+        (verifier / "judge-inputs/source-evidence.txt").write_text("1: export default function App() {}\n")
+    if saved_state in {"input_missing", "workspace_only"}:
+        save_workspace(folder)
+    if saved_state == "none":
         row.update(verifier_files=None, verifier_url=None, artifacts_url=None)
-    report = plan([task], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    report = plan([VOTING], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
     assert report["missing_trials"] == 0
-    assert len(report["exhausted_errors"]) == expected_exhausted
+    assert len(report["exhausted_errors"]) == (1 if expected_kind is None else 0)
     if expected_kind is None:
         assert (report["regrade_trials"], report["worst_case_usd"]) == (0, 0)
     else:
         assert [(r["kind"], r["judge_required"]) for r in report["regrades"]] == [(expected_kind, True)]
+
+
+@pytest.mark.parametrize("gone", ["verifier archive", "workspace archive"])
+def test_an_errored_row_regrades_its_workspace_when_the_verifier_archive_is_gone_and_waits_when_a_fetch_fails(
+        tmp_path, monkeypatch, gone):
+    """Bugs: a verifier archive gone (HTTP 404) fetched again for the workspace regrade, so the row stayed exhausted,
+    or a failed workspace download (HTTP 503) taken as gone instead of deferring the regrade to the next run."""
+    from urllib.error import HTTPError
+    from ethevals import saved_work
+
+    config, row, folder = errored_voting_row(tmp_path)
+    if gone == "verifier archive":
+        save_workspace(folder)
+        shutil.rmtree(folder / "verifier")
+        row.update(verifier_url="https://example.org/verifier.tar.gz")
+    else:
+        row.update(artifacts_url="https://example.org/artifacts.tar.gz")
+
+    def download(url, **kwargs):
+        raise HTTPError(url, 404 if url.endswith("/verifier.tar.gz") else 503, "Download failed.", {}, None)
+
+    monkeypatch.setattr(saved_work, "urlopen", download)
+    report = plan([VOTING], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    assert (report["missing_trials"], len(report["exhausted_errors"])) == (0, 0)
+    if gone == "verifier archive":
+        assert [(r["kind"], r["judge_required"]) for r in report["regrades"]] == [("workspace", True)]
+    else:
+        item, = report["deferred"]
+        assert report["regrade_trials"] == 0
+        assert item["defer_reason"].startswith("Saved work fetch deferred: HTTP Error 503")
+
+
+@pytest.mark.parametrize("changed", ["tests/test.sh", "tests/judge.toml"])
+def test_an_errored_judged_concepts_row_regrades_from_its_trajectory_without_reward_details(tmp_path, changed):
+    """Bug: a judged concepts trial whose verifier crashed before RewardKit wrote reward-details.json left exhausted,
+    though its trajectory lets the concepts route run every check again; a judge-only change can't reuse the crashed
+    judge's settings, so it takes the concepts route too."""
+    task = task_folder(tmp_path)
+    add_judge(task)
+    config = load_job(job_config(tmp_path, "api_key"))
+    old, = plan([task], config, [], n_attempts=1)["missing"]
+    folder = tmp_path / "saved"
+    recorded_trial(folder, task)
+    (folder / "verifier/reward-details.json").unlink(missing_ok=True)
+    row = {**old, "status": "error", "error_kind": "RewardFileNotFoundError", "retry": 0,
+           "trajectory_file": str(folder / "agent/trajectory.json"), "verifier_files": str(folder / "verifier")}
+    (task / changed).write_text((task / changed).read_text().replace("explain the unit?", "explain the unit well?")
+                                if changed == "tests/judge.toml" else "Changed checks.\n")
+    report = plan([task], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    assert (report["missing_trials"], len(report["exhausted_errors"])) == (0, 0)
+    assert [(r["kind"], r["judge_required"]) for r in report["regrades"]] == [("concepts", True)]
+
+
+@pytest.mark.parametrize("saved_answer", ["kept", "errored"])
+def test_an_errored_row_regrades_saved_output_only_with_its_live_judges_saved_answer(tmp_path, saved_answer):
+    """Bug: an errored row whose live page judge also errored planned as a saved-output regrade, which must ask that
+    judge again and can't without a page, so the regrade fails on every CI run. With no workspace route the row is
+    exhausted instead."""
+    from ethevals.job_config import JudgeSettings
+    from support import agent_task
+
+    task, config = agent_task(tmp_path, live=True)
+    old_hash = "sha256:" + "0" * 64
+    (task / "tests/regrade-from.json").write_text(json.dumps([old_hash]))
+    item, = plan([task], config, [], n_attempts=1)["missing"]
+    folder = tmp_path / "saved"
+    recorded_trial(folder, task)
+    verifier = folder / "verifier"
+    (verifier / "checks.json").write_text('{"unit":{"passed":true,"reason":"Saved record."}}')
+    (verifier / "judge-inputs.json").write_text("{}")
+    answer = {"name": "explained", "value": 1.0, "raw": "yes", "reasoning": "Saved answer."}
+    if saved_answer == "errored":
+        answer = {"name": "explained", "value": 0.0, "error": "The page did not load."}
+    (verifier / "reward-details.json").write_text(json.dumps({"reward": {
+        "kind": "agent", "judge": {"agent": "claude-code"}, "criteria": [answer]}}))
+    row = {**item, "status": "error", "error_kind": "verification", "retry": 0, "checks_hash": old_hash,
+           "checks_inputs": {**item["checks_inputs"], "tests/test.sh": "old"}, "judge": JudgeSettings().identity(),
+           "trajectory_file": str(folder / "agent/trajectory.json"), "verifier_files": str(verifier)}
+    report = plan([task], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    assert report["missing_trials"] == 0
+    if saved_answer == "kept":
+        assert [(r["kind"], len(report["exhausted_errors"])) for r in report["regrades"]] == [("evidence", 0)]
+    else:
+        assert (report["regrade_trials"], len(report["exhausted_errors"])) == (0, 1)
+
+
+def test_a_regrade_of_a_verifier_timeout_drops_the_time_limit(tmp_path):
+    """Bug: a row regraded after its verifier timed out still shown with that verifier's time limit."""
+    from ethevals.trial_rows import recover_rows
+
+    _, _, old, _, output, _ = saved_regrade(tmp_path)
+    metadata = output / "jobs/regrade/regrade.json"
+    items = json.loads(metadata.read_text())
+    limit = {"type": "time", "limit": 900.0, "reason": "Verifier execution timed out after 900.0 seconds"}
+    items[0]["source_row"] = {**old, "status": "error", "error_kind": "VerifierTimeoutError", "limit": limit}
+    metadata.write_text(json.dumps(items))
+    row, = recover_rows(output)
+    assert (row["status"], row["error_kind"], row["limit"]) == ("passed", None, None)
 
 
 def test_regrades_only_filters_trials_before_the_budget_check(tmp_path):

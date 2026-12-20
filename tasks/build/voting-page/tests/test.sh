@@ -47,6 +47,11 @@ if Path('/tests/judge.toml').exists():
 PY
 fi
 if [ -f /tests/judge.toml ]; then
+  # A regrade reads the saved bundle; without it the judge would see no source and fail the page.
+  if [ ! -f /logs/verifier/source-evidence.txt ]; then
+    echo "The judge input /logs/verifier/source-evidence.txt is missing." >&2
+    exit 1
+  fi
   python3 /tests/install_judge.py
   python3 /tests/agent_judge.py /logs/verifier/source-evidence.txt
 else

@@ -80,7 +80,7 @@ The repository free check removes the judge file.
 It executes compilation and compares application source with the starter.
 The solution passes this comparison and untouched work fails it.
 A changed comment can pass that comparison; it proves no workflow semantics.
-Replay tests exercise the parser, guard, named results, aggregation, and usage path without a model call.
+Runner tests check the source bundle, how `test.sh` hands it to the judge, and scoring through stock RewardKit, including a compile failure, without a model call.
 Paid judge validation remains separate.
 
 Run from the repository root with all provider keys unset:

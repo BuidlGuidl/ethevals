@@ -7,18 +7,16 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tarfile
-from urllib.error import HTTPError
 
 from harbor.models.task.task import Task
 from harbor.models.task.artifacts import normalize_artifact_entries
 from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.verifier_mode import resolve_task_verifier_mode, resolve_verifier_environment_definition
 
-from .checks import read_details
-from .harbor_tasks import task_judges
-from .regrade_checks import judge_keys, prompt_source
-from .saved_work import SavedWorkGone, fetch_work
+from .checks import JUDGE_KINDS, read_details, recorded_errors
+from .harbor_tasks import judge_prompt, task_judges
+from .regrade_checks import judge_keys
+from .saved_work import FETCH_ERRORS, SavedWorkGone, fetch_work, is_gone
 from .secret_check import check_output, remember_secrets
 from .task_hashes import digest
 from .trial_rows import fold_rows, write_rows, recover_regrades
@@ -65,7 +63,7 @@ def regrade_options(path: Path) -> dict:
     judges = task_judges(path)
     # A judge's files are its criteria, its prompt template, and the helper that prepares its inputs.
     files = {file.relative_to(path).as_posix() for file in judges}
-    files |= {(file.parent / prompt_source(judge.judge.prompt_template)).relative_to(path).as_posix()
+    files |= {judge_prompt(file, judge).relative_to(path).as_posix()
               for file, judge in judges.items() if judge.judge.prompt_template}
     if judges and (path / "tests/agent_judge.py").is_file():
         files.add("tests/agent_judge.py")
@@ -76,37 +74,51 @@ def regrade_options(path: Path) -> dict:
                                   for key in judge_keys(file.parent, file.stem)})}
 
 
-def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], list[dict], list[dict]]:
-    def fetch_or_fallback(item, error):
-        fallback = item.get("fallback_kind")
-        if not fallback or fallback == item["kind"]:
-            return None, {**item, "rerun_reason": f"Saved work is gone: {error}"}, None
-        try:
-            work = fetch_work(item["source_row"], fallback, cache)
-            return {**item, "kind": fallback, "saved_work": work}, None, None
-        except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as fb_error:
-            if isinstance(fb_error, SavedWorkGone) or isinstance(fb_error, HTTPError) and fb_error.code in {404, 410}:
-                return None, {**item, "rerun_reason": f"Saved work is gone: {fb_error}"}, None
-            return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {fb_error}"}
+class JudgeInputChanged(SavedWorkGone):
+    """The saved judge answers came from a different input selection than the task's judges use now."""
 
+
+def admit(item: dict, kind: str, cache: Path) -> dict:
+    """Fetch an item's saved work for one route. Raise SavedWorkGone when that work cannot serve the route."""
+    work = fetch_work(item["source_row"], kind, cache)
+    judges = task_judges(Path(item["task_path"])).values()
+    if kind == "judge":
+        details = read_details(Path(work["verifier"]))
+        saved = [detail.get("judge") or {} for detail in details if detail.get("kind") in JUDGE_KINDS]
+        for judge in judges:
+            if not any((settings.get("files") or []) == (getattr(judge.judge, "files", []) or [])
+                       and settings.get("atif_trajectory") == judge.judge.atif_trajectory
+                       for settings in saved):
+                raise JudgeInputChanged("The judge's input selection changed.")
+    if kind == "evidence" and item["source_row"].get("status") == "error":
+        # A live judge can't be asked again on saved output, so an errored row needs its saved answer.
+        details = read_details(Path(work["verifier"])) if (Path(work["verifier"]) / "reward-details.json").is_file() else []
+        for judge in judges:
+            if judge.judge.mcp_servers:
+                names = {criterion.name for criterion in judge.criterion}
+                answers = [detail for detail in details if detail.get("kind") in JUDGE_KINDS
+                           and {criterion.get("name") for criterion in detail.get("criteria") or []} == names]
+                if len(answers) != 1 or recorded_errors(answers[0]):
+                    raise SavedWorkGone("The saved live judge answer is missing or errored")
+    return work
+
+
+def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Split regrade candidates into ready, gone (each with a rerun reason), and deferred (each with a reason).
+    A candidate whose route's saved work is gone tries its fallback route before it counts as gone."""
     def prepare(item):
         if item["kind"] == "carry":
             return {**item, "saved_work": {}}, None, None
-        try:
-            work = fetch_work(item["source_row"], item["kind"], cache)
-            if item["kind"] == "judge":
-                details = read_details(Path(work["verifier"]))
-                saved = [detail["judge"] for detail in details if detail.get("kind") in {"llm", "agent", "jev"}]
-                for judge in task_judges(Path(item["task_path"])).values():
-                    if not any((settings.get("files") or []) == (getattr(judge.judge, "files", []) or [])
-                               and settings.get("atif_trajectory") == judge.judge.atif_trajectory
-                               for settings in saved):
-                        return None, {**item, "rerun_reason": "The judge's input selection changed."}, None
-            return {**item, "saved_work": work}, None, None
-        except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
-            if isinstance(error, SavedWorkGone) or isinstance(error, HTTPError) and error.code in {404, 410}:
-                return fetch_or_fallback(item, error)
-            return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {error}"}
+        fallback = item.get("fallback_kind")
+        for kind in [item["kind"], *([fallback] if fallback and fallback != item["kind"] else [])]:
+            try:
+                return {**item, "kind": kind, "saved_work": admit(item, kind, cache)}, None, None
+            except FETCH_ERRORS as error:
+                if not is_gone(error):
+                    return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {error}"}
+                gone = error
+        reason = str(gone) if isinstance(gone, JudgeInputChanged) else f"Saved work is gone: {gone}"
+        return None, {**item, "rerun_reason": reason}, None
     with ThreadPoolExecutor(max_workers=8) as pool:
         prepared = list(pool.map(prepare, candidates))
     return tuple([entry[index] for entry in prepared if entry[index]] for index in range(3))

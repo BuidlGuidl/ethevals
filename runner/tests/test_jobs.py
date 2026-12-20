@@ -809,17 +809,22 @@ def test_cli_runs_a_real_oracle_and_recovers_rows_without_repeating_finished_tri
 
 @pytest.mark.parametrize("source,expected_kind,expected_reason", [
     ("judge-error", "judge", "The judge needs CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY."),
+    ("stale judge-error", "judge", "lists_every_proposal: judge timed out after 900s"),
     ("criterion-error", "judge", "lists_every_proposal: judge timed out after 900s"),
     ("guard-error", "judge", "Judge guard: guard timed out"),
-    ("programmatic-error", "verification", "compile: build script crashed"),
+    ("unnamed guardless error", "judge", "unnamed check: judge timed out after 900s"),
+    ("programmatic-error", "RewardFileNotFoundError", "compile: build script crashed"),
     ("none", "RewardFileNotFoundError", "No reward file found at verifier/reward.json"),
 ])
 def test_missing_reward_surfaces_judge_error_file_or_reward_details_error(
         tmp_path, source, expected_kind, expected_reason):
-    """Behavior: when reward.json is unlinked on failure (RewardFileNotFoundError), results_row surfaces concrete
-    judge/verifier errors from judge-error.txt or reward-details.json instead of Harbor's path string (ADR 0053).
-    Bug: opaque RewardFileNotFoundError masking real judge crashes on the board. No existing test covers this."""
+    """Behavior: when reward.json is unlinked on failure (RewardFileNotFoundError), results_row surfaces the concrete
+    reason from reward-details.json or judge-error.txt instead of Harbor's path string (ADR 0053), and only a judge
+    error changes the kind. Bugs: an opaque path message on the row, a malformed detail crashing the row, a stale
+    judge note winning over fresh details, or a check error renamed to a kind Harbor retries, which reruns the agent."""
     import shutil
+    from ethevals.job_config import load_job
+    from ethevals.jobs import decide_saved_row
     from ethevals.trial_rows import results_row
 
     folder = tmp_path / "trial"
@@ -835,19 +840,24 @@ def test_missing_reward_surfaces_judge_error_file_or_reward_details_error(
     }
     (folder / "result.json").write_text(json.dumps(result))
     details_path = folder / "verifier/reward-details.json"
-    if source == "judge-error":
-        details_path.unlink()
+    timed_out = {"name": "lists_every_proposal", "value": 0.0, "error": "judge timed out after 900s"}
+    if source in {"judge-error", "stale judge-error"}:
         (folder / "verifier/judge-error.txt").write_text("The judge needs CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\n")
-    elif source == "criterion-error":
-        details_path.write_text(json.dumps({"reward": {"kind": "agent", "criteria": [
-            {"name": "lists_every_proposal", "value": 0.0, "error": "judge timed out after 900s"}]}}))
+    if source in {"judge-error", "none"}:
+        details_path.unlink()
+    elif source in {"stale judge-error", "criterion-error"}:
+        details_path.write_text(json.dumps({"reward": {"kind": "agent", "criteria": [timed_out]}}))
     elif source == "guard-error":
         details_path.write_text(json.dumps({"reward": {"kind": "agent", "guard": {"flagged": None, "error": "guard timed out"},
             "criteria": [{"name": "lists_every_proposal", "value": 1.0, "raw": "yes", "reasoning": "ok"}]}}))
-    elif source == "programmatic-error":
+    elif source == "unnamed guardless error":
+        details_path.write_text(json.dumps({"reward": {"kind": "agent", "guard": None, "criteria": [
+            {"value": 0.0, "error": "judge timed out after 900s"}]}}))
+    else:
         details_path.write_text(json.dumps({"reward": {"kind": "programmatic", "criteria": [
             {"name": "compile", "value": 0.0, "error": "build script crashed"}]}}))
-    else:
-        details_path.unlink()
     row = results_row(folder, metadata)
     assert (row["status"], row["error_kind"], row["error_reason"]) == ("error", expected_kind, expected_reason)
+    # The trial finished, so its first verifier error spends no agent retry.
+    current = {key: row[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")}
+    assert decide_saved_row({**row, "retry": 0}, current, load_job().retry) == {"action": "exhausted"}

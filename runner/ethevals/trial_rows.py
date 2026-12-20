@@ -7,7 +7,7 @@ import re
 from harbor.models.trial.result import TrialResult
 from harbor.models.job.lock import TaskLock
 
-from .checks import JudgeError, read_details, read_reward
+from .checks import JUDGE_KINDS, JudgeError, read_details, read_reward, recorded_errors
 from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provider_refusal
 from .refusals import row_refusal
 from .repo_lookup import repo_lookups
@@ -36,29 +36,18 @@ def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) 
             "error_reason": " ".join(reason.split()) if reason else None, "no_answer": history}
 
 
-def _missing_reward_error(verifier: Path, details: list[dict] | None) -> tuple[str, str] | None:
-    """Surface concrete judge or verifier errors when reward.json was unlinked (ADR 0053)."""
+def missing_reward_reason(verifier: Path, details: list[dict] | None) -> tuple[bool, str] | None:
+    """When the verifier removed reward.json, the concrete reason it recorded, and whether a judge caused it
+    (ADR 0053). Judge errors in reward-details.json come first, since judge-error.txt may be older."""
+    judge_errors, check_errors = [], []
+    for detail in details or []:
+        if isinstance(detail, dict):
+            (judge_errors if detail.get("kind") in JUDGE_KINDS else check_errors).extend(recorded_errors(detail))
     judge_error = verifier / "judge-error.txt"
-    if judge_error.is_file():
-        text = " ".join(judge_error.read_text().split())
-        if text:
-            return "judge", text
-    if not details:
-        return None
-    judge_errors, verifier_errors = [], []
-    for detail in details:
-        judged = detail.get("kind") in {"llm", "agent", "jev"}
-        if judged and detail.get("guard", {}).get("error"):
-            judge_errors.append(f"Judge guard: {detail['guard']['error']}")
-        for item in detail.get("criteria", []):
-            if item.get("error"):
-                target = judge_errors if judged else verifier_errors
-                target.append(f"{item['name']}: {item['error']}")
-    if judge_errors:
-        return "judge", "; ".join(judge_errors)
-    if verifier_errors:
-        return "verification", "; ".join(verifier_errors)
-    return None
+    note = " ".join(judge_error.read_text(errors="replace").split()) if judge_error.is_file() else ""
+    if judge_errors or note:
+        return True, "; ".join(judge_errors) or note
+    return (False, "; ".join(check_errors)) if check_errors else None
 
 
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
@@ -80,7 +69,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     details = None
     try:
         details = read_details(folder / "verifier")
-        judges = [detail for detail in details if detail.get("kind") in {"llm", "agent", "jev"}]
+        judges = [detail for detail in details if detail.get("kind") in JUDGE_KINDS]
         if judge:
             costs = [detail.get("usage", {}).get("cost_usd") for detail in judges]
             judge_cost = (0.0 if judge_paid_by == "free" else
@@ -92,8 +81,10 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
             kind, reason = "judge", str(exc)
     except ValueError as exc:
         if kind == "RewardFileNotFoundError" and not (folder / "verifier/reward.json").is_file():
-            if surfaced := _missing_reward_error(folder / "verifier", details):
-                kind, reason = surfaced
+            # Only a judge error changes the kind; any other error keeps Harbor's, so the retry policy still applies.
+            if recorded := missing_reward_reason(folder / "verifier", details):
+                by_judge, reason = recorded
+                kind = "judge" if by_judge else kind
         elif not reason or (kind in PROVIDER_REFUSALS and (folder / "verifier/reward.json").is_file()):
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), str(exc)
     if result.finished_at is None:
@@ -194,7 +185,7 @@ def recover_regrades(output: Path) -> list[dict]:
             except ValueError:
                 continue
             judge_costs = [detail.get("usage", {}).get("cost_usd") for detail in details
-                           if detail.get("kind") in {"llm", "agent", "jev"}]
+                           if detail.get("kind") in JUDGE_KINDS]
             row = {**old, **{key: item[key] for key in ("checks_hash", "checks_inputs", "checks_generation")},
                    **verdict(rewards, checks, old.get("no_answer", [])),
                    "verifier_files": str((folder / "verifier").resolve()), "verifier_url": None,
@@ -203,6 +194,9 @@ def recover_regrades(output: Path) -> list[dict]:
                    "regraded_at": checked_at,
                    "judge": item["judge"], "judge_paid_by": item["judge_paid_by"]}
             row["retry"] = item["retry"]
+            # A verifier time limit belonged to the failed check run, which the regrade replaced.
+            if old.get("error_kind") == "VerifierTimeoutError":
+                row["limit"] = None
             if row["status"] == "passed" and row.pop("refusal", None) is not None:
                 logging.getLogger(__name__).warning("%s trial %s: a regrade passed it, so it keeps no refusal record",
                                                     row["task_id"], row["trial"])

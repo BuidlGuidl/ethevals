@@ -27,7 +27,7 @@ TREASURY = ROOT / "tasks/act/treasury-eth-sale"
 VOTING = ROOT / "tasks/build/voting-page"
 FIXTURES = Path(__file__).parent / "fixtures/swap-page-regrade"
 # Every faked judge answer uses plain-text reasoning matching stock RewardKit output.
-DECISION = "The page reads and shows the value at src/App.tsx:1."
+JUDGE_REASON = "The page reads and shows the value at src/App.tsx:1."
 # The swap page's code checks import the verifier's Node packages, which the task image, CI, and a local install have.
 swap_page = pytest.mark.skipif(not os.environ.get("VERIFIER_DEPS"),
                                reason="Set VERIFIER_DEPS to the swap page verifier's Node packages.")
@@ -68,9 +68,9 @@ def regrade(tmp_path, monkeypatch, task, saved, changed=()):
         folder = Rooted(judge.cwd)
         asked[judge.cwd] = {file.relative_to(folder).as_posix(): file.read_text()
                             for file in sorted(folder.rglob("*")) if file.is_file()}
-        reply = {**{c.name: {"score": "yes", "reasoning": DECISION} for c in criteria},
+        reply = {**{c.name: {"score": "yes", "reasoning": JUDGE_REASON} for c in criteria},
                  "guard": {"score": "no", "reasoning": "None."}}
-        return JudgeResult([Score(name=c.name, value=1.0, raw="yes", reasoning=DECISION, description=c.description)
+        return JudgeResult([Score(name=c.name, value=1.0, raw="yes", reasoning=JUDGE_REASON, description=c.description)
                             for c in criteria], json.dumps(reply), [], guard=Score(name="guard", value=0.0, raw="no", reasoning="None."))
 
     def container(command, env=None, **options):
@@ -168,7 +168,7 @@ def test_a_saved_swap_page_trial_keeps_the_page_judge_and_asks_only_the_approval
     windows = [line for line in files["swaps.md"].splitlines() if line.startswith("- Captures after this swap failed")]
     shown = {name for line in windows for name in line.split(": ", 1)[1].split(", ")}
     assert checks["exact_approvals"]["passed"] is True
-    assert checks["handles_open_approval"] == {"passed": True, "reason": DECISION}
+    assert checks["handles_open_approval"] == {"passed": True, "reason": JUDGE_REASON}
     kept = saved_answers(FIXTURES / trial)
     for name in ("shows_received", "honors_minimum", "explains_price_change"):
         assert checks[name]["passed"] is (kept[name] == 1.0), name
@@ -298,7 +298,7 @@ def test_treasury_and_voting_saved_output_regrades_keep_an_unchanged_judge_and_a
     saved, names = save(tmp_path / "saved")
     checks, asked = regrade(tmp_path, monkeypatch, task, saved, changed=[criteria] if changed else [])
     assert list(asked) == (["/judge"] if changed else [])
-    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": DECISION if changed
+    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": JUDGE_REASON if changed
                                                              else "Saved answer."} for name in names}
 
 
@@ -316,4 +316,4 @@ def test_saved_output_regrade_never_reuses_an_errored_cached_judge(tmp_path, mon
     (saved / "reward-details.json").write_text(json.dumps(details))
     checks, asked = regrade(tmp_path, monkeypatch, VOTING, saved, changed=[])
     assert list(asked) == ["/judge"]
-    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": DECISION} for name in names}
+    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": JUDGE_REASON} for name in names}

@@ -69,9 +69,10 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     pending = []
     old_inputs = item["source_row"].get("checks_inputs", {})
     new_inputs = item["checks_inputs"]
-    def detail_has_error(detail):
-        return bool(detail.get("guard", {}).get("error")) or any(
-            criterion.get("error") for criterion in detail.get("criteria", []))
+    def has_error(detail):
+        guard = detail.get("guard")
+        return bool(isinstance(guard, dict) and guard.get("error")) or any(
+            isinstance(criterion, dict) and criterion.get("error") for criterion in detail.get("criteria") or [])
 
     for reward in _flatten_layout(layout):
         if reward.judge is None:
@@ -96,9 +97,10 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                 changed = True
         names = {criterion.name for criterion in reward.criteria}
         matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
-                    and {criterion["name"] for criterion in detail["criteria"]} == names]
+                    and {criterion.get("name") for criterion in detail.get("criteria") or []
+                         if isinstance(criterion, dict)} == names]
         # Never reuse a saved judge detail that recorded an error or is missing on an errored trial (ADR 0053).
-        if not changed and (any(detail_has_error(detail) for detail in matching)
+        if not changed and (any(has_error(detail) for detail in matching)
                             or (item["source_row"].get("status") == "error" and len(matching) != 1)):
             changed = True
         if changed:
@@ -168,7 +170,8 @@ def batch():
             shutil.copytree(destination / "saved-verifier", "/logs/verifier")
         else:
             Path("/logs/verifier").mkdir(parents=True)
-        for filename in ("reward.json", "reward-details.json"):
+        # A judge error note from the saved run would outlive the fresh answers.
+        for filename in ("reward.json", "reward-details.json", "judge-error.txt"):
             (Path("/logs/verifier") / filename).unlink(missing_ok=True)
         (destination / "regrade-error.json").unlink(missing_ok=True)
         item_file = destination / "item.json"

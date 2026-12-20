@@ -1,7 +1,10 @@
-"""Unit tests for the voting-page source bundler and check_records helper (runs in CI without Docker or models)."""
+"""The voting page verifier: the source bundle its judge reads, and how test.sh hands that bundle to the judge.
+These run without Docker or models; the task's free check runs test.sh's build steps in its image."""
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 
 import pytest
 
@@ -163,10 +166,39 @@ def test_html_cannot_hide_an_omitted_script(inputs, html):
         bundle(*inputs)
 
 
-@pytest.mark.parametrize("version", ["../local-tools", "./local-tools", "/tmp/local-tools", "file:../local-tools", "link:../local-tools"])
+# file: is covered with the total input limit above.
+@pytest.mark.parametrize("version", ["../local-tools", "/tmp/local-tools", "~/local-tools", "link:../local-tools",
+                                     "workspace:../local-tools"])
 def test_local_package_references_cannot_escape_evidence(inputs, version):
     app, _, _, _ = inputs
     (app / "package.json").write_text(json.dumps({"dependencies": {"local-tools": version}}))
     (app / "entry.tsx").write_text('import "local-tools";')
     with pytest.raises(EvidenceError, match="local package dependency"):
         bundle(*inputs)
+
+
+@pytest.mark.parametrize("saved_bundle", [True, False])
+def test_a_regrade_hands_the_judge_the_saved_bundle_or_fails_without_it(tmp_path, saved_bundle):
+    """Bugs: test.sh starting the judge on a regrade whose saved bundle is missing, so the judge sees no source and
+    fails every workflow, or test.sh no longer giving the judge the bundle. The judge helpers are stand-ins that
+    record their arguments, and test.sh's absolute paths sit under tmp_path."""
+    tests, logs, calls = tmp_path / "tests", tmp_path / "logs/verifier", tmp_path / "calls.txt"
+    shutil.copytree(VOTING_TESTS, tests, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("judge_credentials.py", "install_judge.py", "agent_judge.py"):
+        (tests / name).write_text(f"import sys\nopen({str(calls)!r}, 'a').write(' '.join([{name!r}, *sys.argv[1:]]) + '\\n')\n")
+    logs.mkdir(parents=True)
+    if saved_bundle:
+        (logs / "source-evidence.txt").write_text("src/App.tsx\n1: export default function App() {}\n")
+    script = tmp_path / "test.sh"
+    script.write_text((VOTING_TESTS / "test.sh").read_text().replace("/logs/verifier", str(logs))
+                      .replace("/tests/", f"{tests}/").replace("/tests ", f"{tests} "))
+    result = subprocess.run(["sh", str(script)], capture_output=True, text=True,
+                            env={"PATH": os.environ["PATH"], "ETHEVALS_REGRADE_ITEM": str(tmp_path / "item.json")})
+    recorded = calls.read_text().splitlines()
+    if saved_bundle:
+        assert result.returncode == 0, result.stderr
+        assert recorded == ["judge_credentials.py", "install_judge.py", f"agent_judge.py {logs}/source-evidence.txt"]
+    else:
+        assert result.returncode == 1
+        assert f"{logs}/source-evidence.txt is missing" in result.stderr
+        assert recorded == ["judge_credentials.py"]

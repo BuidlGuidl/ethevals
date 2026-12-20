@@ -4,6 +4,16 @@ import math
 from pathlib import Path
 
 ENTRY_CHECKS = frozenset({"compile", "answered", "no_answer", "report_written", "no_audit_lookup"})
+# The RewardKit detail kinds that record a judge's answers.
+JUDGE_KINDS = frozenset({"llm", "agent", "jev"})
+
+
+def recorded_errors(detail: dict) -> list[str]:
+    """The errors one RewardKit detail records on its guard and criteria, each named by where it happened."""
+    guard = detail.get("guard")
+    errors = [f"Judge guard: {guard['error']}"] if isinstance(guard, dict) and guard.get("error") else []
+    return errors + [f"{item.get('name') or 'unnamed check'}: {item['error']}"
+                     for item in detail.get("criteria") or [] if isinstance(item, dict) and item.get("error")]
 
 
 def validate_checks(checks: object) -> dict:
@@ -56,16 +66,15 @@ def read_reward(verifier: Path, *, details: list[dict] | None = None, judge: dic
     errors = []
 
     def collect(detail):
-        judged = detail.get("kind") in {"llm", "agent", "jev"}
-        if judged and detail.get("guard", {}).get("error"):
-            errors.append(f"Judge guard: {detail['guard']['error']}")
+        judged = detail.get("kind") in JUDGE_KINDS
+        if judged:
+            errors.extend(recorded_errors(detail))
         for item in detail.get("criteria", []):
             name = item["name"]
             if name in checks:
                 raise ValueError(f"Duplicate RewardKit check {name!r}.")
             if item.get("error"):
                 if judged:
-                    errors.append(f"{name}: {item['error']}")
                     continue
                 raise ValueError(f"{name}: {item['error']}")
             if judged and (type(item.get("raw")) not in (bool, int, str)
@@ -84,7 +93,7 @@ def read_reward(verifier: Path, *, details: list[dict] | None = None, judge: dic
         for detail in details:
             collect(detail)
         if judge:
-            judges = [detail for detail in details if detail.get("kind") in {"llm", "agent", "jev"}]
+            judges = [detail for detail in details if detail.get("kind") in JUDGE_KINDS]
             if not judges:
                 errors.append("The verifier did not record the planned judge.")
             for detail in judges:
