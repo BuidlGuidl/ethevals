@@ -85,13 +85,17 @@ def test_a_model_call_cannot_stand_in_for_the_planned_agent_judge(tmp_path):
         "explained": {"passed": True, "reason": "The unit is explained."}})
 
 
-@pytest.mark.parametrize("legacy_files", [[], ["/logs/verifier/reply.txt"]])
-def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, legacy_files):
+@pytest.mark.parametrize("legacy_files,inputs_lost", [([], False), (["/logs/verifier/reply.txt"], False), ([], True)])
+def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, legacy_files, inputs_lost):
+    """Bug (inputs_lost): a judge regrade admitted saved output whose judge-inputs.json names a file the archive lacks,
+    so the judge is asked again on an incomplete copy of what it read (ADR 0053)."""
     import ethevals.regrade as regrade
 
     task, _ = agent_task(tmp_path)
     verifier = tmp_path / 'verifier'
     verifier.mkdir()
+    if inputs_lost:
+        (verifier / 'judge-inputs.json').write_text('{"reply.txt": "abc"}')
     (verifier / 'reward-details.json').write_text(json.dumps({'judge': {
         'kind': 'agent' if not legacy_files else 'llm',
         'judge': {'files': legacy_files, 'atif_trajectory': None},
@@ -102,7 +106,10 @@ def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp
             'task_path': str(task)}
     ready, rerun, deferred = regrade.prepare_regrades([item], tmp_path / 'cache')
     assert deferred == []
-    if legacy_files:
+    if inputs_lost:
+        assert ready == []
+        assert rerun == [{**item, 'rerun_reason': "Saved work is gone: The saved judge inputs lack reply.txt"}]
+    elif legacy_files:
         assert ready == []
         assert rerun == [{**item, 'rerun_reason': "The judge's input selection changed."}]
     else:

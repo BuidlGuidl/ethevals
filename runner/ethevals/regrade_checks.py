@@ -21,6 +21,15 @@ def _path_ok(path: Path, *, directory: bool = False) -> bool:
         return False
 
 
+def saved_details(path: Path):
+    """The saved reward details, or None when they are missing or unreadable, such as a file a crash cut short."""
+    try:
+        details = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return details if isinstance(details, dict) and all(isinstance(detail, dict) for detail in details.values()) else None
+
+
 def leaves(details):
     for detail in details.values():
         if detail.get("kind") == "group":
@@ -50,7 +59,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     item = json.loads(Path(os.environ["ETHEVALS_REGRADE_ITEM"]).read_text())
     source = Path(os.environ["ETHEVALS_REGRADE_SOURCE"])
     saved_path = source / "saved-verifier/reward-details.json"
-    saved = list(leaves(json.loads(saved_path.read_text()))) if saved_path.exists() else []
+    details = saved_details(saved_path)
+    saved = list(leaves(details)) if details else []
     layout = _discover_layout(tests_dir, workspace)
 
     class SavedReward(Reward):

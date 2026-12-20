@@ -33,9 +33,10 @@ swap_page = pytest.mark.skipif(not os.environ.get("VERIFIER_DEPS"),
                                reason="Set VERIFIER_DEPS to the swap page verifier's Node packages.")
 
 
-def regrade(tmp_path, monkeypatch, task, saved, changed=()):
+def regrade(tmp_path, monkeypatch, task, saved, changed=(), status=None):
     """Regrade one saved trial as the runner's batch step does. Return its checks, or the regrade's error log, and the
-    files each judge asked was given. `changed` names checks inputs that differ from the saved trial's."""
+    files each judge asked was given. `changed` names checks inputs that differ from the saved trial's, and `status`
+    is the saved row's."""
     import rewardkit.reward
     import rewardkit.runner
     from rewardkit.models import JudgeResult, Score
@@ -116,7 +117,7 @@ def regrade(tmp_path, monkeypatch, task, saved, changed=()):
     old = {key: "sha256:old" if key in changed else value for key, value in current.items() if "approval" not in key}
     (root / "batch/regrade.json").write_text(json.dumps([{
         "kind": "evidence", "judge_required": True, "checks_inputs": current, "model": "anthropic/claude-fable-5-2",
-        "trial": 1, "source_row": {"checks_inputs": old}}]))
+        "trial": 1, "source_row": {"checks_inputs": old, **({"status": status} if status else {})}}]))
     monkeypatch.setitem(sys.modules, "install_judge", SimpleNamespace(install=lambda: None))
     monkeypatch.setattr(regrade_checks, "Path", Rooted)
     monkeypatch.setattr(regrade_checks, "subprocess", SimpleNamespace(run=container))
@@ -302,18 +303,21 @@ def test_treasury_and_voting_saved_output_regrades_keep_an_unchanged_judge_and_a
                                                              else "Saved answer."} for name in names}
 
 
-@pytest.mark.parametrize("error_where", ["criterion", "guard"])
+@pytest.mark.parametrize("error_where", ["criterion", "guard", "truncated"])
 def test_saved_output_regrade_never_reuses_an_errored_cached_judge(tmp_path, monkeypatch, error_where):
-    """Bug: a saved-output regrade on an unchanged judge reusing an errored judge detail from reward-details.json
-    instead of asking the judge again (ADR 0053)."""
+    """Bugs: a saved-output regrade on an unchanged judge reusing an errored judge detail from reward-details.json
+    instead of asking the judge again, or crashing on an errored row's reward-details.json a crash cut short
+    (ADR 0053)."""
     saved, names = saved_voting(tmp_path / "saved")
     details = json.loads((saved / "reward-details.json").read_text())
     judge = details["reward"]["components"][1]["detail"]
     if error_where == "criterion":
         judge["criteria"][0]["error"] = "judge timed out after 900s"
-    else:
+    elif error_where == "guard":
         judge["guard"] = {"flagged": None, "error": "guard failed"}
-    (saved / "reward-details.json").write_text(json.dumps(details))
-    checks, asked = regrade(tmp_path, monkeypatch, VOTING, saved, changed=[])
+    text = json.dumps(details)
+    (saved / "reward-details.json").write_text(text[:len(text) // 2] if error_where == "truncated" else text)
+    checks, asked = regrade(tmp_path, monkeypatch, VOTING, saved, changed=[],
+                            status="error" if error_where == "truncated" else None)
     assert list(asked) == ["/judge"]
     assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": JUDGE_REASON} for name in names}

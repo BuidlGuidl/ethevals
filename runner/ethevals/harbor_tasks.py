@@ -38,15 +38,18 @@ FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
 # RewardKit's reasoning field is a plain string; asking for JSON inside it breaks the judge's reply (ADR 0053).
 # A sentence asks for that when it puts JSON in or as the reasoning, unless it says not to.
 JSON_IN_REASONING = re.compile(
-    r"\bjson\b\W*(?:\w+\W+){0,3}?(?:in|inside|within|into|as)\s+(?:the\s+|each\s+|your\s+|its\s+)?reasoning\b"
-    r"|\breasoning\b\W+(?:\w+\W+){0,4}?(?:as|be|is|in|contain|contains|holds?)\s+(?:an?\s+|valid\s+)*json\b",
+    r"\bjson\b\W*(?:\w+\W+){0,3}?(?:in|inside|within|into|as)\s+(?:the\s+|each\s+|your\s+|its\s+)?[`'\"]?reasoning\b"
+    r"|\breasoning\b\W+(?:\w+\W+){0,4}?(?:as|be|is|in|contain|contains|holds?)\s+(?:an?\s+|valid\s+)*[`'\"]?json\b",
     re.IGNORECASE)
+# "score and reasoning" names the fields of the outer reply, which is JSON already.
+OUTER_REPLY = re.compile(r"\bscore\W+(?:and\W+)?reasoning\b", re.IGNORECASE)
 NEGATION = re.compile(r"\b(?:not|never|no|don't|avoid|without)\b", re.IGNORECASE)
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
 
 
 def asks_json_in_reasoning(text: str) -> bool:
     for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+        sentence = OUTER_REPLY.sub("reply", sentence)
         match = JSON_IN_REASONING.search(sentence)
         if match and not NEGATION.search(sentence[:match.end()]):
             return True

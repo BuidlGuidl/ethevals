@@ -208,23 +208,23 @@ def fetch_work(row: dict, kind: str, cache: Path) -> dict:
 def check_saved_verifier(verifier: Path, kind: str, row: dict) -> None:
     """Raise SavedWorkGone when the saved verifier output cannot serve this regrade route."""
     errored = row.get("status") == "error"
+    manifest = verifier / "judge-inputs.json"
     if kind == "evidence":
         if errored and not (verifier / "checks.json").is_file():
             raise SavedWorkGone("The saved verifier output lacks checks.json")
-        manifest = verifier / "judge-inputs.json"
         if errored and row.get("judge") and not manifest.is_file():
             raise SavedWorkGone("The saved verifier output lacks judge-inputs.json")
-        # A judge asked again on saved output reads the judge-inputs copy, so every file it names must be there.
-        if manifest.is_file():
-            try:
-                names = list(json.loads(manifest.read_text()))
-            except ValueError as error:
-                raise SavedWorkGone(f"The saved judge-inputs.json is unreadable: {error}") from None
-            missing = sorted(name for name in names if not (verifier / "judge-inputs" / name).is_file())
-            if missing:
-                raise SavedWorkGone("The saved judge inputs lack " + ", ".join(missing))
-        if errored:
-            return
+    # A judge asked again on saved output reads the judge-inputs copy, so every file it names must be there.
+    if kind in {"evidence", "judge"} and manifest.is_file():
+        try:
+            names = list(json.loads(manifest.read_text()))
+        except ValueError as error:
+            raise SavedWorkGone(f"The saved judge-inputs.json is unreadable: {error}") from None
+        missing = sorted(name for name in names if not (verifier / "judge-inputs" / name).is_file())
+        if missing:
+            raise SavedWorkGone("The saved judge inputs lack " + ", ".join(missing))
+    if kind == "evidence" and errored:
+        return
     if errored and kind == "concepts":
         return
     try:
