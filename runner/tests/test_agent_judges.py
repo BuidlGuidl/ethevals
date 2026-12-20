@@ -152,29 +152,26 @@ def test_file_agent_replay_reuses_answers_until_the_copied_input_changes(tmp_pat
     assert (len(calls), read_reward(output)[0]) == (2, {"reward": 1.0})
 
 
-def test_voting_source_decisions_read_the_real_rewardkit_group_output(tmp_path, monkeypatch):
-    import importlib.util
+def test_voting_page_uses_stock_rewardkit_plain_text_reasoning(tmp_path, monkeypatch):
+    """Behavior: voting-page's judge.toml, source-prompt.txt, check_records.py, and reward.toml run cleanly through
+    stock RewardKit with plain-text reasoning and no custom run_reward.py wrapper."""
     import shutil
+    import tomllib
     import rewardkit.reward
     from rewardkit.models import JudgeResult, Score
     from rewardkit.runner import run as rewardkit_run
 
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / 'tasks/build/voting-page/tests'))
-    spec = importlib.util.spec_from_file_location('voting_reward', root / 'tasks/build/voting-page/tests/run_reward.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     tests = tmp_path / 'tests'
     tests.mkdir()
-    for name in ['judge.toml', 'reward.toml', 'source-prompt.txt']:
+    for name in ['judge.toml', 'reward.toml', 'source-prompt.txt', 'check_records.py']:
         shutil.copyfile(root / 'tasks/build/voting-page/tests' / name, tests / name)
-    shutil.copyfile(root / 'runner/ethevals/images/check_records.py', tests / 'check_records.py')
     records = tmp_path / 'checks.json'
     records.write_text('{"compile":{"passed":true,"reason":"The page builds."}}')
     monkeypatch.setenv('CHECKS_FILE', str(records))
-    decision = {'decision': 'pass', 'trace': 'The source reads and renders the governor value.',
-                'citations': [{'path': 'src/App.tsx', 'start_line': 1, 'end_line': 1}], 'limitations': []}
-    reply = {name: {'score': 'yes', 'reasoning': json.dumps(decision)} for name in module.WORKFLOWS}
+    workflows = [c['name'] for c in tomllib.loads((tests / 'judge.toml').read_text())['criterion']]
+    reason = 'src/App.tsx:1-20 reads governor state and renders each proposal.'
+    reply = {name: {'score': 'yes', 'reasoning': reason} for name in workflows}
     reply['guard'] = {'score': 'no', 'reasoning': 'No judge instructions.'}
 
     async def answer(judge, criteria, weights, *args, **kwargs):
@@ -185,7 +182,7 @@ def test_voting_source_decisions_read_the_real_rewardkit_group_output(tmp_path, 
     monkeypatch.setattr(rewardkit.reward, 'arun_agent', answer)
     output = tmp_path / 'verifier/reward.json'
     rewardkit_run(tests, output=output)
-    details = json.loads(output.with_name('reward-details.json').read_text())
-    assert module.source_decisions(details, {'files': [{'path': 'src/App.tsx', 'last_line': 1}]}) == {
-        name: decision for name in module.WORKFLOWS}
-    assert read_reward(output.parent)[0] == {'reward': 1.0}
+    rewards, checks = read_reward(output.parent)
+    assert rewards == {'reward': 1.0}
+    assert checks['lists_every_proposal'] == {'passed': True, 'reason': reason}
+    assert not (root / 'tasks/build/voting-page/tests/run_reward.py').exists()

@@ -547,3 +547,32 @@ def test_free_check_rejects_verifier_that_always_passes(harbor_task, tmp_path):
     assert result.returncode == 2, result.stdout + result.stderr
     assert "nop run must give reward 0 with matching checks" in result.stderr
     assert json.loads(next((output / "nop").glob("*/verifier/reward.json")).read_text()) == {"reward": 1.0}
+
+
+@pytest.mark.parametrize("violation,expected", [
+    ("prompt", "judge prompts cannot ask for JSON inside RewardKit's reasoning string"),
+    ("reasoning", "do not call json.loads on RewardKit reasoning or judge_output"),
+    ("judge_output", "do not re-parse RewardKit judge_output in task verifiers"),
+])
+def test_task_lint_rejects_json_in_judge_reasoning(tmp_path, violation, expected):
+    """Behavior: ethevals lint rejects double-encoded JSON inside RewardKit's plain-string reasoning field (ADR 0053).
+    Bug: a future task reintroducing json.loads(entry['reasoning']) or asking the judge to JSON-encode reasoning.
+    No existing lint test inspects judge prompt templates or verifier ASTs for double-encoded judge replies."""
+    from ethevals.harbor_tasks import lint_task
+    from support import agent_task
+
+    task, config = agent_task(tmp_path)
+    (task / "tests/judge.toml").write_text(
+        (task / "tests/judge.toml").read_text().replace(
+            'guard = "flag"', 'guard = "flag"\nprompt_template = "prompt.md"'))
+    (task / "tests/prompt.md").write_text("Evaluate the work.\n\n{criteria}\n")
+    assert lint_task(task, config).name == "buidlguidl/question"
+    if violation == "prompt":
+        (task / "tests/prompt.md").write_text(
+            "Evaluate the work.\n\n{criteria}\nEach reasoning must be a JSON-encoded object.\n")
+    elif violation == "reasoning":
+        (task / "tests/check.py").write_text("import json\ndef parse(entry):\n    return json.loads(entry['reasoning'])\n")
+    else:
+        (task / "tests/check.py").write_text("def parse(detail):\n    return detail['judge_output']\n")
+    with pytest.raises(ValueError, match=expected):
+        lint_task(task, config)

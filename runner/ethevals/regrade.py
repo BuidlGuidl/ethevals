@@ -77,6 +77,18 @@ def regrade_options(path: Path) -> dict:
 
 
 def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    def fetch_or_fallback(item, error):
+        fallback = item.get("fallback_kind")
+        if not fallback or fallback == item["kind"]:
+            return None, {**item, "rerun_reason": f"Saved work is gone: {error}"}, None
+        try:
+            work = fetch_work(item["source_row"], fallback, cache)
+            return {**item, "kind": fallback, "saved_work": work}, None, None
+        except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as fb_error:
+            if isinstance(fb_error, SavedWorkGone) or isinstance(fb_error, HTTPError) and fb_error.code in {404, 410}:
+                return None, {**item, "rerun_reason": f"Saved work is gone: {fb_error}"}, None
+            return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {fb_error}"}
+
     def prepare(item):
         if item["kind"] == "carry":
             return {**item, "saved_work": {}}, None, None
@@ -93,7 +105,7 @@ def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], l
             return {**item, "saved_work": work}, None, None
         except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
             if isinstance(error, SavedWorkGone) or isinstance(error, HTTPError) and error.code in {404, 410}:
-                return None, {**item, "rerun_reason": f"Saved work is gone: {error}"}, None
+                return fetch_or_fallback(item, error)
             return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {error}"}
     with ThreadPoolExecutor(max_workers=8) as pool:
         prepared = list(pool.map(prepare, candidates))

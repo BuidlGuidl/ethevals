@@ -51,15 +51,14 @@ Submitted files remain untrusted evidence inside RewardKit's guard.
 
 A concrete compilation or workflow failure gives reward zero.
 Every check must pass for reward one.
-An unknown decision, incomplete response, bad citation, provider error, or timeout gives a verifier error.
-RewardKit owns the agent session and its answer form.
-The output limit is 24,576 tokens.
+A provider error, malformed judge reply, or timeout gives a verifier error.
+RewardKit owns the agent session and its `{score, reasoning}` answer form.
 Build commands receive no provider keys.
-`reward-details.json` retains structured reasons and normal usage.
+`reward-details.json` retains each check's plain-text reasoning and normal usage.
 Invalid replies retain available usage and error records, with no reward file.
 Each invocation clears earlier reward files before checks begin.
 Production judges available source even after compilation fails, so the board retains its required judge record.
-`source-decisions.json`, the judge transcript, bundle, and manifest support inspection.
+The judge transcript, source bundle, and manifest support inspection.
 
 ## Why it matters
 
@@ -88,6 +87,6 @@ Run from the repository root with all provider keys unset:
 
 ```sh
 uv run ethevals lint --tasks tasks/build/voting-page
-uv run pytest -q tasks/build/voting-page/verification/test_source.py
+uv run pytest -q runner/tests/test_voting_verifier.py
 uv run ethevals free-check --tasks tasks/build/voting-page --output /tmp/voting-page-free-check
 ```

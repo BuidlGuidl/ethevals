@@ -69,6 +69,10 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     pending = []
     old_inputs = item["source_row"].get("checks_inputs", {})
     new_inputs = item["checks_inputs"]
+    def detail_has_error(detail):
+        return bool(detail.get("guard", {}).get("error")) or any(
+            criterion.get("error") for criterion in detail.get("criteria", []))
+
     for reward in _flatten_layout(layout):
         if reward.judge is None:
             pending.append(reward)
@@ -90,6 +94,13 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                         source / "saved-verifier" / Path(filename).relative_to("/logs/verifier"))
             if not previous.is_file() or previous.read_bytes() != Path(filename).read_bytes():
                 changed = True
+        names = {criterion.name for criterion in reward.criteria}
+        matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
+                    and {criterion["name"] for criterion in detail["criteria"]} == names]
+        # Never reuse a saved judge detail that recorded an error or is missing on an errored trial (ADR 0053).
+        if not changed and (any(detail_has_error(detail) for detail in matching)
+                            or (item["source_row"].get("status") == "error" and len(matching) != 1)):
+            changed = True
         if changed:
             if not item["judge_required"]:
                 raise ValueError("The judge's input changed without a judge reserve")
@@ -97,9 +108,6 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                 raise ValueError(f"The {reward.name} judge changed and needs a live page or chain, which saved output can't give it")
             pending.append(reward)
         else:
-            names = {criterion.name for criterion in reward.criteria}
-            matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
-                        and {criterion["name"] for criterion in detail["criteria"]} == names]
             if len(matching) != 1:
                 raise ValueError("The saved judge result is unavailable")
             cached[id(reward)] = SavedReward(reward, matching[0])

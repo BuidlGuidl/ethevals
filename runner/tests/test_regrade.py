@@ -261,6 +261,20 @@ def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path):
     ({"status": "passed"}, {"checks_hash": "new", "checks_inputs": {"tests/judge.toml": "new"},
                               "regrade": {"kind": "concepts", "judge_files": ["tests/judge.toml"]}}, False,
      {"action": "regrade", "kind": "judge", "judge_required": True}),
+    # ADR 0053: verifier/judge errors on a stale checks_hash regrade without silently rerunning the agent;
+    # agent errors and artifact changes stay exhausted.
+    ({"status": "error", "error_kind": "RewardFileNotFoundError", "judge": {"model": "judge"}},
+     {"checks_hash": "new", "checks_inputs": {"tests/judge.toml": "new"},
+      "regrade": {"kind": "workspace", "judge_files": ["tests/judge.toml"], "regrade_from": ["old"]}}, False,
+     {"action": "regrade", "kind": "evidence", "judge_required": True, "fallback_kind": "workspace", "no_rerun": True}),
+    ({"status": "error", "error_kind": "judge", "judge": {"model": "judge"}},
+     {"checks_hash": "new", "regrade": {"kind": "concepts", "judge_files": []}}, False,
+     {"action": "regrade", "kind": "concepts", "judge_required": False, "no_rerun": True}),
+    ({"status": "error", "error_kind": "AgentTimeoutError"}, {"checks_hash": "new"}, False, {"action": "exhausted"}),
+    ({"status": "error", "error_kind": "RewardFileNotFoundError"},
+     {"checks_hash": "new", "checks_inputs": {"@artifacts": ["new"]}}, False, {"action": "exhausted"}),
+    ({"status": "error", "error_kind": "RewardFileNotFoundError"},
+     {"checks_hash": "new", "regrade": {"kind": None, "judge_files": []}}, False, {"action": "exhausted"}),
 ])
 def test_saved_row_decision_table(tmp_path, row, current, recovery, expected):
     from ethevals.jobs import decide_saved_row
@@ -288,6 +302,50 @@ def test_a_named_swap_page_row_goes_to_the_live_route_only_when_its_page_judge_c
            "checks_inputs": {key: "sha256:old" if key in changed else value for key, value in current["checks_inputs"].items()}}
     decision = decide_saved_row(row, current, load_job(job_config(tmp_path, "free")).retry)
     assert decision == {"action": "regrade", "kind": kind, "judge_required": True}
+
+
+@pytest.mark.parametrize("saved_state,expected_kind,expected_exhausted", [
+    ("evidence", "evidence", 0),
+    ("workspace_only", "workspace", 0),
+    ("none", None, 1),
+])
+def test_verifier_error_regrade_falls_back_to_workspace_or_stays_exhausted_without_rerunning_agent(
+        tmp_path, monkeypatch, saved_state, expected_kind, expected_exhausted):
+    """Behavior: a verifier-errored row on a stale checks_hash regrades from saved evidence when complete, falls back
+    to workspace regrade when evidence is incomplete, and stays exhausted (never scheduling a paid agent rerun) when
+    no saved work exists (ADR 0053). No existing test covers prepare_regrades fallback or no_rerun exhaustion."""
+    from ethevals.job_config import JudgeSettings
+
+    task = ROOT / "tasks/build/voting-page"
+    config = load_job(job_config(tmp_path, "api_key"))
+    config.judge = JudgeSettings()
+    item, = plan([task], config, [], n_attempts=1)["missing"]
+    folder = tmp_path / "saved"
+    recorded_trial(folder, task)
+    row = results_row(folder, item)
+    old_hash = "sha256:4d6f507ce329d35c73ba0ab229151c4bb573b6ff2a4e8d414b3234f17913562b"
+    row.update(status="error", error_kind="RewardFileNotFoundError", error_reason="No reward file found.",
+               checks_hash=old_hash, checks_inputs={"tests/test.sh": "old",
+               "@artifacts": item["checks_inputs"]["@artifacts"]})
+    verifier = folder / "verifier"
+    (verifier / "reward-details.json").unlink()
+    if saved_state == "evidence":
+        (verifier / "checks.json").write_text('{"compile":{"passed":true,"reason":"Built."}}')
+        (verifier / "judge-inputs.json").write_text('{"source-evidence.txt":"abc"}')
+    elif saved_state == "workspace_only":
+        # Crashed before writing checks.json/judge-inputs.json, but saved /workspace artifact exists.
+        (folder / "artifacts/workspace").mkdir(parents=True)
+        (folder / "artifacts/manifest.json").write_text(json.dumps([
+            {"source": "/workspace", "destination": "artifacts/workspace", "status": "ok"}]))
+    else:
+        row.update(verifier_files=None, verifier_url=None, artifacts_url=None)
+    report = plan([task], config, [row], n_attempts=1, saved_work=tmp_path / "cache")
+    assert report["missing_trials"] == 0
+    assert len(report["exhausted_errors"]) == expected_exhausted
+    if expected_kind is None:
+        assert (report["regrade_trials"], report["worst_case_usd"]) == (0, 0)
+    else:
+        assert [(r["kind"], r["judge_required"]) for r in report["regrades"]] == [(expected_kind, True)]
 
 
 def test_regrades_only_filters_trials_before_the_budget_check(tmp_path):

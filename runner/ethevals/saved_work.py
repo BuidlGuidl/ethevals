@@ -171,7 +171,15 @@ def fetch_work(row: dict, kind: str, cache: Path) -> dict:
             if not row.get("verifier_url"):
                 raise SavedWorkGone("The saved judge input is unavailable")
             verifier = unpack(asset(row["verifier_url"], cache), directory / "verifier")
-        read_details(verifier)
+        if row.get("status") == "error" and kind == "evidence":
+            if not (verifier / "checks.json").is_file():
+                raise SavedWorkGone("The saved verifier output lacks checks.json")
+            if row.get("judge") and not (verifier / "judge-inputs.json").is_file():
+                raise SavedWorkGone("The saved verifier output lacks judge-inputs.json")
+        elif row.get("status") == "error" and not (verifier / "reward-details.json").is_file():
+            raise SavedWorkGone("The saved verifier output lacks reward-details.json")
+        else:
+            read_details(verifier)
         target = directory / "verifier"
         if verifier.resolve() != target.resolve():
             shutil.copytree(verifier, target, dirs_exist_ok=True)

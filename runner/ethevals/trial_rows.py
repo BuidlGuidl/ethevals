@@ -36,6 +36,31 @@ def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) 
             "error_reason": " ".join(reason.split()) if reason else None, "no_answer": history}
 
 
+def _missing_reward_error(verifier: Path, details: list[dict] | None) -> tuple[str, str] | None:
+    """Surface concrete judge or verifier errors when reward.json was unlinked (ADR 0053)."""
+    judge_error = verifier / "judge-error.txt"
+    if judge_error.is_file():
+        text = " ".join(judge_error.read_text().split())
+        if text:
+            return "judge", text
+    if not details:
+        return None
+    judge_errors, verifier_errors = [], []
+    for detail in details:
+        judged = detail.get("kind") in {"llm", "agent", "jev"}
+        if judged and detail.get("guard", {}).get("error"):
+            judge_errors.append(f"Judge guard: {detail['guard']['error']}")
+        for item in detail.get("criteria", []):
+            if item.get("error"):
+                target = judge_errors if judged else verifier_errors
+                target.append(f"{item['name']}: {item['error']}")
+    if judge_errors:
+        return "judge", "; ".join(judge_errors)
+    if verifier_errors:
+        return "verification", "; ".join(verifier_errors)
+    return None
+
+
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
     if lock.digest != metadata["task_hash"]:
@@ -52,6 +77,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     rewards, checks = {}, {}
     judge = metadata.get("judge")
     judge_cost, judge_paid_by = (None if judge else 0.0), metadata.get("judge_paid_by")
+    details = None
     try:
         details = read_details(folder / "verifier")
         judges = [detail for detail in details if detail.get("kind") in {"llm", "agent", "jev"}]
@@ -65,7 +91,10 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         if not reason or kind in PROVIDER_REFUSALS:
             kind, reason = "judge", str(exc)
     except ValueError as exc:
-        if not reason or (kind in PROVIDER_REFUSALS and (folder / "verifier/reward.json").is_file()):
+        if kind == "RewardFileNotFoundError" and not (folder / "verifier/reward.json").is_file():
+            if surfaced := _missing_reward_error(folder / "verifier", details):
+                kind, reason = surfaced
+        elif not reason or (kind in PROVIDER_REFUSALS and (folder / "verifier/reward.json").is_file()):
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), str(exc)
     if result.finished_at is None:
         kind, reason = "execution", "The trial did not finish."

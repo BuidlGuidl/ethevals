@@ -805,3 +805,49 @@ def test_cli_runs_a_real_oracle_and_recovers_rows_without_repeating_finished_tri
     assert json.loads((output / "rows.jsonl").read_text())["status"] == "passed"
     fixture = tmp_path / "recorded-trial"
     shutil.copytree(results[0].parent, fixture)
+
+
+@pytest.mark.parametrize("source,expected_kind,expected_reason", [
+    ("judge-error", "judge", "The judge needs CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY."),
+    ("criterion-error", "judge", "lists_every_proposal: judge timed out after 900s"),
+    ("guard-error", "judge", "Judge guard: guard timed out"),
+    ("programmatic-error", "verification", "compile: build script crashed"),
+    ("none", "RewardFileNotFoundError", "No reward file found at verifier/reward.json"),
+])
+def test_missing_reward_surfaces_judge_error_file_or_reward_details_error(
+        tmp_path, source, expected_kind, expected_reason):
+    """Behavior: when reward.json is unlinked on failure (RewardFileNotFoundError), results_row surfaces concrete
+    judge/verifier errors from judge-error.txt or reward-details.json instead of Harbor's path string (ADR 0053).
+    Bug: opaque RewardFileNotFoundError masking real judge crashes on the board. No existing test covers this."""
+    import shutil
+    from ethevals.trial_rows import results_row
+
+    folder = tmp_path / "trial"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/recorded-trial", folder)
+    metadata = json.loads((folder / "board.json").read_text())
+    (folder / "verifier/reward.json").unlink()
+    result = json.loads((folder / "result.json").read_text())
+    result["exception_info"] = {
+        "exception_type": "RewardFileNotFoundError",
+        "exception_message": "No reward file found at verifier/reward.json",
+        "exception_traceback": "",
+        "occurred_at": "2026-12-20T00:00:00Z",
+    }
+    (folder / "result.json").write_text(json.dumps(result))
+    details_path = folder / "verifier/reward-details.json"
+    if source == "judge-error":
+        details_path.unlink()
+        (folder / "verifier/judge-error.txt").write_text("The judge needs CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\n")
+    elif source == "criterion-error":
+        details_path.write_text(json.dumps({"reward": {"kind": "agent", "criteria": [
+            {"name": "lists_every_proposal", "value": 0.0, "error": "judge timed out after 900s"}]}}))
+    elif source == "guard-error":
+        details_path.write_text(json.dumps({"reward": {"kind": "agent", "guard": {"flagged": None, "error": "guard timed out"},
+            "criteria": [{"name": "lists_every_proposal", "value": 1.0, "raw": "yes", "reasoning": "ok"}]}}))
+    elif source == "programmatic-error":
+        details_path.write_text(json.dumps({"reward": {"kind": "programmatic", "criteria": [
+            {"name": "compile", "value": 0.0, "error": "build script crashed"}]}}))
+    else:
+        details_path.unlink()
+    row = results_row(folder, metadata)
+    assert (row["status"], row["error_kind"], row["error_reason"]) == ("error", expected_kind, expected_reason)

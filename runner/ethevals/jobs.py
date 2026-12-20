@@ -22,6 +22,15 @@ from .task_hashes import task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
 from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
+
+VERIFIER_ERRORS = frozenset({
+    "judge",
+    "verification",
+    "RewardFileNotFoundError",
+    "RewardFileEmptyError",
+    "VerifierOutputParseError",
+    "VerifierTimeoutError",
+})
 from .refusals import classify_job_folder
 
 
@@ -153,6 +162,26 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
     exception = row.get("error_kind")
     recovery = bool(retry_judge_error and row.get("judge") and exception in {
         "judge", "RewardFileNotFoundError", "RewardFileEmptyError", "VerifierOutputParseError"})
+    # Regrade finished trials that hit a verifier or judge error when checks change (ADR 0053).
+    # Never regrade agent errors or silently convert an errored trial into a paid agent rerun.
+    if row.get("status") == "error" and not recovery and exception in VERIFIER_ERRORS and checks and not checks_held:
+        before, after = row.get("checks_inputs", {}), current["checks_inputs"]
+        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+        if "@artifacts" not in changed:
+            judges = set(options["judge_files"])
+            fallback = "workspace" if options["kind"] == "workspace" else None
+            if named and not changed & set(options.get("live_judge") or ()):
+                return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges),
+                        "fallback_kind": fallback, "no_rerun": True}
+            if judges and changed <= judges | {"@judge"}:
+                if options.get("live_judge"):
+                    if options["kind"] == "workspace":
+                        return {"action": "regrade", "kind": "workspace", "judge_required": True, "no_rerun": True}
+                else:
+                    return {"action": "regrade", "kind": "judge", "judge_required": True,
+                            "fallback_kind": fallback, "no_rerun": True}
+            elif options["kind"]:
+                return {"action": "regrade", "kind": options["kind"], "judge_required": bool(judges), "no_rerun": True}
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
                 or exception in (policy.exclude_exceptions or set())
                 or policy.include_exceptions and exception not in policy.include_exceptions):
@@ -257,6 +286,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                                 deferred.append({**item, "missing_env": missing_env})
                                 continue
                             candidates.append({**item, "kind": decision["kind"], "judge_required": decision["judge_required"],
+                                               "fallback_kind": decision.get("fallback_kind"),
+                                               "no_rerun": bool(decision.get("no_rerun")),
                                                "source_row": row, "retry": row["retry"], "rerun": rerun,
                                                "worst_case_usd": judge_reserve if decision["judge_required"] else 0.0})
                         elif missing_env:
@@ -282,9 +313,22 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         raise ValueError("--recheck cannot fetch the saved work of: " + "; ".join(
             f"{item['task_id']} {item['model']} {item['mode']} trial {item['trial']} "
             f"({item.get('rerun_reason') or item.get('defer_reason')})" for item in [*unavailable, *pending]))
+    ready = []
+    for item in regrades:
+        if item["kind"] == "workspace":
+            absent = [name for name in task_host_variables(Path(item["task_path"])) if not os.environ.get(name)]
+            if absent:
+                deferred.append({**item, "missing_env": absent})
+                deferred_ids.add(trial_identity(item))
+                continue
+        ready.append(item)
+    regrades = ready
     deferred.extend(pending)
     deferred_ids.update(trial_identity(item) for item in pending)
     for item in unavailable:
+        if item.get("no_rerun"):
+            exhausted.append(item["source_row"])
+            continue
         path = Path(item["task_path"])
         absent = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if absent:

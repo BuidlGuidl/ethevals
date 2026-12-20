@@ -1,4 +1,5 @@
 """Lint task folders and prove their solutions through Harbor."""
+import ast
 from pathlib import Path
 import json
 import os
@@ -34,7 +35,56 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+# RewardKit's reasoning field is a plain string; double-encoding JSON inside it breaks structured output (ADR 0053).
+JSON_IN_REASONING = re.compile(
+    r"(?:\breasoning\b[^\n.]{0,80}\b(?:json[- ]encoded|json\s+object|valid\s+json|encoded\s+json)\b"
+    r"|\b(?:json[- ]encoded|json\s+object|valid\s+json|encoded\s+json)\b[^\n.]{0,80}\breasoning\b)",
+    re.IGNORECASE,
+)
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
+
+
+def _names_judge_field(node: ast.AST, fields: set[str]) -> bool:
+    for child in ast.walk(node):
+        if isinstance(child, ast.Constant) and isinstance(child.value, str) and child.value in fields:
+            return True
+        if isinstance(child, ast.Name) and child.id in fields:
+            return True
+        if isinstance(child, ast.Attribute) and child.attr in fields:
+            return True
+    return False
+
+
+def lint_plain_judge_outputs(path: Path, judges: dict[Path, JudgeTomlConfig]) -> None:
+    """Reject task verifiers that double-encode JSON inside RewardKit's plain-string reasoning field (ADR 0053)."""
+    if not judges:
+        return
+    from .regrade_checks import prompt_source
+
+    for file, judge in judges.items():
+        if not judge.judge.prompt_template:
+            continue
+        template = file.parent / prompt_source(judge.judge.prompt_template)
+        if template.is_file() and JSON_IN_REASONING.search(template.read_text()):
+            raise ValueError(
+                f"{template}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)"
+            )
+    for item in sorted((path / "tests").rglob("*.py")):
+        tree = ast.parse(item.read_text(), filename=str(item))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == "judge_output":
+                raise ValueError(f"{item}: do not re-parse RewardKit judge_output in task verifiers (ADR 0053)")
+            if isinstance(node, ast.Call):
+                callee = node.func
+                is_loads = (isinstance(callee, ast.Attribute) and callee.attr == "loads") or (
+                    isinstance(callee, ast.Name) and callee.id == "loads")
+                if is_loads and any(_names_judge_field(arg, {"reasoning", "judge_output"}) for arg in node.args):
+                    raise ValueError(
+                        f"{item}: do not call json.loads on RewardKit reasoning or judge_output (ADR 0053)"
+                    )
+                if (isinstance(callee, ast.Attribute) and callee.attr == "get"
+                        and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "judge_output"):
+                    raise ValueError(f"{item}: do not re-parse RewardKit judge_output in task verifiers (ADR 0053)")
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -205,6 +255,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
                 raise ValueError(f"{reward}: judge criteria and tests must contribute to all-pass reward")
             if root:
                 break
+    lint_plain_judge_outputs(path, judges)
     lint_check_tags(path, task.config.metadata, names)
     pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
     pin_repos = {pin.split(":")[0] for pin in pins}

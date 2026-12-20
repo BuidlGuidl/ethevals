@@ -7,7 +7,6 @@ mkdir -p /logs/verifier
 chmod 700 /tests /logs/verifier
 if [ -z "${ETHEVALS_REGRADE_ITEM:-}" ]; then
 rm -f /logs/verifier/reward.json /logs/verifier/reward.txt /logs/verifier/reward-details.json \
-  /logs/verifier/judge-response.json /logs/verifier/source-decisions.json /logs/verifier/rewardkit-request.json \
   /logs/verifier/source-evidence.txt /logs/verifier/source-manifest.json /logs/verifier/checks.json
 python3 /tests/stop-agent.py
 cd /workspace
@@ -47,4 +46,9 @@ if Path('/tests/judge.toml').exists():
     bundle(Path('/workspace'), Path('/chain/chain_context.json'), Path('/root/voting-contracts'), Path('/logs/verifier'))
 PY
 fi
-/root/verifier/.venv/bin/python3 /tests/run_reward.py
+if [ -f /tests/judge.toml ]; then
+  python3 /tests/install_judge.py
+  python3 /tests/agent_judge.py /logs/verifier/source-evidence.txt
+else
+  rewardkit /tests --workspace /workspace --output /logs/verifier/reward.json
+fi
