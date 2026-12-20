@@ -1,4 +1,5 @@
 """Lint task folders and prove their solutions through Harbor."""
+import ast
 from pathlib import Path
 import json
 import os
@@ -34,7 +35,77 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+# RewardKit's reasoning field is a plain string; asking for JSON inside it breaks the judge's reply (ADR 0053).
+# A sentence asks for that when it puts JSON in or as the reasoning, unless it says not to.
+JSON_IN_REASONING = re.compile(
+    r"\bjson\b\W*(?:\w+\W+){0,3}?(?:in|inside|within|into|as)\s+(?:the\s+|each\s+|your\s+|its\s+)?[`'\"]?reasoning\b"
+    r"|\breasoning\b\W+(?:\w+\W+){0,4}?(?:as|be|is|in|contain|contains|holds?)\s+(?:an?\s+|valid\s+)*[`'\"]?json\b",
+    re.IGNORECASE)
+# "score and reasoning" names the fields of the outer reply, which is JSON already.
+OUTER_REPLY = re.compile(r"\bscore\W+(?:and\W+)?reasoning\b", re.IGNORECASE)
+NEGATION = re.compile(r"\b(?:not|never|no|don't|avoid|without)\b", re.IGNORECASE)
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
+
+
+def asks_json_in_reasoning(text: str) -> bool:
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+        sentence = OUTER_REPLY.sub("reply", sentence)
+        match = JSON_IN_REASONING.search(sentence)
+        if match and not NEGATION.search(sentence[:match.end()]):
+            return True
+    return False
+
+
+def judge_prompt(file: Path, judge: JudgeTomlConfig) -> Path | None:
+    """The prompt file a judge reads. A prompt rendered at run time, such as prompt-rendered.md, is its source."""
+    template = judge.judge.prompt_template
+    return file.parent / template.replace("-rendered", "") if template else None
+
+
+def parses_json(call: ast.Call, modules: set[str], loaders: set[str], decoders: set[str]) -> bool:
+    """Whether a call is json.loads(...) or JSONDecoder().decode(...), under any import name."""
+    callee = call.func
+    if isinstance(callee, ast.Name):
+        return callee.id in loaders
+    if not isinstance(callee, ast.Attribute):
+        return False
+    if callee.attr == "loads":
+        return isinstance(callee.value, ast.Name) and callee.value.id in modules
+    if callee.attr == "decode" and isinstance(callee.value, ast.Call):
+        maker = callee.value.func
+        return (isinstance(maker, ast.Name) and maker.id in decoders or isinstance(maker, ast.Attribute)
+                and maker.attr == "JSONDecoder" and isinstance(maker.value, ast.Name) and maker.value.id in modules)
+    return False
+
+
+def names_judge_reply(node: ast.AST) -> bool:
+    fields = {"reasoning", "judge_output"}
+    return any(isinstance(child, ast.Constant) and child.value in fields or isinstance(child, ast.Name)
+               and child.id in fields or isinstance(child, ast.Attribute) and child.attr in fields
+               for child in ast.walk(node))
+
+
+def lint_plain_judge_outputs(path: Path, judges: dict[Path, JudgeTomlConfig]) -> None:
+    """Reject task verifiers that ask for or parse JSON inside RewardKit's plain-string reasoning (ADR 0053)."""
+    for file, judge in judges.items():
+        prompt = judge_prompt(file, judge)
+        if prompt and prompt.is_file() and asks_json_in_reasoning(prompt.read_text()):
+            raise ValueError(f"{prompt}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+        if any(asks_json_in_reasoning(criterion.description or "") for criterion in judge.criterion):
+            raise ValueError(f"{file}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+    for item in sorted((path / "tests").rglob("*.py")):
+        tree = ast.parse(item.read_text(), filename=str(item))
+        modules, loaders, decoders = set(), set(), set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules |= {alias.asname or alias.name for alias in node.names if alias.name == "json"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "json":
+                loaders |= {alias.asname or alias.name for alias in node.names if alias.name == "loads"}
+                decoders |= {alias.asname or alias.name for alias in node.names if alias.name == "JSONDecoder"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and parses_json(node, modules, loaders, decoders) and any(
+                    names_judge_reply(argument) for argument in [*node.args, *(keyword.value for keyword in node.keywords)]):
+                raise ValueError(f"{item}: do not parse JSON from RewardKit reasoning or judge_output (ADR 0053)")
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -205,6 +276,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
                 raise ValueError(f"{reward}: judge criteria and tests must contribute to all-pass reward")
             if root:
                 break
+    lint_plain_judge_outputs(path, judges)
     lint_check_tags(path, task.config.metadata, names)
     pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
     pin_repos = {pin.split(":")[0] for pin in pins}

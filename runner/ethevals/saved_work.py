@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tarfile
 from threading import Lock
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from .checks import read_details
@@ -18,6 +19,15 @@ _downloads = Lock()
 
 class SavedWorkGone(ValueError):
     """The saved work has no address or its source confirms its removal."""
+
+
+# Errors a saved-work fetch can raise. Only a confirmed removal is final; any other one may pass on a later run.
+FETCH_ERRORS = (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError)
+
+
+def is_gone(error: BaseException) -> bool:
+    """Whether a fetch error confirms the saved work is gone, rather than unreachable for now."""
+    return isinstance(error, SavedWorkGone) or isinstance(error, HTTPError) and error.code in {404, 410}
 
 
 def download_ci(repo: str, run_id: str, pattern: str, destination: Path) -> None:
@@ -152,7 +162,12 @@ def fetch_work(row: dict, kind: str, cache: Path) -> dict:
             if len(entries) != 1 or entries[0]["status"] != "ok" or not (target / entries[0]["destination"]).is_dir():
                 raise SavedWorkGone("The saved workspace is unavailable")
             if not (target / "verifier").is_dir() and row.get("verifier_url"):
-                unpack(asset(row["verifier_url"], cache), target / "verifier")
+                # The saved verifier output is only context here: a removed archive counts as no archive.
+                try:
+                    unpack(asset(row["verifier_url"], cache), target / "verifier")
+                except FETCH_ERRORS as error:
+                    if not is_gone(error):
+                        raise
         return {"trial": str(target.resolve())}
     local = Path(row["trajectory_file"]) if row.get("trajectory_file") else None
     if not local or not local.is_file():
@@ -165,15 +180,57 @@ def fetch_work(row: dict, kind: str, cache: Path) -> dict:
     if local.resolve() != target.resolve():
         shutil.copyfile(local, target)
     work = {"trajectory": str(target.resolve())}
+    errored = row.get("status") == "error"
     if kind in {"judge", "evidence", "recheck"} or row.get("judge"):
+        # A concepts regrade of an errored row runs every check again from the trajectory, so the saved
+        # verifier output is optional context there.
+        optional = errored and kind == "concepts"
         verifier = Path(row["verifier_files"]) if row.get("verifier_files") else None
         if not verifier or not verifier.is_dir():
-            if not row.get("verifier_url"):
+            verifier = None
+            if row.get("verifier_url"):
+                try:
+                    verifier = unpack(asset(row["verifier_url"], cache), directory / "verifier")
+                except FETCH_ERRORS as error:
+                    if not (optional and is_gone(error)):
+                        raise
+            if verifier is None and not optional:
                 raise SavedWorkGone("The saved judge input is unavailable")
-            verifier = unpack(asset(row["verifier_url"], cache), directory / "verifier")
-        read_details(verifier)
-        target = directory / "verifier"
-        if verifier.resolve() != target.resolve():
-            shutil.copytree(verifier, target, dirs_exist_ok=True)
-        work["verifier"] = str(target.resolve())
+        if verifier is not None:
+            check_saved_verifier(verifier, kind, row)
+            target = directory / "verifier"
+            if verifier.resolve() != target.resolve():
+                shutil.copytree(verifier, target, dirs_exist_ok=True)
+            work["verifier"] = str(target.resolve())
     return work
+
+
+def check_saved_verifier(verifier: Path, kind: str, row: dict) -> None:
+    """Raise SavedWorkGone when the saved verifier output cannot serve this regrade route."""
+    errored = row.get("status") == "error"
+    manifest = verifier / "judge-inputs.json"
+    if kind == "evidence":
+        if errored and not (verifier / "checks.json").is_file():
+            raise SavedWorkGone("The saved verifier output lacks checks.json")
+        if errored and row.get("judge") and not manifest.is_file():
+            raise SavedWorkGone("The saved verifier output lacks judge-inputs.json")
+    # A judge asked again on saved output reads the judge-inputs copy, so every file it names must be there.
+    if kind in {"evidence", "judge"} and manifest.is_file():
+        try:
+            names = list(json.loads(manifest.read_text()))
+        except ValueError as error:
+            raise SavedWorkGone(f"The saved judge-inputs.json is unreadable: {error}") from None
+        missing = sorted(name for name in names if not (verifier / "judge-inputs" / name).is_file())
+        if missing:
+            raise SavedWorkGone("The saved judge inputs lack " + ", ".join(missing))
+    if kind == "evidence" and errored:
+        return
+    if errored and kind == "concepts":
+        return
+    try:
+        read_details(verifier)
+    except ValueError as error:
+        # An errored trial may have stopped before RewardKit wrote its details; the row needs another route.
+        if errored:
+            raise SavedWorkGone(f"The saved verifier output lacks usable reward details: {error}") from None
+        raise

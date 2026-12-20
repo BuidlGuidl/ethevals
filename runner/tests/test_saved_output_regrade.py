@@ -26,17 +26,17 @@ SWAP = ROOT / "tasks/build/swap-page"
 TREASURY = ROOT / "tasks/act/treasury-eth-sale"
 VOTING = ROOT / "tasks/build/voting-page"
 FIXTURES = Path(__file__).parent / "fixtures/swap-page-regrade"
-# Every faked judge answer; the voting page checks that its judge's reasons carry this structure.
-DECISION = json.dumps({"decision": "pass", "trace": "The page reads and shows the value.",
-                       "citations": [{"path": "src/App.tsx", "start_line": 1, "end_line": 1}], "limitations": []})
+# Every faked judge answer uses plain-text reasoning matching stock RewardKit output.
+JUDGE_REASON = "The page reads and shows the value at src/App.tsx:1."
 # The swap page's code checks import the verifier's Node packages, which the task image, CI, and a local install have.
 swap_page = pytest.mark.skipif(not os.environ.get("VERIFIER_DEPS"),
                                reason="Set VERIFIER_DEPS to the swap page verifier's Node packages.")
 
 
-def regrade(tmp_path, monkeypatch, task, saved, changed=()):
+def regrade(tmp_path, monkeypatch, task, saved, changed=(), status=None):
     """Regrade one saved trial as the runner's batch step does. Return its checks, or the regrade's error log, and the
-    files each judge asked was given. `changed` names checks inputs that differ from the saved trial's."""
+    files each judge asked was given. `changed` names checks inputs that differ from the saved trial's, and `status`
+    is the saved row's."""
     import rewardkit.reward
     import rewardkit.runner
     from rewardkit.models import JudgeResult, Score
@@ -69,9 +69,9 @@ def regrade(tmp_path, monkeypatch, task, saved, changed=()):
         folder = Rooted(judge.cwd)
         asked[judge.cwd] = {file.relative_to(folder).as_posix(): file.read_text()
                             for file in sorted(folder.rglob("*")) if file.is_file()}
-        reply = {**{c.name: {"score": "yes", "reasoning": DECISION} for c in criteria},
+        reply = {**{c.name: {"score": "yes", "reasoning": JUDGE_REASON} for c in criteria},
                  "guard": {"score": "no", "reasoning": "None."}}
-        return JudgeResult([Score(name=c.name, value=1.0, raw="yes", reasoning=DECISION, description=c.description)
+        return JudgeResult([Score(name=c.name, value=1.0, raw="yes", reasoning=JUDGE_REASON, description=c.description)
                             for c in criteria], json.dumps(reply), [], guard=Score(name="guard", value=0.0, raw="no", reasoning="None."))
 
     def container(command, env=None, **options):
@@ -117,7 +117,7 @@ def regrade(tmp_path, monkeypatch, task, saved, changed=()):
     old = {key: "sha256:old" if key in changed else value for key, value in current.items() if "approval" not in key}
     (root / "batch/regrade.json").write_text(json.dumps([{
         "kind": "evidence", "judge_required": True, "checks_inputs": current, "model": "anthropic/claude-fable-5-2",
-        "trial": 1, "source_row": {"checks_inputs": old}}]))
+        "trial": 1, "source_row": {"checks_inputs": old, **({"status": status} if status else {})}}]))
     monkeypatch.setitem(sys.modules, "install_judge", SimpleNamespace(install=lambda: None))
     monkeypatch.setattr(regrade_checks, "Path", Rooted)
     monkeypatch.setattr(regrade_checks, "subprocess", SimpleNamespace(run=container))
@@ -169,7 +169,7 @@ def test_a_saved_swap_page_trial_keeps_the_page_judge_and_asks_only_the_approval
     windows = [line for line in files["swaps.md"].splitlines() if line.startswith("- Captures after this swap failed")]
     shown = {name for line in windows for name in line.split(": ", 1)[1].split(", ")}
     assert checks["exact_approvals"]["passed"] is True
-    assert checks["handles_open_approval"] == {"passed": True, "reason": DECISION}
+    assert checks["handles_open_approval"] == {"passed": True, "reason": JUDGE_REASON}
     kept = saved_answers(FIXTURES / trial)
     for name in ("shows_received", "honors_minimum", "explains_price_change"):
         assert checks[name]["passed"] is (kept[name] == 1.0), name
@@ -276,17 +276,14 @@ def saved_voting(folder):
     from tomllib import loads
     names = [criterion["name"] for criterion in loads((VOTING / "tests/judge.toml").read_text())["criterion"]]
     folder.mkdir(parents=True)
+    inputs = folder / "judge-inputs"
+    inputs.mkdir(parents=True)
     (folder / "source-evidence.txt").write_text("src/App.tsx\n1: export default function App() {}\n")
+    (inputs / "source-evidence.txt").write_text("src/App.tsx\n1: export default function App() {}\n")
     (folder / "source-manifest.json").write_text(json.dumps({"files": [{"path": "src/App.tsx", "last_line": 1}]}))
     (folder / "judge-inputs.json").write_text(manifest(folder / "source-evidence.txt"))
     (folder / "checks.json").write_text(json.dumps({"compile": {"passed": True, "reason": "Saved record."}}))
-    details = saved_details(["compile"], "judge", names)
-    reply = {**{name: {"score": "yes", "reasoning": DECISION} for name in names}, "guard": {"score": "no", "reasoning": "None."}}
-    judge = details["reward"]["components"][1]["detail"]
-    judge["judge_output"] = json.dumps(reply)
-    for criterion in judge["criteria"]:
-        criterion["reasoning"] = DECISION
-    (folder / "reward-details.json").write_text(json.dumps(details))
+    (folder / "reward-details.json").write_text(json.dumps(saved_details(["compile"], "judge", names)))
     return folder, names
 
 
@@ -298,10 +295,29 @@ def saved_voting(folder):
 def test_treasury_and_voting_saved_output_regrades_keep_an_unchanged_judge_and_ask_a_changed_one(
         tmp_path, monkeypatch, task, save, criteria, changed):
     """Bugs: the treasury script judge or the voting source judge asked again with nothing of theirs changed, kept
-    after their criteria changed, or the regrade failing on the task's own route (test.sh for treasury, run_reward.py
-    for voting)."""
+    after their criteria changed, or the regrade failing on the task's test.sh route."""
     saved, names = save(tmp_path / "saved")
     checks, asked = regrade(tmp_path, monkeypatch, task, saved, changed=[criteria] if changed else [])
     assert list(asked) == (["/judge"] if changed else [])
-    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": DECISION if changed or task == VOTING
+    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": JUDGE_REASON if changed
                                                              else "Saved answer."} for name in names}
+
+
+@pytest.mark.parametrize("error_where", ["criterion", "guard", "truncated"])
+def test_saved_output_regrade_never_reuses_an_errored_cached_judge(tmp_path, monkeypatch, error_where):
+    """Bugs: a saved-output regrade on an unchanged judge reusing an errored judge detail from reward-details.json
+    instead of asking the judge again, or crashing on an errored row's reward-details.json a crash cut short
+    (ADR 0053)."""
+    saved, names = saved_voting(tmp_path / "saved")
+    details = json.loads((saved / "reward-details.json").read_text())
+    judge = details["reward"]["components"][1]["detail"]
+    if error_where == "criterion":
+        judge["criteria"][0]["error"] = "judge timed out after 900s"
+    elif error_where == "guard":
+        judge["guard"] = {"flagged": None, "error": "guard failed"}
+    text = json.dumps(details)
+    (saved / "reward-details.json").write_text(text[:len(text) // 2] if error_where == "truncated" else text)
+    checks, asked = regrade(tmp_path, monkeypatch, VOTING, saved, changed=[],
+                            status="error" if error_where == "truncated" else None)
+    assert list(asked) == ["/judge"]
+    assert {name: checks[name] for name in names} == {name: {"passed": True, "reason": JUDGE_REASON} for name in names}

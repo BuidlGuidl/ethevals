@@ -24,6 +24,11 @@ from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity,
 from .regrade import prepare_regrades, regrade_options, run_regrades
 from .refusals import classify_job_folder
 
+# Errors the verifier or judge raised after the agent finished; its saved work can take a regrade (ADR 0053).
+VERIFIER_ERRORS = frozenset({
+    "judge", "verification", "RewardFileNotFoundError", "RewardFileEmptyError",
+    "VerifierOutputParseError", "VerifierTimeoutError"})
+
 
 def task_entry(path: Path, config: JobSettings | None = None) -> dict:
     return _task_entry(path, lint_task(path, config), config or load_job())
@@ -108,6 +113,38 @@ def carried_rows(rows: list[dict], task: dict) -> list[dict]:
     return list(carried.values())
 
 
+def changed_inputs(row: dict, current: dict) -> set[str]:
+    before, after = row.get("checks_inputs", {}), current["checks_inputs"]
+    return {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+
+
+def regrade_route(changed: set[str], options: dict, *, named: bool, errored: bool) -> dict:
+    """The saved-work route for a finished row whose checks changed, or the reason it needs a rerun.
+    An errored row's saved judge answers are unusable, so its judges are always asked again, and a route that
+    reads saved check output falls back to the task's own route when that output is incomplete."""
+    if "@artifacts" in changed:
+        return {"action": "rerun", "reason": "The saved work lacks the changed artifacts."}
+    judges = set(options["judge_files"])
+    # Only a workspace regrade can ask a live judge again, so a task with one falls back to nothing else.
+    fallback = ({"fallback_kind": options["kind"]} if errored and options["kind"]
+                and (options["kind"] == "workspace" or not options.get("live_judge")) else {})
+    # A changed live judge can't be asked on saved output, so its rows take the route below.
+    if named and not changed & set(options.get("live_judge") or ()):
+        return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges), **fallback}
+    if judges and changed <= judges | {"@judge"}:
+        if options.get("live_judge"):
+            if options["kind"] == "workspace":
+                return {"action": "regrade", "kind": "workspace", "judge_required": True}
+            return {"action": "rerun", "reason": "The judge needs a live browser or chain."}
+        return {"action": "regrade", "kind": "judge", "judge_required": True, **fallback}
+    if options["kind"]:
+        producer_changed = changed - judges - {"@judge", "tests/answer.py", "tests/hand-cases.json", "tests/reward.toml"}
+        return {"action": "regrade", "kind": options["kind"],
+                "judge_required": bool(judges and (errored or options["kind"] == "workspace"
+                                                   or changed & (judges | {"@judge"}) or producer_changed))}
+    return {"action": "rerun", "reason": "The changed checks cannot use a saved-input regrade."}
+
+
 def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=False, carried=False) -> dict:
     """Decide a saved row. `carried` says carry.json moved it from an old instruction or environment."""
     options = current.get("regrade", {})
@@ -131,28 +168,15 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
         # A provider safety stop has no agent work to regrade when checks change.
         if row.get("status") == "failed" and (row.get("refusal") or {}).get("source") == "provider":
             return carry
-        before, after = row.get("checks_inputs", {}), current["checks_inputs"]
-        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
-        if "@artifacts" in changed:
-            return {"action": "rerun", "reason": "The saved work lacks the changed artifacts."}
-        judges = set(options["judge_files"])
-        # A changed live judge can't be asked on saved output, so its rows take the route below.
-        if named and not changed & set(options.get("live_judge") or ()):
-            return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges)}
-        if judges and changed <= judges | {"@judge"}:
-            if options.get("live_judge"):
-                if options["kind"] == "workspace":
-                    return {"action": "regrade", "kind": "workspace", "judge_required": True}
-                return {"action": "rerun", "reason": "The judge needs a live browser or chain."}
-            return {"action": "regrade", "kind": "judge", "judge_required": True}
-        if options["kind"]:
-            producer_changed = changed - judges - {"@judge", "tests/answer.py", "tests/hand-cases.json", "tests/reward.toml"}
-            return {"action": "regrade", "kind": options["kind"],
-                    "judge_required": bool(judges and (options["kind"] == "workspace" or changed & (judges | {"@judge"}) or producer_changed))}
-        return {"action": "rerun", "reason": "The changed checks cannot use a saved-input regrade."}
+        return regrade_route(changed_inputs(row, current), options, named=named, errored=False)
     exception = row.get("error_kind")
     recovery = bool(retry_judge_error and row.get("judge") and exception in {
         "judge", "RewardFileNotFoundError", "RewardFileEmptyError", "VerifierOutputParseError"})
+    # A verifier or judge error regrades from saved work when the checks change, and never becomes
+    # an agent rerun: with no saved-work route it stays exhausted (ADR 0053).
+    if row.get("status") == "error" and not recovery and exception in VERIFIER_ERRORS and checks and not checks_held:
+        decision = regrade_route(changed_inputs(row, current), options, named=named, errored=True)
+        return {**decision, "no_rerun": True} if decision["action"] == "regrade" else {"action": "exhausted"}
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
                 or exception in (policy.exclude_exceptions or set())
                 or policy.include_exceptions and exception not in policy.include_exceptions):
@@ -257,6 +281,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                                 deferred.append({**item, "missing_env": missing_env})
                                 continue
                             candidates.append({**item, "kind": decision["kind"], "judge_required": decision["judge_required"],
+                                               "fallback_kind": decision.get("fallback_kind"),
+                                               "no_rerun": bool(decision.get("no_rerun")),
                                                "source_row": row, "retry": row["retry"], "rerun": rerun,
                                                "worst_case_usd": judge_reserve if decision["judge_required"] else 0.0})
                         elif missing_env:
@@ -282,9 +308,22 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         raise ValueError("--recheck cannot fetch the saved work of: " + "; ".join(
             f"{item['task_id']} {item['model']} {item['mode']} trial {item['trial']} "
             f"({item.get('rerun_reason') or item.get('defer_reason')})" for item in [*unavailable, *pending]))
+    ready = []
+    for item in regrades:
+        if item["kind"] == "workspace":
+            absent = [name for name in task_host_variables(Path(item["task_path"])) if not os.environ.get(name)]
+            if absent:
+                deferred.append({**item, "missing_env": absent})
+                deferred_ids.add(trial_identity(item))
+                continue
+        ready.append(item)
+    regrades = ready
     deferred.extend(pending)
     deferred_ids.update(trial_identity(item) for item in pending)
     for item in unavailable:
+        if item.get("no_rerun"):
+            exhausted.append(item["source_row"])
+            continue
         path = Path(item["task_path"])
         absent = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if absent:

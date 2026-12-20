@@ -547,3 +547,50 @@ def test_free_check_rejects_verifier_that_always_passes(harbor_task, tmp_path):
     assert result.returncode == 2, result.stdout + result.stderr
     assert "nop run must give reward 0 with matching checks" in result.stderr
     assert json.loads(next((output / "nop").glob("*/verifier/reward.json")).read_text()) == {"reward": 1.0}
+
+
+PROMPT_ERROR = "judge prompts cannot ask for JSON inside RewardKit's reasoning string"
+PARSE_ERROR = "do not parse JSON from RewardKit reasoning or judge_output"
+
+
+@pytest.mark.parametrize("file,text,expected", [
+    ("tests/prompt.md", "Each reasoning must be a JSON-encoded object.", PROMPT_ERROR),
+    ("tests/prompt.md", "JSON-encode an object in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Put a JSON string in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Format reasoning as JSON.", PROMPT_ERROR),
+    ("tests/prompt.md", "Put a JSON object in `reasoning`.", PROMPT_ERROR),
+    ("tests/judge.toml", "Did the reply explain the unit? Put a JSON object in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Do not put a JSON object in reasoning.", None),
+    ("tests/prompt.md", "Return a JSON object containing score and plain-text reasoning.", None),
+    ("tests/prompt.md", "Return score and reasoning in JSON.", None),
+    ("tests/check.py", "import json\ndef parse(entry):\n    return json.loads(entry['reasoning'])\n", PARSE_ERROR),
+    ("tests/check.py", "import json as j\ndef parse(detail):\n    return j.loads(s=detail['judge_output'])\n", PARSE_ERROR),
+    ("tests/check.py", "from json import JSONDecoder\ndef parse(reasoning):\n    return JSONDecoder().decode(reasoning)\n",
+     PARSE_ERROR),
+    ("tests/check.py", "def parse(detail):\n    return detail['judge_output']\n", None),
+    ("tests/check.py", "import tomllib\ndef parse(reasoning):\n    return tomllib.loads(reasoning)\n", None),
+])
+def test_task_lint_rejects_json_in_judge_reasoning(tmp_path, file, text, expected):
+    """Behavior: ethevals lint rejects a judge prompt or criterion that asks for JSON inside RewardKit's plain-string
+    reasoning, and verifier code that parses JSON from it, but not a prompt that forbids it, JSON for the outer reply,
+    a plain read of judge_output, or another format's loads (ADR 0053).
+    Bug: a task reintroducing double-encoded judge replies, or lint blocking a task that never parses them."""
+    from ethevals.harbor_tasks import lint_task
+    from support import agent_task
+
+    task, config = agent_task(tmp_path)
+    judge = task / "tests/judge.toml"
+    judge.write_text(judge.read_text().replace('guard = "flag"', 'guard = "flag"\nprompt_template = "prompt.md"'))
+    (task / "tests/prompt.md").write_text("Evaluate the work.\n\n{criteria}\n")
+    assert lint_task(task, config).name == "buidlguidl/question"
+    if file == "tests/judge.toml":
+        judge.write_text(judge.read_text().replace('description = "', f'description = "{text} ', 1))
+    elif file == "tests/prompt.md":
+        (task / file).write_text(f"Evaluate the work.\n\n{{criteria}}\n{text}\n")
+    else:
+        (task / file).write_text(text)
+    if expected is None:
+        assert lint_task(task, config).name == "buidlguidl/question"
+    else:
+        with pytest.raises(ValueError, match=expected):
+            lint_task(task, config)

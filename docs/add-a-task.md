@@ -564,7 +564,7 @@ voting-page/
 │   ├── reward.toml
 │   ├── judge.toml
 │   ├── check_records.py
-│   ├── run_reward.py
+│   ├── agent_judge.py      starts RewardKit with the judge's input files
 │   ├── browser.mjs         drives the page, with help from the other .mjs files
 │   └── ...
 └── solution/
@@ -783,11 +783,12 @@ Then it writes both context files itself:
 <summary><code>tests/test.sh</code> and <code>tests/judge.toml</code></summary>
 
 `test.sh` stops the agent's processes and builds the page as `dev`, with no model keys.
-It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes, then copies `/root/verifier/check_records.py` into `/tests/check_records.py` and runs RewardKit with the root-only verifier Python:
+It writes the `compile` check to `/logs/verifier/checks.json`, the file any [other test tool](#tests) writes, and bundles the source the judge reads into `/logs/verifier/source-evidence.txt`.
+Then it installs the pinned judge and runs RewardKit through the file judge helper:
 
 ```sh
-cp /root/verifier/check_records.py /tests/check_records.py
-/root/verifier/.venv/bin/python3 /tests/run_reward.py
+python3 /tests/install_judge.py
+python3 /tests/agent_judge.py /logs/verifier/source-evidence.txt
 ```
 
 See [`tasks/build/voting-page/tests/test.sh`](../tasks/build/voting-page/tests/test.sh) for the full script.

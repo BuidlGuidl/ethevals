@@ -37,6 +37,8 @@ Browser judges get source, the built page, a wallet, chain reads, and task fixtu
 The judge starts one folder above submitted code with fresh user settings.
 Build commands and submitted child processes receive no judge token.
 A judge crash or timeout removes the reward and records a trial error.
+When `reward.json` is missing (`RewardFileNotFoundError`), the row records any criterion or guard `error` in `reward-details.json`, else `judge-error.txt`, instead of Harbor's path message; only a judge error changes the row's error kind ([ADR 0053](../docs/adr/0053-regrade-verifier-errors-when-checks-change.md)).
+Lint forbids double-encoded JSON inside RewardKit's plain-string `reasoning` field.
 A browser verifier may start its own unfiltered fork, so no agent process runs beside it.
 Build scripts and type checks run as the agent user, and the verifier stops that user's processes before and after them.
 The browser, verifier-only tools, and tests stay in root-only folders, and the page reaches only the fork through the verifier's routing.
@@ -211,6 +213,9 @@ Saved work with no address, an HTTP 404 or 410, or expired CI artifacts plans a 
 The plan lists each rerun and its reason.
 Other fetch errors defer the regrade until the next CI run and reserve nothing.
 A failed regrade leaves the saved row unchanged and fails its CI job.
+Verifier and judge errors (`judge`, `verification`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `VerifierTimeoutError`) on an older `checks_hash` take the route a passed or failed row takes, and ask their judges again.
+When their saved check output is incomplete, they fall back to the task's own regrade kind; with no usable saved work, or a route that needs a rerun, they stay `exhausted` rather than rerunning the agent ([ADR 0053](../docs/adr/0053-regrade-verifier-errors-when-checks-change.md)).
+Saved-output regrades never reuse a cached judge detail whose criteria or guard recorded an error.
 
 [redo.json](redo.json) is the redo list: saved trials to run again, each with a reason.
 An entry names `task_id`, `agent`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.
