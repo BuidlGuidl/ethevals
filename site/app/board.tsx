@@ -32,10 +32,10 @@ type OutcomeFilter = "all" | "uplifted" | "regressed" | "missed" | "passed" | "p
 
 const knowledgeHeaderTooltip = [
   "All four pillars run each model with a harness.",
-  "The +pp line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both.",
+  "The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
-const harnessUpliftTooltip = "Score change from running in a harness with web search, tools, and a loop, compared to model only.";
+const harnessUpliftTooltip = "Score change from running in a harness with internet search, tools, and a loop, compared to Model only.";
 
 function CopyUrlButton({ url }: { url: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -52,8 +52,8 @@ function CopyUrlButton({ url }: { url: string }) {
     timer.current = setTimeout(() => setStatus("idle"), 2000);
   };
   const label = status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy URL";
-  return <><button type="button" className="copy-url-button" onClick={copy}>
-    {status === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+  return <><button type="button" className="copy-url-button" data-copied={status === "copied" ? "true" : undefined} onClick={copy}>
+    {status === "copied" ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
     {label}
   </button><span className="sr-only" role="status" aria-live="polite">
     {status === "copied" ? "Copied guide URL." : status === "failed" ? "Copy failed. Open the guide link directly." : ""}
@@ -221,7 +221,7 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
             </span>}
           </div>
           <span className="mode-section-meta">
-            {isModelOnly && <span className="muted">no harness, no tools, no web · </span>}
+            {isModelOnly && <span className="muted">no harness, no tools, no internet · </span>}
             {scoredTrials(cell?.total ?? 0)} · <Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} />
           </span>
         </div>
@@ -453,10 +453,9 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">A practical benchmark on how models understand and operate on Ethereum.</p>
-      <p className="hero-desc hero-run-guide">Run locally on your own models or tasks? <a className="text-link" href={runGuideUrl} target="_blank" rel="noreferrer">Give this guide to your agent ↗</a><CopyUrlButton url={runGuideUrl} /></p>
+      <p className="hero-desc hero-run-guide"><span>Give <a className="text-link" href={runGuideUrl} target="_blank" rel="noreferrer">this guide ↗</a> to your agent to run locally on your own models or tasks.</span><CopyUrlButton url={runGuideUrl} /></p>
     </header>
-    <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models know, build, act, and audit on Ethereum.</p></div>
-      <Link className="text-link" href={included ? "/compare/" : "/compare/?security=0"}>Compare models →</Link></div>
+    <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models know, build, act, and audit on Ethereum.</p></div></div>
       <div className="toolbar">
         <SkillsTabs />
         {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}
@@ -492,7 +491,10 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               })}
             </tr>)}</tbody></table></div></div> :
         <div className="empty"><h3>No trials yet</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
-      <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no web). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
+      <div className="leaderboard-foot">
+        <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no internet). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
+        <Link className="text-link leaderboard-compare" href={included ? "/compare/" : "/compare/?security=0"}>Compare models →</Link>
+      </div>
     </section>
     <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each model’s score on every task.</p></div>
       <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">How to add a task ↗</a></div>
@@ -530,7 +532,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     const baseHint = crowded ? `${taskHint(cell, row)}\n${sentences(reroute)}` : taskHint(cell, row);
                     const compareNote = pillar === "knowledge" && moCell?.score !== null && moCell !== undefined
                       ? knowledgeTooltipLines(moCell.score, cell.score)[0] : undefined;
-                    return <div className="score-wrap"><Hint text={compareNote ? `${baseHint}\n${compareNote}` : baseHint}><button className="matrix-cell" {...tile(cell.score, row)}
+                    return <div className="score-wrap"><Hint text={baseHint} extra={compareNote}><button className="matrix-cell" {...tile(cell.score, row)}
                       aria-label={`${data.evaluations[entry.id].title}, ${agentLabel(agent)}. Task score ${percent(cell.score)}.${compareNote ? ` ${compareNote}.` : ""}${cell.missing ? ` ${unscored(cell.missing)}` : ""}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}
                       onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: boardMode })}>
                       {percent(cell.score)}

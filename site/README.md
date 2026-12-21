@@ -4,7 +4,7 @@ The site builds a static board from Harbor task declarations and results rows.
 Tasks sit in four pillars: Knowledge, Build, Act and Security. Security tasks ask the model to review code for vulnerabilities.
 Knowledge tasks are questions, and they run in both the Agent and Model only modes.
 The leaderboard at `/` is one table: Model (`harness · effort`), Overall, Knowledge, Build, Act and Security, with an `Agent` | `Agent + Skills` (coming soon) bar in the toolbar and no `Model only` tab.
-All four pillars show each model's harness-scored (Agent) results, and Knowledge adds a `+pp` sub-line showing harness uplift over the same model's Model only score (no harness, no tools, no web).
+All four pillars show each model's harness-scored (Agent) results, and Knowledge adds a `+pp` sub-line showing harness uplift over the same model's Model only score (no harness, no tools, no internet).
 An info icon in the Knowledge header, and the note under the table, explain that all four pillars run each model with a harness and that the `+pp` line shows harness uplift over the Model only baseline.
 The hero, How it works, and the footer link the guide to running tasks locally, `run-evals-locally.md` on the site (#252). The hero adds a button that copies its URL.
 How it works leads with the four pillars, Knowledge first, then how models run: Model only as the Knowledge baseline, Agent on all four pillars, and Agent + Skills coming soon.
