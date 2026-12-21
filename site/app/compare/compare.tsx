@@ -23,7 +23,7 @@ export default function Compare({ data }: { data: BoardData }) {
 
 const knowledgeHeaderTooltip = [
   "All four pillars run each model with a harness.",
-  "The +pp line shows harness uplift over model-only (no harness, no tools, no web).",
+  "The +pp line shows harness uplift over Model only (no harness, no tools, no internet).",
 ];
 
 const sharedWhy = [
@@ -151,7 +151,7 @@ function Scores({ modelOnlyKnowledge, result, selected }: {
           })}
         </tr>;
       })}</tbody></table></div>
-    <p className="table-note">Overall weights each pillar by task count, up to {pillarTaskCap}.{hasKnowledge ? " All four pillars run each model with a harness, and Knowledge shows harness uplift over model-only." : ""} Spend uses API prices{result.shared ? " for all trials on shared tasks" : ""}. Deltas compare with #1.</p></div>;
+    <p className="table-note">Overall weights each pillar by task count, up to {pillarTaskCap}.{hasKnowledge ? " All four pillars run each model with a harness, and Knowledge shows harness uplift over Model only." : ""} Spend uses API prices{result.shared ? " for all trials on shared tasks" : ""}. Deltas compare with #1.</p></div>;
 }
 
 function Tile({ label, name, scope, measure, rule, rowPeers, empty, subline, extraHint }: {
@@ -161,9 +161,9 @@ function Tile({ label, name, scope, measure, rule, rowPeers, empty, subline, ext
   const ratio = scope === "security" && measure.refused > 0;
   const refusal = refusalBullets(measure.split, ratio ? measure.scored : undefined), defensive = defensiveBullets(measure.split);
   const marks = [refusal, defensive, measure.reroute].filter((lines): lines is string[] => lines !== undefined).map(sentences).join(" ");
-  const hint = measure.score === null ? [empty] : [standing(measure.score, rowPeers, "Best of selected"), ...(extraHint ?? []), ...rule];
+  const hint = measure.score === null ? [empty] : [standing(measure.score, rowPeers, "Best of selected"), ...rule];
   const extraLabel = extraHint?.length ? ` ${extraHint.map((line) => /[.!?]$/.test(line) ? line : `${line}.`).join(" ")}` : "";
-  return <div className="score-wrap"><Hint text={hint} bullets={ratio ? refusal : undefined}>
+  return <div className="score-wrap"><Hint text={hint} extra={measure.score === null ? undefined : extraHint} bullets={ratio ? refusal : undefined}>
     <div className="score-cell score-cell-static" role="img" tabIndex={0} {...tile(measure.score, rowPeers)}
       aria-label={`${label}, ${name}. ${measure.score === null ? empty : percent(measure.score)}.${extraLabel}${marks && ` ${marks}`}`}>
       <span>{percent(measure.score)}</span>{ratio && <RefusalRatio ratio={`${measure.refused}/${measure.scored}`} />}
