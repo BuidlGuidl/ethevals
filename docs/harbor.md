@@ -3,7 +3,8 @@
 ## Board jobs
 
 `runner/ethevals/job.yaml` holds the board's agents, models, CLI pins, and Harbor pin.
-Each agent entry names a Harbor agent or Python import path and a model key.
+Each agent entry names its harness, a model key, and optionally a Python import path that loads a different class for the same harness.
+Harbor calls a harness an agent; the runner translates in `harbor_agent` ([ADR 0056](adr/0056-model-harness-and-agent.md)).
 Its `paid_by` field is `plan`, `api_key`, or `free` for a local stand-in.
 Model effort becomes Harbor's `reasoning_effort`, which Harbor passes to the OpenCode CLI as `--variant`.
 Harbor refuses an effort for an agent that cannot take it, so a row's effort is always the one the agent ran at.
@@ -34,13 +35,13 @@ uv run ethevals plan --modes agent --n-attempts 1 --budget 100
 uv run ethevals run --modes agent --n-attempts 1 --budget 100 --output results/local
 ```
 
-Model only entries use `ethevals.model_only:ModelOnlyAgent` and declare `modes: [model-only]`.
+Model only entries name no harness, set `import_path: ethevals.model_only:ModelOnlyAgent`, and declare `modes: [model-only]`.
 They use API keys, regardless of how an Agent mode entry pays for the same model.
 The agent sends the instruction in one API call through Harbor's LiteLLM dependency, with no tools or environment access.
 It disables request retries; the job's retry limit still applies.
 Its `kwargs.completion` accepts provider options such as `api_base` and `max_tokens`.
 Model names and effort come from the same model settings as Agent mode entries.
-Model only rows have `agent: null` and appear under Knowledge in the Model only table.
+Model only rows have `harness: null` and appear under Knowledge in the Model only table.
 
 Every missing agent trial requires an explicit `--budget`, including free stand-ins and subscription-paid trials.
 API-key trials reserve `cost_limit_usd` for the initial execution and each remaining retry.
@@ -53,7 +54,7 @@ Claude Code exposes this flag; other agents have no runtime spending cap.
 Planning needs no provider keys or Docker.
 Use `--tasks`, `--agents`, and `--models` to select entries.
 Use `--trial N` with one task, agent, and mode to run one numbered trial.
-Completed passes and failures keep their instruction and environment hashes, agent, model, effort, mode, and trial number.
+Completed passes and failures keep their instruction and environment hashes, harness, model, effort, mode, and trial number.
 Instruction or environment changes rerun trials; checks changes regrade saved work when possible.
 Skills trials also include the skills hash in their identity.
 Agent and Model only trials record `skills_hash: null`, so a skill edit repeats only skills trials.
