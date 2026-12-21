@@ -35,7 +35,7 @@ const knowledgeHeaderTooltip = [
   "The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
-const harnessUpliftTooltip = "Score change from running in a harness with internet search, tools, and a loop, compared to Model only.";
+const harnessUpliftTooltip = "Score change from running in a harness with internet, web search, tools, and a loop, compared to Model only.";
 
 function CopyUrlButton({ url }: { url: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -171,7 +171,7 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agEvals, 
       <div className="uplift-side">
         <span className="eyebrow">With {harness} <span className="knowledge-chip-note">· counts in Overall</span></span>
         <b>{percent(withHarness?.score ?? null)}</b>
-        <small>{scoredTrials(withHarness?.total ?? 0)} · <Spend cost={withHarness?.cost ?? null} tokens={withHarness?.tokens ?? null} /></small>
+        <small><Spend cost={withHarness?.cost ?? null} tokens={withHarness?.tokens ?? null} /></small>
       </div>
       <div className="uplift-bridge">
         <span className="uplift-delta-pill" data-tone={upliftTone(delta)}>
@@ -182,7 +182,7 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agEvals, 
       <div className="uplift-side uplift-side-end">
         <span className="eyebrow">Model only</span>
         <b>{percent(modelOnly?.score ?? null)}</b>
-        <small>{scoredTrials(modelOnly?.total ?? 0)} · <Spend cost={modelOnly?.cost ?? null} tokens={modelOnly?.tokens ?? null} /></small>
+        <small><Spend cost={modelOnly?.cost ?? null} tokens={modelOnly?.tokens ?? null} /></small>
       </div>
     </div>
     <div className="uplift-filters" role="group" aria-label="Filter Knowledge questions by outcome">
@@ -222,7 +222,7 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
           </div>
           <span className="mode-section-meta">
             {isModelOnly && <span className="muted">no harness, no tools, no internet · </span>}
-            {scoredTrials(cell?.total ?? 0)} · <Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} />
+            <Spend cost={cell?.cost ?? null} tokens={cell?.tokens ?? null} />
           </span>
         </div>
         <TrialsTable trials={cell?.trials ?? []} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onRun(run, mode)} label={`${heading} trials`} />
@@ -453,7 +453,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">A practical benchmark on how models understand and operate on Ethereum.</p>
-      <p className="hero-desc hero-run-guide"><span>Give <a className="text-link" href={runGuideUrl} target="_blank" rel="noreferrer">this guide ↗</a> to your agent to run locally on your own models or tasks.</span><CopyUrlButton url={runGuideUrl} /></p>
+      <p className="hero-desc hero-run-guide"><span>Give <a className="text-link underline underline-offset-4" href={runGuideUrl} target="_blank" rel="noreferrer">this guide</a> to your agent to run locally on your own models or tasks.</span><CopyUrlButton url={runGuideUrl} /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models know, build, act, and audit on Ethereum.</p></div></div>
       <div className="toolbar">
@@ -520,14 +520,13 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const aKey = agentKey(agent), cell = entry.cells[aKey];
                 const moCell = pillar === "knowledge" ? moKnowledgeByTask.get(entry.id)?.[aKey] : undefined;
-                const outcome = pillar === "knowledge" ? knowledgeOutcome(moCell, cell) : "other";
                 return <td key={aKey} role="cell"><span className="matrix-model-label" aria-hidden="true"><ModelLabel agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={table.summaries[aKey].subscription} /></span>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
                     const missing = cell.missing;
                     const reroute = taskRerouteLines(cell);
-                    // A small matrix corner fits two icons; the uplift dot sits top-left so it never overlaps corner marks.
+                    // A small matrix corner fits two icons cleanly.
                     const crowded = reroute && [missing > 0, refusal !== undefined, defensive !== undefined].filter(Boolean).length >= 2;
                     const baseHint = crowded ? `${taskHint(cell, row)}\n${sentences(reroute)}` : taskHint(cell, row);
                     const compareNote = pillar === "knowledge" && moCell?.score !== null && moCell !== undefined
@@ -536,13 +535,12 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                       aria-label={`${data.evaluations[entry.id].title}, ${agentLabel(agent)}. Task score ${percent(cell.score)}.${compareNote ? ` ${compareNote}.` : ""}${cell.missing ? ` ${unscored(cell.missing)}` : ""}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}
                       onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: boardMode })}>
                       {percent(cell.score)}
-                      {outcome === "uplifted" && <span className="matrix-recovered-dot" aria-hidden="true" />}
                     </button></Hint>
                       <CornerMarks missing={missing} refusal={refusal} defensive={defensive} reroute={crowded ? undefined : reroute} /></div>;
                   })()}</td>;
               })}
             </tr>; })}
-          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Knowledge rows show harness scores; a corner dot marks tasks uplifted over model-only. Click any score to inspect trials.</div></div>}
+          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Knowledge rows show harness scores. Click any score to inspect trials.</div></div>}
     </section>
     <noscript>Enable JavaScript to sort, filter, and open trial details.</noscript>
   </main>

@@ -631,14 +631,14 @@ test("the Knowledge drawer compares harness scores with Model only for the pilla
   assert.match(pillar, /<h1[^>]*>Knowledge<\/h1>/);
   assert.equal(spend(pillar), undefined);
   assert.doesNotMatch(pillar, /Model only vs Agent|mode-compare-note/);
-  assert.match(strip(pillar), /With agent-a · counts in Overall100%1 scored trial · \$0\.20 · 100 tok\+50ppHarness uplift Model only50%2 scored trials · \$0\.40 · 200 tok/);
+  assert.match(strip(pillar), /With agent-a · counts in Overall100%\$0\.20 · 100 tok\+50ppHarness uplift Model only50%\$0\.40 · 200 tok/);
   assert.match(pillar, /class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip-delta" data-tone="up"[^>]*>\+50<\/span><span>100%<\/span>/);
   const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
   assert.equal(spend(task), undefined);
   assert.doesNotMatch(task, /mode-compare|Model only vs Agent/);
   assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
   assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["With agent-a", "Model only"]);
-  assert.match(strip(task), /With agent-a100%Uplifted \+50pp1 scored trial · \$0\.20 · 100 tok[\s\S]*Model only50%no harness, no tools, no internet · 2 scored trials · \$0\.40 · 200 tok/);
+  assert.match(strip(task), /With agent-a100%Uplifted \+50pp\$0\.20 · 100 tok[\s\S]*Model only50%no harness, no tools, no internet · \$0\.40 · 200 tok/);
   assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
   assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
   // Viewing a Model only trial shows the model-only label (no harness) and its own API-key payment source even when the harness row uses a subscription.

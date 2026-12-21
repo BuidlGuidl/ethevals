@@ -30,16 +30,16 @@ export default function Page() {
       <p className="lead">A practical benchmark on how models understand and operate on Ethereum. Every pillar runs each model with a harness, and every task, check, and trajectory is open to inspect.</p>
     </header>
     <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2>
-      <p>Every task sits in one of four pillars. All four run each model inside a real coding harness, and Knowledge also runs model-only to measure how much the harness lifts the score.</p></div>
+      <p>Every task sits in one of four pillars. All four run each model inside a real coding harness, and Knowledge also runs Model only to see what the model knows on its own without tools or internet.</p></div>
       <ol className="pillars-grid">{pillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
       <div className="how-modes"><h3>How we run models</h3>
         <div className="modes-grid">
           <article className="model-only"><p className="eyebrow">Model only · Knowledge baseline</p><h3>What does the model know alone?</h3>
-            <p>Each Knowledge question also runs in one direct call with no harness, no tools, and no internet. Comparing that baseline against the harness score gives each model&apos;s harness uplift.</p></article>
+            <p>Each Knowledge question also runs in one direct call with no harness, no tools, and no internet, showing what the model knows on its own alongside its harness score.</p></article>
           <article><p className="eyebrow">Agent · All four pillars</p><h3>How well does the model work with a harness?</h3>
             <p>Each model runs in the coding harness a builder is most likely to use it with (such as Claude Code, Codex, or OpenCode) at real-user defaults, fixing only headless integration bugs. Every row discloses its harness and effort, and multiple harnesses for the same model can sit side by side.</p></article>
           <article><p className="eyebrow">Agent + Skills · Coming soon</p><h3>Do additional Ethereum skills help?</h3>
-            <p>The same models and harnesses, plus additional Ethereum skills. Comparing the two isolates the lift from curated skills.</p></article>
+            <p>The same models and harnesses, plus additional Ethereum skills.</p></article>
         </div>
       </div>
     </section>

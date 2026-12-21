@@ -24,7 +24,7 @@ The stack filter covers every task that lists a stack, in Build, Act and Securit
 Each count applies the other filters, so a pillar count matches the tasks opened when you select it.
 Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
 Each row shows its pillar, topic, and stack badges. Expand a task to read its instruction and open its README on GitHub.
-The task matrix on `/` shows the same four pillars as the leaderboard (Knowledge, Build, Act and Security) and filters by pillar and topic. Its Knowledge rows show Agent scores and mark tasks uplifted over the Model only baseline.
+The task matrix on `/` shows the same four pillars as the leaderboard (Knowledge, Build, Act and Security) and filters by pillar and topic. Its Knowledge rows show Agent scores and compare against the Model only baseline in each cell's tooltip.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
 
@@ -100,7 +100,7 @@ The board keeps `agent` and `model-only` as internal task modes, while `/` shows
 Open a Knowledge score to compare the model's harness score against its Model only baseline in the drawer.
 The Knowledge drawer header shows the harness score, the `Harness uplift` delta with an info icon, and the Model only baseline, followed by outcome filter pills (`All`, `Uplifted`, `Regressed`, `Missed in both`, `Passed in both`, plus `Partial tie` when both modes match at a partial score).
 Each Knowledge row uses the same native row and heat-chip layout as Build, Act and Security, placing a compact `+N` / `−N` corner delta inside the heat-chip only when the harness changed the task score.
-A question opens its instruction and two trials tables, `With <Harness>` first and `Model only` second, with each mode's score, trial count and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
+A question opens its instruction and two trials tables, `With <Harness>` first and `Model only` second, with each mode's score and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
 The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Each row is a model, its harness, and its effort; a model in two harnesses gets two rows.
