@@ -3,7 +3,7 @@ import test from "node:test";
 import { agentKey, buildBoard, withoutSecurity, type Eval, type Row } from "./board";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence, trialRerouteShort } from "./reroutes";
 
-const agent = { model: "anthropic/claude-fable-5-2", agent: "claude-code", effort: "high" };
+const agent = { model: "anthropic/claude-fable-5-2", harness: "claude-code", effort: "high" };
 const key = agentKey(agent);
 const build = (id: string): Eval => ({
   id, title: id, pillar: "build", answer: false, topic: "tokens", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
