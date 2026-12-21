@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { siteOrigin } from "./repo";
 
 const description = "We evaluate agents used by developers, and the models behind them, on real Ethereum work.";
 
 export function pageMetadata(title: string, pathname: string): Metadata {
   return {
-    metadataBase: new URL("https://ethevals.com"),
+    metadataBase: new URL(siteOrigin),
     title,
     description,
     openGraph: {

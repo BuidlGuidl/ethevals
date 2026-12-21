@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { runGuideFile, runGuidePath } from "../src/repo";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
+assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-your-own-evals guide.");
+assert.ok(html.includes(`href="${runGuidePath}">Give this guide to your agent</a>`));
+assert.ok(html.includes(`href="${runGuidePath}">Run your own evals</a>`));
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.ok(html.includes("Internet + Skills") && html.includes("Model only"));
 assert.equal((html.match(/aria-label="Which results"/g) ?? []).length, 1, "The leaderboard must have a mode toggle.");

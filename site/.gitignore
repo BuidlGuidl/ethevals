@@ -7,3 +7,4 @@ out/
 .catalog/
 .logs/
 public/trajectories/
+public/run-your-own-evals.md
