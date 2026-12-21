@@ -1,11 +1,11 @@
 # ETH Evals board
 
 The site builds a static board from Harbor task declarations and results rows.
-Tasks sit in four pillars: Build, Act, Security and Knowledge. Security tasks ask the agent to review code for vulnerabilities.
-Knowledge tasks are questions, and they run in the Model only and Agent modes.
-The leaderboard at `/` is one table: Configuration, Overall, Build, Act, Security and Knowledge, with no mode switch.
-Build, Act and Security show each configuration's Agent scores. Knowledge shows the Model only score of the same model and effort.
-An info icon in the Knowledge header, and the note under the table, say that Knowledge scores come from direct LLM API calls with no tools or web access.
+Tasks sit in four pillars: Knowledge, Build, Act and Security. Security tasks ask the model to review code for vulnerabilities.
+Knowledge tasks are questions, and they run in both the Agent and Model only modes.
+The leaderboard at `/` is one table: Model (`harness · effort`), Overall, Knowledge, Build, Act and Security, with an `Agent` | `Agent + Skills` (coming soon) bar in the toolbar and no `Model only` tab.
+All four pillars show each model's harness-scored (Agent) results, and Knowledge adds a `+pp` sub-line showing harness uplift over the same model's Model only score (no harness, no tools, no web).
+An info icon in the Knowledge header, and the note under the table, explain that all four pillars run each model with a harness and that the `+pp` line shows harness uplift over model-only.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -22,7 +22,7 @@ The stack filter covers every task that lists a stack, in Build, Act and Securit
 Each count applies the other filters, so a pillar count matches the tasks opened when you select it.
 Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
 Each row shows its pillar, topic, and stack badges. Expand a task to read its instruction and open its README on GitHub.
-The task matrix on `/` shows the same four pillars as the leaderboard and filters by pillar and topic. Its Knowledge rows show Model only scores.
+The task matrix on `/` shows the same four pillars as the leaderboard (Knowledge, Build, Act and Security) and filters by pillar and topic. Its Knowledge rows show Agent scores and mark tasks uplifted over model-only.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
 
@@ -62,7 +62,7 @@ On an older row, ignore checks without a current tag and tags for checks the row
 If no checks count and no entry check failed, the saved trial status gives 100% for a pass and 0% for a fail.
 A task score averages its trial scores. Errors stay visible in the drawer and stay out of the average.
 A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25 ([ADR 0035](../docs/adr/0035-weight-overall-by-pillar-task-count.md)).
-Knowledge counts with its Model only score, so Overall, cost and token totals, and marks cover Agent Build, Act and Security plus Model only Knowledge.
+All four pillars use Agent mode scores in Overall, spend, and marks; Knowledge keeps each model's Model only score alongside for harness uplift and drawer comparison.
 The task count comes from the tasks in view, so every configuration gets the same weights.
 The task matrix tooltip lists the trials behind each task score.
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
@@ -94,14 +94,15 @@ Results includes Security by default. Turn off Include Security to remove those 
 The board saves that choice as `?security=0`.
 Overall and the cost and token totals then cover Build, Act and Knowledge.
 
-The board keeps `agent` and `model-only` as task modes, but `/` has no mode controls. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
-Open a Knowledge score to compare Model only with Agent for that configuration in the drawer.
-The Knowledge drawer shows both scores, scored trials and spend in two summary cards, then lists each question in an aligned Model only | Agent table.
-A question opens its instruction and two trials tables, Model only and Agent, with each mode's score, trial count and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
-The Overall drawer keeps Build, Act and Security task rows unchanged and renders Knowledge in the same aligned Model only | Agent table.
+The board keeps `agent` and `model-only` as internal task modes, while `/` shows `Agent` beside a coming-soon `Agent + Skills` tab and no `Model only` tab. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
+Open a Knowledge score to compare the model's harness score against its Model only baseline in the drawer.
+The Knowledge drawer header shows the harness score, the `Harness uplift` delta with an info icon, and the Model only baseline, followed by outcome filter pills (`All`, `Uplifted`, `Regressed`, `Missed in both`, `Passed in both`).
+Each Knowledge row uses the same native row and heat-chip layout as Build, Act and Security, placing a compact `+N` / `−N` corner delta inside the heat-chip only when the harness changed the task score.
+A question opens its instruction and two trials tables, `With <Harness>` first and `Model only` second, with each run's score, trial count and spend in its table header. A trial opens in its own run, and its switcher stays in that run.
+The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
-Different agents, models, and efforts stay separate.
-Compare ranks 2 to 5 configurations across the same four pillars with quick presets, per-pillar toggles (`?build=0`, `?act=0`, `?security=0`, `?knowledge=0`), a `Shared non-refused tasks` switch (`?shared=1`), and a collapsible task breakdown.
+Different harnesses, models, and efforts stay separate.
+Compare ranks 2 to 5 models across the same four pillars (Knowledge, Build, Act and Security) with inline `+pp` harness uplift on Knowledge tiles, quick presets, per-pillar toggles (`?knowledge=0`, `?build=0`, `?act=0`, `?security=0`), a `Shared non-refused tasks` switch (`?shared=1`), and a collapsible task breakdown.
 Every configuration label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
 A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.

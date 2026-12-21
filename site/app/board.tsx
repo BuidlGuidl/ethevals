@@ -23,29 +23,19 @@ import { SkillsTabs } from "../components/skills-switch";
 import { repo, runGuideUrl } from "../src/repo";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
-import { readVariant, withVariant, type PrototypeVariant } from "../components/prototype-switcher";
 import {
-  agentFirstSubline, formatDelta, harnessName, knowledgeOutcome, modelOnlySubline, upliftDelta, upliftTooltipLines, withAgentKnowledge,
-  type KnowledgeOutcome,
+  chipDeltaBadge, formatDelta, harnessName, knowledgeOutcome, knowledgeSubline, knowledgeTooltipLines, upliftDelta,
 } from "../components/knowledge-uplift";
 
 type Sort = "overall" | Pillar;
-type OutcomeFilter = "all" | "recovered" | "regressed" | "missed" | "solved";
+type OutcomeFilter = "all" | "uplifted" | "regressed" | "missed" | "passed";
 
-const knowledgeTooltips: Record<PrototypeVariant, string[]> = {
-  A: [
-    "All four pillars run in each model’s harness.",
-    "The +pp sub-line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both.",
-  ],
-  B: [
-    "Primary score: model-only (no harness, no tools, no web) — counts in Overall.",
-    "Sub-line: same questions run with the model’s harness.",
-  ],
-  C: [
-    "All four pillars run in each model’s harness.",
-    "The bottom edge bar shows each model’s model-only floor vs harness score. Open any score to compare both.",
-  ],
-};
+const knowledgeHeaderTooltip = [
+  "All four pillars run each model with a harness.",
+  "The +pp line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both.",
+];
+
+const harnessUpliftTooltip = "Score change from running in a harness with web search, tools, and a loop, compared to model only.";
 
 function CopyUrlButton({ url }: { url: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -70,133 +60,65 @@ function CopyUrlButton({ url }: { url: string }) {
   </span></>;
 }
 
-function ComparisonPill({ modelOnly, withHarness, agentPrimary }: {
-  modelOnly: EvalCell | undefined; withHarness: EvalCell | undefined; agentPrimary: boolean;
-}) {
-  const outcome = knowledgeOutcome(modelOnly, withHarness);
-  if (agentPrimary) {
-    const moScore = modelOnly?.score ?? null;
-    if (moScore === null) return <span className="harness-pill" data-outcome="other" title="No model-only trials yet">–</span>;
-    const delta = upliftDelta(moScore, withHarness?.score ?? null);
-    const label = outcome === "recovered" && delta !== null ? `+${delta}pp`
-      : outcome === "regressed" && delta !== null ? `−${Math.abs(delta)}pp`
-      : `= ${percent(moScore)}`;
-    const tip = `Model only (no harness): ${percent(moScore)}`;
-    return <span className="harness-pill" data-outcome={outcome} title={tip}>{label}</span>;
-  }
-  const agScore = withHarness?.score ?? null;
-  if (agScore === null) return <span className="harness-pill" data-outcome="other" title={withHarness ? emptyTrialLabel(withHarness) : "No harness trials yet"}>–</span>;
-  const prefix = outcome === "recovered" || outcome === "regressed" ? "→ " : "= ";
-  const tip = outcome === "recovered" ? "Recovered with harness"
-    : outcome === "regressed" ? "Scored lower with harness"
-    : outcome === "solved" ? "Solved cold and with harness" : "Same score with harness";
-  return <span className="harness-pill" data-outcome={outcome} title={tip}>{prefix}{percent(agScore)}</span>;
-}
-
-function UniformEvalRow({ evaluation, cell, row, onEval, trailing }: {
+function UniformEvalRow({ evaluation, cell, row, onEval, deltaBadge, extraTitle }: {
   evaluation: Eval; cell: EvalCell; row: ReturnType<typeof peers>;
-  onEval: (evaluation: Eval) => void; trailing?: ReactElement | null;
+  onEval: (evaluation: Eval) => void;
+  deltaBadge?: { text: string; tone: "up" | "down" };
+  extraTitle?: string;
 }) {
   const chip = tile(cell.score, row);
   const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
+  const titleParts = [cell.score === null ? emptyTrialLabel(cell) : undefined, extraTitle, rerouteText].filter(Boolean);
   return <button className="eval-list-row" onClick={() => onEval(evaluation)}>
     <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
     <span className="eval-list-result">
       <span className="task-cost"><Spend cost={cell.cost} tokens={cell.tokens} /></span>
       {cell.trials.length > 0 && <TrialDots trials={cell.trials} />}
-      <span className="heat-chip" {...chip} title={cell.score === null ? emptyTrialLabel(cell) : rerouteText}>
-        {rerouteText && <span className="heat-chip-mark" role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
+      <span className={deltaBadge ? "heat-chip heat-chip-has-delta" : "heat-chip"} {...chip} title={titleParts.length ? titleParts.join(" · ") : undefined}>
+        {rerouteText && <span className={deltaBadge ? "heat-chip-mark heat-chip-mark-left" : "heat-chip-mark"} role="img" aria-label={rerouteText}><Split size={10} strokeWidth={2.5} aria-hidden="true" /></span>}
+        {deltaBadge && <span className="heat-chip-delta" data-tone={deltaBadge.tone} aria-hidden="true">{deltaBadge.text}</span>}
         <span>{percent(cell.score)}</span>
         {cell.score !== null && row.top !== null && <small className="heat-best">{chip["data-tone"] === "leader" ? "best" : `best ${row.top}%`}</small>}
       </span>
-      {trailing}
     </span>
   </button>;
 }
 
-// Uniform native task list across Build, Act, Security, Overall, and Knowledge.
-function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, modelOnlyKnowledge, agentKnowledge, variant, outcomeFilter }: {
+// Uniform native task list across Knowledge, Build, Act, Security, and Overall.
+function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, modelOnlyKnowledge, outcomeFilter }: {
   table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar;
   filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void;
-  modelOnlyKnowledge: PillarRow; agentKnowledge: PillarRow;
-  variant: PrototypeVariant; outcomeFilter: OutcomeFilter;
+  modelOnlyKnowledge: PillarRow; outcomeFilter: OutcomeFilter;
 }) {
   const key = agentKey(agent), scope = pillar ? table.pillars[pillar].cells[key] : table.summaries[key];
   const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
-  const harness = harnessName(agent);
-  const agentPrimary = variant !== "B";
-
-  const renderKnowledgeRows = (entries: PillarRow["evals"], isKnowledgePillar: boolean) => {
-    const moById = new Map(modelOnlyKnowledge.evals.map((item) => [item.id, item.cells[key]]));
-    const agById = new Map(agentKnowledge.evals.map((item) => [item.id, item.cells[key]]));
-
-    // Variant C (Knowledge pillar): grouped by uplift outcome (Recovered → Regressed → Missed → Solved cold).
-    if (isKnowledgePillar && variant === "C") {
-      const buckets: { kind: KnowledgeOutcome; label: string; entries: PillarRow["evals"] }[] = [
-        { kind: "recovered", label: `Recovered with ${harness}`, entries: [] },
-        { kind: "regressed", label: `Regressed with ${harness}`, entries: [] },
-        { kind: "missed", label: "Missed in both", entries: [] },
-        { kind: "solved", label: "Solved cold", entries: [] },
-        { kind: "other", label: "Other", entries: [] },
-      ];
-      for (const entry of entries) {
-        const kind = knowledgeOutcome(moById.get(entry.id), agById.get(entry.id));
-        buckets.find((bucket) => bucket.kind === kind)!.entries.push(entry);
-      }
-      return buckets.filter((bucket) => bucket.entries.length > 0).map((bucket) =>
-        <div key={bucket.kind} className="outcome-group" data-outcome={bucket.kind}>
-          <div className="outcome-group-head"><span>{bucket.label}</span><small>{bucket.entries.length}</small></div>
-          {bucket.entries.map((entry) => {
-            const evaluation = evaluations[entry.id], cell = entry.cells[key];
-            const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score));
-            return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval}
-              trailing={<ComparisonPill modelOnly={moById.get(entry.id)} withHarness={agById.get(entry.id)} agentPrimary />} />;
-          })}
-        </div>
-      );
-    }
-
-    // Variant A (Agent-first) & Variant B (Model-only primary) on Knowledge pillar: filterable by outcome.
-    if (isKnowledgePillar) {
-      const filtered = outcomeFilter === "all" ? entries
-        : entries.filter((entry) => knowledgeOutcome(moById.get(entry.id), agById.get(entry.id)) === outcomeFilter);
-      if (!filtered.length) return <p className="muted px-3 py-4 text-xs">No questions in this group.</p>;
-      return filtered.map((entry) => {
-        const evaluation = evaluations[entry.id], cell = entry.cells[key];
-        const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score));
-        return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval}
-          trailing={<ComparisonPill modelOnly={moById.get(entry.id)} withHarness={agById.get(entry.id)} agentPrimary={agentPrimary} />} />;
-      });
-    }
-
-    // Overall drawer: uniform native rows with quiet recovery/regression badge only when harness changed the score.
-    return entries.map((entry) => {
-      const evaluation = evaluations[entry.id], cell = entry.cells[key];
-      const moCell = moById.get(entry.id), agCell = agById.get(entry.id);
-      const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score));
-      const outcome = knowledgeOutcome(moCell, agCell);
-      const trailing = outcome === "recovered" || outcome === "regressed"
-        ? <ComparisonPill modelOnly={moCell} withHarness={agCell} agentPrimary={agentPrimary} /> : null;
-      return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval} trailing={trailing} />;
-    });
-  };
+  const moById = new Map(modelOnlyKnowledge.evals.map((item) => [item.id, item.cells[key]]));
 
   return <div className="eval-list">
     {filter && <p className="flex items-center justify-between text-[11px] text-muted tabular-nums mb-3">
       <span>{shown} of {total} tasks</span><button type="button" className="text-link" onClick={onClear}>Clear filter</button></p>}
     <TrialLegend refused={scope.refused > 0} defensive={scope.defensive > 0} />
-    {groups.map(({ value, entries }) =>
-      <section key={value} className={pillarClass(value)}>
-        {!pillar && <h3>{names[value]}{value === "knowledge" && <small className="pillar-subtag">{agentPrimary ? `with ${harness}` : "model-only"}</small>}</h3>}
-        {value === "knowledge"
-          ? renderKnowledgeRows(entries, pillar === "knowledge")
-          : entries.map((entry) => {
+    {groups.map(({ value, entries }) => {
+      const shownEntries = value === "knowledge" && pillar === "knowledge" && outcomeFilter !== "all"
+        ? entries.filter((entry) => knowledgeOutcome(moById.get(entry.id), entry.cells[key]) === outcomeFilter)
+        : entries;
+      return <section key={value} className={pillarClass(value)}>
+        {!pillar && <h3>{names[value]}</h3>}
+        {shownEntries.length === 0 && value === "knowledge" && pillar === "knowledge" && outcomeFilter !== "all"
+          ? <p className="muted px-3 py-4 text-xs">No questions in this group.</p>
+          : shownEntries.map((entry) => {
             const evaluation = evaluations[entry.id], cell = entry.cells[key];
             const row = peers(table.agents.map((other) => entry.cells[agentKey(other)].score));
-            return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval} />;
+            const moCell = value === "knowledge" ? moById.get(entry.id) : undefined;
+            const deltaBadge = value === "knowledge" ? chipDeltaBadge(moCell, cell) : undefined;
+            const extraTitle = value === "knowledge" && moCell?.score !== null && moCell !== undefined
+              ? knowledgeTooltipLines(moCell.score, cell.score)[0] : undefined;
+            return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval}
+              deltaBadge={deltaBadge} extraTitle={extraTitle} />;
           })}
         {!filter && table.pillars[value].cells[key].state === "empty" && <p className="muted">No tasks yet.</p>}
-      </section>)}
+      </section>;
+    })}
   </div>;
 }
 
@@ -219,51 +141,45 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
   </>;
 }
 
-// Uplift banner + outcome filter chips for Variant A (Agent-first) and Variant B (Model-only primary).
-function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agRow, agentKeyStr, activeFilter, onFilter, agentPrimary }: {
+// Knowledge pillar drawer header: harness score, Harness uplift ⓘ, Model only baseline, and outcome filter pills.
+function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agRow, agentKeyStr, activeFilter, onFilter }: {
   agent: Agent; modelOnly: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
   withHarness: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
   moRow: PillarRow; agRow: PillarRow; agentKeyStr: string;
-  activeFilter: OutcomeFilter; onFilter: (value: OutcomeFilter) => void; agentPrimary: boolean;
+  activeFilter: OutcomeFilter; onFilter: (value: OutcomeFilter) => void;
 }) {
   const delta = upliftDelta(modelOnly?.score ?? null, withHarness?.score ?? null);
   const harness = harnessName(agent);
-  const agById = new Map(agRow.evals.map((item) => [item.id, item.cells[agentKeyStr]]));
-  const counts = { recovered: 0, regressed: 0, missed: 0, solved: 0 };
-  for (const entry of moRow.evals) {
-    const kind = knowledgeOutcome(entry.cells[agentKeyStr], agById.get(entry.id));
+  const moById = new Map(moRow.evals.map((item) => [item.id, item.cells[agentKeyStr]]));
+  const counts = { uplifted: 0, regressed: 0, missed: 0, passed: 0 };
+  for (const entry of agRow.evals) {
+    const kind = knowledgeOutcome(moById.get(entry.id), entry.cells[agentKeyStr]);
     if (kind in counts) counts[kind as keyof typeof counts]++;
   }
   const filters: { id: OutcomeFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: moRow.evals.length },
-    ...(counts.recovered ? [{ id: "recovered" as const, label: "Recovered", count: counts.recovered }] : []),
+    { id: "all", label: "All", count: agRow.evals.length },
+    ...(counts.uplifted ? [{ id: "uplifted" as const, label: "Uplifted", count: counts.uplifted }] : []),
     ...(counts.regressed ? [{ id: "regressed" as const, label: "Regressed", count: counts.regressed }] : []),
     ...(counts.missed ? [{ id: "missed" as const, label: "Missed in both", count: counts.missed }] : []),
-    ...(counts.solved ? [{ id: "solved" as const, label: "Solved cold", count: counts.solved }] : []),
+    ...(counts.passed ? [{ id: "passed" as const, label: "Passed in both", count: counts.passed }] : []),
   ];
-  const left = agentPrimary
-    ? { eyebrow: `With ${harness}`, note: "counts in Overall", cell: withHarness }
-    : { eyebrow: "Model only", note: "counts in Overall", cell: modelOnly };
-  const right = agentPrimary
-    ? { eyebrow: "Model only", note: "no harness, no tools", cell: modelOnly }
-    : { eyebrow: `With ${harness}`, note: "tools & web", cell: withHarness };
   return <div className="uplift-header-stack">
     <div className="uplift-banner" role="group" aria-label="Harness and model-only summary">
       <div className="uplift-side">
-        <span className="eyebrow">{left.eyebrow} <span className="knowledge-chip-note">· {left.note}</span></span>
-        <b>{percent(left.cell?.score ?? null)}</b>
-        <small>{scoredTrials(left.cell?.total ?? 0)} · <Spend cost={left.cell?.cost ?? null} tokens={left.cell?.tokens ?? null} /></small>
+        <span className="eyebrow">With {harness} <span className="knowledge-chip-note">· counts in Overall</span></span>
+        <b>{percent(withHarness?.score ?? null)}</b>
+        <small>{scoredTrials(withHarness?.total ?? 0)} · <Spend cost={withHarness?.cost ?? null} tokens={withHarness?.tokens ?? null} /></small>
       </div>
       <div className="uplift-bridge">
         <span className="uplift-delta-pill" data-tone={delta === null || delta === 0 ? "flat" : delta > 0 ? "up" : "down"}>
           {delta === null ? "–" : delta === 0 ? "0pp" : formatDelta(delta)}
         </span>
-        <small>{harness} uplift</small>
+        <span className="uplift-bridge-label">Harness uplift <InfoHint label="Harness uplift" text={harnessUpliftTooltip} /></span>
       </div>
       <div className="uplift-side uplift-side-end">
-        <span className="eyebrow">{right.eyebrow}</span>
-        <b>{percent(right.cell?.score ?? null)}</b>
-        <small>{scoredTrials(right.cell?.total ?? 0)} · <Spend cost={right.cell?.cost ?? null} tokens={right.cell?.tokens ?? null} /></small>
+        <span className="eyebrow">Model only</span>
+        <b>{percent(modelOnly?.score ?? null)}</b>
+        <small>{scoredTrials(modelOnly?.total ?? 0)} · <Spend cost={modelOnly?.cost ?? null} tokens={modelOnly?.tokens ?? null} /></small>
       </div>
     </div>
     <div className="uplift-filters" role="group" aria-label="Filter Knowledge questions by outcome">
@@ -275,61 +191,30 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agRow, ag
   </div>;
 }
 
-// Variant C header: paired visual reach track.
-function KnowledgeReachHeader({ agent, modelOnly, withHarness }: {
-  agent: Agent; modelOnly: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
-  withHarness: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
-}) {
-  const mo = modelOnly?.score ?? null, ag = withHarness?.score ?? null;
-  const delta = upliftDelta(mo, ag);
-  const harness = harnessName(agent);
-  const b = mo === null ? 0 : Math.round(mo * 100);
-  const t = ag === null ? b : Math.round(ag * 100);
-  const lo = Math.min(b, t), hi = Math.max(b, t);
-  return <div className="reach-summary" role="group" aria-label="Model only baseline and harness reach">
-    <div className="reach-summary-top">
-      <span><span className="eyebrow">With {harness}</span> <b>{percent(ag)}</b>
-        {delta !== null && <em className="uplift-inline-delta" data-tone={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}> ({formatDelta(delta)})</em>}
-      </span>
-      <span><span className="eyebrow">Model only</span> <b>{percent(mo)}</b></span>
-    </div>
-    <div className="reach-track" aria-hidden="true">
-      <span className="reach-track-base" style={{ width: `${lo}%` }} />
-      {hi > lo && <span className={t >= b ? "reach-track-gain" : "reach-track-drop"} style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
-    </div>
-    <div className="reach-summary-meta">
-      <small>{harness}: {scoredTrials(withHarness?.total ?? 0)} · <Spend cost={withHarness?.cost ?? null} tokens={withHarness?.tokens ?? null} /></small>
-      <small>Model only: {scoredTrials(modelOnly?.total ?? 0)} · <Spend cost={modelOnly?.cost ?? null} tokens={modelOnly?.tokens ?? null} /></small>
-    </div>
-  </div>;
-}
-
-// A Knowledge task's trials in both runs, ordered primary-first based on the active variant.
-function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, agentPrimary }: {
+// A Knowledge task's trials in both runs: With <Harness> first, then Model only.
+function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
   evaluation: Eval; agent: Agent; cells: { mode: TrialMode; cell: EvalCell | undefined }[];
-  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void; agentPrimary: boolean;
+  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void;
 }) {
   const harness = harnessName(agent);
   const moCell = cells.find((c) => c.mode === "model-only")?.cell;
   const agCell = cells.find((c) => c.mode === "agent")?.cell;
   const outcome = knowledgeOutcome(moCell, agCell);
   const delta = upliftDelta(moCell?.score ?? null, agCell?.score ?? null);
-  const ordered = agentPrimary ? [...cells].reverse() : cells;
   return <>
     <TaskIntro evaluation={evaluation} />
-    {ordered.map(({ mode, cell }) => {
+    {cells.map(({ mode, cell }) => {
       const isModelOnly = mode === "model-only";
-      const isPrimary = agentPrimary ? !isModelOnly : isModelOnly;
       const heading = isModelOnly ? "Model only" : `With ${harness}`;
       return <section key={mode} className="detail-section mode-section">
         <div className="mode-section-head">
           <div className="mode-section-title">
             <h3>{heading}</h3>
-            {isPrimary
+            {!isModelOnly
               ? <span className="heat-pill" {...tile(cell?.score ?? null, rowPeers)}>{percent(cell?.score ?? null)}</span>
               : <span className="harness-pill" data-outcome={outcome}>{percent(cell?.score ?? null)}</span>}
             {!isModelOnly && delta !== null && delta !== 0 && <span className="uplift-outcome-badge" data-outcome={outcome}>
-              {delta > 0 ? `Recovered ${formatDelta(delta)}` : `Regressed ${formatDelta(delta)}`}
+              {delta > 0 ? `Uplifted ${formatDelta(delta)}` : `Regressed ${formatDelta(delta)}`}
             </span>}
           </div>
           <span className="mode-section-meta">
@@ -344,7 +229,6 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, agentPrimary
 }
 
 function TrialsTable({ trials, notRun, onRun, label = "Trials" }: { trials: Trial[]; notRun: number[]; onRun: (run: number) => void; label?: string }) {
-  // Saved trials and planned trials that never ran, in trial order.
   const rows = [...trials.map((trial) => ({ trial: trial.trial, saved: trial })), ...notRun.map((trial) => ({ trial, saved: undefined }))]
     .sort((a, b) => a.trial - b.trial);
   return rows.length ?
@@ -438,17 +322,13 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   </>;
 }
 
-export function Detail({ selection, data: baseData, onSelect, variant = "A" }: {
-  selection: Selection; data: BoardData; onSelect: (selection: Selection) => void; variant?: PrototypeVariant;
+export function Detail({ selection, data, onSelect }: {
+  selection: Selection; data: BoardData; onSelect: (selection: Selection) => void;
 }) {
   const { evaluation, pillar, agent, mode, fromList, trialMode } = selection;
-  const agentPrimary = variant !== "B";
-  const modelOnlyKnowledge = baseData.tables.agent.pillars.knowledge;
-  const data = agentPrimary && mode === "agent" ? withAgentKnowledge(baseData) : baseData;
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
   const compare = evaluation ? comparesModes(mode, evaluation) : mode === "agent" && pillar === "knowledge";
-  // selectedRow always expects baseData (where tables.agent.pillars.knowledge holds model-only and agentKnowledge holds agent).
-  const cell = evaluation ? selectedRow(baseData, mode, evaluation, trialMode)?.cells[key] : undefined;
+  const cell = evaluation ? selectedRow(data, mode, evaluation, trialMode)?.cells[key] : undefined;
   const trials = cell?.trials ?? [], trial = trials.find((value) => value.trial === selection.run);
   const runLevel = trial !== undefined;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -458,9 +338,9 @@ export function Detail({ selection, data: baseData, onSelect, variant = "A" }: {
   }, [evaluation?.id, runLevel]);
   const scope = pillar ? table.pillars[pillar].cells[key] : summary;
   const taskCells = evaluation && compare
-    ? (["model-only", "agent"] as const).map((value) => ({ mode: value, cell: selectedRow(baseData, mode, evaluation, value)?.cells[key] })) : [];
-  const moKnowledgeCell = modelOnlyKnowledge.cells[key];
-  const agKnowledgeCell = baseData.agentKnowledge.cells[key];
+    ? (["agent", "model-only"] as const).map((value) => ({ mode: value, cell: selectedRow(data, mode, evaluation, value)?.cells[key] })) : [];
+  const moKnowledgeCell = data.modelOnlyKnowledge.cells[key];
+  const agKnowledgeCell = table.pillars.knowledge.cells[key];
   const rolledUp = !evaluation;
   const missing = rolledUp ? scope.missing : 0;
   const rerouted = rolledUp ? reroutedCount(table, key, pillar ?? "overall") : 0;
@@ -474,7 +354,7 @@ export function Detail({ selection, data: baseData, onSelect, variant = "A" }: {
   if (outcomeState.scope !== filterScope) setOutcomeState({ scope: filterScope, outcome: "all" });
   const outcomeFilter = outcomeState.scope === filterScope ? outcomeState.outcome : "all";
 
-  const taskRow = evaluation && compare ? selectedRow(baseData, mode, evaluation, agentPrimary ? "agent" : "model-only") : undefined;
+  const taskRow = evaluation && compare ? selectedRow(data, mode, evaluation, "agent") : undefined;
   const taskPeers = peers(taskRow ? table.agents.map((other) => taskRow.cells[agentKey(other)].score) : []);
   const spent = trial ? { cost: trial.cost, tokens: trial.tokens }
     : evaluation ? { cost: cell?.cost ?? null, tokens: cell?.tokens ?? null } : { cost: scope.cost, tokens: scope.tokens };
@@ -490,12 +370,9 @@ export function Detail({ selection, data: baseData, onSelect, variant = "A" }: {
       {trial && <p>{evaluation!.title}</p>}
       <Configuration agent={headerAgent} cost={spent.cost} tokens={spent.tokens} seconds={trial?.total_seconds} subscription={headerSubscription} showSpend={!(compare && !trial)} />
       {!evaluation && (compare
-        ? variant === "C"
-          ? <KnowledgeReachHeader agent={agent} modelOnly={moKnowledgeCell} withHarness={agKnowledgeCell} />
-          : <KnowledgeUpliftHeader agent={agent} modelOnly={moKnowledgeCell} withHarness={agKnowledgeCell}
-              moRow={modelOnlyKnowledge} agRow={baseData.agentKnowledge} agentKeyStr={key}
-              activeFilter={outcomeFilter} onFilter={(outcome) => setOutcomeState({ scope: filterScope, outcome })}
-              agentPrimary={agentPrimary} />
+        ? <KnowledgeUpliftHeader agent={agent} modelOnly={moKnowledgeCell} withHarness={agKnowledgeCell}
+            moRow={data.modelOnlyKnowledge} agRow={table.pillars.knowledge} agentKeyStr={key}
+            activeFilter={outcomeFilter} onFilter={(outcome) => setOutcomeState({ scope: filterScope, outcome })} />
         : <p className="drawer-score-line"><b>{percent(summary.scores[pillar ?? "overall"])}</b> · {scoredTrials(scope.total)}</p>)}
       {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted}
         active={filter} onToggle={toggleFilter} />}
@@ -506,12 +383,11 @@ export function Detail({ selection, data: baseData, onSelect, variant = "A" }: {
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
     {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} /> :
       evaluation && compare ? <KnowledgeView evaluation={evaluation} agent={agent} cells={taskCells} rowPeers={taskPeers}
-        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} agentPrimary={agentPrimary} /> :
+        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} /> :
       evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
       <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar} filter={filter} onClear={() => toggleFilter(null)}
         onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })}
-        modelOnlyKnowledge={modelOnlyKnowledge} agentKnowledge={baseData.agentKnowledge}
-        variant={variant} outcomeFilter={outcomeFilter} />}
+        modelOnlyKnowledge={data.modelOnlyKnowledge} outcomeFilter={outcomeFilter} />}
   </div></TooltipProvider>;
 }
 
@@ -522,18 +398,14 @@ export default function Board({ data }: { data: BoardData }) {
   return <Results data={data} query={query} />;
 }
 
-// The board shows one flat four-pillar table. Older links that name a mode with ?mode= or ?evals= open it too.
+// The board shows one flat four-pillar table (Knowledge, Build, Act, Security). Older links with ?mode= or ?evals= open it too.
 export function Results({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const variant = readVariant(query);
-  const agentPrimary = variant !== "B";
-  const { data: secData, included } = useSecurityView(base, query);
-  const modelOnlyKnowledge = secData.tables.agent.pillars.knowledge;
-  const data = agentPrimary ? withAgentKnowledge(secData) : secData;
+  const { data, included } = useSecurityView(base, query);
   const boardMode = "agent" as const;
   const [chosenSort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
   const pushed = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
-  const selection = decodeSelection(query, secData);
+  const selection = decodeSelection(query, data);
   useEffect(() => { if (!selection) opener.current?.focus({ preventScroll: true }); }, [selection]);
   const table = data.tables[boardMode];
   const sort = chosenSort.key !== "overall" && !table.visible.includes(chosenSort.key)
@@ -545,8 +417,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
   const shown = new Set(filters.filtered.map((task) => task.id));
   const matrixRows = table.visible.map((pillar) => ({ pillar, entries: table.pillars[pillar].evals
     .filter((entry) => shown.has(entry.id)) }));
-  const moKnowledgeByTask = new Map(modelOnlyKnowledge.evals.map((entry) => [entry.id, entry.cells]));
-  const agKnowledgeByTask = new Map(secData.agentKnowledge.evals.map((entry) => [entry.id, entry.cells]));
+  const moKnowledgeByTask = new Map(data.modelOnlyKnowledge.evals.map((entry) => [entry.id, entry.cells]));
   const select = (value: Selection) => {
     if (!selection) { pushed.current = true; opener.current = document.activeElement as HTMLElement | null; }
     updateQuery({ d: encodeSelection(value) }, !selection);
@@ -565,16 +436,6 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
   const matrixAgents = [...table.agents].sort((a, b) =>
     (table.summaries[agentKey(b)].scores.overall ?? -1) -
     (table.summaries[agentKey(a)].scores.overall ?? -1));
-  const scoringNote = variant === "A"
-    ? `Overall weights each pillar by task count, up to ${pillarTaskCap}. All four pillars run in each model’s harness; Knowledge’s +pp sub-line shows harness uplift over model-only (no harness, no tools, no web).`
-    : variant === "B"
-    ? `Overall weights each pillar by task count, up to ${pillarTaskCap}. Knowledge counts the model-only score (no harness, no tools, no web); each tile’s sub-line shows the same questions with the model’s harness.`
-    : `Overall weights each pillar by task count, up to ${pillarTaskCap}. All four pillars run in each model’s harness; Knowledge’s edge bar compares model-only floor vs harness score.`;
-  const matrixNote = variant === "A"
-    ? "Task scores average trial scores. Knowledge rows show harness scores; a corner dot marks questions recovered over model-only. Click any score to inspect trials."
-    : variant === "B"
-    ? "Task scores average trial scores. Knowledge rows show model-only scores; a corner dot marks questions recovered by the model’s harness. Click any score to inspect trials."
-    : "Task scores average trial scores. Knowledge rows show harness scores; hover or open a cell to compare with model-only. Tile color compares each score to the best on that task.";
 
   return <TooltipProvider delayDuration={200}><main id="main" className="page results-page">
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
@@ -585,7 +446,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-desc hero-run-guide">Run locally on your own models or tasks? <a className="text-link" href={runGuideUrl} target="_blank" rel="noreferrer">Give this guide to your agent ↗</a><CopyUrlButton url={runGuideUrl} /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models know, build, act, and audit on Ethereum.</p></div>
-      <Link className="text-link" href={withVariant(included ? "/compare/" : "/compare/?security=0", variant)}>Compare models →</Link></div>
+      <Link className="text-link" href={included ? "/compare/" : "/compare/?security=0"}>Compare models →</Link></div>
       <div className="toolbar">
         <SkillsTabs />
         {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}
@@ -597,7 +458,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
             {columns.map(([key, name]) => {
               const sorter = <button className="sort-button" onClick={() => setSort({ key, ascending: sort.key === key ? !sort.ascending : false })}>{name}{sort.key === key && (sort.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>;
               return <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? "ascending" : "descending" : "none"}>
-                {key === "knowledge" ? <span className="col-head">{sorter}<InfoHint label="Knowledge" text={knowledgeTooltips[variant]} align={agentPrimary ? "start" : "end"} /></span> : sorter}
+                {key === "knowledge" ? <span className="col-head">{sorter}<InfoHint label="Knowledge" text={knowledgeHeaderTooltip} align="start" /></span> : sorter}
               </th>;
             })}</tr></thead><tbody>{agents.map((agent) => <tr key={agentKey(agent)}><th scope="row" className="row-label"><Configuration agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>
               {columns.map(([key]) => {
@@ -606,14 +467,9 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                 const split = scopeRefusalSplit(table, aKey, key);
                 const ratio = key === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined;
                 const scoreVal = value(agent, key);
-                const moKnow = key === "knowledge" ? modelOnlyKnowledge.cells[aKey]?.score ?? null : null;
-                const agKnow = key === "knowledge" ? secData.agentKnowledge.cells[aKey]?.score ?? null : null;
-                const subline = key === "knowledge"
-                  ? (variant === "A" ? agentFirstSubline(moKnow, agKnow) : variant === "B" ? modelOnlySubline(moKnow, agKnow) : undefined)
-                  : undefined;
-                const reachBar = key === "knowledge" && variant === "C" && moKnow !== null && agKnow !== null
-                  ? { base: moKnow, target: agKnow } : undefined;
-                const extraHint = key === "knowledge" ? upliftTooltipLines(agent, moKnow, agKnow, agentPrimary) : undefined;
+                const moKnow = key === "knowledge" ? data.modelOnlyKnowledge.cells[aKey]?.score ?? null : null;
+                const subline = key === "knowledge" ? knowledgeSubline(moKnow, scoreVal) : undefined;
+                const extraHint = key === "knowledge" ? knowledgeTooltipLines(moKnow, scoreVal) : undefined;
                 return <td key={key}>
                   <Score score={scoreVal}
                     peers={columnPeers[key]} best={key === "overall" ? "Best overall" : `Best in ${names[key]}`}
@@ -622,11 +478,11 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     missing={summary.missing}
                     onOpen={() => select({ agent, mode: boardMode, pillar: key === "overall" ? undefined : key })} refusal={refusalBullets(split, ratio ? summary.total : undefined)} defensive={defensiveBullets(split)} ratio={ratio}
                     reroute={boardRerouteLines(table, aKey, key)}
-                    subline={subline} reachBar={reachBar} extraHint={extraHint} /></td>;
+                    subline={subline} extraHint={extraHint} /></td>;
               })}
             </tr>)}</tbody></table></div></div> :
         <div className="empty"><h3>No trials yet</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
-      <div className="read-note" id="scoring">{scoringNote} {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
+      <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no web). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
     </section>
     <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each model’s score on every task.</p></div>
       <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">How to add a task ↗</a></div>
@@ -652,8 +508,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const aKey = agentKey(agent), cell = entry.cells[aKey];
                 const moCell = pillar === "knowledge" ? moKnowledgeByTask.get(entry.id)?.[aKey] : undefined;
-                const agCell = pillar === "knowledge" ? agKnowledgeByTask.get(entry.id)?.[aKey] : undefined;
-                const outcome = pillar === "knowledge" ? knowledgeOutcome(moCell, agCell) : "other";
+                const outcome = pillar === "knowledge" ? knowledgeOutcome(moCell, cell) : "other";
                 return <td key={aKey} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={table.summaries[aKey].subscription} /></span>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
@@ -662,29 +517,26 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
                     const reroute = taskRerouteLines(cell);
                     const crowded = reroute && [missing > 0, refusal !== undefined, defensive !== undefined].filter(Boolean).length >= 2;
                     const baseHint = crowded ? `${taskHint(cell, row)}\n${sentences(reroute)}` : taskHint(cell, row);
-                    const compareLine = pillar === "knowledge"
-                      ? agentPrimary
-                        ? (moCell?.score !== null && moCell !== undefined ? `\nModel only: ${percent(moCell.score)}${outcome === "recovered" ? " (recovered by harness)" : outcome === "regressed" ? " (lower with harness)" : ""}` : "")
-                        : (agCell?.score !== null && agCell !== undefined ? `\nWith ${harnessName(agent)}: ${percent(agCell.score)}${outcome === "recovered" ? " (recovered)" : outcome === "regressed" ? " (lower)" : ""}` : "")
-                      : "";
+                    const compareLine = pillar === "knowledge" && moCell?.score !== null && moCell !== undefined
+                      ? `\n${knowledgeTooltipLines(moCell.score, cell.score)[0]}` : "";
                     return <div className="score-wrap"><Hint text={`${baseHint}${compareLine}`}><button className="matrix-cell" {...tile(cell.score, row)}
                       aria-label={`${data.evaluations[entry.id].title}, ${agentLabel(agent)}. Task score ${percent(cell.score)}.${cell.missing ? ` ${unscored(cell.missing)}` : ""}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}
                       onClick={() => select({ evaluation: data.evaluations[entry.id], agent, mode: boardMode })}>
                       {percent(cell.score)}
-                      {(variant === "A" || variant === "B") && outcome === "recovered" && <span className="matrix-recovered-dot" aria-hidden="true" />}
+                      {outcome === "uplifted" && <span className="matrix-recovered-dot" aria-hidden="true" />}
                     </button></Hint>
                       <CornerMarks missing={missing} refusal={refusal} defensive={defensive} reroute={crowded ? undefined : reroute} /></div>;
                   })()}</td>;
               })}
             </tr>; })}
-          </Fragment>)}</tbody></table></div><div className="table-note">{matrixNote}</div></div>}
+          </Fragment>)}</tbody></table></div><div className="table-note">Task scores average trial scores. Knowledge rows show harness scores; a corner dot marks tasks uplifted over model-only. Click any score to inspect trials.</div></div>}
     </section>
     <noscript>Enable JavaScript to sort, filter, and open trial details.</noscript>
   </main>
     <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) close(); }}>
       {selection && <SheetContent>
         <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
-        <Detail selection={selection} data={secData} onSelect={select} variant={variant} /></SheetContent>}
+        <Detail selection={selection} data={data} onSelect={select} /></SheetContent>}
     </Sheet>
   </TooltipProvider>;
 }

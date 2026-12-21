@@ -18,7 +18,7 @@ export const comparesModes = (mode: Mode, evaluation: Pick<DisplayEval, "pillar"
 
 // The task row that holds a selected task's trials.
 export function selectedRow(data: BoardData, mode: Mode, evaluation: DisplayEval, trialMode?: TrialMode) {
-  const row = comparesModes(mode, evaluation) && trialMode === "agent" ? data.agentKnowledge : data.tables[mode].pillars[evaluation.pillar];
+  const row = comparesModes(mode, evaluation) && trialMode === "model-only" ? data.modelOnlyKnowledge : data.tables[mode].pillars[evaluation.pillar];
   return row.evals.find((entry) => entry.id === evaluation.id);
 }
 

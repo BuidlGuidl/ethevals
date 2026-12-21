@@ -46,7 +46,7 @@ export function standing(score: number, { top, tied }: Peers, best: string): str
   if (!top) return "No model scored";
   const gap = top - whole(score);
   if (gap === 0) return tied ? "Tied for best" : best;
-  return `\u2212${gap} ${gap === 1 ? "pt" : "pts"} · best ${top}%`;
+  return `\u2212${gap}pp from best (${top}%)`;
 }
 // One sentence per line, so a tooltip never runs ideas together.
 export const formulas = {
@@ -104,23 +104,12 @@ export function UpliftSubline({ text, tone = "flat" }: { text: string; tone?: "u
   return <span className="uplift-subline" data-tone={tone} aria-hidden="true">{text}</span>;
 }
 
-export function ReachBar({ base, target }: { base: number; target: number }) {
-  const b = Math.max(0, Math.min(100, Math.round(base * 100)));
-  const t = Math.max(0, Math.min(100, Math.round(target * 100)));
-  const lo = Math.min(b, t), hi = Math.max(b, t);
-  return <span className="reach-bar" aria-hidden="true">
-    <span className="reach-bar-base" style={{ width: `${lo}%` }} />
-    {hi > lo && <span className={t >= b ? "reach-bar-gain" : "reach-bar-drop"} style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
-  </span>;
-}
-
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, defensive, reroute, ratio, subline, extraHint, reachBar }: {
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, defensive, reroute, ratio, subline, extraHint }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
   refusal?: string[]; defensive?: string[]; reroute?: string[]; ratio?: string;
   subline?: { text: string; tone?: "up" | "down" | "flat" };
   extraHint?: string[];
-  reachBar?: { base: number; target: number };
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
@@ -132,7 +121,6 @@ export function Score({ score, lift, onOpen, label, peers, best, empty = "No tri
       {ratio && <RefusalRatio ratio={ratio} />}
       {subline && <UpliftSubline text={subline.text} tone={subline.tone} />}
       {hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
-      {reachBar && <ReachBar base={reachBar.base} target={reachBar.target} />}
     </button>
   </Hint><CornerMarks missing={note ? missing : 0} refusal={ratio ? undefined : refusal} defensive={defensive} reroute={reroute} /></div>;
 }

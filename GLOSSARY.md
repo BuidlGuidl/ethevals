@@ -1,33 +1,36 @@
 # ETH Evals
 
-ETH Evals measures how well AI agents do Ethereum work, and what bare models know about Ethereum. This file is the shared vocabulary. It follows Harbor's words, and keeps our own only where Harbor has none.
+ETH Evals is a practical benchmark on how models understand and operate on Ethereum. This file is the shared vocabulary. It follows Harbor's words, and keeps our own only where Harbor has none.
 
 ## Who we evaluate
 
 **Model**:
-The language model itself, which only generates text. Evaluated on its own in the Model only mode, or inside a harness as part of an agent.
+The language model itself, which only generates text. Evaluated inside a harness on all four pillars, and on its own in the Model only mode as the Knowledge baseline.
+_Avoid_: configuration
 
 **Harness**:
-The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex CLI, or OpenCode.
+The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex, or OpenCode. Harbor's own config calls a harness an `agent`; ETH Evals translates at the Harbor boundary so harness and agent never collide.
 
 **Agent**:
-A harness driving a model, such as Claude Code on Opus 5.5. An agent is what runs tasks in the Agent mode and acts as a judge.
+A harness driving a model, such as Claude Code on Opus 5.5. An agent runs tasks in the Agent mode and acts as a judge.
+_Avoid_: configuration
 
 **Effort**:
 The reasoning effort a model runs at. It is part of a trial's identity.
 
 **Mode**:
-How ETH Evals runs a task: Agent or Model only. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent mode. Knowledge tasks run in both modes.
+How ETH Evals runs a task internally: Agent or Model only. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent mode. Knowledge tasks run in both modes.
 _Avoid_: internet, vanilla
 
 **Agent mode**:
 A mode where an agent works as it normally would, with a shell, files, the open web, its environment, and the task's sidecars. Its key is `agent`.
 
 **Model only**:
-A mode where a bare model answers the instruction in one plain API call at its effort, with no harness, no tools, and no environment. Its key is `model-only`.
+A mode where a model answers the instruction in one plain API call at its effort, with no harness, no tools, and no web. Its key is `model-only`. Used as the Knowledge baseline to measure harness uplift.
+_Avoid_: bare model, direct API
 
 **Skills**:
-The Agent mode with an Ethereum skills pack installed. It is parked for now.
+The Agent mode with additional Ethereum skills installed. It is parked for now.
 
 **Subscription**:
 A Claude or ChatGPT coding subscription that pays for an agent's model calls in place of an API key.
@@ -155,8 +158,11 @@ Harbor's result for a trial, 1 only when every check passes. The board shows the
 The percentage one trial earns. A refusal, a failed gate check, or a failed entry check makes it 0%. Otherwise it is the checks passed out of all its gate checks and judgment checks, and a defensive trial keeps that credit. An error has no trial score.
 
 **Score**:
-A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, and a pillar score averages its task scores in a pillar. The overall score averages the pillar scores of Build, Act, Security, and Knowledge, each weighted by its number of tasks up to 25. Build, Act, and Security use Agent mode scores. Knowledge uses Model only scores. Errors don't count.
+A trial score, or an average of them. A task score averages a model's trial scores on one task, and a pillar score averages its task scores in a pillar. The overall score averages the pillar scores of Knowledge, Build, Act, and Security, each weighted by its number of tasks up to 25. All four pillars use Agent mode scores; Knowledge also compares against each model's Model only baseline to report harness uplift. Errors don't count.
 _Avoid_: partial score, pass rate
+
+**Harness uplift**:
+The percentage-point change on Knowledge tasks when a model runs in a harness (with web search, tools, and a loop) compared to its Model only score. Positive values show how much the harness lifts the score; negative values show regressions.
 
 **Cost**:
 The API price of a trial's agent model calls, recorded the same way whether a subscription or an API key paid.
@@ -197,7 +203,7 @@ _Avoid_: rerun, resume, attempt
 ## How tasks are grouped
 
 **Pillar**:
-The kind of work a task asks for. The four pillars are Build, Act, Security, and Knowledge. Every task has one.
+The kind of work a task asks for. The four pillars are Knowledge, Build, Act, and Security. Every task has one.
 _Avoid_: category, stage, track
 
 **Question**:
@@ -214,7 +220,7 @@ The agent does something on a chain, and it really happens. The tests check what
 The agent reviews existing code for vulnerabilities. In a smart contract audit, a judge checks the report against known findings.
 
 **Knowledge**:
-What a model knows about Ethereum. Each Knowledge task is a question, and it runs in the Model only and Agent modes. The board shows the Model only score and compares it with the Agent score.
+What a model knows about Ethereum. Each Knowledge task is a question, and it runs in both the Agent and Model only modes. The board shows the Agent score alongside its harness uplift over the Model only baseline.
 _Avoid_: Concepts
 
 **Topic**:

@@ -94,12 +94,12 @@ function CompactRunContainer({ node }: { node: Node }) {
 function RunLayout({ mobile = false }: { mobile?: boolean }) {
   const variant = mobile ? "phone" : "desktop", id = "run-" + variant;
   const nodes: Node[] = [
-    { id: "agent", x: 55, y: 330, width: 280, height: 188, title: "Model + harness", lines: ["Claude Code, Codex or OpenCode"], files: ["instruction", "environment"], note: "+ ethskills guides (coming soon)", icon: Bot, container: true },
+    { id: "agent", x: 55, y: 330, width: 280, height: 188, title: "Model + harness", lines: ["Claude Code, Codex or OpenCode"], files: ["instruction", "environment"], note: "+ additional skills (coming soon)", icon: Bot, container: true },
     { id: "chain", x: 435, y: 330, width: 260, height: 108, title: "Chain", lines: ["a fresh chain or a copy of mainnet"], icon: Box, container: true },
     { id: "verifier", x: 815, y: 330, width: 250, height: 138, title: "Verifier", lines: ["Forge tests", "in the agent's container"], icon: ShieldCheck },
   ];
   const phoneNodes: Node[] = [
-    { ...nodes[0], x: 75, y: 625, width: 185, height: 205, lines: ["Claude Code, Codex ", "or OpenCode"], noteLines: ["+ ethskills guides", "(coming soon)"] },
+    { ...nodes[0], x: 75, y: 625, width: 185, height: 205, lines: ["Claude Code, Codex ", "or OpenCode"], noteLines: ["+ additional skills", "(coming soon)"] },
     { ...nodes[1], x: 75, y: 1085, width: 185, height: 125, lines: ["a fresh chain or a ", "copy of mainnet"] },
     { ...nodes[2], x: 75, y: 1270, width: 185, lines: ["Forge tests", "in the agent's container"] },
   ];

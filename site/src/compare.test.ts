@@ -43,8 +43,8 @@ const text = (html: string) => html.replace(/<[^>]*>/g, "");
 // Build (2): t1 A refuses once & passes once, B passes; t2 A defensive 50%, B errors once & 50% once.
 // Act (1): a1 A refuses, B passes.
 // Security (3): s1 A refuses & B passes; s2 A only errors & B passes; s3 A 50% & B passes.
-// Knowledge (2): Model only rows count (A passes k1 & fails k2; B passes both); A's passing Agent k2 row stays out of Knowledge.
-const A = config("model-a"), B = config("model-b"), bareA = config("model-a", null), bareB = config("model-b", null);
+// Knowledge (2): Agent rows count (A passes k1 & fails k2; B passes both); A's passing Model only k2 row stays out of Knowledge spend/score.
+const A = config("model-a"), B = config("model-b"), bareA = config("model-a", null);
 const t1 = task("t1", "build"), t2 = task("t2", "build"), a1 = task("a1", "act");
 const s1 = task("s1", "security"), s2 = task("s2", "security"), s3 = task("s3", "security");
 const k1 = task("k1", "knowledge"), k2 = task("k2", "knowledge");
@@ -53,8 +53,8 @@ const board = buildBoard([t1, t2, a1, s1, s2, s3, k1, k2], [
   row(s1, A, "refused", 16), row(s2, A, "error", 32), row(s3, A, "half", 64),
   row(t1, B, "full", 128), row(t2, B, "error", 256), row(t2, B, "half", 512, { trial: 2 }), row(a1, B, "full", 1024),
   row(s1, B, "full", 2048), row(s2, B, "full", 4096), row(s3, B, "full", 8192),
-  row(k1, bareA, "full", 16384), row(k2, bareA, "zero", 32768), row(k2, A, "full", 999999),
-  row(k1, bareB, "full", 65536), row(k2, bareB, "full", 131072),
+  row(k1, A, "full", 16384), row(k2, A, "zero", 32768), row(k2, bareA, "full", 999999),
+  row(k1, B, "full", 65536), row(k2, B, "full", 131072),
 ]);
 const table = board.tables.agent;
 const all = availablePillars(table);
@@ -81,7 +81,7 @@ test("Overall caps each pillar's task-count weight at 25 (ADR 0035)", () => {
   const knowledgeTasks = Array.from({ length: 30 }, (_, index) => task(`k${index}`, "knowledge"));
   const buildTasks = Array.from({ length: 5 }, (_, index) => task(`b${index}`, "build"));
   const rows = [
-    ...knowledgeTasks.flatMap((entry) => [row(entry, bareA, "full"), row(entry, bareB, "zero")]),
+    ...knowledgeTasks.flatMap((entry) => [row(entry, A, "full"), row(entry, B, "zero")]),
     ...buildTasks.flatMap((entry) => [row(entry, A, "half", 1, { checks: { finding_a: fail, finding_b: fail } }), row(entry, B, "full")]),
   ];
   const capped = buildBoard([...knowledgeTasks, ...buildTasks], rows);
@@ -106,7 +106,7 @@ test("shared non-refused tasks score survivors only, weight by kept tasks, drop 
   assert.deepEqual([a.overall.split, a.security?.refused], [{ provider: 0, model: 0, defensive: 1 }, 0]);
   assert.deepEqual([shared, ranked, tasks], [true, [agentKey(B), agentKey(A)], 5]);
   assert.deepEqual(coverage.map(({ pillar, pool, kept }) => [pillar, pool.length, kept]),
-    [["build", 2, ["t1", "t2"]], ["act", 1, []], ["security", 3, ["s3"]], ["knowledge", 2, ["k1", "k2"]]]);
+    [["knowledge", 2, ["k1", "k2"]], ["build", 2, ["t1", "t2"]], ["act", 1, []], ["security", 3, ["s3"]]]);
 });
 
 test("an excluded task says whether a model refused it or has no scored trial", () => {
@@ -221,9 +221,9 @@ test("tasks that do not apply to the table are excluded from availablePillars an
 });
 
 test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakdown, and opens legacy mode links cleanly", () => {
-  const off = render(board, "variant=B"), on = render(board, "variant=B&shared=1");
+  const off = render(board), on = render(board, "shared=1");
   assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
-  assert.ok(off.includes('aria-label="Knowledge: Graded model-only — no harness, no tools, no web."'));
+  assert.ok(off.includes('aria-label="Knowledge: All four pillars run each model with a harness. The +pp line shows harness uplift over model-only (no harness, no tools, no web)."'));
   assert.match(text(off), /Overall weights each pillar by task count, up to 25\./);
   assert.match(text(on), /5 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
   assert.match(on, /<th scope="row">Act<small>0 of 1 shared task<\/small><\/th>/);
@@ -232,14 +232,14 @@ test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakd
     const breakdown = html.split('class="compare-breakdown"')[1]?.split("</details>")[0] ?? "";
     assert.match(text(breakdown), /^>Shared vs excluded tasks 5 of 8 shared/);
     assert.deepEqual([...breakdown.matchAll(/<p><span>([^<]+)<\/span><span[^>]*>(.*?)<\/span><\/p>/g)].map((match) => [match[1], text(match[2])]), [
+      ["Task k1", "Shared"], ["Task k2", "Shared"],
       ["Task t1", "Shared"], ["Task t2", "Shared"],
       ["Task a1", "Refused by model-a"],
       ["Task s1", "Refused by model-a"], ["Task s2", "Not scored for model-a"], ["Task s3", "Shared"],
-      ["Task k1", "Shared"], ["Task k2", "Shared"],
     ]);
   }
   // Legacy mode links land on the same unified four-pillar Compare page.
-  for (const legacy of ["variant=B&mode=vanilla", "variant=B&mode=model-only", "variant=B&mode=internet"]) {
+  for (const legacy of ["mode=vanilla", "mode=model-only", "mode=internet"]) {
     assert.equal(render(board, legacy), off);
   }
 });

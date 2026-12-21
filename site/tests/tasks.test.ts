@@ -43,10 +43,10 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
   assert.doesNotMatch(html, /aria-label="Filter by mode"/);
   assert.deepEqual(buttons(html, "Filter by pillar"), [
     { text: "Total tasks5", pressed: true, disabled: false },
+    { text: "Knowledge2", pressed: false, disabled: false },
     { text: "Build2", pressed: false, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
     { text: "Security0", pressed: false, disabled: false },
-    { text: "Knowledge2", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by topic"), [
     { text: "Lending 2", pressed: false, disabled: false },
@@ -57,10 +57,10 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
   assert.ok(!html.includes("Clear filters"));
   const rows = [...html.matchAll(/<details class="task-row">(.*?)<\/details>/gs)].map((match) => match[1]);
   assert.deepEqual(rows.map((row) => row.match(/class="task-title">([^<]+)/)?.[1]),
-    ["Alpha token", "Zebra vault", "Supply tokens", "Fees", "Units"]);
+    ["Fees", "Units", "Alpha token", "Zebra vault", "Supply tokens"]);
   assert.deepEqual(rows.map((row) => [...row.matchAll(/class="badge[^"]*">([^<]+)/g)].map((match) => match[1])),
-    [["Build", "Tokens", "Frontend"], ["Build", "Lending", "Contracts"], ["Act", "Lending"],
-      ["Knowledge", "Solidity &amp; EVM"], ["Knowledge", "Solidity &amp; EVM"]]);
+    [["Knowledge", "Solidity &amp; EVM"], ["Knowledge", "Solidity &amp; EVM"],
+      ["Build", "Tokens", "Frontend"], ["Build", "Lending", "Contracts"], ["Act", "Lending"]]);
   // Knowledge badges reuse the stylesheet's Concepts color.
   assert.match(html, /<span class="badge pillar-concepts">Knowledge<\/span>/);
   for (const instruction of ["Explain fees.", "Name a unit.", "Build a token.", "Build a vault.", "Supply tokens. Keep the receipt."]) {
@@ -73,7 +73,7 @@ test("the Tasks page renders catalog counts, titles, badges, instructions, and R
 
 test("the Tasks page renders zero counts and an empty state from an empty catalog", () => {
   const html = renderToStaticMarkup(createElement(Tasks, { tasks: [] }));
-  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Build0", "Act0", "Security0", "Knowledge0"]);
+  assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text), ["Total tasks0", "Knowledge0", "Build0", "Act0", "Security0"]);
   assert.ok(html.includes("No tasks yet."));
 });
 
@@ -98,10 +98,10 @@ test("a shared pillar and topic URL renders matching tasks and counts for each f
   assert.deepEqual(titles(html), ["Zebra vault"]);
   assert.deepEqual(buttons(html, "Filter by pillar"), [
     { text: "Total tasks2", pressed: false, disabled: false },
+    { text: "Knowledge0", pressed: false, disabled: false },
     { text: "Build1", pressed: true, disabled: false },
     { text: "Act1", pressed: false, disabled: false },
     { text: "Security0", pressed: false, disabled: false },
-    { text: "Knowledge0", pressed: false, disabled: false },
   ]);
   assert.deepEqual(buttons(html, "Filter by topic"), [
     { text: "Lending 1", pressed: true, disabled: false },
@@ -122,7 +122,7 @@ test("a pillar URL keeps every topic visible and disables a topic without matchi
     { text: "Solidity &amp; EVM 0", pressed: false, disabled: true },
   ]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => [button.text, button.pressed]),
-    [["Total tasks5", false], ["Build2", false], ["Act1", true], ["Security0", false], ["Knowledge2", false]]);
+    [["Total tasks5", false], ["Knowledge2", false], ["Build2", false], ["Act1", true], ["Security0", false]]);
 });
 
 test("a topic URL counts its tasks in each pillar", (t) => {
@@ -130,7 +130,7 @@ test("a topic URL counts its tasks in each pillar", (t) => {
     query: new URLSearchParams("topic=lending") }));
   assert.deepEqual(titles(html), ["Zebra vault", "Supply tokens"]);
   assert.deepEqual(buttons(html, "Filter by pillar").map((button) => button.text),
-    ["Total tasks2", "Build1", "Act1", "Security0", "Knowledge0"]);
+    ["Total tasks2", "Knowledge0", "Build1", "Act1", "Security0"]);
   assert.deepEqual(buttons(html, "Filter by topic").map((button) => [button.text, button.pressed]),
     [["Lending 2", true], ["Tokens 1", false], ["Solidity &amp; EVM 2", false]]);
 });
@@ -146,7 +146,7 @@ test("older concepts and questions pillar URLs open the Knowledge pillar", (t) =
 test("unknown URL filters leave the full catalog visible", (t) => {
   const html = renderToStaticMarkup(createElement(TaskList, { tasks: taskCatalog(t).evals,
     query: new URLSearchParams("pillar=other&topic=Unknown") }));
-  assert.deepEqual(titles(html), ["Alpha token", "Zebra vault", "Supply tokens", "Fees", "Units"]);
+  assert.deepEqual(titles(html), ["Fees", "Units", "Alpha token", "Zebra vault", "Supply tokens"]);
   assert.equal(buttons(html, "Filter by pillar")[0].pressed, true);
   assert.ok(!html.includes("Clear filters"));
 });
@@ -179,7 +179,7 @@ test("stack filters cover every Agent pillar, and each filter counts with the ot
   const contracts = render("stack=contracts");
   assert.deepEqual(titles(contracts), ["Zebra vault", "Audit vault"]);
   assert.deepEqual(buttons(contracts, "Filter by pillar").map((button) => button.text),
-    ["Total tasks2", "Build1", "Act0", "Security1", "Knowledge0"]);
+    ["Total tasks2", "Knowledge0", "Build1", "Act0", "Security1"]);
   assert.deepEqual(buttons(contracts, "Filter by stack"), [
     { text: "Contracts 2", pressed: true, disabled: false },
     { text: "Frontend 1", pressed: false, disabled: false },

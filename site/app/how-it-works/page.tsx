@@ -6,10 +6,10 @@ import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
 const scope = {
+  knowledge: "Questions about Ethereum. Each model runs with its harness and in a model-only baseline (no harness, no tools, no web) so the board shows both the score and harness uplift.",
   build: "The model writes contracts, frontends, or backends in a real environment. Automated tests or a judge run what it built.",
   act: "The model transacts on a live or forked Ethereum chain. Tests verify what actually changed onchain.",
   security: "The model audits real smart contract codebases and writes a report. A judge checks which known vulnerabilities it found and explained.",
-  knowledge: "Questions about Ethereum, graded model-only — no harness, no tools, no web. We also run the same questions through each model’s harness to measure uplift.",
 };
 const evalFiles = [
   ["├──", "task.toml", "settings, description, pillar, topic, and stack"],
@@ -27,19 +27,19 @@ export default function Page() {
   return <main id="main" className="page how-page">
     <header className="how-hero">
       <h1>How ETH Evals tests models on Ethereum</h1>
-      <p className="lead">A practical benchmark on how models understand and operate on Ethereum. Each pillar tests a model the way that kind of work makes sense to test — and every task, check, and trajectory is open to inspect.</p>
+      <p className="lead">A practical benchmark on how models understand and operate on Ethereum. Every pillar runs each model with a harness, and every task, check, and trajectory is open to inspect.</p>
     </header>
     <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2>
-      <p>Testing what a model knows while letting it search the web makes no sense. Testing whether it can ship contracts without a compiler or shell makes no sense either. Every task sits in one pillar, run the way real Ethereum work actually happens.</p></div>
+      <p>Every task sits in one of four pillars. All four run each model inside a real coding harness, and Knowledge also runs model-only to measure how much the harness lifts the score.</p></div>
       <ol className="pillars-grid">{pillars.map((pillar) => <li key={pillar}><h3>{names[pillar]}</h3><p>{scope[pillar]}</p></li>)}</ol>
       <div className="how-modes"><h3>How we run models</h3>
         <div className="modes-grid">
-          <article><p className="eyebrow">Hands-on harness · Build, Act, Security</p><h3>Can the model do the work?</h3>
-            <p>Each model runs in the coding harness a builder is most likely to use it with — Claude Code, Codex, or OpenCode — at real-user defaults, fixing only headless integration bugs. Every row discloses its harness and effort, and multiple harnesses for the same model can sit side by side.</p></article>
-          <article className="model-only"><p className="eyebrow">Model only + uplift · Knowledge</p><h3>What does the model know cold?</h3>
-            <p>Knowledge grades the model alone — no harness, no tools, no web — and that cold score counts in Knowledge and Overall. We also run the exact same questions through the model’s harness to show how much tools and web search help it recover.</p></article>
-          <article><p className="eyebrow">Skills · Coming soon</p><h3>Does curated context fix the gaps?</h3>
-            <p>The same model and harness, plus a pack of <a href="https://ethskills.com">ethskills</a> Ethereum guides. Comparing the two isolates the lift from domain context.</p></article>
+          <article className="model-only"><p className="eyebrow">Model only · Knowledge baseline</p><h3>What does the model know alone?</h3>
+            <p>Each Knowledge question also runs in one direct call with no harness, no tools, and no web. Comparing that baseline against the harness score gives each model&apos;s harness uplift.</p></article>
+          <article><p className="eyebrow">Agent · All four pillars</p><h3>How well does the model work with a harness?</h3>
+            <p>Each model runs in the coding harness a builder is most likely to use it with (such as Claude Code, Codex, or OpenCode) at real-user defaults, fixing only headless integration bugs. Every row discloses its harness and effort, and multiple harnesses for the same model can sit side by side.</p></article>
+          <article><p className="eyebrow">Agent + Skills · Coming soon</p><h3>Do additional Ethereum skills help?</h3>
+            <p>The same models and harnesses, plus additional Ethereum skills. Comparing the two isolates the lift from curated skills.</p></article>
         </div>
       </div>
     </section>
@@ -72,7 +72,7 @@ export default function Page() {
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
     <section id="hw-add" className="how-add">
-      <div><p>Want to test your own models or tasks locally? Or add a new Ethereum task to the benchmark?</p></div>
+      <div><p>Want to test your own models or tasks locally, or add a new Ethereum task to the benchmark?</p></div>
       <div className="how-add-actions">
         <a className="button" href={runGuideUrl} target="_blank" rel="noreferrer">Run locally on your own models &amp; tasks ↗</a>
         <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">Add a task →</a>

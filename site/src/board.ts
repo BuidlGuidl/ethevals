@@ -7,8 +7,8 @@ export type { Row } from "./rows";
 // each configuration's Model only score (ADR 0053).
 export const agentPillars = ["build", "act", "security"] as const;
 export type AgentPillar = (typeof agentPillars)[number];
-// Every task has one of these pillars. Knowledge holds the questions, which run in Model only and Agent.
-export const pillars = ["build", "act", "security", "knowledge"] as const;
+// Every task has one of these pillars. Knowledge sits first and runs in both Agent and Model only modes.
+export const pillars = ["knowledge", "build", "act", "security"] as const;
 export type Pillar = (typeof pillars)[number];
 export const modes = ["agent", "skills", "model-only"] as const;
 export type Mode = (typeof modes)[number];
@@ -103,11 +103,10 @@ export interface ConfigurationSummary extends Omit<Counts, "score"> {
 export interface BoardData {
   demo: boolean;
   evaluations: Record<string, DisplayEval>;
-  // tables.agent shows all four pillars. Its Knowledge cells hold the Model only score of the same model and effort,
-  // so Overall, spend and marks count Knowledge the way the board shows it.
+  // tables.agent shows all four pillars scored in each model's harness (Knowledge first).
   tables: Record<Mode, Table>;
-  // Each Agent configuration's own Knowledge cells, for the drawer that compares them with Model only.
-  agentKnowledge: PillarRow;
+  // Each row's Model only Knowledge baseline (keyed by model and effort), used for harness uplift and drawers.
+  modelOnlyKnowledge: PillarRow;
   lifts: Record<string, Record<Pillar | "overall", number | null>>;
   counts: { evals: number; agents: number; runs: number };
 }
@@ -277,11 +276,10 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     }
     tables[mode] = table;
   }
-  // The Agent table's Knowledge cells move aside for the drawer. In their place each configuration reuses the
-  // Model only cell already built for its model and effort, the score the board shows for Knowledge.
-  const agentKnowledge = tables.agent.pillars.knowledge;
+  // Each Agent row keeps its own harness-scored Knowledge cells in tables.agent.pillars.knowledge,
+  // while its Model only Knowledge baseline (keyed by model and effort) sits alongside for harness uplift and drawers.
   const bareKnowledge = new Map(tables["model-only"].pillars.knowledge.evals.map((entry) => [entry.id, entry.cells]));
-  const knowledge = evaluations.filter((evaluation) => evaluation.pillar === "knowledge").map((evaluation) => {
+  const modelOnlyRows = evaluations.filter((evaluation) => evaluation.pillar === "knowledge").map((evaluation) => {
     const bareCells = bareKnowledge.get(evaluation.id);
     return {
       id: evaluation.id,
@@ -291,9 +289,9 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
       })),
     };
   });
-  tables.agent = { ...tables.agent, pillars: { ...tables.agent.pillars, knowledge: pillarRow(knowledge, tables.agent.agents) } };
+  const modelOnlyKnowledge = pillarRow(modelOnlyRows, tables.agent.agents);
   return summarize({
-    demo, tables, agentKnowledge, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
+    demo, tables, modelOnlyKnowledge, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
     evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
       id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer,
       topic: evaluation.topic, stack: evaluation.stack ?? null,

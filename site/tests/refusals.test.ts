@@ -136,14 +136,14 @@ test("the Legend shows on Results when any visible score has a mark, and on Comp
   const clean = buildBoard([a, b], [row(a, careful), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(!hasLegend(results(clean)));
   assert.ok(!hasLegend(compare(clean)));
-  // A refusal only on a Model only Knowledge trial still surfaces the Legend on the unified board.
+  // A refusal only on an Agent Knowledge trial still surfaces the Legend on the unified board.
   const knowledge: Eval = { ...task("k"), pillar: "knowledge", answer: true, modes: ["model-only", "agent"], checks: undefined };
   const knowledgeRefused = buildBoard([a, knowledge], [
     row(a, careful),
-    row(knowledge, { ...careful, agent: null }, { mode: "model-only", status: "failed", checks: { answer: { passed: false, reason: "Refused." } },
+    row(knowledge, careful, { status: "failed", checks: { answer: { passed: false, reason: "Refused." } },
       refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
   ]);
-  assert.ok(hasLegend(results(knowledgeRefused, "variant=B")));
+  assert.ok(hasLegend(results(knowledgeRefused)));
   const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(hasLegend(results(rerouted)));
   assert.ok(hasLegend(compare(rerouted)));
@@ -173,8 +173,8 @@ test("drawer filters keep the tasks with a matching mark and count them against 
     const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
     return { groups: groups.map(({ value, entries }) => [value, entries.map((entry) => entry.id)]), shown, total };
   };
-  assert.deepEqual(list(undefined, null), { groups: [["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
-    ["security", ["defensive", "filtered"]], ["knowledge", []]], shown: 6, total: 6 });
+  assert.deepEqual(list(undefined, null), { groups: [["knowledge", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
+    ["security", ["defensive", "filtered"]]], shown: 6, total: 6 });
   assert.deepEqual(list(undefined, "refusal"), { groups: [["build", ["refused"]], ["security", ["filtered"]]], shown: 2, total: 6 });
   assert.deepEqual(list(undefined, "defensive"), { groups: [["security", ["defensive"]]], shown: 1, total: 6 });
   assert.deepEqual(list(undefined, "reroute"), { groups: [["build", ["rerouted"]]], shown: 1, total: 6 });
