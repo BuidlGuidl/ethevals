@@ -56,7 +56,7 @@ class FileCredential(Declaration):
 
 
 class AgentSettings(Declaration):
-    """One agent: a harness driving a model. A Model only entry names no harness, only the one-call runner's import_path."""
+    """One agent: a harness driving a model. A Model only entry names no harness, only the one-call agent's import_path."""
     harness: str | None = None
     # Load a different class while results keep `harness`, e.g. Harbor's OpenCode with an ETH Evals fix.
     import_path: str | None = None
@@ -76,6 +76,8 @@ class AgentSettings(Declaration):
             raise ValueError("An entry in the agent or skills mode must name its harness")
         if self.harness is None and self.import_path is None:
             raise ValueError("A Model only entry must set import_path")
+        if self.harness is None and self.paid_by == "plan":
+            raise ValueError("A subscription-paid entry must name its harness")
         return self
 
     @model_validator(mode="after")

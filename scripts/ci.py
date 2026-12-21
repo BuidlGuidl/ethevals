@@ -21,6 +21,7 @@ from ethevals.hf import DEFAULT_REPO, write_hf
 from ethevals.images.tag import BUILD_INPUTS, image_tag
 from ethevals.publish import publish_logs
 from ethevals.secret_check import RECEIPT, check_output, require_checked, secret_values, stage_artifact
+from ethevals.task_hashes import current_names
 from ethevals.trial_rows import SCHEMA_VERSION, fold_rows, previous_rows, read_rows, write_rows, recover_rows, trial_identity
 
 BASE_BRANCH = "main"
@@ -420,7 +421,7 @@ def collect_refusal_notes(output):
             try:
                 if receipt.is_file() and json.loads(receipt.read_text()).get("withheld"):
                     continue
-                meta = json.loads(board_path.read_text())
+                meta = current_names(json.loads(board_path.read_text()))
             except (ValueError, OSError):
                 continue
             for refusal_path in sorted(job_dir.glob("*/refusal.json")):

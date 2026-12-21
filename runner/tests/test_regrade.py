@@ -217,13 +217,16 @@ def test_only_confirmed_missing_saved_work_plans_a_paid_rerun(tmp_path, monkeypa
         assert item["defer_reason"].startswith("Saved work fetch deferred:")
 
 
-# Older CI artifacts name the modes internet and vanilla; saved rows now say agent and model-only.
+# Older CI artifacts name the modes internet and vanilla, and the harness agent; saved rows now say agent, model-only,
+# and harness.
 @pytest.mark.parametrize("saved_mode,mode", [("agent", "agent"), ("internet", "agent"), ("vanilla", "model-only")])
 def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path, saved_mode, mode):
     from ethevals.saved_work import ci_trial
     saved = {"task_id": "build/contract", "task_hash": "digest", "harness": "nop", "model": "local/model",
              "effort": None, "mode": saved_mode, "trial": 1, "retry": 0,
              "verifier_url": "https://github.com/owner/repo/releases/download/results-42/verifier-abc.tar.gz"}
+    if saved_mode != "agent":
+        saved = {**{key: value for key, value in saved.items() if key != "harness"}, "agent": "nop"}
     root = tmp_path / "ci-42"
     for attempt, batches in [(1, [{"missing": []}, {"missing": [saved]}]), (2, [{"missing": [saved]}])]:
         plan_dir = root / f"plan/trial-plan-42-{attempt}"
@@ -235,7 +238,8 @@ def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path, saved
     (job / "board.json").write_text(json.dumps(saved))
     (job / "trial/result.json").write_text(json.dumps({"id": "saved", "finished_at": "2026-11-10T10:00:00Z"}))
     (job / "trial/artifacts/manifest.json").write_text("[]")
-    assert ci_trial({**saved, "task_id": "contract", "mode": mode}, tmp_path) == job / "trial"
+    row = {**{key: value for key, value in saved.items() if key != "agent"}, "task_id": "contract", "mode": mode, "harness": "nop"}
+    assert ci_trial(row, tmp_path) == job / "trial"
 
 
 @pytest.mark.parametrize("row,current,recovery,expected", [

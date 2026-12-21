@@ -15,10 +15,10 @@ from harbor.publisher.packager import Packager
 from pydantic import ValidationError
 
 from .files import write_whole
-from .job_config import JobSettings, check_credentials, check_judge_key, load_job
+from .job_config import AgentSettings, JobSettings, ModelSettings, check_credentials, check_judge_key, load_job
 from .harbor_tasks import TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
-from .task_hashes import task_hashes
+from .task_hashes import current_names, task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
 from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
@@ -68,9 +68,19 @@ def write_catalog(paths: list[Path], output: Path) -> None:
 REDO_KEYS = ("task_id", "harness", "model", "effort", "mode", "trial")
 
 
+def harbor_agent(agent: AgentSettings, model: ModelSettings) -> AgentConfig:
+    """Harbor's config for an agent entry, with its merged model kwargs, agent kwargs, version, and env.
+    Harbor calls the harness an agent; this is where the runner translates (ADR 0056).
+    Harbor prefers a known name over import_path, so pass only one."""
+    return AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path,
+                       model_name=model.name, kwargs={**model.kwargs, **agent.kwargs, "version": agent.version}, env=agent.env)
+
+
 def read_redo(path: Path) -> list[dict]:
     """Read the redo list: saved trials to run once more, each named by its row's completed_at."""
     entries = json.loads(path.read_text()) if path.is_file() else []
+    if isinstance(entries, list):
+        entries = [current_names(entry) if isinstance(entry, dict) else entry for entry in entries]
     keys = {*REDO_KEYS, "completed_at", "reason"}
     if not isinstance(entries, list) or any(
             not isinstance(entry, dict) or set(entry) != keys
@@ -387,10 +397,7 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         agent = config.agents[item["agent_key"]]
         model = config.models[agent.model]
         check_credentials(agent, item["agent_key"])
-        kwargs = {**model.kwargs, **agent.kwargs, "version": agent.version}
-        # Harbor calls the harness an agent. It prefers a known name over import_path, so pass only one.
-        harbor = AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path,
-                             model_name=model.name, kwargs=kwargs, env=agent.env)
+        harbor = harbor_agent(agent, model)
         options = AgentFactory.get_agent_class_from_config(harbor).options_model
         fields = options.model_fields if options is not None else {}
         if model.effort is not None:
