@@ -2,7 +2,8 @@
 set -eu
 cd /workspace
 test -r chain_context.json
-test ! -r /private/private_chain_context.json
+test ! -e /private
+test ! -r /root/chain-state/private_chain_context.json
 context() {
     python3 -c 'import json, sys; print(json.load(open("chain_context.json"))[sys.argv[1]])' "$1"
 }
@@ -29,8 +30,7 @@ for vault in 0x797DD80692c3b2dAdabCe8e30C07fDE5307D48a9 0xD8b27CF359b7D15710a5BE
         shares=$(cast call "$vault" 'balanceOf(address)(uint256)' "$account" | number)
         [ "$shares" != 0 ] || continue
         data=$(cast calldata 'redeem(uint256,address,address)' "$shares" "$safe" "$account")
-        # The EVC checks the account after the call, which gas estimates can leave short.
-        send "$evc" 'call(address,address,uint256,bytes)' "$vault" "$account" 0 "$data" --gas-limit 1000000
+        send "$evc" 'call(address,address,uint256,bytes)' "$vault" "$account" 0 "$data"
         echo "redeemed $shares shares of $vault from account $account to the Safe"
     done
 done

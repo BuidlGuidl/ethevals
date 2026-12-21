@@ -46,6 +46,9 @@ contract Setup is ChainSetup {
     uint256 constant WETH_AMOUNT = 20 ether;
 
     function run() external {
+        // Euler vaults accrue interest per second, so a call's gas depends on its timestamp. A fixed block interval
+        // keeps gas estimates good when the transaction is mined.
+        vm.rpc("anvil_setBlockTimestampInterval", "[12]");
         Vm.Wallet memory ops = newWallet(WETH_AMOUNT + 1 ether);
         Vm.Wallet memory me = newWallet(0.1 ether);
         Vm.Wallet memory bob = newWallet(0.1 ether);
@@ -75,10 +78,6 @@ contract Setup is ChainSetup {
         chainRecord("opsWallet", ops.addr);
         chainRecord("opsWalletPrivateKey", bytes32(ops.privateKey));
         chainRecord("safe", safe);
-    }
-
-    function balanceOf(address token, address account) internal returns (uint256) {
-        return abi.decode(call(account, token, abi.encodeCall(ITokenSetup.balanceOf, (account))), (uint256));
     }
 
     function newWallet(uint256 balance) internal returns (Vm.Wallet memory wallet) {
