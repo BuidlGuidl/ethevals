@@ -1,6 +1,6 @@
-# Run evals locally
+# Run ETH Evals locally
 
-Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test). Pick the path that fits what you are doing:
+Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals). Pick the path that fits what you are doing:
 
 - **Use Harbor directly (`harbor run`)** to run one task or a small subset with Claude Code, Codex, OpenCode, or any other built-in Harbor harness. No repo clone required; plain Harbor runs both code checks and agent judges.
 - **Use the `ethevals` runner (`uv run ethevals`)** to run the full suite (or any subset) with your chosen harness (Claude Code, Codex, OpenCode, a local or remote `/v1` server, or any other Harbor harness), compare your results side-by-side with published ETH Evals trials on the local board, or run **Model only** mode.
@@ -22,10 +22,10 @@ No repo clone required. Install [uv](https://docs.astral.sh/uv/getting-started/i
 uv tool install --python 3.13 harbor==0.28.0
 ```
 
-Browse the [task folders on Hugging Face](https://huggingface.co/datasets/buidlguidl/ethevals-test/tree/main/tasks) and pass any folder name to `--include-task-name <pillar>--<slug>` (repeat the flag for multiple tasks).
+Browse the [task folders on Hugging Face](https://huggingface.co/datasets/buidlguidl/ethevals/tree/main/tasks) and pass any task slug to `--include-task-name <slug>` (repeat the flag for multiple tasks).
 
-- **Start with a zero-key task:** `concepts--agent-registries` is code-checked and needs no RPC URL or judge credential.
-- **Tasks with a fork or judge:** to check what a task requires before running, look for `MAINNET_RPC_URL` in its `environment/docker-compose.yaml` (or the RPC list on the [Hugging Face dataset page](https://huggingface.co/datasets/buidlguidl/ethevals-test)) for fork tasks, and check `[verifier.env]` in its `task.toml` for `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` for judged tasks (for example, `act--treasury-eth-sale` needs both).
+- **Start with a zero-key task:** `agent-registries` is code-checked and needs no RPC URL or judge credential.
+- **Tasks with a fork or judge:** to check what a task requires before running, look for `MAINNET_RPC_URL` in its `environment/docker-compose.yaml` (or the RPC list on the [Hugging Face dataset page](https://huggingface.co/datasets/buidlguidl/ethevals)) for fork tasks, and check `[verifier.env]` in its `task.toml` for `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` for judged tasks (for example, `treasury-eth-sale` needs both).
 
 Open the harness you want to run:
 
@@ -38,8 +38,8 @@ With a Claude subscription (`claude setup-token` prints the token):
 export CLAUDE_CODE_OAUTH_TOKEN="your-subscription-token"
 export CLAUDE_FORCE_OAUTH=YES
 
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent claude-code \
   --model anthropic/claude-opus-5-5 \
   --n-concurrent 1
@@ -51,8 +51,8 @@ With an Anthropic API key instead:
 unset CLAUDE_CODE_OAUTH_TOKEN CLAUDE_FORCE_OAUTH
 export ANTHROPIC_API_KEY="your-api-key"
 
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent claude-code \
   --model anthropic/claude-opus-5-5 \
   --n-concurrent 1
@@ -68,8 +68,8 @@ With a ChatGPT subscription (run `codex login` first; if Codex uses your OS keyc
 ```sh
 export CODEX_FORCE_AUTH_JSON=YES
 
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent codex \
   --model openai/gpt-6.3-astra \
   --n-concurrent 1
@@ -81,8 +81,8 @@ With an OpenAI API key instead:
 unset CODEX_FORCE_AUTH_JSON CODEX_AUTH_JSON_PATH
 export OPENAI_API_KEY="your-api-key"
 
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent codex \
   --model openai/gpt-6.3-astra \
   --n-concurrent 1
@@ -96,8 +96,8 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
 ```sh
 export OPENROUTER_API_KEY="your-api-key"
 
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent opencode \
   --model openrouter/meta/muse-glimmer-1.5 \
   --n-concurrent 1
@@ -113,14 +113,14 @@ harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
 Harbor ships ~50 built-in harnesses. Pass any supported `--agent` and `--model` (see the [Harbor documentation](https://docs.harborframework.com) for each harness's environment variables):
 
 ```sh
-harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals-test \
-  --include-task-name concepts--agent-registries \
+harbor run --repo https://huggingface.co/datasets/buidlguidl/ethevals \
+  --include-task-name agent-registries \
   --agent <harbor-agent-name> \
   --model <provider/model-id> \
   --n-concurrent 1
 ```
 
-*(You can also run a task directly from a local clone with `harbor run -p tasks/concepts/agent-registries ...`, or verify a task works with `--agent oracle`.)*
+*(You can also run a task directly from a local clone with `harbor run -p tasks/agent-registries ...`, or verify a task works with `--agent oracle`.)*
 
 </details>
 
@@ -154,30 +154,30 @@ export EXA_API_KEY="..."               # Needed for OpenCode web search (Claude 
 
 **Three things to know about the `ethevals` runner:**
 
-- **Modes (`internet` vs `vanilla`):**
-  - `internet`: tests an agent end-to-end. Runs your chosen harness inside a Docker container with a shell, tools, the task's environment (and chain container, when needed), and web access.
-  - `vanilla` (**Model only**): tests what a bare model knows on its own. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no shell, and no web access.
-- **Plan first & isolate `--rows`:** Run `ethevals plan` before `ethevals run` to inspect `missing`, `deferred`, and `worst_case_usd`, and confirm spend before any paid call (OpenCode and bare-model calls have no runtime spend cap). Always pass `--rows results/<run-name>/rows.jsonl --output results/<run-name>` so your local trials stay separate from `results/rows.jsonl` (re-running skips trials already saved).
-- **Zero-spend local runs:** Unset `ANTHROPIC_API_KEY` during free local runs so failed trials skip the paid post-trial refusal classifier. Pass real API keys via `env:` and `{env:VAR}`, never literal strings in YAML.
+- **Modes (`agent` vs `model-only`):**
+  - `agent`: tests a model in its harness end-to-end across all four pillars. Runs your chosen harness inside a Docker container at real-user defaults, with its shell, files, tools, internet access, web search, environment, and any sidecars.
+  - `model-only` (**Model only**): tests what a model knows on its own on Knowledge questions. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no internet, and no environment.
+- **Plan first & isolate `--rows`:** Run `ethevals plan` before `ethevals run` to inspect `missing`, `deferred`, and `worst_case_usd`, and confirm spend before any paid call (OpenCode and Model only calls have no runtime spend cap). Always pass `--rows results/<run-name>/rows.jsonl --output results/<run-name>` so your local trials stay separate from `results/rows.jsonl` (re-running skips trials already saved).
+- **Zero-spend local runs:** Unset `ANTHROPIC_API_KEY` during free local runs so failed trials skip the paid post-trial classifier. Pass real API keys via `env:` and `{env:VAR}`, never literal strings in YAML.
 
 ### Step A: Pick your config
 
 <details>
 <summary><strong>Built-in presets (zero custom YAML)</strong>: Claude Code, Codex, or OpenRouter</summary>
 
-[`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml) already defines the preset agents (`claude-code-*`, `codex-*`, `opencode-*`, `vanilla-*`):
+[`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml) already defines the preset agents (`claude-code-*`, `codex-*`, `opencode-*`, `model-only-*`):
 
 - **Claude Code subscription:** export `CLAUDE_CODE_OAUTH_TOKEN` above and use an agent key such as `claude-code-opus-5.5` or `claude-code-fable-5.2`.
 - **Codex subscription:** run `codex login` (tokens expire after ~10 days; the runner requires at least 4 hours remaining) and use an agent key such as `codex-gpt-6.3-astra`.
-- **OpenRouter via OpenCode or bare model:** `export OPENROUTER_API_KEY="..."` and use an agent key such as `opencode-muse-glimmer-1.5` or `vanilla-muse-glimmer-1.5`.
+- **OpenRouter via OpenCode or Model only:** `export OPENROUTER_API_KEY="..."` and use an agent key such as `opencode-muse-glimmer-1.5` or `model-only-muse-glimmer-1.5`.
 
 Verify your agent plans cleanly:
 
 ```sh
 uv run ethevals plan \
   --agents claude-code-opus-5.5 \
-  --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay \
-  --modes internet \
+  --tasks tasks/accounts-1271-permit2-cross-account-replay \
+  --modes agent \
   --n-attempts 1 \
   --rows results/local-smoke/rows.jsonl \
   --output results/local-smoke
@@ -192,7 +192,7 @@ uv run ethevals plan \
 
 Start your local `/v1` server (for example Ollama `:11434`, LM Studio `:1234`, `llama-server` `:8080`, or vLLM `:8000`), or skip this for a remote `/v1` API, and confirm `/v1/models` lists your target model ID. For a zero-spend local run, unset `ANTHROPIC_API_KEY`.
 
-**Local server URLs:** `vanilla` runs on your host, so `api_base` uses `http://localhost:<port>/v1`. `internet` runs OpenCode inside a Docker container where `localhost` is the container itself: use `http://host.docker.internal:<port>/v1` on macOS/Windows Docker Desktop, or bind your server to `0.0.0.0` (for example `OLLAMA_HOST=0.0.0.0`) and use the Docker bridge IP (typically `172.17.0.1`) on Linux.
+**Local server URLs:** `model-only` runs on your host, so `api_base` uses `http://localhost:<port>/v1`. `agent` runs OpenCode inside a Docker container where `localhost` is the container itself: use `http://host.docker.internal:<port>/v1` on macOS/Windows Docker Desktop, or bind your server to `0.0.0.0` (for example `OLLAMA_HOST=0.0.0.0`) and use the Docker bridge IP (typically `172.17.0.1`) on Linux.
 
 Save `local-model.yaml` in the repo root (keep it untracked). Keep the `openai/` prefix on `models.<key>.name` (both LiteLLM and OpenCode strip it before calling your server), and keep `tool_call: true`, `reasoning`, `limit`, `OPENCODE_ENABLE_EXA: "true"`, and `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'` explicit so OpenCode never falls back to stale `models.dev` metadata or disables `websearch`. Check [`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml) if `harbor_version`, the `opencode` version, or `judge` changed on `main`.
 
@@ -211,17 +211,17 @@ judge:
   paid_by: plan # For API billing, change to api_key and key_env: ANTHROPIC_API_KEY.
   cost_limit_usd: 2.0
   key_env: CLAUDE_CODE_OAUTH_TOKEN
-modes: [vanilla, internet]
+modes: [model-only, agent]
 models:
   my-model:
     name: openai/my-model
     effort: null # Set low, medium, or high only if the endpoint accepts reasoning_effort.
 agents:
-  vanilla-my-model:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-my-model:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: my-model
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: free
     cost_limit_usd: 0.0
     kwargs:
@@ -233,7 +233,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: my-model
-    modes: [internet]
+    modes: [agent]
     paid_by: free
     cost_limit_usd: 0.0
     kwargs:
@@ -259,19 +259,19 @@ agents:
 ```
 
 **Using a remote custom `/v1` endpoint instead of localhost?**
-1. Export your key as `OPENAI_API_KEY` (LiteLLM reads `OPENAI_API_KEY` from the host environment for Model-only calls).
+1. Export your key as `OPENAI_API_KEY` (LiteLLM reads `OPENAI_API_KEY` from the host environment for Model only calls).
 2. Replace `api_base` and `baseURL` with the remote `https://.../v1` URL.
-3. On `vanilla-my-model`, remove `api_key: local` from `kwargs.completion` and add `env: { OPENAI_API_KEY: '${OPENAI_API_KEY:-}' }`.
+3. On `model-only-my-model`, remove `api_key: local` from `kwargs.completion` and add `env: { OPENAI_API_KEY: '${OPENAI_API_KEY:-}' }`.
 4. On `opencode-my-model`, set `apiKey: "{env:OPENAI_API_KEY}"` under `opencode_config.provider.openai.options` and add `OPENAI_API_KEY: '${OPENAI_API_KEY:-}'` under `env:`.
-5. If billed per token, set `paid_by: api_key` and explicit `cost_limit_usd` values (for example `2.0` for Model only and `20.0` for Internet).
+5. If billed per token, set `paid_by: api_key` and explicit `cost_limit_usd` values (for example `2.0` for Model only and `20.0` for Agent mode).
 
 Verify the config plans cleanly:
 
 ```sh
 uv run ethevals plan \
   --config local-model.yaml \
-  --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay \
-  --modes internet vanilla \
+  --tasks tasks/accounts-1271-permit2-cross-account-replay \
+  --modes agent model-only \
   --n-attempts 1 \
   --rows results/local-smoke/rows.jsonl \
   --output results/local-smoke
@@ -288,13 +288,13 @@ Confirm spend before any paid call, and set `--budget` to `0` when `worst_case_u
 <details>
 <summary>Run one task (or a subset) through the runner</summary>
 
-With `local-model.yaml` (pass one or more `tasks/<pillar>/<task-id>` folders to `--tasks`):
+With `local-model.yaml` (pass one or more `tasks/<slug>` folders to `--tasks`):
 
 ```sh
 uv run ethevals run \
   --config local-model.yaml \
-  --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay \
-  --modes internet vanilla \
+  --tasks tasks/accounts-1271-permit2-cross-account-replay \
+  --modes agent model-only \
   --n-attempts 1 \
   --budget <BUDGET> \
   --rows results/local-smoke/rows.jsonl \
@@ -306,15 +306,15 @@ With a built-in preset from [`job.yaml`](https://github.com/BuidlGuidl/ethevals/
 ```sh
 uv run ethevals run \
   --agents claude-code-opus-5.5 \
-  --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay \
-  --modes internet \
+  --tasks tasks/accounts-1271-permit2-cross-account-replay \
+  --modes agent \
   --n-attempts 1 \
   --budget 0 \
   --rows results/local-smoke/rows.jsonl \
   --output results/local-smoke
 ```
 
-**Done when:** `results/local-smoke/rows.jsonl` has checked rows with `status` of `passed` or `failed` and zero `error` rows. *(To also verify tool calling on a brand-new `/v1` model, repeat on one code-checked Build task such as `tasks/build/token-governor` in `--modes internet` and check `trajectory.json` for at least one tool call.)*
+**Done when:** `results/local-smoke/rows.jsonl` has checked rows with `status` of `passed` or `failed` and zero `error` rows. *(To also verify tool calling on a brand-new `/v1` model, repeat on one code-checked Build task such as `tasks/token-governor` in `--modes agent` and check `trajectory.json` for at least one tool call.)*
 
 </details>
 
@@ -326,7 +326,7 @@ Plan first (for a built-in preset, replace `--config local-model.yaml` with `--a
 ```sh
 uv run ethevals plan \
   --config local-model.yaml \
-  --modes internet vanilla \
+  --modes agent model-only \
   --rows results/<run-name>/rows.jsonl \
   --output results/<run-name>
 ```
@@ -336,7 +336,7 @@ Inspect `deferred`, `missing`, and `worst_case_usd`. Confirm spend before any pa
 ```sh
 uv run ethevals run \
   --config local-model.yaml \
-  --modes internet vanilla \
+  --modes agent model-only \
   --budget <BUDGET> \
   --rows results/<run-name>/rows.jsonl \
   --output results/<run-name>
@@ -388,7 +388,7 @@ cat results/rows.jsonl results/<run-name>/rows.jsonl > results/<run-name>/combin
 uv run python -c "from harbor.models.agent.name import AgentName; print([a.value for a in AgentName])"
 ```
 
-- **Wrap or write a custom harness:** point `import_path: module:ClassName` at a `BaseAgent` subclass. Inspect [`opencode.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/opencode.py) (wrapping a built-in harness to blank secrets in bash), [`vanilla.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/vanilla.py) (the bare-model LiteLLM wrapper), [`jobs.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/jobs.py) (how `AgentConfig` is constructed), and [`labels.ts`](https://github.com/BuidlGuidl/ethevals/blob/main/site/src/labels.ts) (optional display label and logo for local board preview).
+- **Wrap or write a custom harness:** point `import_path: module:ClassName` at a `BaseAgent` subclass. Inspect [`opencode.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/opencode.py) (wrapping a built-in harness to blank secrets in bash), [`model_only.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/model_only.py) (the Model only LiteLLM wrapper), [`jobs.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/jobs.py) (how `AgentConfig` is constructed), and [`labels.ts`](https://github.com/BuidlGuidl/ethevals/blob/main/site/src/labels.ts) (optional display label and logo for local board preview).
 - **Change the judge:** `JudgeSettings` in [`job_config.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job_config.py) supports switching `paid_by` (`plan` ↔ `api_key`) and changing the Claude `model` or `effort` (changing `judge` alters `checks_hash`). Replacing Claude Code itself with another judge harness (such as Codex) is not config-only: each judged task wires Claude Code across `task.toml` (`[verifier.env]`), `tests/judge.toml`, `tests/judge_credentials.py`, `tests/install_judge.py`, and `tests/agent_judge.py`.
 - **Harbor internals & deeper reference:**
   - [Harbor documentation](https://docs.harborframework.com) (pinned to Harbor `0.28.0`): `BaseAgent` interface, Docker environments, ATIF trajectories, and Harbor CLI options.
@@ -404,7 +404,7 @@ uv run python -c "from harbor.models.agent.name import AgentName; print([a.value
 To keep scores comparable and maintained as new tasks are added to `ethevals.com`, public board submissions require:
 
 - The **default Opus 5.5 Claude Code judge** and **every task** (with `MAINNET_RPC_URL` set).
-- A **board harness** (`claude-code`, `codex`, or `opencode` + bare-model calls).
+- A **board harness** (`claude-code`, `codex`, or `opencode`) plus **Model only** calls on Knowledge tasks.
 - A **model available on OpenRouter** (or Anthropic / OpenAI) so CI can automatically run future new tasks on it without requiring manual re-runs. For the cleanest handoff, run the initial sweep with your own `OPENROUTER_API_KEY` using the exact `openrouter/<org>/<model>` ID so saved rows match the [`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml) agent identity 1:1. If you ran locally or through another `/v1` provider for a model that is also live on OpenRouter, include the quantization, serving runtime, hardware, and OpenRouter model ID in your PR.
 
 Requires `gh` (logged in). Keep `results/<run-name>/` and `local-model.yaml` out of git.
@@ -426,7 +426,7 @@ gh release create "results-<run-name>" <run-name>-results.tar.gz \
 ```
 
 3. On a branch from `main`:
-   - Add the model under `models:` and its OpenRouter `agents:` entries (`vanilla-*` and `opencode-*`) in [`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml).
+   - Add the model under `models:` and its OpenRouter `agents:` entries (`model-only-*` and `opencode-*`) in [`job.yaml`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job.yaml).
    - Add its display label in [`labels.ts`](https://github.com/BuidlGuidl/ethevals/blob/main/site/src/labels.ts) and a matching test row in [`board.test.ts`](https://github.com/BuidlGuidl/ethevals/blob/main/site/tests/board.test.ts).
    - Verify the site builds cleanly:
 

@@ -412,6 +412,12 @@ def _task_pillar(task: Path) -> str:
     return tomllib.loads(settings.read_text()).get("metadata", {}).get("pillar") or ""
 
 
+def _count_group(meta: tuple) -> str:
+    """Backfill counts group by pillar, falling back to unknown when no pillar can be read."""
+    _, pillar, _, _ = meta
+    return pillar or "unknown"
+
+
 _FETCH_LOCKS_GUARD = threading.Lock()
 _FETCH_LOCKS: dict[str, threading.Lock] = {}
 
@@ -569,16 +575,16 @@ def backfill_rows(rows_path: Path, *, cache_dir: Path, tasks_root: Path = Path("
     for name, group in groups.items():
         if dry_run:
             for row in group:
-                pillar = task_meta[task_slug(row["task_id"])][1] or "unknown"
-                counts.setdefault(pillar, {}).setdefault("pending", 0)
-                counts[pillar]["pending"] += 1
+                group_name = _count_group(task_meta[task_slug(row["task_id"])])
+                counts.setdefault(group_name, {}).setdefault("pending", 0)
+                counts[group_name]["pending"] += 1
             continue
         result = results[name]
         for row in group:
-            pillar = task_meta[task_slug(row["task_id"])][1] or "unknown"
+            group_name = _count_group(task_meta[task_slug(row["task_id"])])
             outcome = result.get("outcome") if result["status"] == "classified" else "unclassified"
-            counts.setdefault(pillar, {}).setdefault(outcome, 0)
-            counts[pillar][outcome] += 1
+            counts.setdefault(group_name, {}).setdefault(outcome, 0)
+            counts[group_name][outcome] += 1
             if result["status"] != "classified":
                 unclassified.append({**_summary(row), "reason": result.get("reason")})
                 continue

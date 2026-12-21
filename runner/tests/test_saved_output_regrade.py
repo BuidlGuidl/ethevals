@@ -22,9 +22,9 @@ from ethevals.checks import read_reward
 from ethevals.task_hashes import task_hashes
 from support import ROOT
 
-SWAP = ROOT / "tasks/build/swap-page"
-TREASURY = ROOT / "tasks/act/treasury-eth-sale"
-VOTING = ROOT / "tasks/build/voting-page"
+SWAP = ROOT / "tasks/swap-page"
+TREASURY = ROOT / "tasks/treasury-eth-sale"
+VOTING = ROOT / "tasks/voting-page"
 FIXTURES = Path(__file__).parent / "fixtures/swap-page-regrade"
 # Every faked judge answer uses plain-text reasoning matching stock RewardKit output.
 JUDGE_REASON = "The page reads and shows the value at src/App.tsx:1."

@@ -120,10 +120,10 @@ def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
     assert harbor_pins, "Guide must pin the Harbor version matching job.yaml"
     assert set(harbor_pins) == {board_job.harbor_version}
 
-    hf_tasks = re.findall(r"--include-task-name\s+([a-z0-9-]+)--([a-z0-9-]+)", markdown)
+    hf_tasks = re.findall(r"--include-task-name\s+([a-z0-9-]+)", markdown)
     assert hf_tasks, "Guide must include at least one direct Harbor --include-task-name example"
-    for pillar, slug in hf_tasks:
-        assert (ROOT / "tasks" / pillar / slug / "task.toml").is_file(), f"Missing HF task in guide: {pillar}--{slug}"
+    for slug in hf_tasks:
+        assert (ROOT / "tasks" / slug / "task.toml").is_file(), f"Missing HF task in guide: {slug}"
 
     commands = _ethevals_commands(markdown)
     assert commands, "Guide must include uv run ethevals commands"

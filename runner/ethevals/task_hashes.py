@@ -8,8 +8,18 @@ from harbor.publisher.packager import DEFAULT_IGNORES
 import pathspec
 
 
-# Metadata keys that stay out of every hash. Lint allows no others.
-UNHASHED_METADATA = ("pillar", "area", "layer", "modes", "checks")
+# Allowed metadata keys stay out of every hash by construction. Older commits also used area and layer,
+# so retired keys remain unhashed to keep stamping old commits stable.
+ALLOWED_METADATA = ("pillar", "topic", "stack", "modes", "checks")
+RETIRED_METADATA = ("area", "layer")
+UNHASHED_METADATA = ALLOWED_METADATA + RETIRED_METADATA
+
+LEGACY_MODES = {"internet": "agent", "vanilla": "model-only"}
+
+
+def canonical_mode(mode: str | None) -> str | None:
+    """Older rows and CI artifacts use the earlier mode names internet and vanilla."""
+    return LEGACY_MODES.get(mode, mode)
 
 
 def task_slug(task_id: str) -> str:

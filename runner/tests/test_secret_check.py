@@ -317,7 +317,7 @@ def test_real_harbor_trial_withholds_an_environment_secret_from_both_publish_pat
     config = load_job(job_config(tmp_path, "free"))
     config.agents["local"].name = "local_agent:LeakingAgent"
     config.agents["local"].required_env = ["OFFLINE_AGENT_TOKEN"]
-    task = fixture / "concepts/question"
+    task = fixture / "question"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     raw, artifact = tmp_path / "raw", tmp_path / "artifact"
     assert asyncio.run(run(report, config, raw, [])) is False

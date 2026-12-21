@@ -78,7 +78,7 @@ def job_config(tmp_path, paid_by="plan"):
     path.write_text(json.dumps({
         "harbor_version": "0.28.0", "n_attempts": 2, "retry": {"max_retries": 1},
         "judge": {"program": "anthropic/claude-opus-5-5", "paid_by": "api_key", "key_env": "ANTHROPIC_API_KEY"},
-        "modes": ["internet"],
+        "modes": ["agent"],
         "models": {"local": {"name": "local/model"}},
         "agents": {"local": {"name": "nop", "version": "1.0.0", "model": "local",
                               "paid_by": paid_by, "cost_limit_usd": 3,
@@ -88,16 +88,21 @@ def job_config(tmp_path, paid_by="plan"):
     return path
 
 
-def task_folder(tmp_path, pillar="concepts", answer=None):
-    """A task that checks the final reply with tests/answer.py, or one that tags its checks. Concepts tasks answer by default."""
-    answer = pillar == "concepts" if answer is None else answer
-    task = tmp_path / "tasks" / pillar / "question"
+def task_folder(tmp_path, pillar=None, answer=None, modes=None):
+    """A task at tasks/question. An explicit knowledge pillar defaults to answer=True and both modes;
+    an omitted pillar keeps the default answer task under act in agent mode; any other pillar tags its checks."""
+    answer = (pillar in (None, "knowledge")) if answer is None else answer
+    if pillar is None:
+        pillar = "act"
+    if modes is None:
+        modes = ["model-only", "agent"] if pillar == "knowledge" else ["agent"]
+    task = tmp_path / "tasks" / "question"
     for name in ["environment", "tests", "solution"]:
         (task / name).mkdir(parents=True)
     (task / "task.toml").write_text(
         'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
-        f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
-        'modes = ["internet"]\n'
+        'description = "Check a reply."\n[metadata]\n' + f'pillar = "{pillar}"\n'
+        + 'topic = "tokens"\n' + f"modes = {json.dumps(modes)}\n"
         + ("" if answer else '\n[metadata.checks]\n'))
     (task / "instruction.md").write_text("Name a unit.\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
