@@ -1,9 +1,9 @@
 # ETH Evals
 
-ETH Evals measures how well AI agents do Ethereum work and what bare models know about Ethereum.
+ETH Evals measures how well models handle real Ethereum work. Build, Act, and Security tasks run each model in a coding harness, such as Claude Code, Codex, or OpenCode.
 Tasks sit in four pillars: Build, Act, Security, and Knowledge. Security tasks include smart contract audits.
-Knowledge tasks are questions. They run in the Model only mode, where a bare model answers in one API call with no tools.
-They also run in the Agent mode, so the board can compare a bare model with an agent.
+Knowledge tasks are questions. They run in the Model only mode, where the model answers alone in one API call, with no harness, no tools, and no web.
+They also run in the Agent mode, so the board can compare the model alone with the model in its harness.
 
 Each task contains an instruction, an environment, checks, and a working solution.
 You can run these folders with [Harbor](https://harborframework.com), without installing ETH Evals.

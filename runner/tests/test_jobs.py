@@ -123,7 +123,7 @@ def test_board_job_hands_the_model_effort_to_harbor(tmp_path, monkeypatch, agent
     path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
     data = json.loads(path.read_text())
     data["models"]["local"]["effort"] = "high"
-    data["agents"]["local"].update(name=agent, version=version)
+    data["agents"]["local"].update(harness=agent, version=version)
     path.write_text(json.dumps(data))
     config = load_job(path)
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
@@ -168,7 +168,7 @@ def test_model_only_plans_only_declared_tasks_and_configured_models(tmp_path):
     data = json.loads(config.read_text())
     data["modes"] = ["model-only", "agent"]
     data["agents"]["bare"] = {**data["agents"]["local"],
-                              "name": "ethevals.model_only:ModelOnlyAgent", "modes": ["model-only"]}
+                              "import_path": "ethevals.model_only:ModelOnlyAgent", "modes": ["model-only"]}
     config.write_text(json.dumps(data))
     quiz = tmp_path / "tasks/quiz"
     import shutil
@@ -196,11 +196,14 @@ def test_model_only_plans_only_declared_tasks_and_configured_models(tmp_path):
 def test_row_builder_reads_a_recorded_real_trial(tmp_path):
     from ethevals.trial_rows import results_row
 
+    # The recorded board.json predates ADR 0056, so it names the harness agent.
     folder = Path(__file__).parent / "fixtures/harbor/recorded-trial"
     metadata = json.loads((folder / "board.json").read_text())
     row = results_row(folder, metadata, trajectory_url="https://example.org/trajectory.json")
     assert (row["task_id"], row["status"], row["paid_by"], row["model_cost_usd"], row["total_tokens"]) == (
         "question", "passed", "free", 0, 0)
+    assert (row["harness"], row["harness_version"]) == ("oracle", "1.0.0")
+    assert "agent" not in row and "agent_version" not in row
     assert row["checks"] == {"unit": {"passed": True, "reason": "The final reply matches."}}
     assert row["trajectory_url"] == "https://example.org/trajectory.json"
     assert row["total_seconds"] > 0
@@ -274,7 +277,7 @@ def test_planner_recovers_finished_trials_and_repeats_changed_tasks(tmp_path):
     from ethevals.trial_rows import previous_rows
 
     config, task = load_job(job_config(tmp_path, "free")), task_folder(tmp_path)
-    config.agents["local"].name = "oracle"
+    config.agents["local"].harness = "oracle"
     folder = Path(__file__).parent / "fixtures/harbor/recorded-trial"
     metadata = json.loads((folder / "board.json").read_text())
     metadata["task_hash"] = task_entry(task)["hash"]
@@ -350,7 +353,7 @@ def test_recovery_restarts_a_job_interrupted_at_its_first_config_write(tmp_path,
     config = load_job(job_config(tmp_path, "free"))
     task = tmp_path / "question"
     shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
-    config.agents["local"].name = "oracle"
+    config.agents["local"].harness = "oracle"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
     partial = {"empty": "", "truncated": '{"job_name":'}
@@ -435,7 +438,7 @@ def test_cli_selects_configured_entries(tmp_path, selection, message):
         assert message in result.stderr
     else:
         assert result.returncode == 0, result.stderr
-        assert [(row["trial"], row["model"], row["agent"]) for row in json.loads(result.stdout)["missing"]] == [
+        assert [(row["trial"], row["model"], row["harness"]) for row in json.loads(result.stdout)["missing"]] == [
             (1, "local/model", "nop")]
 
 
@@ -580,7 +583,7 @@ def test_task_lint_refuses_knowledge_without_answer_verifier(tmp_path):
     assert KNOWLEDGE_ANSWER in result.stderr
 
 
-def test_plan_matches_saved_rows_written_with_legacy_mode_names(tmp_path):
+def test_plan_matches_saved_rows_written_with_legacy_mode_and_agent_names(tmp_path):
     from ethevals.job_config import load_job
     from ethevals.jobs import plan
     from ethevals.trial_rows import read_rows, write_rows
@@ -594,18 +597,22 @@ def test_plan_matches_saved_rows_written_with_legacy_mode_names(tmp_path):
     config.modes = ["agent", "model-only"]
     config.agents["local"].modes = ["agent", "model-only"]
     initial = plan([swap, question_task], config, [], n_attempts=1)
-    assert sorted((item["task_id"], item["mode"]) for item in initial["missing"]) == [
-        ("question", "agent"), ("question", "model-only"), ("swap", "agent")]
+    assert sorted((item["task_id"], item["mode"], item["harness"], item["harness_version"]) for item in initial["missing"]) == [
+        ("question", "agent", "nop", "1.0.0"), ("question", "model-only", None, "1.0.0"), ("swap", "agent", "nop", "1.0.0")]
+    # Rows saved before ADR 0054 and ADR 0056 name the modes internet and vanilla, and the harness agent.
     legacy_mode = {"agent": "internet", "model-only": "vanilla"}
     rows_file = tmp_path / "legacy-rows.jsonl"
     write_rows(rows_file, [{
         "schema_version": 8, "task_id": item["task_id"], "task_hash": item["task_hash"],
         "instruction_hash": item["instruction_hash"], "environment_hash": item["environment_hash"],
         "checks_hash": item["checks_hash"], "skills_hash": item["skills_hash"],
-        "agent": item["agent"], "model": item["model"], "effort": item["effort"],
+        "agent": item["harness"], "agent_version": item["harness_version"], "model": item["model"], "effort": item["effort"],
         "mode": legacy_mode[item["mode"]], "trial": item["trial"], "retry": 0, "status": "passed",
     } for item in initial["missing"]])
-    after = plan([swap, question_task], config, read_rows(rows_file), n_attempts=1)
+    saved = read_rows(rows_file)
+    assert {(row["harness"], row["harness_version"]) for row in saved} == {("nop", "1.0.0"), (None, "1.0.0")}
+    assert not any("agent" in row or "agent_version" in row for row in saved)
+    after = plan([swap, question_task], config, saved, n_attempts=1)
     assert after["missing"] == []
     assert after["selected"] == initial["selected"]
 
@@ -683,7 +690,7 @@ def test_any_configured_agent_keeps_api_price_cost_when_a_subscription_or_key_pa
 
     config = job_config(tmp_path, paid_by)
     data = json.loads(config.read_text())
-    data["agents"]["local"]["name"] = "local_agent:LocalAgent"
+    data["agents"]["local"]["harness"] = "local_agent:LocalAgent"
     data["agents"]["local"]["kwargs"] = {"delay": 6}
     config.write_text(json.dumps(data))
     fixture = Path(__file__).parent / "fixtures/harbor"
@@ -730,7 +737,7 @@ def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, 
             file.write(f'skills_dir = "{skills_dir}"\n')
     config = load_job(job_config(tmp_path, "free"))
     config.modes = config.agents["local"].modes = ["agent", "skills"]
-    config.agents["local"].name = "local_agent:SkillsAgent"
+    config.agents["local"].harness = "local_agent:SkillsAgent"
     captured = pack_skills()
     report = budget_check(plan([task], config, [], n_attempts=1, skills_pack=captured), 0)
     # A live pack edit after planning cannot change the bytes that Harbor receives.
@@ -772,7 +779,7 @@ def test_agent_trial_records_the_files_its_agent_writes(tmp_path, monkeypatch):
     task = tmp_path / "question"
     shutil.copytree(fixture / "question", task)
     config = load_job(job_config(tmp_path, "free"))
-    config.agents["local"].name = "local_agent:WritingAgent"
+    config.agents["local"].harness = "local_agent:WritingAgent"
     config.record = True
     output = tmp_path / "out"
     assert asyncio.run(run(budget_check(plan([task], config, [], n_attempts=1), 0), config, output, [])) is True
@@ -795,7 +802,7 @@ def test_killed_job_resumes_without_repeating_its_finished_trial(tmp_path):
 
     config = job_config(tmp_path, "free")
     data = json.loads(config.read_text())
-    data["agents"]["local"]["name"] = "oracle"
+    data["agents"]["local"]["harness"] = "oracle"
     config.write_text(json.dumps(data))
     task = Path(__file__).parent / "fixtures/harbor/question"
     output = tmp_path / "out"
@@ -840,7 +847,7 @@ def test_cli_runs_a_real_oracle_and_recovers_rows_without_repeating_finished_tri
 
     config = job_config(tmp_path, "free")
     data = json.loads(config.read_text())
-    data["agents"]["local"]["name"] = "oracle"
+    data["agents"]["local"]["harness"] = "oracle"
     data["n_attempts"] = 1
     config.write_text(json.dumps(data))
     task = Path(__file__).parent / "fixtures/harbor/question"

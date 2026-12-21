@@ -79,7 +79,7 @@ def test_model_only_quiz_through_harbor_and_board_rows(tmp_path, model):
         config.write_text(json.dumps({
             "harbor_version": "0.28.0", "n_attempts": 1, "modes": ["model-only"],
             "models": {"configured": {"name": model, "effort": "high", "kwargs": {"completion": completion}}},
-            "agents": {"bare": {"name": "ethevals.model_only:ModelOnlyAgent", "version": "0.1.0",
+            "agents": {"bare": {"import_path": "ethevals.model_only:ModelOnlyAgent", "version": "0.1.0",
                                   "model": "configured", "modes": ["model-only"], "paid_by": "free", "cost_limit_usd": 0}}}))
         result = cli("-m", "ethevals.cli", "run", "--config", config, "--tasks", task,
                      "--budget", 0, "--output", output, "--rows", tmp_path / "none")

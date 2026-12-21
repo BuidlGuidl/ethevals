@@ -221,7 +221,7 @@ def test_only_confirmed_missing_saved_work_plans_a_paid_rerun(tmp_path, monkeypa
 @pytest.mark.parametrize("saved_mode,mode", [("agent", "agent"), ("internet", "agent"), ("vanilla", "model-only")])
 def test_contract_fetch_searches_indices_from_every_plan_attempt(tmp_path, saved_mode, mode):
     from ethevals.saved_work import ci_trial
-    saved = {"task_id": "build/contract", "task_hash": "digest", "agent": "nop", "model": "local/model",
+    saved = {"task_id": "build/contract", "task_hash": "digest", "harness": "nop", "model": "local/model",
              "effort": None, "mode": saved_mode, "trial": 1, "retry": 0,
              "verifier_url": "https://github.com/owner/repo/releases/download/results-42/verifier-abc.tar.gz"}
     root = tmp_path / "ci-42"
@@ -474,7 +474,7 @@ def test_regrades_only_filters_trials_before_the_budget_check(tmp_path):
                                saved_work=tmp_path / "cache"), 0, required=True)
     assert (report["missing_trials"], report["regrade_trials"], report["worst_case_usd"], report["within_budget"]) == (0, 1, 0, True)
     assert report["selected"] == [tuple(row.get(key) for key in (
-        "task_id", "instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial"))]
+        "task_id", "instruction_hash", "environment_hash", "skills_hash", "harness", "model", "effort", "mode", "trial"))]
 
 
 def test_expired_ci_artifacts_confirm_that_contract_work_is_gone(tmp_path, monkeypatch):
@@ -696,7 +696,7 @@ def test_contract_fetch_selects_the_saved_trial_across_ci_workflow_attempts(tmp_
     from ethevals.saved_work import ci_trial
 
     source_id = "80ff2732-b7e9-4d92-8f37-ae29eb2cb10d"
-    row = {"task_id": "build/contract", "task_hash": "digest", "agent": "nop", "model": "local/model",
+    row = {"task_id": "build/contract", "task_hash": "digest", "harness": "nop", "model": "local/model",
            "effort": None, "mode": "agent", "trial": 1, "retry": 0,
            "completed_at": "2026-11-10T10:00:00+00:00",
            "trajectory_url": f"https://hub.harborframework.com/jobs/job/trials/{source_id}",

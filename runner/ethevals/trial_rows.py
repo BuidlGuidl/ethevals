@@ -12,26 +12,21 @@ from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provid
 from .refusals import row_refusal
 from .repo_lookup import repo_lookups
 from .reroutes import rerouted_models
-from .task_hashes import canonical_mode, task_slug
+from .task_hashes import current_names, task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
 
 
 def normalized_row(row: dict) -> dict:
-    updated = {}
-    if "/" in row["task_id"]:
-        updated["task_id"] = task_slug(row["task_id"])
-    if (mode := canonical_mode(row.get("mode"))) != row.get("mode"):
-        updated["mode"] = mode
-    return {**row, **updated} if updated else row
+    row = current_names(row)
+    return {**row, "task_id": task_slug(row["task_id"])} if "/" in row["task_id"] else row
 
 
 def trial_identity(row: dict) -> tuple:
+    row = current_names(row)
     return (task_slug(row["task_id"]),) + tuple(
-        canonical_mode(row.get(key)) if key == "mode" else row.get(key)
-        for key in ("instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial")
-    )
+        row.get(key) for key in ("instruction_hash", "environment_hash", "skills_hash", "harness", "model", "effort", "mode", "trial"))
 
 
 def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) -> dict:
@@ -71,6 +66,7 @@ def task_shape(folder: Path, metadata: dict) -> tuple[str, bool]:
 
 
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
+    metadata = current_names(metadata)
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
     if lock.digest != metadata["task_hash"]:
         raise ValueError(f"{folder / 'lock.json'}: task digest differs from the plan")
@@ -109,8 +105,9 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), str(exc)
     if result.finished_at is None:
         kind, reason = "execution", "The trial did not finish."
-    if result.agent_info.version != metadata["agent_version"]:
-        kind, reason = "agent_version", f"Expected agent version {metadata['agent_version']}; got {result.agent_info.version}."
+    # Harbor records the harness, or the Model only runner, as its agent.
+    if result.agent_info.version != metadata["harness_version"]:
+        kind, reason = "harness_version", f"Expected version {metadata['harness_version']}; Harbor ran {result.agent_info.version}."
     if not reason or kind in PROVIDER_REFUSALS and result.verifier_result is not None:
         saved = result.verifier_result.rewards if result.verifier_result else None
         if saved != rewards:
@@ -147,8 +144,8 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         "checks_generation": metadata.get("checks_generation", 0),
         **{key: metadata[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
         **{key: metadata[key] for key in (
-            "task_hash", "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
-            "paid_by", "agent_version", "harbor_version")},
+            "task_hash", "skills_hash", "harness", "model", "effort", "mode", "trial", "retry",
+            "paid_by", "harness_version", "harbor_version")},
         "completed_at": result.finished_at.isoformat() if result.finished_at else None,
         **row_verdict,
         **({"refusal": refusal} if refusal is not None else {}),
@@ -228,10 +225,7 @@ def recover_regrades(output: Path) -> list[dict]:
 def read_rows(path: Path) -> list[dict]:
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
     from .stamp_rows import stamp_rows
-    current = [
-        {**row, "mode": mode} if (mode := canonical_mode(row.get("mode"))) != row.get("mode") else row
-        for row in rows if row.get("schema_version") == SCHEMA_VERSION
-    ]
+    current = [current_names(row) for row in rows if row.get("schema_version") == SCHEMA_VERSION]
     return stamp_rows(current, Path.cwd())
 
 
@@ -239,8 +233,7 @@ def fold_rows(*groups: list[dict]) -> list[dict]:
     latest = {}
     for group in groups:
         for row in group:
-            if (mode := canonical_mode(row.get("mode"))) != row.get("mode"):
-                row = {**row, "mode": mode}
+            row = current_names(row)
             identity = trial_identity(row)
             old = latest.get(identity)
             url, old_url = row.get("trajectory_url") or "", (old or {}).get("trajectory_url") or ""

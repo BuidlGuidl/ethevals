@@ -66,7 +66,7 @@ models:
     effort: high
 agents:
   model-only-opus-5.5:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: opus-5.5
     modes: [model-only]
@@ -75,7 +75,7 @@ agents:
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
   model-only-fable-5.2:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: fable-5.2
     modes: [model-only]
@@ -84,7 +84,7 @@ agents:
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
   model-only-gpt-6.1-sol:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.1-sol
     modes: [model-only]
@@ -93,7 +93,7 @@ agents:
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
   model-only-gpt-6-astra:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6-astra
     modes: [model-only]
@@ -102,7 +102,7 @@ agents:
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
   model-only-gpt-6.2-astra:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-astra
     modes: [model-only]
@@ -111,7 +111,7 @@ agents:
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
   model-only-gpt-6.3-astra:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.3-astra
     modes: [model-only]
@@ -120,7 +120,7 @@ agents:
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
   model-only-gpt-6.2-sol:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-sol
     modes: [model-only]
@@ -129,7 +129,7 @@ agents:
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
   model-only-kimi-k3.1-pro:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: kimi-k3.1-pro
     modes: [model-only]
@@ -143,7 +143,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-glm-5.3:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: glm-5.3
     modes: [model-only]
@@ -157,7 +157,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-deepseek-v4.1-flash-1017:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1017
     modes: [model-only]
@@ -166,7 +166,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-deepseek-v4.1-flash-1214:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1214
     modes: [model-only]
@@ -175,7 +175,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-gemini-4-argon:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-argon
     modes: [model-only]
@@ -184,7 +184,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-gemini-4-neon:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-neon
     modes: [model-only]
@@ -198,7 +198,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-gemini-helium:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-helium
     modes: [model-only]
@@ -212,7 +212,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-ergo-1.0:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: ergo-1.0
     modes: [model-only]
@@ -226,7 +226,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   model-only-muse-glimmer-1.5:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: muse-glimmer-1.5
     modes: [model-only]
@@ -241,7 +241,7 @@ agents:
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   claude-code-opus-5.5:
-    name: claude-code
+    harness: claude-code
     version: 2.1.284
     model: opus-5.5
     modes: [agent, skills]
@@ -251,7 +251,7 @@ agents:
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
   claude-code-fable-5.2:
-    name: claude-code
+    harness: claude-code
     version: 2.1.290
     model: fable-5.2
     modes: [agent, skills]
@@ -261,7 +261,7 @@ agents:
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
   codex-gpt-6.1-sol:
-    name: codex
+    harness: codex
     version: 0.163.0
     model: gpt-6.1-sol
     modes: [agent, skills]
@@ -275,7 +275,7 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6-astra:
-    name: codex
+    harness: codex
     version: 0.163.0
     model: gpt-6-astra
     modes: [agent, skills]
@@ -289,7 +289,7 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.2-astra:
-    name: codex
+    harness: codex
     version: 0.169.1
     model: gpt-6.2-astra
     modes: [agent, skills]
@@ -303,7 +303,7 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.3-astra:
-    name: codex
+    harness: codex
     version: 0.177.1
     model: gpt-6.3-astra
     modes: [agent, skills]
@@ -317,7 +317,7 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.2-sol:
-    name: codex
+    harness: codex
     version: 0.169.1
     model: gpt-6.2-sol
     modes: [agent, skills]
@@ -331,7 +331,7 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   opencode-kimi-k3.1-pro:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: kimi-k3.1-pro
@@ -355,7 +355,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-glm-5.3:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: glm-5.3
@@ -379,7 +379,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-deepseek-v4.1-flash-1017:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1017
@@ -395,7 +395,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-deepseek-v4.1-flash-1214:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1214
@@ -411,7 +411,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-4-argon:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-argon
@@ -427,7 +427,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-4-neon:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-neon
@@ -451,7 +451,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-helium:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-helium
@@ -490,7 +490,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-ergo-1.0:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: ergo-1.0
@@ -514,7 +514,7 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-muse-glimmer-1.5:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: muse-glimmer-1.5
