@@ -1,17 +1,20 @@
 # ETH Evals
 
-ETH Evals measures how well AI agents do Ethereum work, and what bare models know about Ethereum. This file is the shared vocabulary. It follows Harbor's words, and keeps our own only where Harbor has none.
+ETH Evals measures how well models handle real Ethereum work. This file is the shared vocabulary. It follows Harbor's words, and keeps our own only where Harbor has none.
 
 ## Who we evaluate
 
 **Model**:
-The language model itself, which only generates text. Evaluated on its own in the Model only mode, or inside a harness as part of an agent.
+The language model itself, which only generates text. It is the subject of every board row. Evaluated inside a harness as part of an agent, and on its own in the Model only mode.
+_Avoid_: configuration
 
 **Harness**:
-The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex CLI, or OpenCode.
+The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex, or OpenCode. Each model runs in the harness a builder is most likely to use it with. Rows name it in `harness`. Harbor calls a harness an agent; the runner translates at Harbor's edge.
+_Avoid_: agent, program
 
 **Agent**:
 A harness driving a model, such as Claude Code on Opus 5.5. An agent is what runs tasks in the Agent mode and acts as a judge.
+_Avoid_: configuration, harness
 
 **Effort**:
 The reasoning effort a model runs at. It is part of a trial's identity.
@@ -80,7 +83,7 @@ _Avoid_: reference solution, golden answer, oracle
 ## How tasks are run and checked
 
 **Trial**:
-One execution of one task by one agent, or by one bare model in the Model only mode, at one effort in one mode. The trial number counts repeats.
+One execution of one task by one agent, or by one model alone in the Model only mode, at one effort in one mode. The trial number counts repeats.
 _Avoid_: run, epoch
 
 **Job**:
@@ -130,7 +133,7 @@ _Avoid_: re-mark, recheck
 A saved trial kept across a narrow task update that does not change what the task asks or grades, because its result still holds. The board shows it until a trial on the updated task replaces it.
 
 **Trial identity**:
-The task ID, agent or bare model, effort, mode, trial number, and hashes of the instruction and environment. Skills mode also includes the skills pack hash.
+The task ID, harness, model, effort, mode, trial number, and hashes of the instruction and environment. A Model only trial has no harness. Skills mode also includes the skills pack hash.
 The task ID is the folder name alone. Every task sits at `tasks/<slug>/`, so a change of pillar or topic keeps the same ID.
 A change to the checks alone calls for a regrade.
 
@@ -228,7 +231,7 @@ _Avoid_: layer
 ## What the system publishes
 
 **Board**:
-The public site that compares agents and bare models across tasks, pillars, and modes.
+The public site that compares models across tasks and pillars. Each row is a model, its harness, and its effort.
 
 **Dataset**:
 Every task, published to Hugging Face at `buidlguidl/ethevals` as Harbor task folders under `tasks/<slug>/`.
