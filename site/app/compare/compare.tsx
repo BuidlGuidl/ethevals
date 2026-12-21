@@ -13,7 +13,7 @@ import { TooltipProvider } from "../../components/ui/tooltip";
 import { updateQuery, useQuery } from "../../components/url-state";
 import { knowledgeSubline, knowledgeTooltipLines } from "../../components/knowledge-uplift";
 import {
-  availablePillars, compare, maxPicks, modelOnlyKnowledgeScores, quickPresets, rankAll, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
+  availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
   type CompareResult, type Measure, type Scope,
 } from "../../src/compare";
 
@@ -55,7 +55,7 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
   const pinPick: Record<string, string | null> = query.has("pick") ? {} : { pick: JSON.stringify(chosen) };
   const securityOff = available.includes("security") && !active.includes("security");
   const pick = (key: string) => {
-    if (!chosen.includes(key)) { if (chosen.length < maxPicks) updateQuery({ pick: JSON.stringify([...chosen, key]) }); }
+    if (!chosen.includes(key)) updateQuery({ pick: JSON.stringify([...chosen, key]) });
     else if (chosen.length > 1) updateQuery({ pick: JSON.stringify(chosen.filter((value) => value !== key)) });
   };
 
@@ -85,10 +85,10 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
             <InfoHint label="Shared non-refused tasks" text={sharedWhy} />
           </div>
         </div>
-        <div className="compare-railhead"><b>Models</b><small role="status">{chosen.length}/{maxPicks} selected</small></div>
+        <div className="compare-railhead"><b>Models</b><small role="status">{chosen.length} selected</small></div>
         <div className="compare-checks">{ranked.map((key) => {
           const on = chosen.includes(key);
-          return <label key={key} className="compare-check"><input type="checkbox" checked={on} disabled={(on && chosen.length === 1) || (!on && chosen.length >= maxPicks)}
+          return <label key={key} className="compare-check"><input type="checkbox" checked={on} disabled={on && chosen.length === 1}
             onChange={() => pick(key)} />{shortLabel(agents.get(key)!, table.agents)}</label>;
         })}</div>
       </aside>
@@ -105,7 +105,7 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
 function Cards({ result, selected }: { result: CompareResult; selected: Agent[] }) {
   const lead = result.measures[agentKey(selected[0])].overall.score;
   const hasLeader = lead !== null && Math.round(lead * 100) > 0;
-  return <ol className="compare-cards" style={{ "--n": selected.length } as CSSProperties}>{selected.map((agent, index) => {
+  return <ol className="compare-cards" style={{ "--n": Math.min(selected.length, 5) } as CSSProperties}>{selected.map((agent, index) => {
     const overall = result.measures[agentKey(agent)].overall;
     const standingText = overall.score === null || !hasLeader ? "–" : index === 0 ? "Leader" : pp(Math.round(overall.score * 100) - Math.round(lead! * 100));
     return <li key={agentKey(agent)} className="compare-card">

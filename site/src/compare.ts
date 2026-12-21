@@ -5,7 +5,7 @@ import { boardRerouteLines } from "./reroutes";
 
 // Compare's own math: pillar toggles, the shared non-refused view, ADR 0035 weighted Overall, presets and ranking.
 
-export const maxPicks = 5;
+const topPresetSize = 5;
 export type Scope = Pillar | "overall";
 
 // What one model scored and spent on one row of Compare.
@@ -74,7 +74,7 @@ export function togglePillar(pillar: Pillar, active: readonly Pillar[], availabl
 export function readPick(value: string | null, keys: readonly string[]): string[] {
   try {
     const parsed: unknown = JSON.parse(value ?? "[]");
-    return Array.isArray(parsed) ? [...new Set(parsed.filter((key): key is string => typeof key === "string" && keys.includes(key)))].slice(0, maxPicks) : [];
+    return Array.isArray(parsed) ? [...new Set(parsed.filter((key): key is string => typeof key === "string" && keys.includes(key)))] : [];
   } catch { return []; }
 }
 
@@ -200,7 +200,7 @@ export function rankAll(table: Table, activePillars: readonly Pillar[]): string[
 
 const presetNames = ["Top 5", "Anthropic", "OpenAI", "Open-weight"] as const;
 // Open-weight models reach the board through OpenRouter, beside closed ones, so the vendor decides.
-const openWeight = ["openrouter/deepseek/", "openrouter/meta/", "openrouter/moonshotai/", "openrouter/z-ai/"];
+const openWeight = ["openrouter/amazon/", "openrouter/deepseek/", "openrouter/meta/", "openrouter/moonshotai/", "openrouter/z-ai/"];
 const groups: Record<(typeof presetNames)[number], ((model: string) => boolean) | null> = {
   "Top 5": null,
   Anthropic: (model) => model.startsWith("anthropic/"),
@@ -208,12 +208,13 @@ const groups: Record<(typeof presetNames)[number], ((model: string) => boolean) 
   "Open-weight": (model) => openWeight.some((prefix) => model.startsWith(prefix)),
 };
 
-// Each preset picks the best models in its group, up to five. Groups with fewer than two models are left out.
+// Top 5 picks the five highest-ranked models; each group preset picks every model in its group. Groups with fewer than two models are left out.
 export function quickPresets(table: Table, ranked: readonly string[]): { name: (typeof presetNames)[number]; keys: string[] }[] {
   const models = new Map(table.agents.map((agent) => [agentKey(agent), agent.model]));
   return presetNames.map((name) => {
     const fits = groups[name];
-    return { name, keys: ranked.filter((key) => !fits || fits(models.get(key) ?? "")).slice(0, maxPicks) };
+    const keys = fits ? ranked.filter((key) => fits(models.get(key) ?? "")) : ranked.slice(0, topPresetSize);
+    return { name, keys };
   }).filter((preset) => preset.keys.length >= 2);
 }
 
