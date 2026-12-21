@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { updateQuery, useQuery } from "./url-state";
 
-// PROTOTYPE #251: Throwaway variant switcher for comparing Knowledge uplift & board UX across /, /compare/, and /how-it-works/.
-// Drop this file and losing variants when folding the winning design into #232 and #229.
+// PROTOTYPE #251: Throwaway variant switcher for comparing Agent-first vs Model-only Knowledge framing
+// across /, /compare/, and /how-it-works/. Drop this file and losing variants before merging into #232/#229.
 
 export type PrototypeVariant = "A" | "B" | "C";
 
 export const PROTOTYPE_VARIANTS: { id: PrototypeVariant; short: string; name: string; summary: string }[] = [
-  { id: "A", short: "Quiet", name: "Quiet baseline", summary: "Single-number tiles; toggle Model only / Harness in drawer" },
-  { id: "B", short: "Inline", name: "Inline uplift", summary: "→ 62% (+16) sub-line on Knowledge tiles; outcome filters in drawer" },
-  { id: "C", short: "Reach + row", name: "Reach bar & sub-row", summary: "Edge reach bar on /; ↳ with harness sub-row on /compare/; grouped drawer" },
+  { id: "A", short: "Agent-first", name: "Agent-first · Knowledge col 1", summary: "Harness score leads all 4 pillars (+Xpp over model-only); Agent Knowledge in Overall" },
+  { id: "B", short: "Model-only", name: "Model-only primary (#250)", summary: "Model-only Knowledge feeds Overall; inline → 62% (+16) harness reach on tiles" },
+  { id: "C", short: "Agent clean", name: "Agent-first · clean grid", summary: "Knowledge col 1 (Agent in Overall), clean tiles + edge bar, ↳ model-only sub-row on /compare/" },
 ];
 
 export function readVariant(query: URLSearchParams): PrototypeVariant {

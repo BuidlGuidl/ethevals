@@ -143,7 +143,7 @@ test("the Legend shows on Results when any visible score has a mark, and on Comp
     row(knowledge, { ...careful, agent: null }, { mode: "model-only", status: "failed", checks: { answer: { passed: false, reason: "Refused." } },
       refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
   ]);
-  assert.ok(hasLegend(results(knowledgeRefused)));
+  assert.ok(hasLegend(results(knowledgeRefused, "variant=B")));
   const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(hasLegend(results(rerouted)));
   assert.ok(hasLegend(compare(rerouted)));

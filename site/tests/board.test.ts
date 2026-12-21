@@ -387,7 +387,8 @@ test("the board has no mode switch, and the skills table keeps its trial details
   const data = buildBoard([{ ...evaluation, modes: ["model-only", "agent", "skills"] }],
     [row(), row({ mode: "skills", ...failure })]);
   const html = renderToStaticMarkup(createElement(Board, { data }));
-  assert.doesNotMatch(html, /aria-label="Which (task )?results"|Agent \+ Skills|Measures how coding agents/);
+  assert.doesNotMatch(html, /aria-label="Which (task )?results"|Measures how coding agents/);
+  assert.ok(html.includes("Agent + Skills"));
   const panel = renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, pillar: "act", agent, mode: "skills", run: 1 },
     onSelect: () => {},
@@ -419,9 +420,9 @@ test("list rows have one task button and Overall groups them under pillar headin
   assert.ok(board.includes('id="eval-units"') && board.includes('<span class="eval-title">Units</span>'));
   assert.ok(board.includes('<span class="matrix-cell" data-empty="true" title="No trials yet">–</span>'));
   assert.ok(!board.includes("$ / pass"));
-  // Overall plus the four pillars.
+  // Overall plus the four pillars (Knowledge first in Agent-first Variant A).
   assert.deepEqual([...board.matchAll(/class="sort-button">([A-Za-z]+)/g)].map((match) => match[1]),
-    ["Overall", "Build", "Act", "Security", "Knowledge"]);
+    ["Overall", "Knowledge", "Build", "Act", "Security"]);
 });
 
 test("the matrix shows all four pillars, filters by pillar and topic, and ignores older mode links", () => {
@@ -430,19 +431,19 @@ test("the matrix shows all four pillars, filters by pillar and topic, and ignore
     { ...evaluation, id: "review", title: "Review", pillar: "security", answer: false, topic: "lending", modes: ["agent"] },
     { ...evaluation, id: "liquidation", title: "Liquidation", pillar: "knowledge", topic: "lending" },
   ], [row({ task_id: "reentrancy" })]);
-  const all = ["Reentrancy", "Review", "Units", "Liquidation"];
+  const all = ["Units", "Liquidation", "Reentrancy", "Review"];
   for (const [query, titles, counts] of [
-    ["", all, "Build 0|Act 1|Security 1|Knowledge 2"],
-    ["topic=lending", ["Reentrancy", "Review", "Liquidation"], "Build 0|Act 1|Security 1|Knowledge 1"],
-    ["pillar=act&topic=lending", ["Reentrancy"], "Build 0|Act 1|Security 1|Knowledge 1"],
-    ["pillar=security", ["Review"], "Build 0|Act 1|Security 1|Knowledge 2"],
+    ["", all, "Knowledge 2|Build 0|Act 1|Security 1"],
+    ["topic=lending", ["Liquidation", "Reentrancy", "Review"], "Knowledge 1|Build 0|Act 1|Security 1"],
+    ["pillar=act&topic=lending", ["Reentrancy"], "Knowledge 1|Build 0|Act 1|Security 1"],
+    ["pillar=security", ["Review"], "Knowledge 2|Build 0|Act 1|Security 1"],
     // Without Security the pillar link falls back to every task left.
-    ["pillar=security&security=0", ["Reentrancy", "Units", "Liquidation"], "Build 0|Act 1|Knowledge 2"],
-    ["pillar=knowledge", ["Units", "Liquidation"], "Build 0|Act 1|Security 1|Knowledge 2"],
-    ["pillar=concepts&topic=lending", ["Liquidation"], "Build 0|Act 1|Security 1|Knowledge 1"],
-    ["evals=model-only", all, "Build 0|Act 1|Security 1|Knowledge 2"],
-    ["topic=unknown", all, "Build 0|Act 1|Security 1|Knowledge 2"],
-    ["pillar=build&topic=lending", [], "Build 0|Act 1|Security 1|Knowledge 1"],
+    ["pillar=security&security=0", ["Units", "Liquidation", "Reentrancy"], "Knowledge 2|Build 0|Act 1"],
+    ["pillar=knowledge", ["Units", "Liquidation"], "Knowledge 2|Build 0|Act 1|Security 1"],
+    ["pillar=concepts&topic=lending", ["Liquidation"], "Knowledge 1|Build 0|Act 1|Security 1"],
+    ["evals=model-only", all, "Knowledge 2|Build 0|Act 1|Security 1"],
+    ["topic=unknown", all, "Knowledge 2|Build 0|Act 1|Security 1"],
+    ["pillar=build&topic=lending", [], "Knowledge 1|Build 0|Act 1|Security 1"],
   ] as const) {
     const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
     const matrix = html.slice(html.indexOf('id="evals"'));
@@ -455,7 +456,7 @@ test("the matrix shows all four pillars, filters by pillar and topic, and ignore
     assert.doesNotMatch(html, /Filter by domain|aria-label="Which task results"/);
   }
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
-  assert.deepEqual([...html.matchAll(/class="band-label">([A-Za-z]+)/g)].map((match) => match[1]), ["Act", "Security", "Knowledge"]);
+  assert.deepEqual([...html.matchAll(/class="band-label">([A-Za-z]+)/g)].map((match) => match[1]), ["Knowledge", "Act", "Security"]);
 });
 
 test("a legacy Build drawer link follows a moved Security trial", () => {
@@ -603,9 +604,9 @@ test("older mode links land on the one board, whose Knowledge column shows the M
     row({ task_id: "knowledge-units", ...failure }),
   ]);
   const render = (query: string) => renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
-  const html = render("");
-  for (const query of ["mode=agent&evals=agent", "mode=skills&evals=skills", "mode=unknown&evals=unknown", "mode=internet&evals=internet",
-    "mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
+  const html = render("variant=B");
+  for (const query of ["variant=B&mode=agent&evals=agent", "variant=B&mode=skills&evals=skills", "variant=B&mode=unknown&evals=unknown", "variant=B&mode=internet&evals=internet",
+    "variant=B&mode=model-only&evals=model-only", "variant=B&mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const bottom = html.slice(html.indexOf('id="evals"'));
   assert.ok(top.includes('class="row-label">Model<small>harness · effort</small>'));
@@ -615,8 +616,8 @@ test("older mode links land on the one board, whose Knowledge column shows the M
   assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Open details."));
   // The info icon sits beside the sort button, not inside it.
   assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
-    + 'Graded model-only — no harness, no tools, no web. Open any score to see how much its harness recovers."'));
-  assert.ok(top.includes("Overall weights each pillar by task count, up to 25. Knowledge is graded model-only (no harness, no tools, no web); open a score to see harness uplift."));
+    + 'Primary score: model-only (no harness, no tools, no web) — counts in Overall. Sub-line: same questions run with the model’s harness."'));
+  assert.ok(top.includes("Overall weights each pillar by task count, up to 25. Knowledge counts the model-only score (no harness, no tools, no web);"));
 });
 
 test("the Knowledge drawer compares Model only with Agent for the pillar, each question, and each trial", () => {
@@ -632,18 +633,16 @@ test("the Knowledge drawer compares Model only with Agent for the pillar, each q
     data, selection: { agent, mode: "agent", ...selection }, onSelect: () => {} }));
   const pillar = detail({ pillar: "knowledge" });
   assert.match(pillar, /<h1[^>]*>Knowledge<\/h1>/);
-  // Knowledge comparison drawers omit the duplicated spend line and "Model only vs Agent" label from the header,
-  // showing each mode's spend and score inside the two summary cards and an aligned Model only | Agent table.
   assert.equal(spend(pillar), undefined);
   assert.doesNotMatch(pillar, /Model only vs Agent|mode-compare-note/);
-  assert.match(strip(pillar), /Model only · counts in Overall\$0\.40 · 200 tok · 2 scored trials50%With agent-a \+50pp\$0\.20 · 100 tok · 1 scored trial100%/);
-  assert.match(pillar, /class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>50%<\/span>/);
+  assert.match(strip(pillar), /With agent-a · counts in Overall100%1 scored trial · \$0\.20 · 100 tok\+50ppagent-a upliftModel only50%2 scored trials · \$0\.40 · 200 tok/);
+  assert.match(pillar, /class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>100%<\/span>/);
   const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
   assert.equal(spend(task), undefined);
   assert.doesNotMatch(task, /mode-compare|Model only vs Agent/);
   assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
-  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only", "With agent-a"]);
-  assert.match(strip(task), /Model only50%no harness, no tools, no web · 2 scored trials · \$0\.40 · 200 tok[\s\S]*With agent-a100%Recovered \+50pp1 scored trial · \$0\.20 · 100 tok/);
+  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["With agent-a", "Model only"]);
+  assert.match(strip(task), /With agent-a100%Recovered \+50pp1 scored trial · \$0\.20 · 100 tok[\s\S]*Model only50%no harness, no tools, no web · 2 scored trials · \$0\.40 · 200 tok/);
   assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
   assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
   // Viewing a Model only trial shows the model-only label (no harness) and its own API-key payment source even when the harness row uses a subscription.
@@ -655,7 +654,7 @@ test("the Knowledge drawer compares Model only with Agent for the pillar, each q
   assert.match(agentTrial, /<h1[^>]*>Trial 1\/1 <span class="trial-heading-score">100%<\/span><\/h1>.*agent-a · effort high/s);
   assert.ok(agentTrial.includes("Paid by subscription"));
   // The Overall drawer renders Knowledge with the same uniform native task rows as Build, Act, and Security.
-  assert.match(detail({}), /<h3>Knowledge<small class="pillar-subtag">model-only<\/small><\/h3>[\s\S]*class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>50%<\/span>/);
+  assert.match(detail({}), /<h3>Knowledge<small class="pillar-subtag">with agent-a<\/small><\/h3>[\s\S]*class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>100%<\/span>/);
   // Links name the trial's mode, a trial number only counts in its own mode, and trialMode is rejected on non-Knowledge tasks.
   const link = { evaluation: data.evaluations.gas, agent, mode: "agent" as const, run: 1, trialMode: "agent" as const };
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(link) }), data), { ...link, pillar: undefined, fromList: undefined });

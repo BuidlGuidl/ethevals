@@ -75,12 +75,20 @@
   .hero-tag::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: .3em; vertical-align: -.12em; background: var(--color-accent); animation: cursor-blink 1.1s steps(1) infinite; }
   .hero-desc { @apply max-w-[940px] text-[14px] text-muted; }
   .hero-desc b { @apply text-ink font-medium; }
+  .hero-run-guide { @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]; }
+  .copy-url-button { @apply inline-flex items-center gap-1 border border-border-strong bg-tint px-2 py-0.5 text-[11px] text-muted; }
+  .copy-url-button:hover { @apply border-accent text-ink; }
   .results-section { @apply mb-16 grid gap-5; }
   .page.results-page { padding-bottom: 24px; }
   .results-page #evals { margin-bottom: 0; }
   .section-head { @apply flex flex-wrap items-start justify-between gap-5; }
   .section-head p { @apply mt-2 max-w-[850px] text-muted; }
   .toolbar { @apply flex flex-wrap items-center gap-4; }
+  .skills-tabs { @apply inline-flex flex-wrap items-stretch; }
+  .skills-tab { @apply inline-flex min-h-[34px] items-center px-3 py-1.5 text-xs font-medium; }
+  .skills-tab-active { @apply border border-accent bg-accent text-sheet; }
+  .skills-tab-upcoming-wrap { @apply -ml-px inline-flex border border-dashed border-border-strong bg-sheet; cursor: help; }
+  .skills-tab-upcoming { @apply pointer-events-none text-dim; }
   .badge { @apply inline-block border border-border-strong bg-tint px-2 py-0.5 text-[10px] text-muted; }
   .button { @apply inline-flex items-center justify-center gap-2 border border-border-strong px-3 py-2 text-xs text-ink; }
   .button:hover { @apply bg-accent text-sheet; text-decoration: none; }
@@ -574,6 +582,7 @@
   .rules b { @apply block pb-1 text-ink font-medium; }
   .how-page code { @apply border border-border bg-tint px-1; }
   .how-add { @apply flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6; }
+  .how-add-actions { @apply flex flex-wrap items-center gap-3; }
 }
 
 @keyframes cursor-blink { 50% { opacity: 0; } }

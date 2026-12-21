@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Logo } from "./logo";
 import { PrototypeSwitcher, useVariant, withVariant } from "./prototype-switcher";
-import { repo } from "../src/repo";
+import { repo, runGuideUrl } from "../src/repo";
 
 type Flight = { x: number; y: number; width: number; height: number; dx: number; dy: number; scale: number };
 
@@ -41,7 +41,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <a className="skip-link" href="#main">Skip to content</a>
     <nav className="topnav" aria-label="Site">
       <Link ref={brand} className={`brand ${hideBrand || flight ? "brand-hidden" : ""}`} href={withVariant("/", variant)} aria-label="ETH Evals"><Logo id="nav-logo" /></Link>
-      <span className={`navtag ${hideBrand ? "brand-hidden" : ""}`}>A practical benchmark on how models understand and operate on Ethereum</span>
+      <span className={`navtag ${hideBrand ? "brand-hidden" : ""}`}>The open benchmark for AI on Ethereum</span>
       <div className="navlinks"><Link href={withVariant("/", variant)} aria-current={pathname === "/" ? "page" : undefined}>Results</Link>
         <Link href={withVariant("/compare/", variant)} aria-current={pathname === "/compare/" || pathname === "/compare" ? "page" : undefined}>Compare</Link>
         <Link href={withVariant("/evals/", variant)} aria-current={pathname === "/evals/" ? "page" : undefined}>Tasks</Link>
@@ -54,7 +54,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     {children}
     <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>A practical Ethereum benchmark for models</span><span aria-hidden="true">·</span>
       <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals" target="_blank" rel="noreferrer">
-        <Image src="/logos/huggingface.svg" width={20} height={19} alt="" />Hugging Face dataset ↗</a></span></footer>
+        <Image src="/logos/huggingface.svg" width={20} height={19} alt="" />Hugging Face dataset ↗</a><span aria-hidden="true">·</span>
+      <a href={runGuideUrl} target="_blank" rel="noreferrer">Run your own evals ↗</a></span></footer>
     <PrototypeSwitcher />
   </>;
 }

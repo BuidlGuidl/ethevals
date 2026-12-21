@@ -1,6 +1,7 @@
 import { pillars } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
 import { names } from "../../src/labels";
+import { repo, runGuideUrl } from "../../src/repo";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
@@ -70,6 +71,12 @@ export default function Page() {
       <p>A new model is one line of config, so it can be tested the day it launches. New tasks run after merge. Instruction or environment changes rerun trials; check changes regrade saved work when possible.</p></div>
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
-    <section id="hw-add" className="how-add"><p>Have an Ethereum task models should handle? Add it as a task.</p><a className="button" href="https://github.com/BuidlGuidl/ethevals/blob/main/docs/add-a-task.md">Read the guide →</a></section>
+    <section id="hw-add" className="how-add">
+      <div><p>Want to test your own models or tasks locally? Or add a new Ethereum task to the benchmark?</p></div>
+      <div className="how-add-actions">
+        <a className="button" href={runGuideUrl} target="_blank" rel="noreferrer">Run locally on your own models &amp; tasks ↗</a>
+        <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">Add a task →</a>
+      </div>
+    </section>
   </main>;
 }

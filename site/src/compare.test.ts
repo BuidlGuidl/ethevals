@@ -221,7 +221,7 @@ test("tasks that do not apply to the table are excluded from availablePillars an
 });
 
 test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakdown, and opens legacy mode links cleanly", () => {
-  const off = render(board), on = render(board, "shared=1");
+  const off = render(board, "variant=B"), on = render(board, "variant=B&shared=1");
   assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
   assert.ok(off.includes('aria-label="Knowledge: Graded model-only — no harness, no tools, no web."'));
   assert.match(text(off), /Overall weights each pillar by task count, up to 25\./);
@@ -239,7 +239,7 @@ test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakd
     ]);
   }
   // Legacy mode links land on the same unified four-pillar Compare page.
-  for (const legacy of ["mode=vanilla", "mode=model-only", "mode=internet"]) {
+  for (const legacy of ["variant=B&mode=vanilla", "variant=B&mode=model-only", "variant=B&mode=internet"]) {
     assert.equal(render(board, legacy), off);
   }
 });
