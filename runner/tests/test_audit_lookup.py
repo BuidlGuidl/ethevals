@@ -254,7 +254,7 @@ def test_a_redo_entry_on_a_carried_environment_row_plans_one_fresh_trial_that_re
 
 
 def redo_entry(row, **changes):
-    return {**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")},
+    return {**{key: row[key] for key in ("task_id", "harness", "model", "effort", "mode", "trial", "completed_at")},
             "reason": "Looked up the published report.", **changes}
 
 

@@ -218,7 +218,7 @@ models:
     effort: null # Set low, medium, or high only if the endpoint accepts reasoning_effort.
 agents:
   model-only-my-model:
-    name: ethevals.model_only:ModelOnlyAgent
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: my-model
     modes: [model-only]
@@ -229,7 +229,7 @@ agents:
         api_base: http://localhost:11434/v1
         api_key: local
   opencode-my-model:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: my-model
@@ -382,7 +382,7 @@ cat results/rows.jsonl results/<run-name>/rows.jsonl > results/<run-name>/combin
 <details>
 <summary><strong>Customize harnesses, judge, or runner code</strong> (pointers for coding agents)</summary>
 
-- **Use any built-in Harbor harness in `local-model.yaml` (no runner edits):** list available built-in harness names, then declare an entry under `agents:` following `AgentSettings` in [`job_config.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job_config.py) (`name`, `version`, `paid_by`, `cost_limit_usd`, `env`, `required_env`, `required_files`, `kwargs`):
+- **Use any built-in Harbor harness in `local-model.yaml` (no runner edits):** list available built-in harness names, then declare an entry under `agents:` following `AgentSettings` in [`job_config.py`](https://github.com/BuidlGuidl/ethevals/blob/main/runner/ethevals/job_config.py) (`harness`, `version`, `paid_by`, `cost_limit_usd`, `env`, `required_env`, `required_files`, `kwargs`):
 
 ```sh
 uv run python -c "from harbor.models.agent.name import AgentName; print([a.value for a in AgentName])"

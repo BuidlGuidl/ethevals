@@ -79,7 +79,7 @@ def test_ci_plan_holds_judge_errors_without_scheduling_agent_work(tmp_path):
     config_path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
     add_judge(task)
     config = load_job(config_path)
-    config.agents["local"].name = "oracle"
+    config.agents["local"].harness = "oracle"
     config.judge.model, config.judge.paid_by = "openai/gpt-5", "free"
     config_path.write_text(config.model_dump_json())
     item = plan([task], config, [], n_attempts=1)["missing"][0]
@@ -116,7 +116,7 @@ def test_run_trial_executes_the_saved_retry_instead_of_planning_again(tmp_path, 
 
     config_path, task = job_config(tmp_path, "free"), task_folder(tmp_path)
     data = json.loads(config_path.read_text())
-    data["agents"]["local"]["name"] = "oracle"
+    data["agents"]["local"]["harness"] = "oracle"
     config_path.write_text(json.dumps(data))
     item = plan([task], load_job(config_path), [], n_attempts=1)["missing"][0]
     rows = tmp_path / "previous.jsonl"
@@ -189,7 +189,7 @@ def test_zero_ci_budget_saves_plan_and_emits_no_jobs_even_for_a_subscription(tmp
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
     config = job_config(tmp_path)
     data = json.loads(config.read_text())
-    data["agents"]["local"]["name"] = "codex"
+    data["agents"]["local"]["harness"] = "codex"
     config.write_text(json.dumps(data))
     result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--config", config,
                  "--tasks", task_folder(tmp_path), "--budget", 0, "--rows", tmp_path / "none",
@@ -263,7 +263,7 @@ def test_ci_plan_sends_each_subscriptions_trials_to_its_own_trial_job(tmp_path, 
     stand_in = data["agents"].pop("local")
     data["models"] = {key: {"name": f"local/{key}"} for key in agents}
     # An agent that names a subscription is paid by it. The others are API-paid.
-    data["agents"] = {key: {**stand_in, "name": subscription or "api-agent", "model": key,
+    data["agents"] = {key: {**stand_in, "harness": subscription or "api-agent", "model": key,
                             "paid_by": "plan" if subscription else "api_key"} for key, subscription in agents.items()}
     config.write_text(json.dumps(data))
     output, github_output = tmp_path / "plan", tmp_path / "github-output"
@@ -320,7 +320,7 @@ def test_ci_plan_runs_each_models_model_only_trials_in_one_job(tmp_path):
     config = job_config(tmp_path, "api_key")
     data = json.loads(config.read_text())
     data["modes"] = ["agent", "model-only"]
-    data["agents"]["bare"] = {"name": "ethevals.model_only:ModelOnlyAgent", "version": "0.1.0", "model": "local",
+    data["agents"]["bare"] = {"import_path": "ethevals.model_only:ModelOnlyAgent", "version": "0.1.0", "model": "local",
                               "modes": ["model-only"], "paid_by": "api_key", "cost_limit_usd": 2}
     config.write_text(json.dumps(data))
     task = task_folder(tmp_path, pillar="knowledge")
@@ -359,7 +359,7 @@ def test_ci_oracle_trial_survives_artifact_download_and_publishes_locally(tmp_pa
     monkeypatch.setenv("CODEX_AUTH_JSON", '{"auth_mode":"chatgpt","tokens":{"access_token":"offline-private-plan-token"}}')
     config = job_config(tmp_path, "free")
     data = json.loads(config.read_text())
-    data["agents"]["local"]["name"] = "oracle"
+    data["agents"]["local"]["harness"] = "oracle"
     config.write_text(json.dumps(data))
     plan = tmp_path / "plan"
     previous = tmp_path / "previous.jsonl"
@@ -550,7 +550,7 @@ def test_filter_trial_keeps_only_unrecorded_trials_in_a_model_only_batch(tmp_pat
     config = job_config(tmp_path, "api_key")
     data = json.loads(config.read_text())
     data["modes"] = ["model-only"]
-    data["agents"] = {"bare": {"name": "oracle", "version": "1.0.0", "model": "local",
+    data["agents"] = {"bare": {"harness": "oracle", "version": "1.0.0", "model": "local",
                                "modes": ["model-only"], "paid_by": "api_key", "cost_limit_usd": 2}}
     config.write_text(json.dumps(data))
     repo = tmp_path / "repo"
@@ -661,7 +661,7 @@ def test_filter_trial_keeps_what_the_planner_schedules_from_a_recorded_row(tmp_p
         ci.command("git", "add", ".", cwd=repo)
         ci.command("git", "commit", "-q", "-m", "Change the checks", cwd=repo)
     redo = tmp_path / "redo.json"
-    redo.write_text(json.dumps([{**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial",
+    redo.write_text(json.dumps([{**{key: row[key] for key in ("task_id", "harness", "model", "effort", "mode", "trial",
                                                                "completed_at")}, "reason": "Asked for again."}]
                                if how == "redo" else []))
     planned = ci.command("git", "rev-parse", "HEAD", cwd=repo, capture_output=True).stdout.strip()

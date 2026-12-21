@@ -56,8 +56,9 @@ class FileCredential(Declaration):
 
 
 class AgentSettings(Declaration):
-    name: str
-    # Load a different class while results keep `name`, e.g. a Harbor agent with an ETH Evals fix.
+    """One agent: a harness driving a model. A Model only entry names no harness, only the one-call runner's import_path."""
+    harness: str | None = None
+    # Load a different class while results keep `harness`, e.g. Harbor's OpenCode with an ETH Evals fix.
     import_path: str | None = None
     version: str = Field(min_length=1, pattern=r"^\d+\.\d+\.\d+[^\s]*$")
     model: str
@@ -68,6 +69,14 @@ class AgentSettings(Declaration):
     env: dict[str, str] = Field(default_factory=dict)
     required_env: list[str] = Field(default_factory=list)
     required_files: list[FileCredential] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_harness(self):
+        if self.harness is None and set(self.modes) - {"model-only"}:
+            raise ValueError("An entry in the agent or skills mode must name its harness")
+        if self.harness is None and self.import_path is None:
+            raise ValueError("A Model only entry must set import_path")
+        return self
 
     @model_validator(mode="after")
     def require_plan_credential(self):
