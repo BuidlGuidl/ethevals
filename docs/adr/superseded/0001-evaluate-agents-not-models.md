@@ -1,3 +1,9 @@
+---
+status: superseded by ADR-0056
+---
+
+[ADR 0056](../0056-model-harness-and-agent.md) makes the model the subject of the board, names the program around it the harness, and keeps agent for a harness driving a model.
+
 # Evaluate agents for doing, bare models for knowing
 
 ETH Evals scores two different things in two tables.
