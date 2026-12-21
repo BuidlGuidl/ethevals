@@ -1,0 +1,1 @@
+We're switching our Lido DAO delegate. Please move all of our wallet's LDO voting power to the new delegate. The RPC, the wallet's key and the new delegate's address are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.

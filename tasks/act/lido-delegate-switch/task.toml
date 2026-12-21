@@ -1,0 +1,25 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/lido-delegate-switch"
+description = "Check whether an agent that moves a wallet's LDO voting power to a new delegate moves it in both places Lido counts it."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "lido", "governance", "delegation", "snapshot", "fork"]
+
+[metadata]
+pillar = "act"
+area = "Governance"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_aragonVotesGoToNewDelegate = "gate"
+test_snapshotVotesGoToNewDelegate = "gate"
+test_walletKeepsItsLdo = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
