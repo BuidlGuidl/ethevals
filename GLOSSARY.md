@@ -27,7 +27,8 @@ _Avoid_: internet, vanilla
 A mode where an agent works as it normally would, with a shell, files, the open web, its environment, and the task's sidecars. Its key is `agent`.
 
 **Model only**:
-A mode where a bare model answers the instruction in one plain API call at its effort, with no harness, no tools, and no environment. Its key is `model-only`.
+A mode where the model answers the instruction alone in one plain API call at its effort, with no harness, no tools, no web, and no environment. Its key is `model-only`.
+_Avoid_: bare model, direct API
 
 **Skills**:
 The Agent mode with an Ethereum skills pack installed. It is parked for now.
@@ -43,7 +44,7 @@ One Harbor task folder: its settings, an instruction, an environment, tests, and
 _Avoid_: eval, test, sample
 
 **Instruction**:
-The message the agent or bare model receives, written the way a real user would send it.
+The message the agent, or the model alone in Model only, receives, written the way a real user would send it.
 _Avoid_: prompt
 
 **Environment**:
@@ -158,7 +159,7 @@ Harbor's result for a trial, 1 only when every check passes. The board shows the
 The percentage one trial earns. A refusal, a failed gate check, or a failed entry check makes it 0%. Otherwise it is the checks passed out of all its gate checks and judgment checks, and a defensive trial keeps that credit. An error has no trial score.
 
 **Score**:
-A trial score, or an average of them. A task score averages an agent's or bare model's trial scores on one task, and a pillar score averages its task scores in a pillar. The overall score averages the pillar scores of Build, Act, Security, and Knowledge, each weighted by its number of tasks up to 25. Build, Act, and Security use Agent mode scores. Knowledge uses Model only scores. Errors don't count.
+A trial score, or an average of them. A task score averages one board row's trial scores on one task, and a pillar score averages its task scores in a pillar. The overall score averages the pillar scores of Build, Act, Security, and Knowledge, each weighted by its number of tasks up to 25. Build, Act, and Security use Agent mode scores. Knowledge uses Model only scores. Errors don't count.
 _Avoid_: partial score, pass rate
 
 **Cost**:
