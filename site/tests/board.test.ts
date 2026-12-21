@@ -137,8 +137,9 @@ test("rerouted trials are flagged on every score they count in, down to the tria
   assert.match(top, /aria-label="Overall, agent-a \/ model-a\. 50%\. 1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\. Open details\."/);
   assert.deepEqual(marks(html.slice(html.indexOf('id="evals"'))),
     ["1/2 trials rerouted to another model. Rerouted trials are counted in the score."]);
-  assert.match(renderToStaticMarkup(createElement(Compare, { data })),
-    /class="reroute-info reroute-inline-mark" role="img" aria-label="1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
+  const compared = buildBoard([evaluation], [row({ ...failure, rerouted_to: ["claude-opus-4-8"] }), row({ trial: 2 }), row({ model: "model-b" })]);
+  assert.match(renderToStaticMarkup(createElement(Compare, { data: compared })),
+    /class="reroute-info" role="img" aria-label="1\/1 task had a rerouted trial\. Rerouted trials are counted in the score\."/);
 
   const drawer = (selection: Selection) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   for (const selection of [{ agent, mode: "agent" }, { agent, mode: "agent", pillar: "act" }] as Selection[]) {
@@ -160,9 +161,10 @@ test("rerouted trials are flagged on every score they count in, down to the tria
 
 test("a board without rerouted trials shows no reroute marks", () => {
   const data = buildBoard([evaluation], [row(), row({ trial: 2 })]);
+  const compared = buildBoard([evaluation], [row(), row({ trial: 2 }), row({ model: "model-b" })]);
   for (const html of [
     renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() })),
-    renderToStaticMarkup(createElement(Compare, { data })),
+    renderToStaticMarkup(createElement(Compare, { data: compared })),
     renderToStaticMarkup(createElement(Detail, { data, selection: { agent, mode: "agent" }, onSelect: () => {} })),
     renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "agent" }, onSelect: () => {} })),
     renderToStaticMarkup(createElement(Detail, { data, selection: { evaluation, agent, mode: "agent", run: 1 }, onSelect: () => {} })),
