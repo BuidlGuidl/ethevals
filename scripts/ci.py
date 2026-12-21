@@ -105,7 +105,7 @@ def plan_trials(args, run_args):
             print(f"Deferred regrade {row['task_id']}, {row['model']}, trial {row['trial']}: {row['defer_reason']}", file=sys.stderr)
     (args.output / "plan.json").write_text(json.dumps(report, indent=2) + "\n")
     # A zero CI budget disables even subscription-paid trials whose API reserve is zero.
-    scheduled, api_matrix, vanilla_jobs = [], [], {}
+    scheduled, api_matrix, model_only_jobs = [], [], {}
     subscription_matrices = {name: [] for name in SUBSCRIPTION_JOBS}
     regrades, regrade_matrix, asset_count = [], [], 0
     if report["within_budget"] and options.budget and options.budget > 0:
@@ -136,11 +136,11 @@ def plan_trials(args, run_args):
             asset_count += assets
         for row in report["missing"]:
             item = {**row, "task_path": os.path.relpath(row["task_path"])}
-            # A vanilla trial is one API call, shorter than a job's setup, so one job runs all of a model's vanilla trials.
-            if row["mode"] == "vanilla" and row["agent_key"] in vanilla_jobs:
+            # A model-only trial is one API call, shorter than a job's setup, so one job runs all of a model's model-only trials.
+            if row["mode"] == "model-only" and row["agent_key"] in model_only_jobs:
                 if asset_count + 3 > 1000:
                     continue
-                batch = scheduled[vanilla_jobs[row["agent_key"]]]
+                batch = scheduled[model_only_jobs[row["agent_key"]]]
                 batch["missing"].append(item)
                 batch["selected"].append(trial_identity(row))
                 batch["missing_trials"] += 1
@@ -153,10 +153,10 @@ def plan_trials(args, run_args):
             scheduled.append({"missing": [item], "selected": [trial_identity(row)],
                               "missing_trials": 1, "worst_case_usd": row["worst_case_usd"]})
             asset_count += 3
-            if row["mode"] == "vanilla":
-                vanilla_jobs[row["agent_key"]] = index
+            if row["mode"] == "model-only":
+                model_only_jobs[row["agent_key"]] = index
             entry = {"index": index, "agent_key": row["agent_key"], "mode": row["mode"],
-                     **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
+                     **({"task_id": "model-only tasks", "trial": "all"} if row["mode"] == "model-only"
                         else {"task_id": row["task_id"], "trial": row["trial"]})}
             # Models and modes on one subscription share a matrix, so they share its limit.
             if row["paid_by"] == "plan":
@@ -393,7 +393,7 @@ def _table_cell(text, limit=220):
 def _row_config(row):
     agent, model, effort, mode = row.get("agent"), row.get("model") or "unknown", row.get("effort"), row.get("mode")
     head = f"{agent} / {model}" if agent else model
-    suffix = effort or (mode if mode == "vanilla" else None)
+    suffix = effort or (mode if mode == "model-only" else None)
     return f"{head} ({suffix})" if suffix else head
 
 

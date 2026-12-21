@@ -49,19 +49,19 @@ def test_every_opencode_agent_hides_its_keys_from_shell_commands(tmp_path, monke
 
 def test_every_opencode_agent_can_search_the_web(tmp_path, monkeypatch):
     # OpenCode 1.18.33 hides its websearch tool from OpenRouter models unless OPENCODE_ENABLE_EXA is set,
-    # so Internet trials ran with webfetch alone (ADR 0052).
+    # so Agent trials ran with webfetch alone (ADR 0052).
     found = list(agents(tmp_path, monkeypatch))
     assert found
     for key, _, built in found:
         assert built.extra_env.get("OPENCODE_ENABLE_EXA") == "true", key
 
 
-def test_opencode_and_vanilla_send_the_same_openrouter_routing_for_a_model(tmp_path, monkeypatch):
+def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tmp_path, monkeypatch):
     # OpenCode applies model options only under the model id it calls; under any other key the routing is ignored.
     found = list(agents(tmp_path, monkeypatch))
     config = load_job()
-    vanilla = {agent.model: build(config, agent, tmp_path / key)
-               for key, agent in config.agents.items() if agent.name == "ethevals.vanilla:VanillaAgent"}
+    model_only = {agent.model: build(config, agent, tmp_path / key)
+                  for key, agent in config.agents.items() if agent.name == "ethevals.model_only:ModelOnlyAgent"}
     expected_routed = {
         "opencode-glm-5.3": {"order": ["cloudflare", "fireworks/spot/flex"]},
         "opencode-kimi-k3.1-pro": {"order": ["fireworks/spot"]},
@@ -81,7 +81,7 @@ def test_opencode_and_vanilla_send_the_same_openrouter_routing_for_a_model(tmp_p
         provider, model_id = built.model_name.split("/", 1)
         options = written["provider"][provider].get("models", {}).get(model_id, {}).get("options", {})
         opencode_route = options.get("provider")
-        assert opencode_route == vanilla[agent.model].options.completion.get("extra_body", {}).get("provider"), key
+        assert opencode_route == model_only[agent.model].options.completion.get("extra_body", {}).get("provider"), key
         if opencode_route is not None:
             routed[key] = opencode_route
     assert routed == expected_routed
@@ -127,7 +127,7 @@ def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeyp
     from harbor.models.trial.config import EnvironmentConfig
     from harbor.models.trial.paths import TrialPaths
 
-    task = Task(Path(__file__).parent / "fixtures/harbor/concepts/question")
+    task = Task(Path(__file__).parent / "fixtures/harbor/question")
     paths = TrialPaths(tmp_path / "trial")
     paths.mkdir()
     environment = EnvironmentFactory.create_environment_from_config(

@@ -24,7 +24,7 @@ def empty_reply(tmp_path, pillar, answer=None):
 
 
 @pytest.mark.parametrize(("pillar", "answer", "unanswered"), [
-    ("security", True, True), ("concepts", False, False)])
+    ("security", True, True), ("build", False, False)])
 def test_only_an_empty_reply_to_an_answer_task_counts_as_no_answer(tmp_path, pillar, answer, unanswered):
     # tests/answer.py makes an answer task, whatever its pillar.
     folder, item = empty_reply(tmp_path, pillar, answer)
@@ -45,7 +45,7 @@ def test_an_older_board_json_names_the_answer_task_by_its_pillar_folder(tmp_path
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])
 @pytest.mark.parametrize("failure", ["agent_version", "judge", "rewards"])
 def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure):
-    folder, item = empty_reply(tmp_path, "concepts")
+    folder, item = empty_reply(tmp_path, None)
     item["no_answer"] = [{"kind": unanswered, "stop_reason": None}]
     result_path = folder / "result.json"
     result = json.loads(result_path.read_text())

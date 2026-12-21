@@ -50,7 +50,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       transition={{ duration: .48, ease: [.2, .8, .2, 1] }} onAnimationComplete={() => setFlight(null)}><Logo id="flight-logo" /></motion.div>}
     {children}
     <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>Open benchmark for AI on Ethereum</span><span aria-hidden="true">·</span>
-      <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals-test" target="_blank" rel="noreferrer">
+      <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals" target="_blank" rel="noreferrer">
         <Image src="/logos/huggingface.svg" width={20} height={19} alt="" />Hugging Face dataset ↗</a><span aria-hidden="true">·</span>
       <a href={runGuidePath}>Run evals locally</a></span></footer>
   </>;

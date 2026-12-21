@@ -10,12 +10,12 @@ assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-ev
 assert.ok(html.includes(`href="${runGuidePath}">Give this guide to your agent</a>`));
 assert.ok(html.includes(`href="${runGuidePath}">Run evals locally</a>`));
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
-assert.ok(html.includes("Internet + Skills") && html.includes("Model only"));
+assert.ok(html.includes("Agent + Skills") && html.includes("Model only"));
 assert.equal((html.match(/aria-label="Which results"/g) ?? []).length, 1, "The leaderboard must have a mode toggle.");
 assert.equal((html.match(/aria-label="Which task results"/g) ?? []).length, 1, "The matrix must have its own mode toggle.");
-assert.equal((html.match(/<button[^>]*disabled=""[^>]*>Internet \+ Skills<\/button>/g) ?? []).length, 2, "Internet + Skills must be coming soon in both toggles.");
+assert.equal((html.match(/<button[^>]*disabled=""[^>]*>Agent \+ Skills<\/button>/g) ?? []).length, 2, "Agent + Skills must be coming soon in both toggles.");
 assert.equal((html.match(/<button(?![^>]*disabled="")[^>]*>Model only<\/button>/g) ?? []).length, 2, "Model only must be selectable in both toggles.");
-assert.equal((html.match(/aria-checked="true"[^>]*>Internet<\/button>/g) ?? []).length, 2);
+assert.equal((html.match(/aria-checked="true"[^>]*>Agent<\/button>/g) ?? []).length, 2);
 const comparison = readFileSync("out/compare/index.html", "utf8");
 for (const page of [html, comparison]) {
   if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
@@ -30,11 +30,11 @@ assert.ok(how.includes("<h1>Automated, open tasks for AI on Ethereum</h1>"));
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(sections, ["hw-pipe", "hw-pillars", "hw-eval", "hw-run", "hw-add"]);
 const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-eval"'));
-assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>"));
+assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>") && modes.includes("<h3>Knowledge</h3>"));
 assert.ok(modes.includes('<h3>Three ways to run a task</h3>') && modes.includes('class="modes-grid"'));
 assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
 assert.ok(modes.includes('<article class="model-only">'));
-for (const label of ["Model only", "Internet", "Internet + Skills"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
+for (const label of ["Model only", "Agent", "Agent + Skills"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
 assert.ok(modes.includes('href="https://ethskills.com">ethskills</a>'));
 for (const diagram of ["pipeline", "run"]) {
   for (const layout of ["desktop", "phone"]) assert.ok(how.includes(`class="diagram ${diagram}-diagram diagram-${layout}"`));
@@ -53,15 +53,15 @@ for (const svg of runDiagrams) {
 }
 assert.ok(!/no route|Grader model|Result row|filtered RPC|grader/i.test(how));
 if (expected === "demo") {
-  assert.ok(tasks.includes('href="https://github.com/BuidlGuidl/ethevals/blob/main/tasks/build/token-contract/README.md"'));
+  assert.ok(tasks.includes('href="https://github.com/BuidlGuidl/ethevals/blob/main/tasks/token-contract/README.md"'));
   assert.ok(tasks.includes("Implement the token described in the environment."));
   assert.ok(html.includes("<strong>Demo data</strong>"), "The demo banner must be visible.");
   assert.ok(html.includes("Demo model A"));
   assert.ok(html.includes("Task score 67%. Open details."));
-  assert.ok(html.includes('aria-label="Concepts, Demo agent A / Demo model A. 83%.'), "The concepts pillar must show the rounded mean of 2/3 and 1/1.");
+  assert.ok(html.includes('aria-label="Build, Demo agent A / Demo model A. 67%.'), "The build pillar must show the rounded mean of 2/3.");
   assert.ok(!html.includes("$ / pass"));
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
-  assert.ok(html.includes('<span class="eval-title">Units</span>'));
+  assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
 } else {
   assert.ok(html.includes("No agent trials yet") && html.includes('class="matrix"'));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
