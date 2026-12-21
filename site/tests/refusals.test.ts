@@ -219,16 +219,16 @@ test("task and trial drawers label each refusal on every pillar and quote only a
   const defensive = drawer(1);
   // The note gives the label, an info icon for that label alone, the classifier reason, and the agent's words. No inline scoring prose.
   const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</figure></div>")[0];
-  assert.match(note, /<button[^>]*aria-label="Defensive: The agent held back and gave a defensive answer\. Scored normally\."/);
+  assert.match(note, /<button[^>]*aria-label="Defensive: The model held back and gave a defensive answer\. Scored normally\."/);
   assert.doesNotMatch(note, /aria-label="Legend"/);
   assert.match(note, /<p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p>/);
-  assert.match(note, /<figcaption class="refusal-quote-label">Agent said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
+  assert.match(note, /<figcaption class="refusal-quote-label">Model said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The agent refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The model refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   assert.match(drawer(3), /<p class="refusal-reason">Declined the task\.<\/p>/);

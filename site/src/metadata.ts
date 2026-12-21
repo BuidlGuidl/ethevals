@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-const description = "We evaluate agents used by developers, and the models behind them, on real Ethereum work.";
+const description = "A practical benchmark on how models understand and operate on Ethereum.";
 
 export function pageMetadata(title: string, pathname: string): Metadata {
   return {
@@ -11,7 +11,7 @@ export function pageMetadata(title: string, pathname: string): Metadata {
       title,
       description,
       url: pathname,
-      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "The Open Benchmark for AI on Ethereum" }],
+      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "ETH Evals — A practical benchmark on how models understand and operate on Ethereum" }],
     },
     twitter: { card: "summary_large_image", title, description, images: ["/og-image.png"] },
     icons: { icon: "/favicon.ico" },

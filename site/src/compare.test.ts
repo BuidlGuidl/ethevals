@@ -223,8 +223,8 @@ test("tasks that do not apply to the table are excluded from availablePillars an
 test("Compare shows the four-pillar view, Knowledge hint, shared summary, breakdown, and opens legacy mode links cleanly", () => {
   const off = render(board), on = render(board, "shared=1");
   assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
-  assert.ok(off.includes('aria-label="Knowledge: Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access)."'));
-  assert.match(text(off), /Overall weights each pillar by its task count, up to 25\./);
+  assert.ok(off.includes('aria-label="Knowledge: Graded model-only — no harness, no tools, no web."'));
+  assert.match(text(off), /Overall weights each pillar by task count, up to 25\./);
   assert.match(text(on), /5 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
   assert.match(on, /<th scope="row">Act<small>0 of 1 shared task<\/small><\/th>/);
   assert.match(on, /aria-label="Act, model-a\. No shared tasks\."/);

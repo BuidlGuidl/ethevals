@@ -52,7 +52,7 @@ export function standing(score: number, { top, tied }: Peers, best: string): str
 export const formulas = {
   overall: [`Each pillar counts by its number of tasks, up to ${pillarTaskCap}.`, "Pillars without a score are skipped."],
   pillar: ["Pillar scores average task scores.", "Tasks without a score are skipped."],
-  lift: ["Lift = mean change over tasks scored in both modes for the same configuration, in percentage points.", `Overall weights pillar lifts by task count, up to ${pillarTaskCap}.`],
+  lift: ["Lift = mean change over tasks scored in both modes for the same model and harness, in percentage points.", `Overall weights pillar lifts by task count, up to ${pillarTaskCap}.`],
 };
 export const unscored = (count: number) => `${count} ${count === 1 ? "trial has" : "trials have"} no score yet.`;
 // A string splits on newlines; each line shows on its own row.
@@ -100,18 +100,39 @@ export function RefusalRatio({ ratio }: { ratio: string }) {
   return <span className="refusal-ratio" aria-hidden="true"><ShieldBan size={12} />{ratio}</span>;
 }
 
-export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, defensive, reroute, ratio }: {
+export function UpliftSubline({ text, tone = "flat" }: { text: string; tone?: "up" | "down" | "flat" }) {
+  return <span className="uplift-subline" data-tone={tone} aria-hidden="true">{text}</span>;
+}
+
+export function ReachBar({ base, target }: { base: number; target: number }) {
+  const b = Math.max(0, Math.min(100, Math.round(base * 100)));
+  const t = Math.max(0, Math.min(100, Math.round(target * 100)));
+  const lo = Math.min(b, t), hi = Math.max(b, t);
+  return <span className="reach-bar" aria-hidden="true">
+    <span className="reach-bar-base" style={{ width: `${lo}%` }} />
+    {hi > lo && <span className={t >= b ? "reach-bar-gain" : "reach-bar-drop"} style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
+  </span>;
+}
+
+export function Score({ score, lift, onOpen, label, peers, best, empty = "No trials yet", missing = 0, refusal, defensive, reroute, ratio, subline, extraHint, reachBar }: {
   score: number | null; lift?: number | null; onOpen: () => void; label: string;
   peers: Peers; best: string; empty?: string; missing?: number;
   refusal?: string[]; defensive?: string[]; reroute?: string[]; ratio?: string;
+  subline?: { text: string; tone?: "up" | "down" | "flat" };
+  extraHint?: string[];
+  reachBar?: { base: number; target: number };
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
-  const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
+  const hint = score === null ? [empty] : [standing(score, peers, best), ...(extraHint ?? []), ...(hasLift ? formulas.lift : [])];
   return <div className="score-wrap"><Hint text={hint} bullets={ratio ? refusal : undefined}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
-      aria-label={`${label}. ${score === null ? empty : percent(score)}.${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
-      <span>{percent(score)}</span>{ratio && <RefusalRatio ratio={ratio} />}{hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
+      aria-label={`${label}. ${score === null ? empty : percent(score)}.${extraHint?.length ? ` ${extraHint.join(" ")}` : ""}${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
+      <span>{percent(score)}</span>
+      {ratio && <RefusalRatio ratio={ratio} />}
+      {subline && <UpliftSubline text={subline.text} tone={subline.tone} />}
+      {hasLift && <small className={lift < 0 ? "negative" : "lift"}>{pp(lift)}</small>}
+      {reachBar && <ReachBar base={reachBar.base} target={reachBar.target} />}
     </button>
   </Hint><CornerMarks missing={note ? missing : 0} refusal={ratio ? undefined : refusal} defensive={defensive} reroute={reroute} /></div>;
 }

@@ -204,7 +204,7 @@ test("planned trials without a score are counted and marked on the board", () =>
   const drawer = (selection: Parameters<typeof Detail>[0]["selection"]) => renderToStaticMarkup(createElement(Detail, { data, selection, onSelect: () => {} }));
   const token = tasks[1];
   // Overall counts one Act task at 50% and two Build tasks at 100%; the Swap task is Model only.
-  assert.match(drawer({ agent, mode: "agent" }), /<p>83% · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
+  assert.match(drawer({ agent, mode: "agent" }), /<p class="drawer-score-line"><b>83%<\/b> · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   assert.ok(!drawer({ agent, mode: "agent", pillar: "act" }).includes("drawer-status-bar"));
   assert.match(drawer({ agent, mode: "agent", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   const task = drawer({ agent, mode: "agent", evaluation: token });
@@ -303,7 +303,7 @@ test("the table and panel both label an empty pillar as No tasks yet", () => {
   }));
   assert.ok(table.includes('aria-label="Security, agent-a / model-a. No tasks yet. Open details."'));
   assert.ok(panel.includes('<p class="muted">No tasks yet</p>'));
-  assert.ok(panel.includes("No tasks yet for this mode."));
+  assert.ok(panel.includes("No tasks yet."));
 });
 
 test("the board labels null effort as the provider default", () => {
@@ -495,7 +495,7 @@ test("older drawer links with internet, vanilla, and concepts open the same view
   const rendered = renderToStaticMarkup(createElement(Detail, { data, selection: legacyRun!, onSelect: () => {} }));
   assert.ok(rendered.includes('href="https://example.com/agent-1.json"'));
   assert.ok(!rendered.includes("bare-1.json"));
-  assert.match(rendered, /Trial 1\/1 <span class="trial-heading-score">100%<\/span>[\s\S]*?<p class="muted">Agent<\/p>/);
+  assert.match(rendered, /Trial 1\/1 <span class="trial-heading-score">100%<\/span>[\s\S]*?agent-a · effort high/);
 });
 
 test("the Agent matrix orders configuration columns by Agent Overall score when Skills has no rows", () => {
@@ -608,16 +608,15 @@ test("older mode links land on the one board, whose Knowledge column shows the M
     "mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const bottom = html.slice(html.indexOf('id="evals"'));
-  assert.ok(top.includes('class="row-label">Configuration<small>'));
+  assert.ok(top.includes('class="row-label">Model<small>harness · effort</small>'));
   assert.doesNotMatch(html, /role="radiogroup"|aria-label="Which (task )?results"/);
-  assert.ok(top.includes("Knowledge, agent-a / model-a. 100%. Open details."));
+  assert.ok(top.includes("Knowledge, agent-a / model-a. 100%."));
   assert.ok(top.includes("Overall, agent-a / model-a. 100%. Open details."));
   assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Open details."));
   // The info icon sits beside the sort button, not inside it.
   assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
-    + 'Knowledge scores come from direct LLM API calls (high reasoning, no tools or web access). Open a cell to compare bare model vs Agent."'));
-  assert.ok(top.includes("Overall weights each pillar by its task count, up to 25. Knowledge scores come from direct LLM API calls "
-    + "(high reasoning, no tools or web access). Open a Knowledge cell to compare bare model vs Agent. "));
+    + 'Graded model-only — no harness, no tools, no web. Open any score to see how much its harness recovers."'));
+  assert.ok(top.includes("Overall weights each pillar by task count, up to 25. Knowledge is graded model-only (no harness, no tools, no web); open a score to see harness uplift."));
 });
 
 test("the Knowledge drawer compares Model only with Agent for the pillar, each question, and each trial", () => {
@@ -636,27 +635,27 @@ test("the Knowledge drawer compares Model only with Agent for the pillar, each q
   // Knowledge comparison drawers omit the duplicated spend line and "Model only vs Agent" label from the header,
   // showing each mode's spend and score inside the two summary cards and an aligned Model only | Agent table.
   assert.equal(spend(pillar), undefined);
-  assert.doesNotMatch(pillar, /Model only vs Agent|trial-legend|mode-compare-note/);
-  assert.match(strip(pillar), /Model only\$0\.40 · 200 tok · 2 scored trials50%Agent\$0\.20 · 100 tok · 1 scored trial100%/);
-  assert.match(pillar, /class="knowledge-table"[\s\S]*<th scope="col">Model only<\/th><th scope="col">Agent<\/th>[\s\S]*class="knowledge-open">Gas<\/button>[\s\S]*class="heat-pill"[^>]*>50%<\/span>[\s\S]*class="agent-pill" data-tone="full">100%<\/span>/);
+  assert.doesNotMatch(pillar, /Model only vs Agent|mode-compare-note/);
+  assert.match(strip(pillar), /Model only · counts in Overall\$0\.40 · 200 tok · 2 scored trials50%With agent-a \+50pp\$0\.20 · 100 tok · 1 scored trial100%/);
+  assert.match(pillar, /class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>50%<\/span>/);
   const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
   assert.equal(spend(task), undefined);
   assert.doesNotMatch(task, /mode-compare|Model only vs Agent/);
   assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
-  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only", "Agent"]);
-  assert.match(strip(task), /Model only50%2 scored trials · \$0\.40 · 200 tok[\s\S]*Agent100%1 scored trial · \$0\.20 · 100 tok/);
+  assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["Model only", "With agent-a"]);
+  assert.match(strip(task), /Model only50%no harness, no tools, no web · 2 scored trials · \$0\.40 · 200 tok[\s\S]*With agent-a100%Recovered \+50pp1 scored trial · \$0\.20 · 100 tok/);
   assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
   assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
-  // Viewing a Model only trial shows the bare model label (no harness) and its own API-key payment source even when the Agent row uses a subscription.
+  // Viewing a Model only trial shows the model-only label (no harness) and its own API-key payment source even when the harness row uses a subscription.
   const bareTrial = detail({ evaluation: data.evaluations.gas, run: 2, trialMode: "model-only" });
-  assert.match(bareTrial, /<h1[^>]*>Trial 2\/2 <span class="trial-heading-score">0%<\/span><\/h1>.*API call · no tools · effort high.*<p class="muted">Model only<\/p>/s);
+  assert.match(bareTrial, /<h1[^>]*>Trial 2\/2 <span class="trial-heading-score">0%<\/span><\/h1>.*Model only · effort high/s);
   assert.ok(!bareTrial.includes("agent-a"));
   assert.ok(bareTrial.includes("Paid by API key"));
   const agentTrial = detail({ evaluation: data.evaluations.gas, run: 1, trialMode: "agent" });
-  assert.match(agentTrial, /<h1[^>]*>Trial 1\/1 <span class="trial-heading-score">100%<\/span><\/h1>.*agent-a · effort high.*<p class="muted">Agent<\/p>/s);
+  assert.match(agentTrial, /<h1[^>]*>Trial 1\/1 <span class="trial-heading-score">100%<\/span><\/h1>.*agent-a · effort high/s);
   assert.ok(agentTrial.includes("Paid by subscription"));
-  // The Overall drawer keeps Build/Act/Security rows as-is and renders Knowledge with the aligned Model only | Agent table.
-  assert.match(detail({}), /<h3>Knowledge<\/h3><table class="knowledge-table">[\s\S]*class="knowledge-open">Gas<\/button>[\s\S]*class="heat-pill"[^>]*>50%<\/span>[\s\S]*class="agent-pill" data-tone="full">100%<\/span>/);
+  // The Overall drawer renders Knowledge with the same uniform native task rows as Build, Act, and Security.
+  assert.match(detail({}), /<h3>Knowledge<small class="pillar-subtag">model-only<\/small><\/h3>[\s\S]*class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip"[^>]*><span>50%<\/span>/);
   // Links name the trial's mode, a trial number only counts in its own mode, and trialMode is rejected on non-Knowledge tasks.
   const link = { evaluation: data.evaluations.gas, agent, mode: "agent" as const, run: 1, trialMode: "agent" as const };
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(link) }), data), { ...link, pillar: undefined, fromList: undefined });

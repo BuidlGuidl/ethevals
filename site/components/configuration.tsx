@@ -11,6 +11,6 @@ export function Configuration({ agent, cost, tokens, seconds, subscription, show
   const logo = agentLogo(agent);
   return <span className="configuration"><b>
     {logo && <Image className="configuration-icon" src={`/logos/${logo}.svg`} width={14} height={14} alt="" unoptimized />} {modelLabel(agent.model)}</b>
-    <small>{agent.agent ? programLabel(agent.agent) : "API call · no tools"} · effort {agent.effort ?? "provider default"}</small>
+    <small>{agent.agent ? programLabel(agent.agent) : "Model only"} · effort {agent.effort ?? "provider default"}</small>
     {showSpend && <small><Spend cost={cost} tokens={tokens} seconds={seconds} note={costNote(subscription)} /></small>}</span>;
 }
