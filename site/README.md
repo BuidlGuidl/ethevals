@@ -80,7 +80,7 @@ A refused trial scores 0% and stays in the average. A defensive trial keeps the 
 The board never applies a record to a passed trial or an error.
 A score with refused trials shows a purple shield, and a score with defensive trials a slate one, apart from the amber warning triangle.
 The purple shield's tooltip counts refused trials by source, such as "7 refused (provider)" and "2 refused (model)". The slate shield's tooltip says "15 defensive".
-The shield under the Security score shows refused trials out of scored trials, and its tooltip says "9 of 32 refused (model)". A slate shield still marks its defensive trials. Compare shows the same marks beside each score.
+The shield under the Security score shows refused trials out of scored trials, and its tooltip says "9 of 32 refused (model)". A slate shield still marks its defensive trials. Compare shows the same corner marks and Security ratio on its score tiles.
 A Legend button beside Include Security explains every mark on hover or tap, when the table has any. The drawer's status bar explains only the marks it counts, and the trial view's info icon explains its own label.
 The Overall and pillar drawers count refused and defensive trials in the status bar.
 The trials table names the label. A refused trial gets a purple shield dot and a defensive trial a slate one.
@@ -92,9 +92,9 @@ A score with trials where another model answered for the agent shows an orange s
 The status bar counts rerouted trials too. Each count in it is a button that narrows the drawer task list to the tasks it counts, and "Clear filter" shows them all again.
 The filter clears when the model row, mode, or pillar changes. For rerouted trials, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 
-Results and Compare include Security by default. Turn off Include Security to remove those tasks for every model.
+Results includes Security by default. Turn off Include Security to remove those tasks for every model.
 The board saves that choice as `?security=0`.
-Overall and the cost and token totals then cover Build, Act and Knowledge.
+Overall and the cost and token totals then cover Knowledge, Build and Act.
 
 The board keeps `agent` and `model-only` as internal task modes, while `/` shows `Agent` beside a coming-soon `Agent + Skills` tab and no `Model only` tab. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
 Open a Knowledge score to compare the model's harness score against its Model only baseline in the drawer.
@@ -104,7 +104,9 @@ A question opens its instruction and two trials tables, `With <Harness>` first a
 The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Each row is a model, its harness, and its effort; a model in two harnesses gets two rows.
-Compare shows Overall and pillar scores for up to five models.
+Compare shows ranked cards, a heat-tile table, and a collapsible shared-vs-excluded breakdown for two to five models.
+It toggles any pillar in Overall (`?knowledge=0`, `?build=0`, `?act=0`, `?security=0`; old `?concepts=0` and `?questions=0` turn off Knowledge), offers quick presets, and can limit scores to tasks where every selected model has a scored, non-refused trial (`?shared=1`).
+Like `/`, Compare scores all four pillars in each model's harness and shows Knowledge harness uplift over the Model only baseline (scoped to shared Knowledge tasks when `?shared=1`).
 Every model label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, and the pillar, task, or trial in the drawer (Knowledge pillar and question headers show each mode's spend in their comparison cards and table headers instead). The drawer task list shows both for each task.
 A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.

@@ -81,20 +81,16 @@ export function Unscored({ count }: { count: number }) {
 // Marks a score that includes refused (purple), defensive (slate) or rerouted trials, apart from the amber unscored icon.
 // The tooltip bullets take the mark's color.
 const markIcons = { refusal: ShieldBan, defensive: ShieldAlert, reroute: Split };
-function Mark({ kind, lines, inline = false }: { kind: keyof typeof markIcons; lines: string[]; inline?: boolean }) {
+function Mark({ kind, lines }: { kind: keyof typeof markIcons; lines: string[] }) {
   const Icon = markIcons[kind];
   return <Tooltip disableHoverableContent><TooltipTrigger asChild>
-    <span className={inline ? `${kind}-info ${kind}-inline-mark` : `${kind}-info`} role="img" aria-label={sentences(lines)} tabIndex={0}><Icon aria-hidden="true" /></span>
+    <span className={`${kind}-info`} role="img" aria-label={sentences(lines)} tabIndex={0}><Icon aria-hidden="true" /></span>
   </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-kind={kind}><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
-type MarkProps = { lines: string[]; inline?: boolean };
-export const RefusalMark = (props: MarkProps) => <Mark kind="refusal" {...props} />;
-export const DefensiveMark = (props: MarkProps) => <Mark kind="defensive" {...props} />;
-export const RerouteMark = (props: MarkProps) => <Mark kind="reroute" {...props} />;
 // Corner icons for one score, side by side: refused, defensive, reroute, then unscored.
 export function CornerMarks({ missing = 0, refusal, defensive, reroute }: { missing?: number; refusal?: string[]; defensive?: string[]; reroute?: string[] }) {
   if (!missing && !refusal && !defensive && !reroute) return null;
-  return <span className="corner-marks">{refusal && <RefusalMark lines={refusal} />}{defensive && <DefensiveMark lines={defensive} />}{reroute && <RerouteMark lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
+  return <span className="corner-marks">{refusal && <Mark kind="refusal" lines={refusal} />}{defensive && <Mark kind="defensive" lines={defensive} />}{reroute && <Mark kind="reroute" lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
 }
 export function RefusalRatio({ ratio }: { ratio: string }) {
   return <span className="refusal-ratio" aria-hidden="true"><ShieldBan size={12} />{ratio}</span>;
