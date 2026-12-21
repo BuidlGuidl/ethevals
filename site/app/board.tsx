@@ -32,7 +32,7 @@ type OutcomeFilter = "all" | "uplifted" | "regressed" | "missed" | "passed" | "p
 
 const knowledgeHeaderTooltip = [
   "All four pillars run each model with a harness.",
-  "The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both.",
+  "The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
 const harnessUpliftTooltip = "Score change from running in a harness with internet, web search, tools, and a loop, compared to Model only.";
@@ -492,7 +492,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
             </tr>)}</tbody></table></div></div> :
         <div className="empty"><h3>No trials yet</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
       <div className="leaderboard-foot">
-        <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no internet). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
+        <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over Model only (no harness, no tools, no internet). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
         <Link className="text-link leaderboard-compare" href={included ? "/compare/" : "/compare/?security=0"}>Compare models →</Link>
       </div>
     </section>
