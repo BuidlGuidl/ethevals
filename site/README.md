@@ -58,7 +58,7 @@ If no checks count and no entry check failed, the saved trial status gives 100% 
 A task score averages its trial scores. Errors stay visible in the drawer and stay out of the average.
 A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25.
 In the Model only table, Knowledge is the only pillar, so Overall is the Knowledge score.
-The task count comes from the tasks in view, so every configuration gets the same weights.
+The task count comes from the tasks in view, so every model row gets the same weights.
 The task matrix tooltip lists the trials behind each task score.
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
 A score with planned trials that have no score yet shows an amber warning triangle in its corner.
@@ -83,18 +83,18 @@ It shows a quote only when the runner found it in the agent's messages, and it k
 An empty reply on both tries is no refusal. The trial view says "Empty reply" and keeps its failed no-answer check.
 A score with trials where another model answered for the agent shows an orange split icon. Its tooltip says rerouted trials count in the score and how many tasks had one. Matrix cells say how many of their trials were rerouted.
 The status bar counts rerouted trials too. Each count in it is a button that narrows the drawer task list to the tasks it counts, and "Clear filter" shows them all again.
-The filter clears when the configuration, mode, or pillar changes. For rerouted trials, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
+The filter clears when the model row, mode, or pillar changes. For rerouted trials, the drawer task list marks the task's score, and the trials table, trial switcher, and trial view name the models that took over ([ADR 0037](../docs/adr/0037-flag-rerouted-trials.md)).
 
-Results and Compare include Security by default. Turn off Include Security to remove those tasks for every configuration.
+Results and Compare include Security by default. Turn off Include Security to remove those tasks for every model.
 The board saves that choice as `?security=0`.
 Overall and the cost and token totals then cover Build and Act.
 
 The mode controls select Agent or Model only. Agent + Skills is marked coming soon.
 Old links with `?mode=internet` open Agent, and `?mode=vanilla` opens Model only.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
-Different agents, models, and efforts stay separate.
-Compare shows Overall and pillar scores for up to five configurations.
-Every configuration label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
+Each row is a model, its harness, and its effort; a model in two harnesses gets two rows.
+Compare shows Overall and pillar scores for up to five models.
+Every model label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, the pillar, task, or trial in the drawer. The drawer task list shows both for each task.
 A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
 Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.
 A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
@@ -104,7 +104,7 @@ The trials table shows the trial score, followed by the check count or the reaso
 The trial view groups Gate checks and Judgment checks under headings with counts and info notes. A question has one Checks group.
 Each group lists failed checks first, then passed checks, each with its reason.
 A failed entry check appears above the groups. Passed entry checks stay out of the view, and so does the no-answer check of an older provider refusal, since its refusal note says it.
-The trial view's configuration label adds the trial's elapsed time after its cost and tokens, and the view also shows the payment source.
+The trial view's model label adds the trial's elapsed time after its cost and tokens, and the view also shows the payment source.
 An errored trial says "Not scored" and explains why it stays out of the score.
 Its trajectory link opens the row's `trajectory_url`.
 Harbor Hub links say "Open full trial on Harbor Hub" and open the public trial page.
@@ -117,7 +117,7 @@ A local link without a file fails the build.
 The browser never receives host paths.
 No Inspect viewer or log download runs during the build.
 
-The drawer's `d` query parameter keeps its task, mode, configuration, and trial selection.
+The drawer's `d` query parameter keeps its task, mode, model row, and trial selection.
 Old links that include a pillar folder still open the trial in its current pillar. Old links that name the Concepts or Questions pillar open Knowledge when they came from Model only. Agent and Internet links to a Knowledge task open the board without a drawer, because the Agent table does not show Knowledge yet.
 Tasks without scored trials show "–" with their trial status.
 Browser Back closes a drawer opened from the board.

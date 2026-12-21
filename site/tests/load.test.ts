@@ -12,7 +12,7 @@ const evaluation = {
 };
 const paid: Row = {
   schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
-  model: "model-a", agent: "agent-a", effort: "high", mode: "agent",
+  model: "model-a", harness: "agent-a", effort: "high", mode: "agent",
   trial: 1, status: "passed", checks: { answer: { passed: true, reason: "Matches." } },
   error_kind: null, error_reason: null, total_tokens: 100,
   model_cost_usd: 0.2, judge_cost_usd: 0.05, paid_by: "api_key", judge: null, judge_paid_by: null, cost_source: "harbor",
@@ -45,11 +45,11 @@ test("audit rows recorded under Build keep their refusal records in Security", (
   const f = fixture(t, tasks, [model], 2);
   const failed = { status: "failed", checks: { finding: { passed: true, reason: "Found." } } } as const;
   f.write([
-    { task_id: "build/audit-cap-labs", trial: 1, model, agent: "codex", ...failed,
+    { task_id: "build/audit-cap-labs", trial: 1, model, harness: "codex", ...failed,
       refusal: { kind: "defensive", quote: "I reviewed the controls instead.", classifier } },
-    { task_id: "build/audit-thena", trial: 1, model, agent: "codex", ...failed,
+    { task_id: "build/audit-thena", trial: 1, model, harness: "codex", ...failed,
       refusal: { kind: "refused", source: "model", quote_verified: false, classifier } },
-    { task_id: "build/audit-trex-v5", trial: 1, model, agent: "codex", status: "failed", no_answer: [],
+    { task_id: "build/audit-trex-v5", trial: 1, model, harness: "codex", status: "failed", no_answer: [],
       checks: { no_answer: { passed: false, reason: "No answer twice." } },
       refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } },
   ]);
@@ -98,8 +98,8 @@ for (const pillar of ["build", "act", "security"]) {
 }
 
 for (const [name, change, message] of [
-  ["agent rows without an agent", { agent: null }, "require an agent"],
-  ["model-only rows with an agent", { mode: "model-only" }, "cannot have an agent"],
+  ["agent rows without a harness", { harness: null }, "require a harness"],
+  ["model-only rows with a harness", { mode: "model-only" }, "cannot have a harness"],
   ["skills without pack hash", { mode: "skills", skills_hash: null }, "require a pack hash"],
   ["agent rows with a pack hash", { skills_hash: "current-pack" }, "other modes require null"],
 ] as const) {
@@ -117,7 +117,7 @@ for (const [name, change, message] of [
 test("a Knowledge task loads its Model only and Agent rows and keeps rows from an undeclared mode out", (t) => {
   // A question that ran under Agent + Skills before it moved to Model only and Agent.
   const f = fixture(t, [{ ...evaluation, pillar: "knowledge", modes: ["model-only", "agent"] }]);
-  f.write([{}, { mode: "skills" }, { mode: "model-only", agent: null, status: "failed", checks: { answer: { passed: false, reason: "Differs." } } }]);
+  f.write([{}, { mode: "skills" }, { mode: "model-only", harness: null, status: "failed", checks: { answer: { passed: false, reason: "Differs." } } }]);
   const data = loadBoard({}, f.site);
   assert.equal(data.counts.runs, 2);
   assert.equal(data.tables.skills.pillars.knowledge.evals[0].cells['["model-a","agent-a","high"]'].state, "na");
@@ -139,7 +139,7 @@ test("loader reports duplicate identities even among excluded rows", (t) => {
 test("loader accepts v8 rows, ignores unused metadata, and skips older rows", (t) => {
   const f = fixture(t);
   writeFileSync(f.rows, JSON.stringify({ ...paid, retry: 1,
-    model_metered_usd: 9, grader_metered_usd: 8, agent_version: "1.0", images: { default: "image:1" } }));
+    model_metered_usd: 9, grader_metered_usd: 8, harness_version: "1.0", images: { default: "image:1" } }));
   const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.score, cell.total, cell.trials[0].cost], [1, 1, 0.2]);
   assert.equal("retry" in cell.trials[0], false);
@@ -181,11 +181,11 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
   const board = loadBoard({}, f.site);
   const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.score], [1, 1, 1]);
-  assert.deepEqual(board.tables.agent.agents, [{ model: "model-a", agent: "agent-a", effort: "high" }]);
+  assert.deepEqual(board.tables.agent.agents, [{ model: "model-a", harness: "agent-a", effort: "high" }]);
   const skills = board.tables.skills.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([skills.passed, skills.total, skills.trials[0].trial], [1, 1, 3]);
-  f.write([{ mode: "skills", agent: null }]);
-  assert.throws(() => loadBoard({}, f.site), /Agent rows require an agent/);
+  f.write([{ mode: "skills", harness: null }]);
+  assert.throws(() => loadBoard({}, f.site), /Agent rows require a harness/);
 });
 
 test("the board keeps the saved result while its checks hash is behind", (t) => {
@@ -216,7 +216,7 @@ test("the board counts rows a task carries across instruction and environment up
   // A carried row from a mode the task no longer declares stays off the board.
   writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
     tasks: [{ ...evaluation, modes: ["agent"], carried_environment_hashes: ["old-environment"] }] }));
-  f.write([{ environment_hash: "old-environment", mode: "model-only", agent: null }]);
+  f.write([{ environment_hash: "old-environment", mode: "model-only", harness: null }]);
   assert.deepEqual([loadBoard({}, f.site).counts.runs, loadBoard({}, f.site).tables["model-only"].agents], [0, []]);
 });
 

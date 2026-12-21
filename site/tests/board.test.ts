@@ -7,7 +7,7 @@ import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, evalGroup, type Eval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
-import { Configuration } from "../components/configuration";
+import { ModelLabel } from "../components/model-label";
 import { money, peers } from "../components/scores";
 import { taskHint } from "../components/trial-display";
 
@@ -15,7 +15,7 @@ const evaluation: Eval = {
   id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Units", pillar: "act", answer: true, topic: "solidity-evm",
   description: "Check units.", instruction: "How many wei equal one ether?", modes: ["agent", "model-only"],
 };
-const agent = { model: "model-a", agent: "agent-a", effort: "high" };
+const agent = { model: "model-a", harness: "agent-a", effort: "high" };
 function row(overrides: Partial<Row> = {}): Row {
   return {
     schema_version: 8, task_id: "units", task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", skills_hash: null,
@@ -31,7 +31,7 @@ function row(overrides: Partial<Row> = {}): Row {
 const strip = (html: string) => html.replace(/<[^>]*>/g, "");
 const spend = (html: string) => {
   // Stop at the next label, so a label without its line can't borrow the next one's.
-  const label = html.match(/class="configuration">(?:(?!class="configuration")[\s\S])*/)?.[0];
+  const label = html.match(/class="model-label">(?:(?!class="model-label")[\s\S])*/)?.[0];
   const line = label?.match(/<\/small><small>([\s\S]*?)<\/small>/)?.[1];
   return line === undefined ? undefined : strip(line);
 };
@@ -262,17 +262,17 @@ test("pillar means give tasks equal weight and skip tasks without scored trials"
 });
 
 test("mode, agent, model, and effort keep different agents apart", () => {
-  const rows = [row(), row({ model: "model-b", ...failure }), row({ agent: "agent-b", ...failure }),
-    row({ effort: "low", ...failure }), row({ mode: "model-only", agent: null, ...failure })];
+  const rows = [row(), row({ model: "model-b", ...failure }), row({ harness: "agent-b", ...failure }),
+    row({ effort: "low", ...failure }), row({ mode: "model-only", harness: null, ...failure })];
   const cell = getCell(evaluation, agent, "agent", rows);
-  const bare = getCell(evaluation, { ...agent, agent: null }, "model-only", rows);
+  const bare = getCell(evaluation, { ...agent, harness: null }, "model-only", rows);
   assert.deepEqual([cell.passed, cell.total, bare.passed, bare.total], [1, 1, 0, 1]);
-  assert.deepEqual(buildBoard([evaluation], rows).tables["model-only"].agents, [{ model: "model-a", agent: null, effort: "high" }]);
+  assert.deepEqual(buildBoard([evaluation], rows).tables["model-only"].agents, [{ model: "model-a", harness: null, effort: "high" }]);
 });
 
 test("the Model only table and its panel data include only declared Model only tasks", () => {
   const board = buildBoard([{ ...evaluation, pillar: "knowledge" }, { ...evaluation, id: "token", pillar: "build", answer: false, modes: ["agent"] }],
-    [row({ mode: "model-only", agent: null })]);
+    [row({ mode: "model-only", harness: null })]);
   assert.deepEqual(board.tables["model-only"].visible, ["knowledge"]);
   assert.deepEqual(board.tables["model-only"].pillars.knowledge.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables["model-only"].pillars.build.cells['["model-a",null,"high"]'],
@@ -467,8 +467,8 @@ test("a legacy Build drawer link follows a moved Security trial", () => {
 test("older drawer links with internet, vanilla, and concepts open the same views", () => {
   const question: Eval = { ...evaluation, pillar: "knowledge" };
   const token: Eval = { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false, modes: ["agent"] };
-  const bare = { ...agent, agent: null };
-  const data = buildBoard([question, token], [row({ mode: "model-only", agent: null }), row({ task_id: "token" })]);
+  const bare = { ...agent, harness: null };
+  const data = buildBoard([question, token], [row({ mode: "model-only", harness: null }), row({ task_id: "token" })]);
   const decode = (value: object) => decodeSelection(new URLSearchParams({ d: JSON.stringify(value) }), data);
   assert.deepEqual(decode({ agent: agentKey(bare), mode: "vanilla", pillar: "concepts", eval: "concepts/units", list: true, run: 1 }),
     { agent: bare, mode: "model-only", pillar: "knowledge", evaluation: data.evaluations.units, fromList: true, run: 1 });
@@ -480,7 +480,7 @@ test("older drawer links with internet, vanilla, and concepts open the same view
   for (const mode of ["agent", "internet"]) assert.equal(decode({ agent: agentKey(agent), mode, eval: "units" }), null);
 });
 
-test("the Agent matrix orders configuration columns by Agent Overall score when Skills has no rows", () => {
+test("the Agent matrix orders model columns by Agent Overall score when Skills has no rows", () => {
   const token: Eval = { ...evaluation, id: "token", title: "Token", pillar: "build", answer: false, modes: ["agent"] };
   const data = buildBoard([token], [
     row({ task_id: "token", model: "alpha-model", status: "failed", checks: { ok: { passed: false, reason: "Failed." } } }),
@@ -580,7 +580,7 @@ test("both results tables fall back to Agent for unavailable URL modes, open Mod
     modes: ["model-only", "agent"] };
   const data = buildBoard([{ ...evaluation, modes: ["agent", "skills"] }, question], [
     row(), row({ mode: "skills", ...failure }),
-    row({ task_id: "knowledge-units", mode: "model-only", agent: null }),
+    row({ task_id: "knowledge-units", mode: "model-only", harness: null }),
   ]);
   for (const query of [
     "mode=agent&evals=agent",
@@ -592,7 +592,7 @@ test("both results tables fall back to Agent for unavailable URL modes, open Mod
     const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
     const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
     const bottom = html.slice(html.indexOf('id="evals"'));
-    assert.ok(top.includes('class="row-label">Configuration<small>'));
+    assert.ok(top.includes('class="row-label">Model<small>harness · effort</small>'));
     assert.ok(bottom.includes("<h2>Results by task</h2>"));
     assert.ok(bottom.includes("Task score 100%. Open details."));
     assert.ok(top.includes("agent-a / model-a. 100%. Open details."));
@@ -617,8 +617,9 @@ test("details link directly to the trial trajectory and show its payment source"
   assert.ok(panel.includes("Paid by API key"));
 });
 
-test("configurations show one agent logo beside the name, or one provider logo for model-only rows", () => {
-  for (const [model, agent, provider, icon, label] of [
+test("model labels show one harness logo beside the name, or one provider logo for model-only rows", () => {
+  const harnessNames: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
+  for (const [model, harness, provider, icon, label] of [
     ["anthropic/claude-opus-5-5", "claude-code", "claude", "claude-code"],
     ["anthropic/claude-fable-5-1", "claude-code", "claude", "claude-code", "Fable 5.1"],
     ["openai/gpt-6.1-sol", "codex", "openai", "codex", "GPT-6.1 Sol"],
@@ -637,12 +638,14 @@ test("configurations show one agent logo beside the name, or one provider logo f
     ["openrouter/amazon/ergo-1.0", "opencode", "openrouter", "opencode", "Ergo 1.0"],
     ["openrouter/meta/muse-glimmer-1.5", "opencode", "openrouter", "opencode", "Muse Glimmer 1.5"],
   ]) {
-    const html = renderToStaticMarkup(createElement(Configuration, { agent: { model, agent, effort: null }, cost: null, tokens: null, subscription: false }));
+    const html = renderToStaticMarkup(createElement(ModelLabel, { agent: { model, harness, effort: null }, cost: null, tokens: null, subscription: false }));
     assert.ok(html.match(/<b>([\s\S]*?)<\/b>/)?.[1].includes(`src="/logos/${icon}.svg"`));
     assert.equal((html.match(/<img /g) ?? []).length, 1);
-    const bare = renderToStaticMarkup(createElement(Configuration, { agent: { model, agent: null, effort: null }, cost: null, tokens: null, subscription: false }));
+    const bare = renderToStaticMarkup(createElement(ModelLabel, { agent: { model, harness: null, effort: null }, cost: null, tokens: null, subscription: false }));
     assert.ok(bare.match(/<b>([\s\S]*?)<\/b>/)?.[1].includes(`src="/logos/${provider}.svg"`));
     assert.equal((bare.match(/<img /g) ?? []).length, 1);
+    assert.ok(html.includes(`<small>${harnessNames[harness]} · effort provider default</small>`));
+    assert.ok(bare.includes("<small>Model only · effort provider default</small>"));
     if (label) {
       assert.ok(html.includes(` ${label}</b>`));
       assert.ok(bare.includes(label));

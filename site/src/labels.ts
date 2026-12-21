@@ -16,7 +16,7 @@ export const modeHints: Record<Mode, string> = {
 };
 export const modeNames: Record<Mode, string> = { agent: "Agent", skills: "Agent + Skills", "model-only": "Model only" };
 
-const programs = new Map([
+const harnesses = new Map([
   ["claude-code", { label: "Claude Code", logo: "claude-code" }],
   ["codex", { label: "Codex", logo: "codex" }],
   ["opencode", { label: "OpenCode", logo: "opencode" }],
@@ -60,11 +60,11 @@ export const modelLabel = (id: string) => {
   const base = id.replace(snapshot, "");
   return models.get(id) ?? shortNames.get(id) ?? models.get(base) ?? shortNames.get(base) ?? id;
 };
-export const programLabel = (id: string) => programs.get(id)?.label ?? id;
-export const agentLabel = (agent: Agent) => agent.agent
-  ? `${programLabel(agent.agent)} / ${modelLabel(agent.model)}` : modelLabel(agent.model);
+export const harnessLabel = (id: string) => harnesses.get(id)?.label ?? id;
+export const agentLabel = (agent: Agent) => agent.harness
+  ? `${harnessLabel(agent.harness)} / ${modelLabel(agent.model)}` : modelLabel(agent.model);
 // The tooltip on every cost. Return undefined to show costs without one.
 export const costNote = (subscription: boolean): string | undefined => subscription ? "Priced at API rates, paid by subscription" : "Priced at API rates";
 export const modelLogo = (id: string) => providers.get(id.split("/")[0]);
-export const agentLogo = (agent: Agent) => agent.agent
-  ? programs.get(agent.agent)?.logo : modelLogo(agent.model);
+export const agentLogo = (agent: Agent) => agent.harness
+  ? harnesses.get(agent.harness)?.logo : modelLogo(agent.model);

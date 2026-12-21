@@ -8,7 +8,7 @@ import { taskHint } from "../components/trial-display";
 import { agentKey, buildBoard, type Eval, type Row } from "../src/board";
 import { checkKind, scoreTrial } from "../src/scoring";
 
-const agent = { model: "model-a", agent: "agent-a", effort: "high" };
+const agent = { model: "model-a", harness: "agent-a", effort: "high" };
 const governor: Eval = {
   id: "token-governor", title: "Token governor", pillar: "build", answer: false, topic: "governance", hash: "h",
   instruction_hash: "h", environment_hash: "h", checks_hash: "h",

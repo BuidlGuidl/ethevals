@@ -25,7 +25,7 @@ export const rowSchema = z.object({
   checks_hash: z.string().min(1),
   skills_hash: z.string().min(1).nullable(),
   mode,
-  agent: z.string().min(1).nullable(),
+  harness: z.string().min(1).nullable(),
   model: z.string().min(1),
   effort: z.string().nullable(),
   trial: z.number().int().positive(),

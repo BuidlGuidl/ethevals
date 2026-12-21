@@ -8,7 +8,7 @@ import { agentKey, evalGroup, pillarTaskCap, emptyTrialLabel, type BoardData, ty
 import { TopicFilters } from "../components/task-filters";
 import { taskFilters } from "../src/task-filters";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
-import { Configuration } from "../components/configuration";
+import { ModelLabel } from "../components/model-label";
 import { Logo } from "../components/logo";
 import { ModeToggle } from "../components/mode-toggle";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
@@ -69,7 +69,7 @@ function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; tri
     </details>
     <section className="detail-section"><h3>Trials</h3>{rows.length ?
       <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Trials. Scroll horizontally for all columns.">
-        <table className="runs-table"><caption className="sr-only">Trials for this task and configuration. Open a row for checks and trajectories.</caption>
+        <table className="runs-table"><caption className="sr-only">Trials for this task and model. Open a row for checks and trajectories.</caption>
           <thead><tr>{["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"].map((label) => <th scope="col" key={label}>{label}</th>)}<th scope="col"><span className="sr-only">Open trial</span></th></tr></thead>
           <tbody>{rows.map(({ trial: number, saved: trial }) => !trial ? <tr key={number} className="not-run">
             <td>Trial {number}</td><td>Not run yet</td>{[0, 1, 2, 3].map((index) => <td key={index}>–</td>)}<td aria-hidden="true" /></tr>
@@ -179,7 +179,7 @@ export function Detail({ selection, data, onSelect }: {
   const rolledUp = !evaluation;
   const missing = rolledUp ? scope.missing : 0;
   const rerouted = rolledUp ? reroutedCount(table, key, pillar ?? "overall") : 0;
-  // A status bar filter belongs to one configuration, mode and pillar. Changing any of them clears it.
+  // A status bar filter belongs to one model row, mode and pillar. Changing any of them clears it.
   const filterScope = `${key}|${mode}|${pillar ?? "overall"}`;
   const [filterState, setFilterState] = useState<{ scope: string; kind: StatusKind | null }>({ scope: filterScope, kind: null });
   if (filterState.scope !== filterScope) setFilterState({ scope: filterScope, kind: null });
@@ -190,7 +190,7 @@ export function Detail({ selection, data, onSelect }: {
       Trial {trial.trial}/{trials.length} <span className="trial-heading-score">{trialScoreText(trial)}</span>
     </> : evaluation?.title ?? (pillar ? names[pillar] : "All pillars")}</h1>
       {trial && <p>{evaluation!.title}</p>}
-      <Configuration agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
+      <ModelLabel agent={agent} cost={trial ? trial.cost : evaluation ? cell?.cost ?? null : scope.cost}
         tokens={trial ? trial.tokens : evaluation ? cell?.tokens ?? null : scope.tokens} seconds={trial?.total_seconds} subscription={summary.subscription} /><p className="muted">{modeNames[mode]}</p>
       {!evaluation && <p>{percent(summary.scores[pillar ?? "overall"])} · {scoredTrials(scope.total)}</p>}
       {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted}
@@ -263,16 +263,16 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Build</b>, <b>Act</b>, <b>Security</b>, and <b>Knowledge</b>.</p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How coding agents do Ethereum work, and what bare models know.</p></div>
-      <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>
+      <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare models →</Link></div>
       <div className="toolbar"><ModeToggle mode={mode} onChange={changeMode} /><p className="mode-note">{modeHints[mode]}</p>
         {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}</div>
       {agents.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Leaderboard. Scroll horizontally for all columns.">
-        <table className="leaderboard"><caption className="sr-only">Configuration scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>
+        <table className="leaderboard"><caption className="sr-only">Model scores, sorted by {sort.key} {sort.ascending ? "ascending" : "descending"}</caption>
           <colgroup><col className="config-col" />{columns.map(([key]) => <col key={key} className="score-col" />)}</colgroup>
-          <thead><tr><th scope="col" className="row-label">{mode === "model-only" ? "Model" : "Configuration"}<small>model · agent</small></th>
+          <thead><tr><th scope="col" className="row-label">Model<small>harness · effort</small></th>
             {columns.map(([key, name]) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? "ascending" : "descending" : "none"}>
               <button className="sort-button" onClick={() => setSort({ key, ascending: sort.key === key ? !sort.ascending : false })}>{name}{sort.key === key && (sort.ascending ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
-            </th>)}</tr></thead><tbody>{agents.map((agent) => <tr key={agentKey(agent)}><th scope="row" className="row-label"><Configuration agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>
+            </th>)}</tr></thead><tbody>{agents.map((agent) => <tr key={agentKey(agent)}><th scope="row" className="row-label"><ModelLabel agent={agent} cost={table.summaries[agentKey(agent)].cost} tokens={table.summaries[agentKey(agent)].tokens} subscription={table.summaries[agentKey(agent)].subscription} /></th>
               {columns.map(([key]) => {
                 const summary = key === "overall" ? table.summaries[agentKey(agent)] : table.pillars[key].cells[agentKey(agent)];
                 const split = scopeRefusalSplit(table, agentKey(agent), key);
@@ -290,7 +290,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
         <div className="empty"><h3>{mode === "model-only" ? "No model trials yet" : "No agent trials yet"}</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
       <div className="read-note" id="scoring">Overall weights each pillar by its task count, up to {pillarTaskCap}. {hasSecurity && "Turn off Include Security to remove the same tasks for everyone. "}Open a score to see its trials. Green marks each column’s best scores. Tile color fades as scores fall farther behind.</div>
     </section>
-    <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each configuration’s task scores by pillar.</p></div>
+    <section id="evals" className="results-section"><div className="section-head"><div><h2>Results by task</h2><p>See each model’s task scores by pillar.</p></div>
       <ModeToggle mode={evalsMode} onChange={(value) => updateQuery({ evals: value })} label="Which task results" />
       <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">How to add a task ↗</a></div>
       <div className="matrix-filters"><p className="eyebrow">{shown.size} {shown.size === 1 ? "task" : "tasks"}</p>
@@ -306,15 +306,15 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       </div>
       {!shown.size ? <div className="empty task-filter-status"><span role="status">No tasks match these filters.</span>
         <button type="button" className="button" onClick={() => updateQuery({ pillar: null, topic: null })}>Clear filters</button>
-      </div> : <div className="table-shell"><div className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label="Task matrix. Scroll for more tasks and configurations.">
-        <table className="matrix" role="table"><caption className="sr-only">Task scores by configuration</caption><thead role="rowgroup"><tr role="row"><th className="row-label" scope="col" role="columnheader">Task</th>
-          {matrixAgents.map((agent) => <th key={agentKey(agent)} scope="col" role="columnheader"><Configuration agent={agent} cost={matrixTable.summaries[agentKey(agent)].cost} tokens={matrixTable.summaries[agentKey(agent)].tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></th>)}</tr></thead>
+      </div> : <div className="table-shell"><div className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label="Task matrix. Scroll for more tasks and models.">
+        <table className="matrix" role="table"><caption className="sr-only">Task scores by model</caption><thead role="rowgroup"><tr role="row"><th className="row-label" scope="col" role="columnheader">Task</th>
+          {matrixAgents.map((agent) => <th key={agentKey(agent)} scope="col" role="columnheader"><ModelLabel agent={agent} cost={matrixTable.summaries[agentKey(agent)].cost} tokens={matrixTable.summaries[agentKey(agent)].tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></th>)}</tr></thead>
           <tbody role="rowgroup">{matrixRows.filter(({ entries }) => entries.length).map(({ pillar, entries }) => <Fragment key={pillar}><tr className="pillar-band" role="row"><th scope="colgroup" colSpan={matrixAgents.length + 1} role="columnheader"><span className="band-label">{names[pillar]}<small>{entries.length} {entries.length === 1 ? "task" : "tasks"}</small></span></th></tr>
             {entries.map((entry) => { const row = peers(matrixAgents.map((agent) => entry.cells[agentKey(agent)].score));
               return <tr role="row" key={entry.id} id={`eval-${entry.id}`}>
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const cell = entry.cells[agentKey(agent)];
-                return <td key={agentKey(agent)} role="cell"><span className="matrix-configuration" aria-hidden="true"><Configuration agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></span>
+                return <td key={agentKey(agent)} role="cell"><span className="matrix-model-label" aria-hidden="true"><ModelLabel agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={matrixTable.summaries[agentKey(agent)].subscription} /></span>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;

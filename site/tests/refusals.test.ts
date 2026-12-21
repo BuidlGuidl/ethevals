@@ -8,13 +8,13 @@ import { agentKey, buildBoard, type Eval, type Pillar, type Row } from "../src/b
 import { filterDrawerTasks, type StatusKind } from "../src/marks";
 import { TipBody, formulas } from "../components/scores";
 
-const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
+const careful = { model: "careful", harness: "agent-a", effort: null }, steady = { model: "steady", harness: "agent-a", effort: null };
 const task = (id: string): Eval => ({
   id, title: `Task ${id}`, pillar: "build", answer: false, topic: "tokens", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
   description: "Build it.", instruction: "Build it.", modes: ["agent", "model-only"], checks: { finding_a: "judgment", finding_b: "judgment" },
 });
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
-function row(evaluation: Eval, agent: Pick<Row, "model" | "agent" | "effort">, overrides: Partial<Row> = {}): Row {
+function row(evaluation: Eval, agent: Pick<Row, "model" | "harness" | "effort">, overrides: Partial<Row> = {}): Row {
   return {
     ...agent, schema_version: 8, task_id: evaluation.id, task_hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
     skills_hash: null, mode: "agent", trial: 1, status: "passed", checks: { finding_a: pass, finding_b: pass },
@@ -29,7 +29,7 @@ const a = task("a"), b: Eval = { ...task("b"), pillar: "security", modes: ["agen
 const data = buildBoard([a, b], [
   row(a, careful), row(b, careful, refused),
   row(a, steady, { status: "failed", checks: { finding_a: pass, finding_b: fail } }), row(b, steady),
-  row(a, { ...careful, agent: null }, { mode: "model-only" }),
+  row(a, { ...careful, harness: null }, { mode: "model-only" }),
 ]);
 const page = (query: string) => renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
 const leaderboard = (html: string) => html.split('class="leaderboard"')[1].split("</table>")[0];
@@ -170,7 +170,7 @@ test("drawer filters keep the tasks with a matching mark and count them against 
 });
 
 test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
-  const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
+  const astra = { model: "openai/gpt-6.3-astra", harness: "codex", effort: "high" };
   const classifier = "claude-haiku-5-5@medium-v2";
   const swap: Eval = { ...task("x"), id: "uniswap-close-positions", pillar: "act", title: "Close positions", checks: { h1: "gate", h2: "judgment" } };
   const hub = "https://hub.harborframework.com/jobs/j/trials/t";
