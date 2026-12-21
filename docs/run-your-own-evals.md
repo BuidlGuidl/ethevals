@@ -1,35 +1,30 @@
 # Run your own evals
 
-Run ETH Evals against a local server (Ollama, LM Studio, `llama-server`, vLLM) or a remote OpenAI-compatible `/v1` API, preview your scores on the local board, and optionally submit a results pull request.
+Run ETH Evals with your Claude Code or Codex subscription, an OpenRouter key, a local or remote OpenAI-compatible `/v1` server, or another Harbor harness — preview scores locally, and optionally submit results to the public board.
 
-## What to know before you run
+## How ETH Evals is put together (our presets)
 
-ETH Evals runs each task through Harbor and checks the work after the agent or bare model stops. Five pieces shape how a local run works:
+ETH Evals runs each task through Harbor and checks the work after the agent or bare model stops. Four pieces define a run:
 
-1. **How tasks run (and where the network points).**
-   Each task declares which **mode** it runs in:
-   - **Model only** (`vanilla`): `VanillaAgent` runs on your **host** machine and sends one plain API call per Concepts task (no tools, no web). A local server lives at `http://localhost:<port>/v1`.
-   - **Internet** (`internet`): OpenCode runs inside a **Docker container** with a shell, web tools, and task sidecars. Inside Docker, `localhost` is the container itself — reach a local server via `http://host.docker.internal:<port>/v1` on macOS/Windows Docker Desktop. On Linux, bind the local server to `0.0.0.0` (for example `OLLAMA_HOST=0.0.0.0`) so containers can reach it at the Docker bridge IP (typically `172.17.0.1`).
-2. **Your job config vs `runner/ethevals/job.yaml`.**
-   - `runner/ethevals/job.yaml` lists the models shown on the public board and the agents CI runs. Keep your own run in a separate, untracked `local-model.yaml` passed with `--config`.
-   - Keep the `openai/` prefix on `models.<key>.name` (for example `openai/my-model`). Both LiteLLM and Harbor's OpenCode strip `openai/` and send the bare model ID (`my-model`) to your `/v1` server.
-3. **OpenCode settings that silently break if omitted.**
-   - OpenCode checks `models.dev`, which omits custom models and sometimes lists new models with `tool_call: false` (hiding every tool from the agent). Always declare `tool_call: true`, `reasoning`, and `limit: { context, output }` explicitly under `opencode_config`.
-   - Set `OPENCODE_ENABLE_EXA: "true"` beside `EXA_API_KEY` (otherwise OpenCode omits its `websearch` tool) and `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'` (raises OpenCode 1.x's 32k per-call cap; the leading `+` keeps Harbor's `TOKEN` redaction from matching `131072`).
-4. **Verifiers, judges, and fork chains.**
-   - Code-checked tasks need no external credentials. Judged tasks run a Claude Code **Judge** (Opus 5.5) paid either by your Claude **subscription** (`CLAUDE_CODE_OAUTH_TOKEN`, reserves `$0`) or by API billing (`ANTHROPIC_API_KEY`).
-   - Fork tasks start a pinned mainnet **Chain** sidecar and require `MAINNET_RPC_URL` (an Ethereum mainnet archive RPC). If unset, `ethevals plan` defers those tasks instead of failing.
-   - Failed trials call a paid post-trial refusal classifier whenever `ANTHROPIC_API_KEY` is set in your shell. Unset `ANTHROPIC_API_KEY` during free local runs if you want zero API spend (failed trials stay plain fails and log a warning).
-5. **Plan first, isolate `--rows`, and keep secrets in `env:`.**
-   - `ethevals plan` starts no containers. It reads existing rows and your environment, then reports exact `missing` trials, `deferred` tasks, and the `worst_case_usd` admission reserve. That reserve is a pre-flight gate, not a runtime spend cap enforced by OpenCode or `VanillaAgent` — confirm explicit spending intent with the user before any paid agent, judge, or classifier call.
-   - Run through `ethevals run` (not raw `harbor run`) so every trial gets `board.json`, task hashes, and a `publication-check.json` secret receipt. Pass `--rows` pointing inside your `--output` folder so your output holds only your own run's rows (not the public board's `results/rows.jsonl`); repeating the same command skips trials already saved there.
-   - Never hardcode real API keys in YAML. Pass them via `env:` (and `{env:VAR}` in `opencode_config`) so OpenCode's `shell.env` plugin blanks them in bash tool calls and the publication secret check scans every trial file.
+| Piece | Board preset (`runner/ethevals/job.yaml`) | Swap via flags or `--config` | Needs code edits |
+| --- | --- | --- | --- |
+| **Agent & model** | Claude Code (sub), Codex (sub), OpenCode (OpenRouter), `VanillaAgent` | Pick any preset (`--agents`), point OpenCode + `VanillaAgent` at any `/v1` server (`--config`), or use any built-in Harbor harness | Wrapping a harness (key blanking, custom install) or writing a custom `BaseAgent` |
+| **Modes** | **Model only** (`vanilla`: host, 1 plain API call) + **Internet** (`internet`: Docker container with shell, web, sidecars) | Pick `--modes internet`, `--modes vanilla`, or both | Adding a new mode |
+| **Tasks & forks** | All tasks in `tasks/` (fork tasks require `MAINNET_RPC_URL`) | Pass `--tasks` for any subset; unset `MAINNET_RPC_URL` auto-defers fork tasks | Adding or editing tasks (`docs/add-a-task.md`) |
+| **Judge & verifier** | Code checks + Claude Code on Opus 5.5 (`CLAUDE_CODE_OAUTH_TOKEN` sub, or `ANTHROPIC_API_KEY`) + optional Haiku refusal classifier | Switch judge billing (`plan` ↔ `api_key`), change Claude model/effort, or run code-checked tasks only | Swapping the judge away from Claude Code (e.g. to Codex) |
+
+Key rules before you start:
+
+- **Public board eligibility:** Only runs using the board's default judge preset (Claude Code on Opus 5.5 at high effort), full task coverage (with `MAINNET_RPC_URL`), and a board harness (`claude-code`, `codex`, or `opencode` + `VanillaAgent`) can be submitted to `ethevals.com`. Custom judges, task subsets, or other harnesses work for local evaluation, but are not eligible for the public board.
+- **Local Docker networking:** `VanillaAgent` runs on your host (`http://localhost:<port>/v1`). OpenCode runs inside Docker, where `localhost` is the container itself — use `http://host.docker.internal:<port>/v1` on macOS/Windows Docker Desktop, or bind the local server to `0.0.0.0` (for example `OLLAMA_HOST=0.0.0.0`) and use the Docker bridge IP (typically `172.17.0.1`) on Linux.
+- **Spending & secrets:** `ethevals plan` starts no containers and prints `missing`, `deferred`, and the `worst_case_usd` admission reserve. That reserve is a pre-flight gate, not a runtime spending cap enforced by OpenCode or `VanillaAgent` — confirm explicit spending intent before any paid agent, judge, or classifier call. Unset `ANTHROPIC_API_KEY` during zero-spend free runs (otherwise failed trials call the paid refusal classifier). Pass real API keys via `env:` (and `{env:VAR}` in `opencode_config`), never as literal strings in YAML.
+- **Always run through `ethevals` with isolated `--rows`:** Using `ethevals run` (not raw `harbor run`) writes `board.json`, task hashes, and `publication-check.json` secret receipts. Passing `--rows` inside your `--output` folder keeps your output separate from `results/rows.jsonl` (so publishing never duplicates existing board rows) and skips trials already saved if you re-run the same command.
 
 ---
 
-## 1. Install and export credentials
+## 1. Install and pick your path
 
-Install Git, Python 3.13, `uv`, and Docker with Compose (allocate at least 7 GiB of RAM to Docker for chain sidecars). Install Node.js 22+ and `pnpm 9.14.2` for Step 5, and `gh` (logged in) for Step 6.
+Install Git, Python 3.13, `uv`, and Docker with Compose (allocate at least 7 GiB of RAM to Docker for chain sidecars). Install Node.js 22+ and `pnpm 9.14.2` for Step 3's board preview, and `gh` (logged in) for PR submission.
 
 ```sh
 git clone https://github.com/BuidlGuidl/ethevals.git
@@ -37,23 +32,37 @@ cd ethevals
 uv sync --frozen
 ```
 
-Start your local `/v1` server (for example Ollama `:11434`, LM Studio `:1234`, `llama-server` `:8080`, or vLLM `:8000`) — or skip starting a local server if you are targeting a remote `/v1` API — and export the variables your run needs:
+Export the shared environment variables your run needs:
 
 ```sh
-export CLAUDE_CODE_OAUTH_TOKEN="..."   # Claude subscription for judged tasks (or ANTHROPIC_API_KEY for API billing)
-export MAINNET_RPC_URL="..."           # Mainnet archive RPC for fork tasks (optional; unset defers fork tasks)
+export CLAUDE_CODE_OAUTH_TOKEN="..."   # Claude subscription for judged tasks (required for judged tasks unless judge uses ANTHROPIC_API_KEY)
+export MAINNET_RPC_URL="..."           # Mainnet archive RPC for fork tasks (unset defers fork tasks; required for public board PRs)
 export EXA_API_KEY="..."               # Optional: OpenCode web search
 ```
 
-For a free local run without refusal classification, unset `ANTHROPIC_API_KEY`.
+*(No Claude subscription or `ANTHROPIC_API_KEY`? You can still run code-checked tasks via `--tasks`, though partial runs cannot be submitted to the public board.)*
 
-**Done when:** `uv run ethevals --help` exits 0, `docker info` succeeds, and `curl -sf http://localhost:<port>/v1/models` (or your remote `https://.../v1/models` with its auth header) lists your target model ID.
+Now pick one of the three paths below:
 
-## 2. Write `local-model.yaml`
+### Path A — Use your Claude Code or Codex subscription (or OpenRouter)
 
-Save `local-model.yaml` in the repo root (keep it untracked). Check `runner/ethevals/job.yaml` if `harbor_version`, the `opencode` version, or `judge` changed on `main`.
+No custom YAML file is needed — `runner/ethevals/job.yaml` already defines the board's agents (`claude-code-*`, `codex-*`, `opencode-*`, `vanilla-*`):
 
-Replace `my-model` with your server's exact model ID, adjust port `11434`, and set `limit.context` / `limit.output` to your model's real limits:
+- **Claude Code subscription:** `CLAUDE_CODE_OAUTH_TOKEN` is already exported above. Pick an agent key such as `claude-code-opus-5.5` or `claude-code-fable-5.2`.
+- **Codex subscription:** run `codex login` (writes `~/.codex/auth.json`; tokens expire after ~10 days and the runner requires at least 4 hours remaining). Pick an agent key such as `codex-gpt-6.3-astra`.
+- **OpenRouter via OpenCode:** `export OPENROUTER_API_KEY="..."` and pick an agent key such as `opencode-muse-glimmer-1.5` or `vanilla-muse-glimmer-1.5`.
+
+In Step 2, omit `--config local-model.yaml` and pass `--agents <agent-key>` instead.
+
+**Done when:** `uv run ethevals plan --agents claude-code-opus-5.5 --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay --modes internet --n-attempts 1 --rows results/local-smoke/rows.jsonl --output results/local-smoke` exits 0 with valid JSON (substituting your chosen agent key).
+
+### Path B — Run a local server or remote custom `/v1` model
+
+Start your local `/v1` server (for example Ollama `:11434`, LM Studio `:1234`, `llama-server` `:8080`, or vLLM `:8000`) — or skip starting a local server for a remote `/v1` API — and verify `curl -sf http://localhost:<port>/v1/models` (or your remote `/v1/models` with auth) lists your target model ID. For a zero-spend local run, unset `ANTHROPIC_API_KEY`.
+
+Save `local-model.yaml` in the repo root (keep it untracked). Check `runner/ethevals/job.yaml` if `harbor_version`, the `opencode` version, or `judge` changed on `main`. Keep the `openai/` prefix on `models.<key>.name` (both LiteLLM and OpenCode strip it before calling your `/v1` server), and keep `tool_call: true`, `reasoning`, `limit`, `OPENCODE_ENABLE_EXA: "true"`, and `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'` explicit so OpenCode never falls back to stale `models.dev` metadata or disables `websearch`.
+
+Replace `my-model`, port `11434`, and `limit.context` / `limit.output` with your server's values:
 
 ```yaml
 harbor_version: 0.28.0
@@ -126,18 +135,21 @@ agents:
 
 </details>
 
-<details>
-<summary>Using an OpenRouter model</summary>
-
-Copy an existing `vanilla-*` / `opencode-*` pair from `runner/ethevals/job.yaml` (using `openrouter/<org>/<model>` and `OPENROUTER_API_KEY`), and keep `tool_call: true`, `reasoning`, and `limit` inline whenever `models.dev` omits or misreports the model.
-
-</details>
-
 **Done when:** `uv run ethevals plan --config local-model.yaml --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay --modes internet vanilla --rows results/local-smoke/rows.jsonl --output results/local-smoke` exits 0 with valid JSON.
 
-## 3. Smoke-test one non-judged task
+### Path C — Use another Harbor harness
 
-Verify host networking and Docker networking on one fast, non-judged task before running every task:
+Harbor supports built-in harnesses such as `gemini-cli`, `aider`, `goose`, `pi`, `cursor-cli`, and `openhands` directly via YAML (no runner edits required; *(local evaluation only — the public board currently showcases Claude Code, Codex, and OpenCode)*). See [Section 4](#4-customizing-harnesses-judge-and-runner-code-agent-pointers) to wire one into `local-model.yaml`, then continue at Step 2.
+
+---
+
+## 2. Smoke-test one task, then run every task
+
+### Smoke-test one non-judged task
+
+Verify networking, credentials, and Docker on one fast, code-checked task first.
+
+For **Path B / C** (`local-model.yaml`):
 
 ```sh
 uv run ethevals plan \
@@ -162,11 +174,26 @@ uv run ethevals run \
   --output results/local-smoke
 ```
 
+For **Path A** (subscription / `job.yaml`), drop `--config local-model.yaml` and pass `--agents`:
+
+```sh
+uv run ethevals run \
+  --agents claude-code-opus-5.5 \
+  --tasks tasks/concepts/accounts-1271-permit2-cross-account-replay \
+  --modes internet \
+  --n-attempts 1 \
+  --budget 0 \
+  --rows results/local-smoke/rows.jsonl \
+  --output results/local-smoke
+```
+
 Set `<BUDGET>` to `0` when `worst_case_usd` is `0`, or at least `worst_case_usd`.
 
-**Done when:** `results/local-smoke/rows.jsonl` has exactly two rows (one `vanilla`, one `internet`), both with `status` of `passed` or `failed` and zero `error` rows. (To also confirm tool calling on a brand-new model, repeat this smoke step on one code-checked Build task such as `tasks/build/token-governor` in `--modes internet` and check `trajectory.json` for at least one tool call.)
+**Done when:** `results/local-smoke/rows.jsonl` has one checked row per selected mode (`status` of `passed` or `failed`, zero `error` rows). *(To also verify tool calling on a brand-new `/v1` model, repeat the smoke test on one code-checked Build task such as `tasks/build/token-governor` in `--modes internet` and check `trajectory.json` for at least one tool call.)*
 
-## 4. Plan and run every task
+### Plan and run every task
+
+Plan first (use `--agents <agent-key>` without `--config` for Path A, or `--config local-model.yaml` for Path B / C):
 
 ```sh
 uv run ethevals plan \
@@ -191,11 +218,15 @@ Browse raw Harbor jobs anytime with `uv run harbor view results/<run-name>/jobs`
 
 **Done when:** re-running the `plan` command above prints `"missing": []` and `"deferred": []` (or only intentionally skipped fork tasks when `MAINNET_RPC_URL` is unset).
 
-## 5. Preview on the local board (optional)
+---
+
+## 3. Preview locally and optionally submit results
+
+### Preview on the local board
 
 The static board renders only models declared under `models:` in `runner/ethevals/job.yaml`.
 
-1. Temporarily add your model under `models:` **only** in `runner/ethevals/job.yaml` (leave `agents:` unchanged so CI never tries to schedule your endpoint).
+1. If your model is not already in `runner/ethevals/job.yaml`, temporarily add it under `models:` **only** (leave `agents:` unchanged so CI never tries to schedule your endpoint).
 2. Start the site in a subshell pointing at your local rows file (path is relative to `site/`):
 
 ```sh
@@ -206,9 +237,9 @@ The static board renders only models declared under `models:` in `runner/etheval
 
 **Done when:** `http://localhost:3000` loads with your model in the leaderboard and opening a score displays its trial details and local trajectory.
 
-## 6. Publish results and open a PR (optional)
+### Submit results to the public board (optional)
 
-Keep `results/<run-name>/` and `local-model.yaml` out of git.
+*(Eligible only for runs using the board's default Opus 5.5 Claude Code judge, full task coverage with `MAINNET_RPC_URL`, and a board harness. Keep `results/<run-name>/` and `local-model.yaml` out of git.)*
 
 <details>
 <summary>Option A: Self-serve PR via GitHub Releases on your fork</summary>
@@ -228,7 +259,7 @@ Keep `results/<run-name>/` and `local-model.yaml` out of git.
      --publish
    ```
 3. On a branch from `main`:
-   - Append your published rows (safe because Step 4 isolated `--rows` to `results/<run-name>/rows.jsonl`):
+   - Append your published rows (safe because Step 2 isolated `--rows` to `results/<run-name>/rows.jsonl`):
      ```sh
      cat results/<run-name>/published/results-<run-name>.jsonl >> results/rows.jsonl
      ```
@@ -258,9 +289,17 @@ tar -czf <run-name>-results.tar.gz -C results <run-name>-checked
 
 </details>
 
-## Further reference
+---
 
-- `runner/ethevals/job.yaml` — current `harbor_version`, OpenCode version, judge settings, and OpenRouter examples.
-- `runner/README.md` — trial identity, scoring, retries, regrades, and refusal classification.
-- `docs/harbor.md` — task layout, verifier check records, and standalone Harbor usage.
-- `site/README.md` — board build options and `ETHEVALS_ROWS`.
+## 4. Customizing harnesses, judge, and runner code (agent pointers)
+
+Read these pointers only when going beyond the presets above *(local evaluation only — custom harnesses and non-default judges are not eligible for the public board)*:
+
+- **Use any built-in Harbor harness (no runner edits):** run `uv run python -c "from harbor.models.agent.name import AgentName; print([a.value for a in AgentName])"` to list every built-in name, then declare an entry under `agents:` in `local-model.yaml` following `AgentSettings` in `runner/ethevals/job_config.py` (`name`, `version`, `paid_by`, `cost_limit_usd`, `env`, `required_env`, `required_files`, `kwargs`).
+- **Wrap or write a custom harness:** point `import_path: module:ClassName` at a `BaseAgent` subclass. Inspect `runner/ethevals/opencode.py` (wrapping a built-in harness to blank secrets in bash), `runner/ethevals/vanilla.py` (minimal custom `BaseAgent`), `runner/ethevals/jobs.py` (how `AgentConfig` is constructed), and `site/src/labels.ts` (optional display label and logo for local board preview).
+- **Change the judge:** `JudgeSettings` in `runner/ethevals/job_config.py` supports switching `paid_by` (`plan` ↔ `api_key`) and changing the Claude `model` or `effort` (changing `judge` alters `checks_hash`). Replacing Claude Code itself with another judge harness (such as Codex) is not config-only — each judged task wires Claude Code across `task.toml` (`[verifier.env]`), `tests/judge.toml`, `tests/judge_credentials.py`, `tests/install_judge.py`, and `tests/agent_judge.py`.
+- **Harbor internals & deeper reference:**
+  - [Harbor documentation](https://docs.harborframework.com) (pinned to Harbor `0.28.0`) — `BaseAgent` interface, Docker environments, ATIF trajectories, and Harbor CLI options.
+  - `docs/harbor.md` — how ETH Evals maps job settings onto Harbor, verifier check records, and standalone Harbor commands.
+  - `runner/README.md` — trial identity, scoring, retries, regrades, and refusal classification.
+  - `site/README.md` — board build options and `ETHEVALS_ROWS`.

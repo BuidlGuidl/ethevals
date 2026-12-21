@@ -1,4 +1,4 @@
-"""Guard docs/run-your-own-evals.md against runner, mode, path, and OpenCode config drift."""
+"""Guard docs/run-your-own-evals.md against runner, mode, path, pointer, and OpenCode config drift."""
 import json
 import re
 import shlex
@@ -15,6 +15,7 @@ PLACEHOLDERS = {
     "YOUR_GITHUB_USER/ethevals": "example/ethevals",
     '"$(git rev-parse origin/main)"': "0" * 40,
 }
+POINTER_PREFIXES = ("runner/", "docs/", "site/", "tasks/")
 
 
 def _code_blocks(markdown: str, language: str) -> list[str]:
@@ -48,6 +49,27 @@ def _load_guide_job(tmp_path: Path):
     sample_config = tmp_path / "local-model.yaml"
     sample_config.write_text(yaml_blocks[0])
     return sample_config, load_job(sample_config)
+
+
+def _rewrite_plan_command(argv: list[str], *, config: Path | None, workdir: Path) -> list[str]:
+    executable = []
+    skip = False
+    for token in argv:
+        if skip:
+            skip = False
+            continue
+        if token == "--config" and config is not None:
+            executable.extend(["--config", str(config)])
+            skip = True
+        elif token == "--rows":
+            executable.extend(["--rows", str(workdir / "rows.jsonl")])
+            skip = True
+        elif token == "--output":
+            executable.extend(["--output", str(workdir)])
+            skip = True
+        else:
+            executable.append(token)
+    return executable
 
 
 def test_run_your_own_evals_yaml_matches_board_settings(tmp_path):
@@ -84,14 +106,15 @@ def test_run_your_own_evals_yaml_matches_board_settings(tmp_path):
             assert model["limit"]["output"] > 0
 
 
-def test_run_your_own_evals_commands_and_smoke_plan(tmp_path):
-    """Documented CLI commands, task paths, isolated --rows flags, and the smoke plan must all execute cleanly.
+def test_run_your_own_evals_commands_pointers_and_smoke_plans(tmp_path):
+    """Documented CLI commands, repo file pointers, isolated --rows flags, and smoke plans must stay valid.
 
-    Catches removed CLI flags, moved task folders, or omitted --rows isolation (which would fold
-    public results/rows.jsonl into local output and cause duplicate trials on publish).
+    Catches removed CLI flags, moved task folders or runner/site files, renamed board agent keys,
+    or omitted --rows isolation (which would fold results/rows.jsonl into local output on publish).
     """
     markdown = GUIDE.read_text()
     sample_config, guide_job = _load_guide_job(tmp_path)
+    board_job = load_job()
     commands = _ethevals_commands(markdown)
     assert commands, "Guide must include uv run ethevals commands"
 
@@ -100,8 +123,11 @@ def test_run_your_own_evals_commands_and_smoke_plan(tmp_path):
         if argv == ["--help"]:
             continue
         _, args = parse_args(argv)
+        active_job = guide_job if getattr(args, "config", None) else board_job
         if getattr(args, "modes", None):
-            assert set(args.modes) <= set(guide_job.modes), f"Invalid modes in {argv}"
+            assert set(args.modes) <= set(active_job.modes), f"Invalid modes in {argv}"
+        if getattr(args, "agents", None):
+            assert set(args.agents) <= set(active_job.agents), f"Unknown agent key in {argv}"
         if getattr(args, "tasks", None):
             for task_path in args.tasks:
                 assert (ROOT / task_path / "task.toml").is_file(), f"Missing task folder in guide: {task_path}"
@@ -110,33 +136,49 @@ def test_run_your_own_evals_commands_and_smoke_plan(tmp_path):
             assert args.rows == args.output / "rows.jsonl", f"Expected isolated --rows in {argv}"
         parsed.append((argv, args))
 
-    smoke_plan = next((argv for argv, args in parsed if args.command == "plan" and args.tasks and args.n_attempts == 1), None)
-    smoke_run = next((argv for argv, args in parsed if args.command == "run" and args.tasks and args.n_attempts == 1), None)
-    assert smoke_plan is not None, "Guide must include a 1-attempt smoke plan command"
-    assert smoke_run is not None, "Guide must include a 1-attempt smoke run command"
+    # Every concrete repo file or folder path cited in backticks must exist.
+    for ref in set(re.findall(r"`([A-Za-z0-9_./-]+)`", markdown)):
+        if ref.startswith(POINTER_PREFIXES) and "*" not in ref and "<" not in ref:
+            assert (ROOT / ref).exists(), f"Missing repo path referenced in guide: {ref}"
 
-    # Execute the actual extracted smoke plan command with a temp config/output directory.
-    smoke_dir = tmp_path / "local-smoke"
-    executable = []
-    skip = False
-    for index, token in enumerate(smoke_plan):
-        if skip:
-            skip = False
-            continue
-        if token == "--config":
-            executable.extend(["--config", str(sample_config)])
-            skip = True
-        elif token == "--rows":
-            executable.extend(["--rows", str(smoke_dir / "rows.jsonl")])
-            skip = True
-        elif token == "--output":
-            executable.extend(["--output", str(smoke_dir)])
-            skip = True
-        else:
-            executable.append(token)
-    result = in_process("-m", "ethevals.cli", *executable)
-    assert result.returncode == 0, result.stderr
-    plan = json.loads(result.stdout)
-    assert len(plan["missing"]) == 2
-    assert plan["deferred"] == []
-    assert plan["worst_case_usd"] == 0.0
+    # Verify Path B (local-model.yaml) smoke plan executes cleanly.
+    local_smoke_plan = next(
+        (argv for argv, args in parsed if args.command == "plan" and args.config and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    local_smoke_run = next(
+        (argv for argv, args in parsed if args.command == "run" and args.config and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    assert local_smoke_plan is not None, "Guide must include a 1-attempt local-model.yaml smoke plan command"
+    assert local_smoke_run is not None, "Guide must include a 1-attempt local-model.yaml smoke run command"
+
+    local_result = in_process(
+        "-m", "ethevals.cli", *_rewrite_plan_command(local_smoke_plan, config=sample_config, workdir=tmp_path / "local-smoke")
+    )
+    assert local_result.returncode == 0, local_result.stderr
+    local_plan = json.loads(local_result.stdout)
+    assert len(local_plan["missing"]) == 2
+    assert local_plan["deferred"] == []
+    assert local_plan["worst_case_usd"] == 0.0
+
+    # Verify Path A (subscription / job.yaml) smoke plan executes cleanly.
+    sub_smoke_plan = next(
+        (argv for argv, args in parsed if args.command == "plan" and not args.config and args.agents and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    sub_smoke_run = next(
+        (argv for argv, args in parsed if args.command == "run" and not args.config and args.agents and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    assert sub_smoke_plan is not None, "Guide must include a 1-attempt subscription smoke plan command"
+    assert sub_smoke_run is not None, "Guide must include a 1-attempt subscription smoke run command"
+
+    sub_result = in_process(
+        "-m", "ethevals.cli", *_rewrite_plan_command(sub_smoke_plan, config=None, workdir=tmp_path / "sub-smoke")
+    )
+    assert sub_result.returncode == 0, sub_result.stderr
+    sub_plan = json.loads(sub_result.stdout)
+    assert len(sub_plan["missing"]) == 1
+    assert sub_plan["deferred"] == []
+    assert sub_plan["worst_case_usd"] == 0.0
