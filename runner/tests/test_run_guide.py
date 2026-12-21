@@ -136,8 +136,10 @@ def test_run_your_own_evals_commands_pointers_and_smoke_plans(tmp_path):
             assert args.rows == args.output / "rows.jsonl", f"Expected isolated --rows in {argv}"
         parsed.append((argv, args))
 
-    # Every concrete repo file or folder path cited in backticks must exist.
-    for ref in set(re.findall(r"`([A-Za-z0-9_./-]+)`", markdown)):
+    # Every concrete repo file or folder path cited in backticks or GitHub main links must exist.
+    refs = set(re.findall(r"`([A-Za-z0-9_./-]+)`", markdown))
+    refs.update(re.findall(r"https://github\.com/BuidlGuidl/ethevals/blob/main/([A-Za-z0-9_./-]+)", markdown))
+    for ref in refs:
         if ref.startswith(POINTER_PREFIXES) and "*" not in ref and "<" not in ref:
             assert (ROOT / ref).exists(), f"Missing repo path referenced in guide: {ref}"
 
