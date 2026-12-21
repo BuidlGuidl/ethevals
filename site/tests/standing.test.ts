@@ -19,10 +19,10 @@ test("scores that round to the same best percentage are tied leaders", () => {
 test("a trailing score fades by its gap to the best, in whole percentage points", () => {
   // gap 13: 100 * exp(-13 / 28) = 62.9
   assert.deepEqual(look(0.83, [0.96, 0.83]), { "data-empty": false, "data-tone": "trail", style: { "--heat": "62.9%" } });
-  assert.equal(say(0.83, [0.96, 0.83]), "−13 pts · best 96%");
+  assert.equal(say(0.83, [0.96, 0.83]), "−13pp from best (96%)");
   // Both show 78%, so both get the same color.
   assert.deepEqual(look(0.781, [0.9, 0.781]), look(0.776, [0.9, 0.776]));
-  assert.equal(say(0.49, [0.5, 0.49]), "−1 pt · best 50%");
+  assert.equal(say(0.49, [0.5, 0.49]), "−1pp from best (50%)");
 });
 
 test("a score more than 50 points behind the best gets muted ink", () => {
@@ -34,7 +34,7 @@ test("a 0% score is never a leader, whether or not another score is above it", (
   assert.deepEqual(look(0, [0, 0]), { "data-empty": false, "data-tone": "zero" });
   assert.equal(say(0, [0, 0]), "No model scored");
   assert.deepEqual(look(0, [0.13, 0.06, 0]), { "data-empty": false, "data-tone": "zero" });
-  assert.equal(say(0, [0.13, 0.06, 0]), "−13 pts · best 13%");
+  assert.equal(say(0, [0.13, 0.06, 0]), "−13pp from best (13%)");
 });
 
 test("a tile without a score is empty and has no color", () => {

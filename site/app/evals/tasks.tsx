@@ -3,8 +3,8 @@
 import { updateQuery, useQuery } from "../../components/url-state";
 import { TooltipProvider } from "../../components/ui/tooltip";
 import { TopicFilters } from "../../components/task-filters";
-import { taskFilters } from "../../src/task-filters";
-import { evalGroup, pillars, stacks, type Eval } from "../../src/board";
+import { catalogFilters } from "../../src/task-filters";
+import { pillars, type Eval } from "../../src/board";
 import { names, pillarClass, stackNames, topicNames, unwrapPrompt } from "../../src/labels";
 import { repo } from "../../src/repo";
 
@@ -13,27 +13,28 @@ export function Tasks({ tasks }: { tasks: Eval[] }) {
 }
 
 export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchParams }) {
-  const filters = taskFilters(tasks, query);
-  const { topic, pillar, stack, inTopic, filtered } = filters;
-  const ordered = pillars.flatMap((pillar) => filtered.filter((task) => evalGroup(task) === pillar)
+  const filters = catalogFilters(tasks, query);
+  const { topic, pillar, stack, forPillars, forStacks, filtered } = filters;
+  const choosePillar = (value: typeof pillar) => updateQuery({ pillar: value ?? null });
+  const ordered = pillars.flatMap((pillar) => filtered.filter((task) => task.pillar === pillar)
     .sort((a, b) => a.title.localeCompare(b.title)));
   return <TooltipProvider delayDuration={200}><main id="main" className="page tasks-page">
     <h1>Tasks</h1>
     <section aria-label="Task counts" className="task-counts">
-      <div className="task-totals" role="group" aria-label="Filter by pillar">
-        <button type="button" aria-pressed={!pillar} onClick={() => updateQuery({ pillar: null, stack: null })}>
-          <span className="eyebrow">Total tasks</span><span className="task-number">{inTopic.length}</span>
+      {filters.pillars.length > 0 && <div className="task-totals" role="group" aria-label="Filter by pillar">
+        <button type="button" aria-pressed={!pillar} onClick={() => choosePillar(undefined)}>
+          <span className="eyebrow">Total tasks</span><span className="task-number">{forPillars.length}</span>
         </button>
-        {pillars.map((value) => <button type="button" key={value} className={pillarClass(value)} aria-pressed={pillar === value}
-          onClick={() => updateQuery({ pillar: pillar === value ? null : value, stack: null })}>
+        {filters.pillars.map((value) => <button type="button" key={value} className={pillarClass(value)} aria-pressed={pillar === value}
+          onClick={() => choosePillar(pillar === value ? undefined : value)}>
           <span className="eyebrow">{names[value]}</span>
-          <span className="task-number">{inTopic.filter((task) => evalGroup(task) === value).length}</span>
+          <span className="task-number">{forPillars.filter((task) => task.pillar === value).length}</span>
         </button>)}
-      </div>
-      {pillar === "build" && <div className="task-areas pillar-build" role="group" aria-label="Filter Build tasks by stack">
-        {stacks.map((value) => {
-          const count = inTopic.filter((task) => task.pillar === "build" && task.stack?.includes(value)).length;
-          return <button type="button" className="badge" key={value} aria-pressed={stack === value} disabled={count === 0}
+      </div>}
+      {filters.stacks.length > 0 && <div className={`task-areas${pillar ? ` ${pillarClass(pillar)}` : ""}`} role="group" aria-label="Filter by stack">
+        {filters.stacks.map((value) => {
+          const count = forStacks.filter((task) => task.stack?.includes(value)).length;
+          return <button type="button" className="badge" key={value} aria-pressed={stack === value} disabled={count === 0 && stack !== value}
             onClick={() => updateQuery({ stack: stack === value ? null : value })}>{stackNames[value]} <span>{count}</span></button>;
         })}
       </div>}
@@ -41,13 +42,15 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
     </section>
     <div className="task-filter-status">
       <p role="status">{filtered.length} {filtered.length === 1 ? "task" : "tasks"}</p>
-      {(pillar || topic) && <button type="button" className="button" onClick={() => updateQuery({ pillar: null, topic: null, stack: null })}>Clear filters</button>}
+      {(pillar || stack || topic) && <button type="button" className="button"
+        onClick={() => updateQuery({ mode: null, pillar: null, stack: null, topic: null })}>Clear filters</button>}
     </div>
     <section aria-label="All tasks" className="task-catalog">
       {ordered.map((task) => <details key={task.id} className="task-row">
         <summary><span className="task-title">{task.title}</span><span className="task-badges">
-          <span className={`badge ${pillarClass(evalGroup(task))}`}>{names[evalGroup(task)]}</span>
+          <span className={`badge ${pillarClass(task.pillar)}`}>{names[task.pillar]}</span>
           <span className="badge">{topicNames[task.topic]}</span>
+          {task.stack?.map((value) => <span key={value} className="badge">{stackNames[value]}</span>)}
         </span></summary>
         <div className="task-instruction"><p className="eyebrow">Instruction</p>
           <pre>{unwrapPrompt(task.instruction)}</pre>

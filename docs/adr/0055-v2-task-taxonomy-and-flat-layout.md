@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0057
 ---
 
 # Four pillars, topics, and flat task folders
@@ -13,13 +13,13 @@ Issue #233 named the questions' pillar Knowledge, and issue #234 kept the overal
 
 ## The decision
 
-- **Four pillars.** Build turns a request into working Ethereum software. Act gets real work done on a chain. Security protects protocols, apps and users from loss, starting with smart contract audits. Knowledge asks what a model knows about Ethereum.
+- **Four pillars.** Knowledge asks what a model knows about Ethereum. Build turns a request into working Ethereum software. Act gets real work done on a chain. Security protects protocols, apps and users from loss, starting with smart contract audits.
 - **Every task declares a pillar.** Build, Act, and Security tasks run in the Agent mode. A Knowledge task is a question with `pillar = "knowledge"`, and it runs in the Model only and Agent modes.
 - **Place a task by its main outcome and what the verifier checks first.** A defensive action on a live chain stays in Act. A script that also executes a sale on a chain stays in Act with `stack = ["scripts"]`.
 - **`topic` replaces `area`.** Every task has one topic from a fixed list: `swaps`, `lending`, `vaults`, `tokens`, `governance`, `accounts-wallets`, `signatures`, `bridges`, `solidity-evm`, `privacy-attestation`, and `agents`. The board shows labels such as Accounts & Wallets. When a task spans two, pick the mechanism its checks test first.
 - **`stack` replaces `layer`.** A Build, Act, or Security task can list `contracts`, `frontend`, `backend`, and `scripts`. Every Build task, every audit, and `treasury-eth-sale` set it. A Knowledge task has no stack.
 - **Lint enforces the fields.** It rejects unknown `[metadata]` keys, including `area` and `layer`. It requires a topic and a pillar on every task. Build, Act, and Security tasks must declare `agent`. A Knowledge task needs `tests/answer.py`, must declare both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
-- **Overall keeps ADR 0035 task-count weighting across all four pillars (#234).** Overall averages Build, Act, and Security (from Agent mode) and Knowledge (from Model only), each weighted by its number of tasks up to 25, with all four pillars on by default on `/`. Slicing by pillar or shared non-refused tasks lives in `/compare/`.
+- **Overall keeps ADR 0035 task-count weighting across all four pillars (#234).** Overall averages Knowledge, Build, Act, and Security, each weighted by its number of tasks up to 25, with all four pillars on by default on `/`. [ADR 0057](0057-agent-first-knowledge-and-harness-uplift.md) amends it after issues #250 and #251: all four pillars use Agent mode scores, and Knowledge keeps each model's Model only score as the baseline for harness uplift. Slicing by pillar or shared non-refused tasks lives in `/compare/`.
 - **Every task sits at `tasks/<slug>/`.** Lint rejects a task under a pillar folder. Changing a pillar, a topic or a stack later moves no files.
 - **The hashes skip these fields.** `pillar`, `topic`, `stack`, and `modes` stay out of the instruction, environment and checks hashes, as [ADR 0047](0047-slug-task-identity.md) set out for the pillar. The retired `area` and `layer` stay skipped too, so stamping a row from an older commit gives the same hashes. The migration changed no instruction, environment or checks hash on the 58 kept tasks, and neither did moving the 25 questions to Knowledge.
 - **The dataset moves to `buidlguidl/ethevals`.** Published folders use `tasks/<slug>/`. Registry names stay `buidlguidl/<slug>`.
@@ -43,12 +43,11 @@ Issue #233 named the questions' pillar Knowledge, and issue #234 kept the overal
 - [ADR 0010](0010-run-tasks-on-harbor.md) publishes to `buidlguidl/ethevals`.
 - [ADR 0024](0024-ask-again-when-a-trial-gets-no-answer.md) applies its retry to Knowledge tasks in both modes.
 - [ADR 0047](0047-slug-task-identity.md) keeps the slug as the task ID, with flat folders on disk and on Hugging Face.
-- [ADR 0035](0035-weight-overall-by-pillar-task-count.md) still weights the pillars by task count, up to 25 each, now across Build, Act, Security, and Knowledge. Knowledge counts with its Model only score (#234).
+- [ADR 0035](0035-weight-overall-by-pillar-task-count.md) still weights the pillars by task count, up to 25 each, now across Knowledge, Build, Act, and Security. Knowledge counted with its Model only score (#234) until [ADR 0057](0057-agent-first-knowledge-and-harness-uplift.md) moved it to its Agent score.
 
 ## Known gaps
 
 - **Open task pull requests need a rebase** onto `tasks/<slug>/` and the new metadata.
 - **Rows keep their legacy task IDs,** such as `concepts/wallet-atomic-ready`. The runner and the board read them by slug.
-- **The board does not show Knowledge on the main table yet.** The data has Knowledge in both the Model only and Agent tables (so the hero trial count includes the 800 loaded Knowledge Agent trials), while the Agent overall still covers Build, Act, and Security. The board change that adds the Knowledge column, its drawer, and the four-pillar overall follows in its own pull request.
 - **Older board links name the pillar `concepts` or `questions`.** The board opens Knowledge for both.
 - **The `buidlguidl/ethevals` dataset must exist** before the release workflow uploads to it.

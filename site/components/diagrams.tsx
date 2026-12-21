@@ -33,7 +33,7 @@ function PipelineLayout({ mobile = false }: { mobile?: boolean }) {
     { id: "model", x: 20, y: 246, title: "Add a model", lines: ["one entry in job.yaml"], icon: Cpu },
     { id: "checks", x: 240, y: 165, title: "PR: free checks", lines: ["lint, oracle and nop runs"], icon: ShieldCheck },
     { id: "merge", x: 460, y: 165, title: "Merge to main", lines: ["a maintainer reviews"], icon: GitMerge },
-    { id: "ci", x: 680, y: 66, title: "CI runs only what's new", lines: ["every agent and model"], icon: Terminal, kind: "auto" },
+    { id: "ci", x: 680, y: 66, title: "CI runs only what's new", lines: ["every model and harness"], icon: Terminal, kind: "auto" },
     { id: "pr", x: 900, y: 66, title: "Results PR", lines: ["results + trajectories"], icon: GitPullRequest, kind: "auto" },
     { id: "website", x: 1120, y: 66, title: "Merge → website", lines: ["the board updates"], icon: Table2, kind: "dest" },
     { id: "hf", x: 680, y: 264, height: 125, title: "Publish Hugging Face dataset", titleLines: ["Publish Hugging Face", "dataset"], lines: ["all Harbor task folders"], icon: Database, kind: "auto" },
@@ -56,7 +56,7 @@ function PipelineLayout({ mobile = false }: { mobile?: boolean }) {
     ["auto", "M185 928V967"], ["auto", "M185 1078V1117"],
   ];
   return <svg className={`diagram pipeline-diagram diagram-${variant}`} viewBox={mobile ? "0 0 345 1460" : "0 0 1320 400"} role="img" aria-labelledby={`${id}-title ${id}-desc`}>
-    <title id={`${id}-title`}>From pull request to website</title><desc id={`${id}-desc`}>Task and model pull requests pass free checks with lint, oracle and nop runs, and maintainer review. After merge, CI runs new trials for every agent and model. A results pull request updates the website. All Harbor task folders also go to Hugging Face.</desc>
+    <title id={`${id}-title`}>From pull request to website</title><desc id={`${id}-desc`}>Task and model pull requests pass free checks with lint, oracle and nop runs, and maintainer review. After merge, CI runs new trials for every model and harness. A results pull request updates the website. All Harbor task folders also go to Hugging Face.</desc>
     <Arrows id={id} />
     {[["1 · Contribute", 20, 200], ["2 · Review", 240, 640], ["3 · Automatic on main", 680, 1300]].map(([label, start, end], index) => <g key={label} className={`diagram-zone ${index === 2 ? "auto" : "phase"}`}><path d={mobile ? `M55 ${[34, 396, 756][index]}H315` : `M${start} 34H${end}`} /><text x={mobile ? 55 : start} y={mobile ? [22, 382, 742][index] : 22}>{label}</text></g>)}
     {(mobile ? phoneEdges : edges).map(([kind, d], index) => <Edge key={index} d={d} kind={kind} id={id} index={index} arrow={!mobile || (index > 1 && index !== 5)} />)}
@@ -94,26 +94,26 @@ function CompactRunContainer({ node }: { node: Node }) {
 function RunLayout({ mobile = false }: { mobile?: boolean }) {
   const variant = mobile ? "phone" : "desktop", id = "run-" + variant;
   const nodes: Node[] = [
-    { id: "agent", x: 55, y: 330, width: 280, height: 188, title: "Agent", lines: ["Claude Code, Codex or OpenCode"], files: ["instruction", "environment"], note: "+ Ethereum skills, in skills mode", icon: Bot, container: true },
+    { id: "agent", x: 55, y: 330, width: 280, height: 188, title: "Model + harness", lines: ["Claude Code, Codex or OpenCode"], files: ["instruction", "environment"], note: "+ additional skills (coming soon)", icon: Bot, container: true },
     { id: "chain", x: 435, y: 330, width: 260, height: 108, title: "Chain", lines: ["a fresh chain or a copy of mainnet"], icon: Box, container: true },
     { id: "verifier", x: 815, y: 330, width: 250, height: 138, title: "Verifier", lines: ["Forge tests", "in the agent's container"], icon: ShieldCheck },
   ];
   const phoneNodes: Node[] = [
-    { ...nodes[0], x: 75, y: 625, width: 185, height: 205, lines: ["Claude Code, Codex ", "or OpenCode"], noteLines: ["+ Ethereum skills,", "in skills mode"] },
+    { ...nodes[0], x: 75, y: 625, width: 185, height: 205, lines: ["Claude Code, Codex ", "or OpenCode"], noteLines: ["+ additional skills", "(coming soon)"] },
     { ...nodes[1], x: 75, y: 1085, width: 185, height: 125, lines: ["a fresh chain or a ", "copy of mainnet"] },
     { ...nodes[2], x: 75, y: 1270, width: 185, lines: ["Forge tests", "in the agent's container"] },
   ];
   const judge = { x: mobile ? 75 : 55, y: mobile ? 1430 : 500, width: mobile ? 185 : 280 };
   return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1905" : "0 0 1120 915"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
     <title id={id + "-title"}>Inside one trial</title>
-    <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the agent, model and mode, and configures the trial. Harbor starts the task environment and its declared sidecars. The agent sends transactions to the chain. After the agent stops, the verifier reads the live chain state with Forge tests in the agent&apos;s container. RewardKit runs the judge on the host to answer yes-or-no criteria about the trajectory. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
+    <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the model, harness and effort, and configures the trial. Harbor starts the task environment and its declared sidecars. The agent sends transactions to the chain. After the agent stops, the verifier reads the live chain state with Forge tests in the agent&apos;s container. RewardKit runs the judge on the host to answer yes-or-no criteria about the trajectory. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
     <Arrows id={id} />
     <rect className="diagram-box evals-frame" x={mobile ? 5 : 10} y="10" width={mobile ? 335 : 1100} height={mobile ? 1875 : 885} rx="12" />
     <text className="diagram-title evals-frame-title" x={mobile ? 25 : 35} y="43">ETH Evals</text>
     <text className="diagram-title run-band-title" x={mobile ? 75 : 55} y="79">Decide what to run</text>
     <RunStep x={mobile ? 75 : 55} y={105} width={mobile ? 185 : 200} title="Task folder" lines={["instruction, environment,", "checks, solution"]} />
-    <RunStep x={mobile ? 75 : 365} y={mobile ? 245 : 105} width={mobile ? 185 : 300} title="Find what hasn't run" lines={["agent, model and mode", "with no result yet"]} />
-    <RunStep x={mobile ? 75 : 775} y={mobile ? 385 : 105} width={mobile ? 185 : 290} title="Configure the trial" lines={["instruction, agent, checks,", "containers"]} />
+    <RunStep x={mobile ? 75 : 365} y={mobile ? 245 : 105} width={mobile ? 185 : 300} title="Find what hasn't run" lines={["model, harness and effort", "with no result yet"]} />
+    <RunStep x={mobile ? 75 : 775} y={mobile ? 385 : 105} width={mobile ? 185 : 290} title="Configure the trial" lines={["instruction, harness, checks,", "containers"]} />
     <Edge d={mobile ? "M167.5 205V242" : "M255 155H362"} id={id} />
     <Edge d={mobile ? "M167.5 345V382" : "M665 155H772"} id={id} />
     <Edge d={mobile ? "M167.5 485V522" : "M920 205V227H120V247"} id={id} />

@@ -93,7 +93,7 @@ test("leaderboard, Compare and matrix use percentages and the matrix hint lists 
   assert.match(html, /aria-label="Overall, agent-a \/ model-a\. 75%\./);
   assert.match(html, /class="matrix-cell"[^>]*data-tone="leader"[^>]*>75%<\/button>/);
   assert.equal(taskHint(data.tables.agent.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
-    "\u221213 pts · best 88%\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
+    "\u221213pp from best (88%)\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
   const comparison = renderToStaticMarkup(createElement(Compare, { data }));
   assert.equal((comparison.match(/>75%<\/span>/g) ?? []).length, 2);
 });
@@ -128,8 +128,8 @@ test("drawer uses all four trial dots, a percentage heading, and a dot-only scor
 
 test("check groups name their kinds, list failed checks first, and show the reason for a failed entry", () => {
   const details = drawerFor(governor, [row(governor, mixed)])(1);
-  assert.match(details, /Gate checks <span>2\/2<button[^>]*aria-label="Gate checks: Did the agent do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
-  assert.match(details, /Judgment checks <span>1\/2<button[^>]*aria-label="Judgment checks: Did the agent make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
+  assert.match(details, /Gate checks <span>2\/2<button[^>]*aria-label="Gate checks: Did the model do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
+  assert.match(details, /Judgment checks <span>1\/2<button[^>]*aria-label="Judgment checks: Did the model make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
   assert.match(details, /Judgment checks.*<code>late_votes<\/code><p>Differs\.<\/p>.*<code>snapshot<\/code><p>Matches\.<\/p>/s);
   assert.doesNotMatch(details, /<details|Passed \(/);
   assert.doesNotMatch(details, /<code>compile<\/code>|class="entry-check"/);

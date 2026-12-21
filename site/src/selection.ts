@@ -1,12 +1,25 @@
-import { agentKey, canonicalPillar, evalGroup, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar } from "./board";
+import { agentKey, canonicalPillar, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar } from "./board";
 import { canonicalMode } from "./modes";
 import { taskSlug } from "./task-id";
 
-export type Selection = { agent: Agent; mode: Mode; pillar?: Pillar; evaluation?: DisplayEval; fromList?: true; run?: number };
+// A Knowledge task in the Agent table has trials in two modes. `trialMode` says which mode's trial `run` names.
+// The board always writes `trialMode` for Knowledge trials; an older link with a `run` and no `trialMode` came from
+// v1's Internet (Agent) table and resolves to the Agent trial.
+export type TrialMode = "model-only" | "agent";
+export type Selection = { agent: Agent; mode: Mode; pillar?: Pillar; evaluation?: DisplayEval; fromList?: true; run?: number; trialMode?: TrialMode };
 
 export function encodeSelection(selection: Selection): string {
   return JSON.stringify({ agent: agentKey(selection.agent), mode: selection.mode, pillar: selection.pillar,
-    eval: selection.evaluation?.id, list: selection.fromList, run: selection.run });
+    eval: selection.evaluation?.id, list: selection.fromList, run: selection.run, trialMode: selection.trialMode });
+}
+
+// The Knowledge comparison: the Agent table's Knowledge task, whose trials come in Model only and Agent modes.
+export const comparesModes = (mode: Mode, evaluation: Pick<DisplayEval, "pillar">) => mode === "agent" && evaluation.pillar === "knowledge";
+
+// The task row that holds a selected task's trials.
+export function selectedRow(data: BoardData, mode: Mode, evaluation: DisplayEval, trialMode?: TrialMode) {
+  const row = comparesModes(mode, evaluation) && trialMode === "model-only" ? data.modelOnlyKnowledge : data.tables[mode].pillars[evaluation.pillar];
+  return row.evals.find((entry) => entry.id === evaluation.id);
 }
 
 export function decodeSelection(query: URLSearchParams, data: BoardData): Selection | null {
@@ -24,13 +37,19 @@ export function decodeSelection(query: URLSearchParams, data: BoardData): Select
     const id = value.eval === undefined ? undefined : taskSlug(value.eval);
     if (id !== undefined && !Object.hasOwn(data.evaluations, id)) return null;
     const evaluation = id === undefined ? undefined : data.evaluations[id];
-    const group = evaluation && evalGroup(evaluation, mode);
+    const group = evaluation?.pillar;
     // A link from a pillar drawer can name the task's old folder.
     const pillar = evaluation && value.eval === `${value.pillar}/${id}` ? group : named;
-    if (evaluation && (!visible.includes(group!) || !evaluation.modes.includes(mode) || (pillar && group !== pillar))) return null;
+    // Knowledge tasks declare both agent and model-only; Agent is the primary table and Model only is the baseline.
+    const runs = evaluation && (comparesModes(mode, evaluation) ? evaluation.modes.some((item) => item === "agent" || item === "model-only")
+      : evaluation.modes.includes(mode));
+    if (evaluation && (!visible.includes(group!) || !runs || (pillar && group !== pillar))) return null;
+    const explicitMode: TrialMode | undefined = value.trialMode === "agent" || value.trialMode === "model-only" ? value.trialMode : undefined;
+    if (value.trialMode !== undefined && (!explicitMode || !evaluation || !comparesModes(mode, evaluation) || value.run === undefined)) return null;
+    // Older v1 Internet/Agent links to a Concepts trial had no `trialMode` and pointed at the Agent trial.
+    const trialMode: TrialMode | undefined = explicitMode ?? (evaluation && value.run !== undefined && comparesModes(mode, evaluation) ? "agent" : undefined);
     if (value.run !== undefined && (!evaluation || !Number.isInteger(value.run)
-      || !data.tables[mode].pillars[group!].evals.find((entry) => entry.id === evaluation.id)
-        ?.cells[agentKey(agent)].trials.some((trial) => trial.trial === value.run))) return null;
-    return { agent, mode, pillar, evaluation, fromList: value.list === true ? true : undefined, run: value.run };
+      || !selectedRow(data, mode, evaluation, trialMode)?.cells[agentKey(agent)].trials.some((trial) => trial.trial === value.run))) return null;
+    return { agent, mode, pillar, evaluation, fromList: value.list === true ? true : undefined, run: value.run, ...(trialMode && { trialMode }) };
   } catch { return null; }
 }
