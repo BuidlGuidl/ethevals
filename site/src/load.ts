@@ -62,8 +62,8 @@ export function parseRows(contents: string, filename: string, evaluations: Eval[
       const row = rowSchema.parse(value);
       // Every row enters the board with a bare slug, including rows from older pillars.
       row.task_id = taskSlug(row.task_id);
-      if (row.mode !== "model-only" && !row.agent) throw new Error("Agent rows require an agent.");
-      if (row.mode === "model-only" && row.agent !== null) throw new Error("Model only rows cannot have an agent.");
+      if (row.mode !== "model-only" && !row.harness) throw new Error("Agent rows require a harness.");
+      if (row.mode === "model-only" && row.harness !== null) throw new Error("Model only rows cannot have a harness.");
       const evaluation = current.get(row.task_id);
       if (evaluation && evaluation.checks_hash === row.checks_hash) {
         const untagged = Object.keys(row.checks).filter((name) => checkKind(evaluation, name) === undefined);

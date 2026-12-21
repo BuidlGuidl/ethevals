@@ -42,9 +42,10 @@ export interface Eval {
 export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
   | "carried_instruction_hashes" | "carried_environment_hashes">;
 
+// An agent is a harness driving a model at an effort. A Model only row has no harness.
 export interface Agent {
   model: string;
-  agent: string | null;
+  harness: string | null;
   effort: string | null;
 }
 
@@ -92,9 +93,9 @@ export interface Table {
   visible: readonly Pillar[];
   agents: Agent[];
   pillars: Record<Pillar, PillarRow>;
-  summaries: Record<string, ConfigurationSummary>;
+  summaries: Record<string, AgentSummary>;
 }
-export interface ConfigurationSummary extends Omit<Counts, "score"> {
+export interface AgentSummary extends Omit<Counts, "score"> {
   scores: Record<Pillar | "overall", number | null>;
   medianTokens: number | null;
   // A subscription paid for some trial, so its cost is what the API would have charged.
@@ -116,7 +117,7 @@ function meanScore(scores: (number | null)[]): number | null {
 // Each pillar counts by its number of tasks, up to this cap (ADR 0035). At 25 tasks per pillar it is the plain average.
 export const pillarTaskCap = 25;
 
-// Overall from pillar scores. `tasks` counts the pillar's tasks in the view, the same for every configuration.
+// Overall from pillar scores. `tasks` counts the pillar's tasks in the view, the same for every model.
 // Pillars without a score are skipped.
 function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
   const scored = parts.filter((part): part is { score: number; tasks: number } => part.score !== null);
@@ -176,7 +177,7 @@ function median(values: (number | null)[]): number | null {
 }
 
 export function agentKey(agent: Agent): string {
-  return JSON.stringify([agent.model, agent.agent, agent.effort]);
+  return JSON.stringify([agent.model, agent.harness, agent.effort]);
 }
 
 function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): EvalCell {
@@ -224,12 +225,12 @@ function pillarCell(cells: EvalCell[]): PillarCell {
   };
 }
 
-function configurationSummary({ pillars: rows, visible }: Table, key: string): ConfigurationSummary {
+function agentSummary({ pillars: rows, visible }: Table, key: string): AgentSummary {
   const summary = scoreSummary(visible.map((pillar) => rows[pillar].cells[key]));
   const trials = visible.flatMap((pillar) => rows[pillar].evals.flatMap((entry) => entry.cells[key].trials));
   const scored = trials.filter((trial) => trial.status !== "error");
   const overall = weightedOverall(visible.map((pillar) => ({ score: rows[pillar].cells[key].score, tasks: pillarTasks(rows[pillar], key) })));
-  const scores: ConfigurationSummary["scores"] = { overall, build: null, act: null, security: null, knowledge: null };
+  const scores: AgentSummary["scores"] = { overall, build: null, act: null, security: null, knowledge: null };
   for (const pillar of visible) scores[pillar] = rows[pillar].cells[key].score;
   return {
     scores, medianTokens: median(scored.map((trial) => trial.tokens)),
@@ -245,15 +246,15 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
   const agents: Record<Mode, Map<string, Agent>> = { agent: new Map(), skills: new Map(), "model-only": new Map() };
   for (const row of rows) {
     const key = agentKey(row);
-    agents[row.mode].set(key, { model: row.model, agent: row.agent, effort: row.effort });
+    agents[row.mode].set(key, { model: row.model, harness: row.harness, effort: row.effort });
     const group = JSON.stringify([row.task_id, row.mode, key]);
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group)!.push(row);
   }
   const tables = {} as BoardData["tables"];
-  const configurations = new Map([...agents.agent, ...agents.skills]);
+  const agentRows = new Map([...agents.agent, ...agents.skills]);
   for (const mode of modes) {
-    const columns = [...(mode === "model-only" ? agents["model-only"] : configurations).values()]
+    const columns = [...(mode === "model-only" ? agents["model-only"] : agentRows).values()]
       .sort((a, b) => agentKey(a).localeCompare(agentKey(b), "en"));
     const table: Table = { visible: visibleGroups(mode), agents: columns, pillars: {} as Table["pillars"], summaries: {} };
     // Agent tables hold every task, so the Agent and Skills rows line up for the skills lift. The Model only table
@@ -279,7 +280,7 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     tables[mode] = table;
   }
   return summarize({
-    demo, tables, counts: { evals: evaluations.length, agents: configurations.size, runs: rows.length },
+    demo, tables, counts: { evals: evaluations.length, agents: agentRows.size, runs: rows.length },
     evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
       id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer,
       topic: evaluation.topic, stack: evaluation.stack ?? null,
@@ -298,13 +299,13 @@ function summarize(data: Omit<BoardData, "lifts">, hidden: readonly Pillar[] = [
   for (const mode of modes) {
     const visible = visibleGroups(mode).filter((pillar) => !hidden.includes(pillar));
     const table: Table = { ...tables[mode], visible, summaries: {} };
-    for (const agent of table.agents) table.summaries[agentKey(agent)] = configurationSummary(table, agentKey(agent));
+    for (const agent of table.agents) table.summaries[agentKey(agent)] = agentSummary(table, agentKey(agent));
     tables[mode] = table;
   }
   const lifts: BoardData["lifts"] = {};
   const { visible } = tables.agent;
   for (const key of Object.keys(tables.agent.summaries)) {
-    const lift: ConfigurationSummary["scores"] = { overall: null, build: null, act: null, security: null, knowledge: null };
+    const lift: AgentSummary["scores"] = { overall: null, build: null, act: null, security: null, knowledge: null };
     for (const pillar of visible) {
       const agent = tables.agent.pillars[pillar].evals;
       const skills = tables.skills.pillars[pillar].evals;

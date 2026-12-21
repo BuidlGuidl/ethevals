@@ -52,7 +52,7 @@ export function standing(score: number, { top, tied }: Peers, best: string): str
 export const formulas = {
   overall: [`Each pillar counts by its number of tasks, up to ${pillarTaskCap}.`, "Pillars without a score are skipped."],
   pillar: ["Pillar scores average task scores.", "Tasks without a score are skipped."],
-  lift: ["Lift = mean change over tasks scored in both modes for the same configuration, in percentage points.", `Overall weights pillar lifts by task count, up to ${pillarTaskCap}.`],
+  lift: ["Lift = mean change over tasks scored in both modes for the same model, harness, and effort, in percentage points.", `Overall weights pillar lifts by task count, up to ${pillarTaskCap}.`],
 };
 export const unscored = (count: number) => `${count} ${count === 1 ? "trial has" : "trials have"} no score yet.`;
 // A string splits on newlines; each line shows on its own row.

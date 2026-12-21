@@ -103,13 +103,13 @@
   tbody tr:last-child > * { border-bottom: 0; }
   .row-label { @apply sticky left-0 z-10 bg-sheet px-4 py-3; }
   thead .row-label { @apply bg-tint; }
-  .row-label small, .configuration small { @apply mt-1 block text-[10px] font-normal text-muted; }
-  .configuration { @apply block; }
-  .configuration small + small { @apply mt-0.5; }
-  .configuration b { @apply font-semibold text-[13px]; }
-  .configuration-icon { @apply inline-block shrink-0 align-middle; width: 14px; height: 14px; }
+  .row-label small, .model-label small { @apply mt-1 block text-[10px] font-normal text-muted; }
+  .model-label { @apply block; }
+  .model-label small + small { @apply mt-0.5; }
+  .model-label b { @apply font-semibold text-[13px]; }
+  .model-label-icon { @apply inline-block shrink-0 align-middle; width: 14px; height: 14px; }
   .spend-cost, .spend-tokens, .spend-time { @apply whitespace-nowrap; }
-  .configuration .spend-cost { @apply text-ink; }
+  .model-label .spend-cost { @apply text-ink; }
   .spend-cost.has-hint { cursor: help; }
   .task-cost { @apply text-xs tabular-nums text-muted; }
   .leaderboard { table-layout: fixed; min-width: 1110px; }
@@ -117,8 +117,8 @@
   .score-col { width: 142px; }
   .leaderboard tbody td { @apply p-1; }
   /* The leaderboard names the model larger, and its tiles stretch to the row the label sets. */
-  .leaderboard .configuration b { font-size: 16px; }
-  .leaderboard .configuration-icon { width: 16px; height: 16px; }
+  .leaderboard .model-label b { font-size: 16px; }
+  .leaderboard .model-label-icon { width: 16px; height: 16px; }
   .leaderboard tbody td { height: 1px; }
   .leaderboard .score-wrap, .leaderboard .score-cell { height: 100%; }
   .sort-button { @apply inline-flex items-center gap-1.5; }
@@ -212,7 +212,7 @@
   .matrix thead th:not(.row-label) { @apply min-w-[132px] max-w-[180px] text-center; }
   .matrix .row-label { @apply min-w-[280px] max-w-[360px]; }
   .matrix td { @apply min-w-[132px] p-px; }
-  .matrix-configuration { display: none; }
+  .matrix-model-label { display: none; }
   .matrix-cell { @apply flex min-h-[40px] w-full items-center justify-center text-[13px]; }
   button.matrix-cell:hover { outline: 1px solid var(--color-accent); outline-offset: -1px; }
   .matrix tr[id] { scroll-margin-top: 130px; }
@@ -339,15 +339,15 @@
   .trial-error svg { @apply mt-0.5 shrink-0 text-amber; }
   .trajectory-links { @apply flex flex-wrap items-center gap-4; }
   .compare-page { @apply grid gap-6; }
-  .configuration-picks { @apply gap-2; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
-  .configuration-picks button { @apply min-w-0 max-w-full border border-border-strong; }
+  .model-picks { @apply gap-2; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+  .model-picks button { @apply min-w-0 max-w-full border border-border-strong; }
   .compare-picker { @apply border-y border-border; }
   .compare-picker summary { @apply flex cursor-pointer items-center gap-3 py-3 text-[13px]; list-style: none; }
   .compare-picker summary::-webkit-details-marker { display: none; }
   .compare-picker summary::before { content: "+"; @apply text-accent; }
   .compare-picker[open] summary::before { content: "−"; }
   .compare-picker summary span { @apply ml-auto text-[11px] text-muted; }
-  .compare-picker .configuration-picks { @apply pb-4; }
+  .compare-picker .model-picks { @apply pb-4; }
   .comparison thead th { min-width: 180px; text-align: center; }
   .comparison thead th:first-child { min-width: 120px; text-align: left; }
   .comparison tr > th:first-child { @apply sticky left-0 z-10 bg-sheet; }
@@ -445,8 +445,8 @@
   .matrix tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr)); }
   .matrix .row-label, .matrix .pillar-band th { position: static; min-width: 0; max-width: none; grid-column: 1 / -1; }
   .matrix td { display: grid; min-width: 0; grid-template-rows: 1fr auto; padding: 2px; text-align: center; }
-  .matrix-configuration { display: block; padding: 4px; overflow-wrap: anywhere; }
-  .matrix-configuration .configuration b { font-size: 11px; }
+  .matrix-model-label { display: block; padding: 4px; overflow-wrap: anywhere; }
+  .matrix-model-label .model-label b { font-size: 11px; }
 }
 @media (max-width: 760px) {
   /* On narrow screens the toolbar wraps; the switch starts its own row on the left like the rest. */
@@ -482,17 +482,17 @@
   .config-col { width: 150px; }
   .score-col { width: 110px; }
   .leaderboard .row-label { padding-inline: 10px; }
-  .configuration b { font-size: 12px; }
-  .leaderboard .configuration b { font-size: 14px; }
-  .leaderboard .configuration-icon { width: 14px; height: 14px; }
+  .model-label b { font-size: 12px; }
+  .leaderboard .model-label b { font-size: 14px; }
+  .leaderboard .model-label-icon { width: 14px; height: 14px; }
   .score-cell { min-height: 58px; font-size: 19px; }
   .matrix .row-label { padding: 8px 10px; }
   .matrix .row-label small { display: none; }
-  /* Columns grow to fit a token total, so five configurations scroll sideways instead of overlapping. */
+  /* Columns grow to fit a token total, so five models scroll sideways instead of overlapping. */
   .comparison { overflow-wrap: anywhere; }
   .comparison th:first-child { overflow-wrap: normal; }
   .comparison thead th, .comparison thead th:first-child, .comparison td, .comparison tbody th { min-width: 0; padding-inline: 4px; font-size: 10px; }
-  .comparison .configuration b, .comparison tbody tr:first-child td { font-size: 11px; }
+  .comparison .model-label b, .comparison tbody tr:first-child td { font-size: 11px; }
   .trial-legend { column-gap: 8px; font-size: 10px; }
   .eval-title { font-size: 12px; }
   .eval-list-row { flex-wrap: wrap; }

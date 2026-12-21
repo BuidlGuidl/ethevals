@@ -9,7 +9,7 @@ const marked = (table: Table, key: string, missing: boolean) => {
 // Whether Results shows a mark the Legend explains: refused, defensive, rerouted or unscored.
 export const tableHasMarks = (table: Table) => table.agents.some((agent) => marked(table, agentKey(agent), true));
 
-// Compare shows refused, defensive and rerouted marks for its selected configurations only, and no unscored marks.
+// Compare shows refused, defensive and rerouted marks for its selected models only, and no unscored marks.
 export const comparisonHasMarks = (table: Table, selected: Agent[]) => selected.some((agent) => marked(table, agentKey(agent), false));
 
 export type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
@@ -22,7 +22,7 @@ export function matchesStatus(kind: StatusKind, cell: EvalCell): boolean {
   return cell.missing > 0;
 }
 
-// The drawer's task list for one configuration: every pillar in scope, or one, narrowed by a status bar filter.
+// The drawer's task list for one model row: every pillar in scope, or one, narrowed by a status bar filter.
 // A filter drops the pillars it empties; without one, an empty pillar stays so the drawer can say it has no tasks.
 export function filterDrawerTasks(table: Table, key: string, pillar: Pillar | undefined, filter: StatusKind | null) {
   const groups = table.visible.filter((value) => !pillar || pillar === value).map((value) => ({

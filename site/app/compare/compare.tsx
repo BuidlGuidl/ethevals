@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { agentKey, type BoardData, type Agent, type Pillar } from "../../src/board";
 import { readMode } from "../../src/modes";
-import { Configuration } from "../../components/configuration";
+import { ModelLabel } from "../../components/model-label";
 import { modeHints, names } from "../../src/labels";
 import { ModeToggle } from "../../components/mode-toggle";
 import { DefensiveMark, Hint, RefusalMark, RefusalRatio, RerouteMark, formulas, percent, pp } from "../../components/scores";
@@ -40,19 +40,19 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
   ];
   return <TooltipProvider delayDuration={200}><main id="main" className="page compare-page">
     {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
-    <div className="section-head"><h1>Compare configurations</h1><Link className="text-link" href={`/?mode=${mode}${search}`}>← Back to results</Link></div>
+    <div className="section-head"><h1>Compare models</h1><Link className="text-link" href={`/?mode=${mode}${search}`}>← Back to results</Link></div>
     <div className="toolbar"><ModeToggle mode={mode} onChange={(value) => updateQuery({ mode: value, pick: JSON.stringify(chosen) })} />
       <p className="muted">{modeHints[mode]}</p>{(hasSecurity || marks) && <div className="toolbar-end">
         {hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}</div>
-    {table.agents.length > 0 && <details className="compare-picker" open><summary>Change configurations <span>{chosen.length}/5 selected</span></summary>
-      <ToggleGroup type="multiple" className="configuration-picks grid border-0" value={chosen}
-      onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Configurations to compare">
+    {table.agents.length > 0 && <details className="compare-picker" open><summary>Change models <span>{chosen.length}/5 selected</span></summary>
+      <ToggleGroup type="multiple" className="model-picks grid border-0" value={chosen}
+      onValueChange={(values) => { if (values.length <= 5) updateQuery({ pick: JSON.stringify(values) }); }} aria-label="Models to compare">
       {table.agents.map((agent) => <ToggleGroupItem key={agentKey(agent)} value={agentKey(agent)} className="justify-start text-left data-[state=on]:bg-accent/10 data-[state=on]:text-ink data-[state=on]:border-accent" disabled={!chosen.includes(agentKey(agent)) && chosen.length >= 5}>
-        <Configuration agent={agent} {...rowCost(agent)} /></ToggleGroupItem>)}
+        <ModelLabel agent={agent} {...rowCost(agent)} /></ToggleGroupItem>)}
     </ToggleGroup></details>}
-    {selected.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Configuration comparison">
-      <table className="comparison"><caption className="sr-only">Compare scores for selected configurations</caption><thead><tr><th scope="col">Score</th>
-        {selected.map((agent) => <th scope="col" key={agentKey(agent)}><Configuration agent={agent} {...rowCost(agent)} /></th>)}</tr></thead>
+    {selected.length ? <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Model comparison">
+      <table className="comparison"><caption className="sr-only">Compare scores for selected models</caption><thead><tr><th scope="col">Score</th>
+        {selected.map((agent) => <th scope="col" key={agentKey(agent)}><ModelLabel agent={agent} {...rowCost(agent)} /></th>)}</tr></thead>
         <tbody>{metrics.map((metric) => {
           const values = selected.map(metric.value), scored = values.filter((value): value is number => value !== null);
           const best = Math.max(...scored);
@@ -70,12 +70,12 @@ export function Comparison({ data: base, query }: { data: BoardData; query: URLS
               {defensive && <DefensiveMark lines={defensive} inline />}
               {route && <RerouteMark lines={route} inline />}</td>;
           })}</tr>;
-        })}</tbody></table></div><div className="table-note">Highest scores are highlighted when at least two configurations have scores. Missing scores show –.</div></div> :
-      <div className="empty"><h3>{table.agents.length ? "Select configurations to compare" : "No configurations yet"}</h3><p>{table.agents.length ? 'Open "Change configurations" to choose whose scores to compare.' : "Scores will appear when results are published."}</p></div>}
+        })}</tbody></table></div><div className="table-note">Highest scores are highlighted when at least two models have scores. Missing scores show –.</div></div> :
+      <div className="empty"><h3>{table.agents.length ? "Select models to compare" : "No models yet"}</h3><p>{table.agents.length ? 'Open "Change models" to choose whose scores to compare.' : "Scores will appear when results are published."}</p></div>}
   </main></TooltipProvider>;
 }
 
-// Ignore malformed or stale configuration links without hiding the page.
+// Ignore malformed or stale model links without hiding the page.
 function parseSelection(value: string | null, keys: string[]): string[] {
   try { const parsed: unknown = JSON.parse(value ?? "[]");
     return Array.isArray(parsed) ? [...new Set(parsed.filter((key): key is string => typeof key === "string" && keys.includes(key)))].slice(0, 5) : [];
