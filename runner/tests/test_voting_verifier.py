@@ -10,7 +10,7 @@ import pytest
 
 from support import ROOT, load_helper
 
-VOTING_TESTS = ROOT / "tasks/build/voting-page/tests"
+VOTING_TESTS = ROOT / "tasks/voting-page/tests"
 source_bundle = load_helper("voting_source_bundle", VOTING_TESTS / "source_bundle.py")
 CONTRACTS = source_bundle.CONTRACTS
 EvidenceError = source_bundle.EvidenceError

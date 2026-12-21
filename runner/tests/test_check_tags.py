@@ -16,8 +16,7 @@ from support import task_folder
     ('[metadata.checks]\ntest_transfer = "gate"\n" " = "judgment"\n', "needs nonempty check names"),
 ])
 def test_lint_rejects_bad_forge_tags(tmp_path, tags, error):
-    # A task without tests/answer.py needs check tags, even under the concepts pillar.
-    task = task_folder(tmp_path, pillar="concepts", answer=False)
+    task = task_folder(tmp_path, pillar="build", answer=False)
     (task / "tests/Transfer.t.sol").write_text("function test_transfer() public {}\n")
     settings = task / "task.toml"
     settings.write_text(settings.read_text().replace("[metadata.checks]\n", tags))
@@ -65,9 +64,8 @@ def test_lint_rejects_check_tags_on_a_task_with_answer_py(tmp_path):
         lint_task(task)
 
 
-@pytest.mark.parametrize("pillar", ["concepts", "build"])
-def test_lint_rejects_an_unknown_metadata_key(tmp_path, pillar):
-    task = task_folder(tmp_path, pillar=pillar)
+def test_lint_rejects_an_unknown_metadata_key(tmp_path):
+    task = task_folder(tmp_path, pillar="build")
     settings = task / "task.toml"
     settings.write_text(settings.read_text().replace("[metadata]\n", '[metadata]\ndifficulty = "hard"\n'))
 

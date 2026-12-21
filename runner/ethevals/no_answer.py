@@ -1,4 +1,4 @@
-"""Recognize a provider refusal or an empty Concepts reply in saved work."""
+"""Recognize a provider refusal or an empty question reply in saved work."""
 import json
 from pathlib import Path
 

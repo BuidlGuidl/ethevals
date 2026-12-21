@@ -56,7 +56,7 @@ def parse_args(argv=None):
         command.description = "Job n_attempts sets scored repeats; retry.max_retries caps reruns after eligible errors."
         command.add_argument("--agents", nargs="+", help="Agent keys from the job config.")
         command.add_argument("--models", nargs="+", help="Model keys from the job config.")
-        command.add_argument("--modes", nargs="+", help="Modes from the job config: vanilla, internet, or skills.")
+        command.add_argument("--modes", nargs="+", help="Modes from the job config: agent, model-only, or skills.")
         repeats = command.add_mutually_exclusive_group()
         repeats.add_argument("--n-attempts", type=positive, help="Number of scored trials per task, agent, and mode.")
         repeats.add_argument("--trial", type=positive, help="One numbered trial with one task, agent, and mode.")

@@ -148,8 +148,8 @@ def test_scope_writes_job_outputs_from_the_branch_diff(tmp_path, monkeypatch):
 
 
 def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatch, capsys):
-    source = ROOT / "runner/tests/fixtures/harbor/concepts/question"
-    shutil.copytree(source, tmp_path / "tasks/concepts/question")
+    source = ROOT / "runner/tests/fixtures/harbor/question"
+    shutil.copytree(source, tmp_path / "tasks/question")
     monkeypatch.chdir(tmp_path)
     calls = []
 
@@ -161,7 +161,7 @@ def test_release_dry_run_stages_tasks_without_remote_writes(tmp_path, monkeypatc
     monkeypatch.setattr(sys, "argv", ["ci.py", "release", "--output", str(tmp_path / "dataset"), "--license", "mit"])
     assert ci.main() == 0
     assert calls == [("git", "rev-parse", "HEAD")]
-    assert (tmp_path / "dataset/tasks/concepts--question/tests/test.sh").read_bytes() == (source / "tests/test.sh").read_bytes()
+    assert (tmp_path / "dataset/tasks/question/tests/test.sh").read_bytes() == (source / "tests/test.sh").read_bytes()
     assert '"dry_run": true' in capsys.readouterr().out
 
 
@@ -306,8 +306,8 @@ def planned_job_images(tmp_path, monkeypatch, tasks, published, *flags):
 AGENT, SHARED, CHAIN, VERIFIER = ("ghcr.io/buidlguidl/" + image_tag(image=name)
                                   for name in ("agent", "agent-shared", "chain", "verifier"))
 EVERY_IMAGE = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
-QUIZ_TASK = "tasks/concepts/accounts-1271-permit2-cross-account-replay"
-CHAIN_TASK = "tasks/act/vault-v2-market-exit"
+QUIZ_TASK = "tasks/accounts-1271-permit2-cross-account-replay"
+CHAIN_TASK = "tasks/vault-v2-market-exit"
 
 
 def test_trial_jobs_pull_only_the_published_images_their_tasks_name(tmp_path, monkeypatch):
@@ -361,7 +361,7 @@ def test_lint_enforces_shared_image_roles_and_dev_user(tmp_path, case, expected)
 def test_release_uploads_the_staged_tree_and_tags_its_hf_commit(tmp_path, monkeypatch):
     import argparse
 
-    shutil.copytree(ROOT / "runner/tests/fixtures/harbor/concepts/question", tmp_path / "tasks/concepts/question")
+    shutil.copytree(ROOT / "runner/tests/fixtures/harbor/question", tmp_path / "tasks/question")
     monkeypatch.chdir(tmp_path)
     calls = []
     commit = "a" * 40
@@ -383,8 +383,8 @@ def test_release_uploads_the_staged_tree_and_tags_its_hf_commit(tmp_path, monkey
         ("hf", "repo", "tag", "create", "example/tasks", "gh-aaaaaaa", "--repo-type", "dataset",
          "--revision", "hf-commit"),
     ]
-    assert (tmp_path / "dataset/tasks/concepts--question/solution/solve.sh").read_bytes() == (
-        ROOT / "runner/tests/fixtures/harbor/concepts/question/solution/solve.sh").read_bytes()
+    assert (tmp_path / "dataset/tasks/question/solution/solve.sh").read_bytes() == (
+        ROOT / "runner/tests/fixtures/harbor/question/solution/solve.sh").read_bytes()
 
 
 def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, monkeypatch):
@@ -394,15 +394,19 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     ci.command("git", "config", "user.name", "Test")
     ci.command("git", "config", "user.email", "test@example.org")
     rows = Path("results/rows.jsonl")
-    first = {"schema_version": 8, "task_id": "concepts/a", "task_hash": "a", "trial": 1, "status": "passed", "retry": 0,
-             "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c"}
+    first = {"schema_version": 8, "task_id": "concepts/a", "task_hash": "a", "mode": "agent", "trial": 1,
+             "status": "passed", "retry": 0, "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c"}
     second = {**first, "trial": 2, "status": "error", "retry": 0}
+    legacy_first = {**first, "mode": "internet"}
+    legacy_second = {**second, "mode": "internet"}
+    legacy_question = {**first, "task_id": "concepts/q", "mode": "vanilla", "trial": 1}
     Path("source.txt").write_text("old source")
     write_rows(rows, [first])
     ci.command("git", "add", ".")
     ci.command("git", "commit", "-m", "Main results", capture_output=True)
     main = ci.command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
-    write_rows(rows, [first, second])
+    # A pending ci/results branch may still carry pre-migration mode names; folding canonicalizes them without duplicating trials.
+    write_rows(rows, [legacy_first, legacy_second, legacy_question])
     ci.command("git", "add", ".")
     ci.command("git", "commit", "-m", "Pending results", capture_output=True)
     pending = ci.command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
@@ -417,7 +421,8 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     ci.command("git", "update-ref", "refs/remotes/origin/main", main)
     ci.command("git", "checkout", "--detach", planned, capture_output=True)
     ci.restore_results(rows)
-    assert [(r["trial"], r["status"], r.get("retry")) for r in read_rows(rows)] == [(1, "passed", 0), (2, "error", 0)]
+    assert [(r["trial"], r["mode"], r["status"], r.get("retry")) for r in read_rows(rows)] == [
+        (1, "agent", "passed", 0), (2, "agent", "error", 0), (1, "model-only", "passed", 0)]
     write_rows(rows, fold_rows(read_rows(rows), [{**second, "task_id": "a", "status": "failed", "retry": 1}]))
     real_command, remote = ci.command, []
 
@@ -436,8 +441,8 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     commit = remote[0][3].split(":")[0]
     assert real_command("git", "show", "-s", "--format=%P", commit, capture_output=True).stdout.strip().split() == [main, pending]
     saved = real_command("git", "show", f"{commit}:results/rows.jsonl", capture_output=True).stdout
-    assert sorted((r["trial"], r["task_id"], r["status"]) for r in map(json.loads, saved.splitlines())) == [
-        (1, "concepts/a", "passed"), (2, "a", "failed")]
+    assert sorted((r["trial"], r["task_id"], r["mode"], r["status"]) for r in map(json.loads, saved.splitlines())) == [
+        (1, "concepts/a", "agent", "passed"), (1, "concepts/q", "model-only", "passed"), (2, "a", "agent", "failed")]
     assert real_command("git", "show", f"{commit}:source.txt", capture_output=True).stdout == "current source"
     assert remote[-1][:3] == ["gh", "pr", "create"]
     assert "--force" not in remote[0]
@@ -543,7 +548,7 @@ def test_publish_records_downloaded_trials_before_upload_and_retries_release(tmp
 
 def _pr_row(task_id, trial, status="failed", **overrides):
     return {
-        "schema_version": 8, "task_id": task_id, "mode": "internet", "agent": "codex", "model": "openai/gpt-6.3-astra",
+        "schema_version": 8, "task_id": task_id, "mode": "agent", "agent": "codex", "model": "openai/gpt-6.3-astra",
         "effort": "high", "trial": trial, "status": status, "retry": 0, "checks_generation": 0,
         "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c",
         "checks": {"gate": {"passed": status == "passed", "reason": "ok"}},
@@ -566,13 +571,13 @@ def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
                                  "reason": "Reviewed controls instead of bugs.", "quote_verified": False})
     unclassified_row = _pr_row("build/app", 1, status="failed")
     rows = [unchanged, passed, provider, model_refusal, defensive, unclassified_row]
-    unverified = {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "I reviewed controls."}
+    unverified = {("security/audit-b", "agent", "codex", "openai/gpt-6.3-astra", "high", 1): "I reviewed controls."}
     unclassified = [
         {"task_id": "build/app", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
-         "mode": "internet", "trial": 1, "reason": "ANTHROPIC_API_KEY is unset."},
+         "mode": "agent", "trial": 1, "reason": "ANTHROPIC_API_KEY is unset."},
         # A trial that ended up passing is filtered out even if an earlier attempt was unclassified.
         {"task_id": "concepts/units", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
-         "mode": "internet", "trial": 1, "reason": "Earlier retry failed."},
+         "mode": "agent", "trial": 1, "reason": "Earlier retry failed."},
     ]
     body = ci.results_pr_body(rows, [unchanged], unclassified=unclassified, unverified_quotes=unverified)
     assert "- **Rows in this PR:** 5 (1 passed, 4 failed, 0 errors)" in body
@@ -611,7 +616,7 @@ def test_commit_results_updates_open_pr_body_with_artifact_refusal_notes(tmp_pat
         if withheld:
             (job / ci.RECEIPT).write_text(json.dumps({"withheld": {"status": "error"}}))
 
-    base_meta = {"task_id": "security/audit-b", "mode": "internet", "agent": "codex",
+    base_meta = {"task_id": "security/audit-b", "mode": "agent", "agent": "codex",
                  "model": "openai/gpt-6.3-astra", "effort": "high", "trial": 1}
     write_job("trial-run-1-1-0", "j0", {**base_meta, "retry": 0}, {"status": "unclassified", "reason": "timeout"})
     write_job("trial-run-1-2-0", "j1", {**base_meta, "retry": 1},
@@ -623,7 +628,7 @@ def test_commit_results_updates_open_pr_body_with_artifact_refusal_notes(tmp_pat
 
     unclassified, unverified_quotes = ci.collect_refusal_notes(artifacts)
     assert [(u["task_id"], u["reason"]) for u in unclassified] == [("build/app", "API timeout")]
-    assert unverified_quotes == {("security/audit-b", "internet", "codex", "openai/gpt-6.3-astra", "high", 1): "Controls only."}
+    assert unverified_quotes == {("security/audit-b", "agent", "codex", "openai/gpt-6.3-astra", "high", 1): "Controls only."}
 
     repo = tmp_path / "repo"
     repo.mkdir()

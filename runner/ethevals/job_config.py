@@ -63,7 +63,7 @@ class AgentSettings(Declaration):
     model: str
     paid_by: Literal["plan", "api_key", "free"]
     cost_limit_usd: float = Field(ge=0, allow_inf_nan=False)
-    modes: list[Literal["vanilla", "internet", "skills"]] = Field(default_factory=lambda: ["internet"])
+    modes: list[Literal["model-only", "agent", "skills"]] = Field(default_factory=lambda: ["agent"])
     kwargs: dict[str, Any] = Field(default_factory=dict)
     env: dict[str, str] = Field(default_factory=dict)
     required_env: list[str] = Field(default_factory=list)
@@ -95,7 +95,7 @@ class JobSettings(Declaration):
     retry: RetryConfig = Field(default_factory=lambda: RetryConfig(max_retries=1), validate_default=True)
     # Harbor's environment.record: new agent trials save the agent's file changes for the viewer.
     record: bool = False
-    modes: list[Literal["vanilla", "internet", "skills"]]
+    modes: list[Literal["model-only", "agent", "skills"]]
     models: dict[str, ModelSettings]
     agents: dict[str, AgentSettings]
     judge: JudgeSettings = Field(default_factory=JudgeSettings)
