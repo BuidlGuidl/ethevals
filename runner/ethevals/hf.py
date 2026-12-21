@@ -10,7 +10,7 @@ import yaml
 from .harbor_tasks import lint_tasks, task_host_variables
 
 DEFAULT_REPO = "buidlguidl/ethevals"
-DESCRIPTION = "Tasks that measure how well AI agents do Ethereum work and what bare models know about Ethereum."
+DESCRIPTION = "Tasks that measure how well models handle real Ethereum work."
 
 
 def write_hf(paths: list[Path], output: Path, repo: str = DEFAULT_REPO,

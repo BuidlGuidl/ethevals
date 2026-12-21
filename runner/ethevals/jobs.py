@@ -65,7 +65,7 @@ def write_catalog(paths: list[Path], output: Path) -> None:
     (output / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 
-REDO_KEYS = ("task_id", "agent", "model", "effort", "mode", "trial")
+REDO_KEYS = ("task_id", "harness", "model", "effort", "mode", "trial")
 
 
 def read_redo(path: Path) -> list[dict]:
@@ -232,7 +232,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                     metadata = {"task_id": task["id"], "task_hash": task["hash"],
                                 **{key: task[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
                                 "skills_hash": skills_pack.hash if mode == "skills" else None,
-                                "agent": None if mode == "model-only" else agent.name, "model": model.name, "effort": model.effort,
+                                "harness": None if mode == "model-only" else agent.harness, "model": model.name, "effort": model.effort,
                                 "mode": mode, "trial": number}
                     identity = trial_identity(metadata)
                     if identity in selected:
@@ -260,7 +260,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         continue
                     judge = config.judge.identity() if judges else None
                     item = {**metadata, "task_path": str(path.resolve()), "pillar": task["pillar"], "answer": task["answer"],
-                            "agent_key": key, "agent_version": agent.version, "harbor_version": config.harbor_version,
+                            "agent_key": key, "harness_version": agent.version, "harbor_version": config.harbor_version,
                             "paid_by": agent.paid_by,
                             "judge": judge, "judge_paid_by": config.judge.paid_by if judge else None}
                     # A redo row must replace the saved row it redoes.
@@ -388,8 +388,8 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         model = config.models[agent.model]
         check_credentials(agent, item["agent_key"])
         kwargs = {**model.kwargs, **agent.kwargs, "version": agent.version}
-        # Harbor prefers a known name over import_path, so pass only one.
-        harbor = AgentConfig(name=None if agent.import_path else agent.name, import_path=agent.import_path,
+        # Harbor calls the harness an agent. It prefers a known name over import_path, so pass only one.
+        harbor = AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path,
                              model_name=model.name, kwargs=kwargs, env=agent.env)
         options = AgentFactory.get_agent_class_from_config(harbor).options_model
         fields = options.model_fields if options is not None else {}

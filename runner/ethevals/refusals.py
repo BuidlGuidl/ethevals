@@ -465,7 +465,7 @@ def _migrate_provider(row: dict) -> bool:
 
 
 def _summary(row: dict) -> dict:
-    return {key: row.get(key) for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")}
+    return {key: row.get(key) for key in ("task_id", "harness", "model", "effort", "mode", "trial", "completed_at")}
 
 
 def _group_key(row: dict) -> str:

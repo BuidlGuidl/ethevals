@@ -394,18 +394,21 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     ci.command("git", "config", "user.name", "Test")
     ci.command("git", "config", "user.email", "test@example.org")
     rows = Path("results/rows.jsonl")
-    first = {"schema_version": 8, "task_id": "concepts/a", "task_hash": "a", "mode": "agent", "trial": 1,
+    first = {"schema_version": 8, "task_id": "concepts/a", "task_hash": "a", "mode": "agent", "harness": "codex", "trial": 1,
              "status": "passed", "retry": 0, "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c"}
     second = {**first, "trial": 2, "status": "error", "retry": 0}
-    legacy_first = {**first, "mode": "internet"}
-    legacy_second = {**second, "mode": "internet"}
-    legacy_question = {**first, "task_id": "concepts/q", "mode": "vanilla", "trial": 1}
+    legacy = {"mode": "internet", "agent": "codex"}
+    legacy_first = {**{k: v for k, v in first.items() if k != "harness"}, **legacy}
+    legacy_second = {**{k: v for k, v in second.items() if k != "harness"}, **legacy}
+    legacy_question = {**{k: v for k, v in first.items() if k != "harness"}, "task_id": "concepts/q", "mode": "vanilla",
+                       "agent": None, "trial": 1}
     Path("source.txt").write_text("old source")
     write_rows(rows, [first])
     ci.command("git", "add", ".")
     ci.command("git", "commit", "-m", "Main results", capture_output=True)
     main = ci.command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
-    # A pending ci/results branch may still carry pre-migration mode names; folding canonicalizes them without duplicating trials.
+    # A pending ci/results branch may still carry pre-migration mode names and the harness under agent;
+    # folding canonicalizes them without duplicating trials.
     write_rows(rows, [legacy_first, legacy_second, legacy_question])
     ci.command("git", "add", ".")
     ci.command("git", "commit", "-m", "Pending results", capture_output=True)
@@ -421,8 +424,9 @@ def test_pending_results_branch_resumes_and_pr_appends_without_force(tmp_path, m
     ci.command("git", "update-ref", "refs/remotes/origin/main", main)
     ci.command("git", "checkout", "--detach", planned, capture_output=True)
     ci.restore_results(rows)
-    assert [(r["trial"], r["mode"], r["status"], r.get("retry")) for r in read_rows(rows)] == [
-        (1, "agent", "passed", 0), (2, "agent", "error", 0), (1, "model-only", "passed", 0)]
+    assert [(r["trial"], r["mode"], r["harness"], r["status"], r.get("retry")) for r in read_rows(rows)] == [
+        (1, "agent", "codex", "passed", 0), (2, "agent", "codex", "error", 0), (1, "model-only", None, "passed", 0)]
+    assert not any("agent" in r for r in read_rows(rows))
     write_rows(rows, fold_rows(read_rows(rows), [{**second, "task_id": "a", "status": "failed", "retry": 1}]))
     real_command, remote = ci.command, []
 
@@ -548,7 +552,7 @@ def test_publish_records_downloaded_trials_before_upload_and_retries_release(tmp
 
 def _pr_row(task_id, trial, status="failed", **overrides):
     return {
-        "schema_version": 8, "task_id": task_id, "mode": "agent", "agent": "codex", "model": "openai/gpt-6.3-astra",
+        "schema_version": 8, "task_id": task_id, "mode": "agent", "harness": "codex", "model": "openai/gpt-6.3-astra",
         "effort": "high", "trial": trial, "status": status, "retry": 0, "checks_generation": 0,
         "instruction_hash": "i", "environment_hash": "e", "checks_hash": "c",
         "checks": {"gate": {"passed": status == "passed", "reason": "ok"}},
@@ -573,10 +577,10 @@ def test_results_pr_body_summarizes_changed_rows_refusals_and_unclassified():
     rows = [unchanged, passed, provider, model_refusal, defensive, unclassified_row]
     unverified = {("security/audit-b", "agent", "codex", "openai/gpt-6.3-astra", "high", 1): "I reviewed controls."}
     unclassified = [
-        {"task_id": "build/app", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+        {"task_id": "build/app", "harness": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
          "mode": "agent", "trial": 1, "reason": "ANTHROPIC_API_KEY is unset."},
         # A trial that ended up passing is filtered out even if an earlier attempt was unclassified.
-        {"task_id": "concepts/units", "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
+        {"task_id": "concepts/units", "harness": "codex", "model": "openai/gpt-6.3-astra", "effort": "high",
          "mode": "agent", "trial": 1, "reason": "Earlier retry failed."},
     ]
     body = ci.results_pr_body(rows, [unchanged], unclassified=unclassified, unverified_quotes=unverified)
@@ -616,7 +620,7 @@ def test_commit_results_updates_open_pr_body_with_artifact_refusal_notes(tmp_pat
         if withheld:
             (job / ci.RECEIPT).write_text(json.dumps({"withheld": {"status": "error"}}))
 
-    base_meta = {"task_id": "security/audit-b", "mode": "agent", "agent": "codex",
+    base_meta = {"task_id": "security/audit-b", "mode": "agent", "harness": "codex",
                  "model": "openai/gpt-6.3-astra", "effort": "high", "trial": 1}
     write_job("trial-run-1-1-0", "j0", {**base_meta, "retry": 0}, {"status": "unclassified", "reason": "timeout"})
     write_job("trial-run-1-2-0", "j1", {**base_meta, "retry": 1},

@@ -133,7 +133,7 @@ def test_finished_saved_output_regrade_folds_eight_checks_and_keeps_original_tri
     assert (row["status"], row["checks_hash"], row["checks_generation"], row["regraded_at"], row["judge_cost_usd"]) == (
         "failed", item["checks_hash"], 1, "2026-11-11T12:00:00Z", 0.75)
     assert trial_identity(row) == trial_identity(old)
-    original_fields = ("agent", "agent_version", "model", "effort", "paid_by", "model_cost_usd",
+    original_fields = ("harness", "harness_version", "model", "effort", "paid_by", "model_cost_usd",
                        "total_tokens", "completed_at", "total_seconds", "working_seconds", "trajectory_url")
     assert {key: row[key] for key in original_fields} == {key: old[key] for key in original_fields}
     assert row["trajectory_download_url"] == "https://example.org/original.json"
