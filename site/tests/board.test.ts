@@ -203,7 +203,7 @@ test("planned trials without a score are counted and marked on the board", () =>
   // Overall counts one Act task at 50% and two Build tasks at 100%; the Swap task is Model only.
   assert.match(drawer({ agent, mode: "agent" }), /<p class="drawer-score-line"><b>83%<\/b> · 3 scored trials<\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   assert.ok(!drawer({ agent, mode: "agent", pillar: "act" }).includes("drawer-status-bar"));
-  assert.match(drawer({ agent, mode: "agent", pillar: "build" }), /class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
+  assert.match(drawer({ agent, mode: "agent", pillar: "build" }), /<p class="drawer-score-line"><b>100%<\/b><\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   const task = drawer({ agent, mode: "agent", evaluation: token });
   assert.ok(!task.includes("drawer-status-bar"));
   assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
