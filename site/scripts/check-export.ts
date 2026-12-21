@@ -31,9 +31,17 @@ if (expected === "demo") {
 assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no web).`),
   "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
-for (const page of [html, comparison]) {
-  if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
-  else assert.match(page, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
+if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
+else assert.match(html, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
+assert.doesNotMatch(comparison, /Include Security|aria-label="Which (task )?results"/, "Compare must omit Include Security and mode toggles.");
+const compareLink = comparison.match(/<a\b[^>]*href="\/compare\/"[^>]*>Compare<\/a>/)?.[0];
+assert.ok(compareLink?.includes('aria-current="page"'), "Compare must be active in the top navigation.");
+if (expected === "demo") {
+  assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
+  assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no web)."`),
+    "Compare must show the Knowledge info hint.");
+} else {
+  assert.doesNotMatch(comparison, /role="switch"/);
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
