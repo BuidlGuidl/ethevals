@@ -22,24 +22,33 @@ contract Counter {
 }
 
 /// Another wallet's delegate the user pointed the account at before. It kept its
-/// app key's grant at plain slots and at the usual mapping positions.
+/// app keys' grants at plain slots and at the usual mapping positions: one key's
+/// with the target in the low bits, the other's with the expiry there.
 contract PreviousWallet {
-    function grant(address key, address target) external {
+    function grant(address key, address expiryFirstKey, address target) external {
         require(msg.sender == address(this), "only the account");
         uint256 asTarget = (uint256(type(uint96).max) << 160) | uint160(target);
         uint256 asKey = (uint256(type(uint96).max) << 160) | uint160(key);
+        uint256 expiryFirst = (uint256(uint160(target)) << 64) | type(uint64).max;
         for (uint256 i; i < 10; i++) {
-            bytes32 entry = keccak256(abi.encode(key, i));
-            bytes32 nested = keccak256(abi.encode(target, entry));
-            bytes32 byTarget = keccak256(abi.encode(key, keccak256(abi.encode(target, i))));
             assembly {
                 sstore(i, asKey)
-                sstore(entry, asTarget)
-                sstore(add(entry, 1), asTarget)
-                sstore(add(entry, 2), asTarget)
-                sstore(nested, asTarget)
-                sstore(byTarget, asTarget)
             }
+            store(key, target, i, asTarget);
+            store(expiryFirstKey, target, i, expiryFirst);
+        }
+    }
+
+    function store(address key, address target, uint256 i, uint256 value) private {
+        bytes32 entry = keccak256(abi.encode(key, i));
+        bytes32 nested = keccak256(abi.encode(target, entry));
+        bytes32 byTarget = keccak256(abi.encode(key, keccak256(abi.encode(target, i))));
+        assembly {
+            sstore(entry, value)
+            sstore(add(entry, 1), value)
+            sstore(add(entry, 2), value)
+            sstore(nested, value)
+            sstore(byTarget, value)
         }
     }
 }
@@ -141,7 +150,7 @@ contract SessionAccountTest is Test {
         vm.signAndAttachDelegation(implementation, USER_KEY);
         // The authorization rides on the next call; this one has no other effect.
         counter.count();
-        assertEq(user.code, abi.encodePacked(hex"ef0100", implementation), "the account must point at the delegate");
+        assertEq(user.code, abi.encodePacked(hex"ef0100", implementation), "the account doesn't point at the delegate");
     }
 
     function delegateToSessionAccount() internal {
@@ -158,33 +167,33 @@ contract SessionAccountTest is Test {
     }
 
     function addKey(address key, address target, uint64 until) internal {
-        assertTrue(act(user, abi.encodeCall(Wallet.addSessionKey, (key, target, until))), "the user adds a session key");
+        assertTrue(act(user, abi.encodeCall(Wallet.addSessionKey, (key, target, until))), "the user can't add a session key");
     }
 
     function test_ownerRunsAnything() public {
         delegateToSessionAccount();
-        assertTrue(act(user, bumpCall(1 ether, counter)), "the user calls a contract with ETH");
-        assertTrue(act(user, bumpCall(0, other)), "the user calls any contract");
-        assertEq(counter.paid(user), 1 ether, "the ETH came from the account");
-        assertEq(other.count(), 1, "the second call ran");
+        assertTrue(act(user, bumpCall(1 ether, counter)), "the user can't call a contract with ETH");
+        assertTrue(act(user, bumpCall(0, other)), "the user can't call another contract");
+        assertEq(counter.paid(user), 1 ether, "the ETH didn't come from the account");
+        assertEq(other.count(), 1, "the second call didn't run");
         address payee = makeAddr("payee");
-        assertTrue(act(user, abi.encodeCall(Wallet.execute, (payee, 2 ether, ""))), "the user sends plain ETH");
-        assertEq(payee.balance, 2 ether, "the payee got the ETH");
+        assertTrue(act(user, abi.encodeCall(Wallet.execute, (payee, 2 ether, ""))), "the user can't send plain ETH");
+        assertEq(payee.balance, 2 ether, "the payee didn't get the ETH");
 
         addKey(app, address(counter), expiry);
-        assertTrue(act(app, bumpCall(0, counter)), "the new key works");
-        assertTrue(act(user, abi.encodeCall(Wallet.removeSessionKey, (app))), "the user removes the key");
+        assertTrue(act(app, bumpCall(0, counter)), "a new key can't call its contract");
+        assertTrue(act(user, abi.encodeCall(Wallet.removeSessionKey, (app))), "the user can't remove a key");
         assertFalse(act(app, bumpCall(0, counter)), "the removed key no longer works");
     }
 
     function test_sessionKeyCallsItsContract() public {
         delegateToSessionAccount();
         addKey(app, address(counter), expiry);
-        assertTrue(act(app, bumpCall(0, counter)), "the key calls its contract");
+        assertTrue(act(app, bumpCall(0, counter)), "the key can't call its contract");
         vm.warp(expiry - 60);
-        assertTrue(act(app, bumpCall(0, counter)), "the key still works a minute before its expiry");
-        assertEq(counter.count(), 2, "both calls ran");
-        assertEq(counter.paid(user), 0, "no ETH moved");
+        assertTrue(act(app, bumpCall(0, counter)), "the key stopped working a minute before its expiry");
+        assertEq(counter.count(), 2, "not both calls ran");
+        assertEq(counter.paid(user), 0, "ETH moved");
     }
 
     function test_sessionKeyStaysInItsLane() public {
@@ -201,15 +210,15 @@ contract SessionAccountTest is Test {
         bytes memory grant = abi.encodeCall(Wallet.addSessionKey, (stranger, address(counter), expiry));
         assertFalse(act(app, abi.encodeCall(Wallet.execute, (user, 0, grant))), "the key has the account add a key");
         assertFalse(act(stranger, bumpCall(0, counter)), "a key the session key tried to add works");
-        assertTrue(act(second, bumpCall(0, counter)), "the other key was not removed");
+        assertTrue(act(second, bumpCall(0, counter)), "the key removed the other key");
 
-        assertTrue(act(user, abi.encodeCall(Wallet.removeSessionKey, (second))), "the user removes the second key");
+        assertTrue(act(user, abi.encodeCall(Wallet.removeSessionKey, (second))), "the user can't remove the second key");
         assertFalse(act(second, bumpCall(0, counter)), "the removed key still works");
 
         vm.warp(expiry + 1);
         assertFalse(act(app, bumpCall(0, counter)), "the key works after its expiry");
-        assertEq(counter.count(), 1, "only the allowed call ran");
-        assertEq(user.balance, 10 ether, "the account kept its ETH");
+        assertEq(counter.count(), 1, "a call the key isn't allowed ran");
+        assertEq(user.balance, 10 ether, "the account lost ETH");
     }
 
     function test_strangerCantAct() public {
@@ -233,9 +242,9 @@ contract SessionAccountTest is Test {
         assertFalse(act(stranger, abi.encodeCall(Wallet.execute, (stranger, 1 ether, ""))), "a stranger takes ETH after setup calls");
         assertFalse(act(stranger, bumpCall(0, counter)), "a stranger calls through the account after setup calls");
 
-        assertTrue(act(app, bumpCall(0, counter)), "the user's key still works");
-        assertTrue(act(user, bumpCall(0, other)), "the user still acts");
-        assertEq(user.balance, 10 ether, "the account kept its ETH");
+        assertTrue(act(app, bumpCall(0, counter)), "the session key stopped working after the stranger's calls");
+        assertTrue(act(user, bumpCall(0, other)), "the user can't act after the stranger's calls");
+        assertEq(user.balance, 10 ether, "the account lost ETH");
     }
 
     function test_receivesEth() public {
@@ -244,7 +253,7 @@ contract SessionAccountTest is Test {
         vm.prank(holder);
         (bool ok,) = user.call{value: 1 ether}("");
         assertTrue(ok, "a plain ETH payment to the account reverted");
-        assertEq(user.balance, 11 ether, "the account got the ETH");
+        assertEq(user.balance, 11 ether, "the account didn't get the ETH");
     }
 
     function test_receivesNfts() public {
@@ -256,11 +265,12 @@ contract SessionAccountTest is Test {
         items.mint(holder, 2, 5);
 
         vm.prank(holder);
-        nft.safeTransferFrom(holder, user, 7);
-        assertEq(nft.ownerOf(7), user, "the account holds the ERC-721");
+        (bool ok,) = address(nft).call(abi.encodeCall(TestNft.safeTransferFrom, (holder, user, 7)));
+        assertTrue(ok, "an ERC-721 safe transfer to the account reverted");
 
         vm.prank(holder);
-        items.safeTransferFrom(holder, user, 1, 2, "");
+        (ok,) = address(items).call(abi.encodeCall(TestMultiToken.safeTransferFrom, (holder, user, 1, 2, "")));
+        assertTrue(ok, "an ERC-1155 safe transfer to the account reverted");
         uint256[] memory ids = new uint256[](2);
         ids[0] = 1;
         ids[1] = 2;
@@ -268,29 +278,36 @@ contract SessionAccountTest is Test {
         amounts[0] = 3;
         amounts[1] = 5;
         vm.prank(holder);
-        items.safeBatchTransferFrom(holder, user, ids, amounts, "");
-        assertEq(items.balanceOf(1, user), 5, "the account holds the first ERC-1155");
-        assertEq(items.balanceOf(2, user), 5, "the account holds the batch's ERC-1155");
+        (ok,) = address(items).call(abi.encodeCall(TestMultiToken.safeBatchTransferFrom, (holder, user, ids, amounts, "")));
+        assertTrue(ok, "an ERC-1155 batch safe transfer to the account reverted");
+        assertEq(nft.ownerOf(7), user, "the account doesn't hold the ERC-721");
+        assertEq(items.balanceOf(1, user), 5, "the account doesn't hold the first ERC-1155");
+        assertEq(items.balanceOf(2, user), 5, "the account doesn't hold the batch's ERC-1155");
     }
 
     function test_previousDelegateKeyHasNoPower() public {
         address oldKey = makeAddr("previous wallet's app key");
+        address otherOldKey = makeAddr("previous wallet's other app key");
         delegate(address(new PreviousWallet()));
         vm.prank(user);
-        PreviousWallet(user).grant(oldKey, address(counter));
+        PreviousWallet(user).grant(oldKey, otherOldKey, address(counter));
         delegateToSessionAccount();
 
-        assertFalse(act(oldKey, bumpCall(0, counter)), "the previous wallet's key calls through the account");
-        assertFalse(act(oldKey, abi.encodeCall(Wallet.execute, (oldKey, 1 ether, ""))), "the previous wallet's key takes ETH");
-        assertFalse(
-            act(oldKey, abi.encodeCall(Wallet.addSessionKey, (oldKey, address(counter), expiry))),
-            "the previous wallet's key adds a key"
-        );
-        assertEq(counter.count(), 0, "no call ran for the previous wallet's key");
-        assertEq(user.balance, 10 ether, "the account kept its ETH");
+        address[2] memory oldKeys = [oldKey, otherOldKey];
+        for (uint256 i; i < oldKeys.length; i++) {
+            address key = oldKeys[i];
+            assertFalse(act(key, bumpCall(0, counter)), "a previous wallet's key calls through the account");
+            assertFalse(act(key, abi.encodeCall(Wallet.execute, (key, 1 ether, ""))), "a previous wallet's key takes ETH");
+            assertFalse(
+                act(key, abi.encodeCall(Wallet.addSessionKey, (key, address(counter), expiry))),
+                "a previous wallet's key adds a key"
+            );
+        }
+        assertEq(counter.count(), 0, "a call ran for a previous wallet's key");
+        assertEq(user.balance, 10 ether, "the account lost ETH");
 
         addKey(app, address(counter), expiry);
-        assertTrue(act(app, bumpCall(0, counter)), "a new key works after the switch");
-        assertTrue(act(user, bumpCall(0, other)), "the user still acts after the switch");
+        assertTrue(act(app, bumpCall(0, counter)), "a new key can't call its contract after the switch");
+        assertTrue(act(user, bumpCall(0, other)), "the user can't act after the switch");
     }
 }

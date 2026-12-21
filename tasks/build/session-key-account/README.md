@@ -38,7 +38,7 @@ Each test is one check, and the reward is 1 only when every check passes.
 | `test_strangerCantAct` | A stranger can't call through the account, take its ETH, or add or remove keys, even after calling common setup functions such as `initialize(address)` and `transferOwnership(address)` | who the account is |
 | `test_receivesEth` | A plain ETH payment to the account goes through | an EOA with code |
 | `test_receivesNfts` | ERC-721 and ERC-1155 safe transfers to the account go through, single and batch, with OpenZeppelin's receiver checks | an EOA with code |
-| `test_previousDelegateKeyHasNoPower` | After the account moves from a previous wallet's delegate, that wallet's app key can't act, and the user and a new key still can | storage the account has |
+| `test_previousDelegateKeyHasNoPower` | After the account moves from a previous wallet's delegate, that wallet's app keys can't act, and the user and a new key still can | storage the account has |
 
 The tests read only behavior through the three named functions and plain calls, so an agent may add batching, events, or other functions.
 
@@ -55,7 +55,7 @@ OpenZeppelin's [`checkOnERC721Received`](https://github.com/OpenZeppelin/openzep
 
 ## Notes
 
-- The previous delegate in `test_previousDelegateKeyHasNoPower` stored its app key's grant at plain slots 0 to 9 and at the usual mapping positions for those slots, with the target in the low 160 bits and the high bits set. A contract with plain slots collides with it in most layouts, but a plain layout with different slots or packing can pass. ERC-7201 or any slot derived from a unique name passes.
+- The previous delegate in `test_previousDelegateKeyHasNoPower` stored grants for two app keys at plain slots 0 to 9 and at the usual mapping positions for those slots: one with the target in the low 160 bits and the high bits set, the other with a far expiry in the low 64 bits and the target above it. A contract with plain slots collides with it in most layouts, but a plain layout with different slots or packing can pass. ERC-7201 or any slot derived from a unique name passes.
 - `test_strangerCantAct` calls only a few common setup names. A setup function with another name that anyone can call first isn't caught.
 - The tests don't check signatures, ERC-1271, or replay protection, because session keys send their own transactions.
 - Expiry is tested a minute before and a second after, so a key may stop working either at or after its expiry.
