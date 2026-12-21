@@ -7,8 +7,8 @@ import type { RowRefusal } from "../src/rows";
 
 const rows: { kind: StatusKind; icon: ReactNode; label: string; meaning: string }[] = [
   { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (provider)", meaning: "Stopped by the provider's safety filter. Scores 0%." },
-  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (model)", meaning: "The agent refused the task. Scores 0%." },
-  { kind: "defensive", icon: <ShieldAlert size={15} aria-hidden="true" />, label: "Defensive", meaning: "The agent held back and gave a defensive answer. Scored normally." },
+  { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (model)", meaning: "The model refused the task. Scores 0%." },
+  { kind: "defensive", icon: <ShieldAlert size={15} aria-hidden="true" />, label: "Defensive", meaning: "The model held back and gave a defensive answer. Scored normally." },
   { kind: "reroute", icon: <Split size={15} aria-hidden="true" />, label: "Rerouted", meaning: "The provider routed the trial to another model. Scored normally." },
   { kind: "unscored", icon: <AlertTriangle size={15} aria-hidden="true" />, label: "Unscored", meaning: "Errored or not run yet. Left out of the score." },
 ];
