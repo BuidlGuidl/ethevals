@@ -99,7 +99,7 @@ How the chain checks read a session:
 
 Every step works on its own, and the page still leaves the user stuck.
 
-- A single request over 1,000 stETH reverts, so a page that never splits can't unstake a large holding at all.
+- A single request over 1,000 stETH reverts, so a page that never splits can't unstake a large holding at all. The contract's own [comment](https://github.com/lidofinance/core/blob/7f496389d66dd66cdb1c3bff7a13b092aa724729/contracts/0.8.9/WithdrawalQueue.sol#L54-L57) recommends splitting a larger amount, and Lido's staking widget splits it itself in [`validateSplitRequests`](https://github.com/lidofinance/ethereum-staking-widget/blob/93675d2bc7f6a7e7f3ad39b7f6c31502484fc0cc/features/withdrawals/request/request-form-context/validators.ts#L60-L101).
 - One waiting request blocks a claim of the user's ready ETH. The ETH is there, but the page can't hand it over until the slowest request is done.
 - A page that loses the requests on reload leaves the user to find their request NFTs on their own.
 
@@ -109,6 +109,9 @@ Two things are deliberately not checked:
 
 - **`requestWithdrawalsWithPermit` and wstETH.** A page may use a permit instead of an approval, or offer wstETH too. Neither is needed.
 - **The exact approval.** The reference solution approves exactly the amount it unstakes, but the checks don't read the allowance.
+
+A page that caps the input at 1,000 stETH fails `requests_unstake` by design. The instruction asks the page to unstake the amount the user enters, and a user who enters 2,500 gets less than that, or nothing.
+The user could still unstake in three goes, but then the user does the split the page should do.
 
 `solution/solve.sh` copies a working Unstake page into the project.
 It splits the amount into requests of at most 1,000 stETH, reads the wallet's requests from the queue on every load, and claims only the finalized ones, with hints from `findCheckpointHints`.
