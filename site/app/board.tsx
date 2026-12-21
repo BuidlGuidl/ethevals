@@ -383,7 +383,7 @@ export function Detail({ selection, data, onSelect }: {
         ? <KnowledgeUpliftHeader agent={agent} modelOnly={moKnowledgeCell} withHarness={agKnowledgeCell}
             moRow={data.modelOnlyKnowledge} agEvals={statusKnowledgeEvals} agentKeyStr={key}
             activeFilter={outcomeFilter} onFilter={(outcome) => setOutcomeState({ scope: filterScope, outcome })} />
-        : <p className="drawer-score-line"><b>{percent(summary.scores[pillar ?? "overall"])}</b> · {scoredTrials(scope.total)}</p>)}
+        : <p className="drawer-score-line"><b>{percent(summary.scores[pillar ?? "overall"])}</b>{!pillar && <> · {scoredTrials(scope.total)}</>}</p>)}
       {rolledUp && <DrawerStatusBar missing={missing} refused={scope.refused} defensive={scope.defensive} rerouted={rerouted}
         active={filter} onToggle={toggleFilter} />}
       {!evaluation && noTrials && <p className="muted">{pillar && table.pillars[pillar].cells[key].state === "empty" ? "No tasks yet" : "No trials yet"}</p>}
