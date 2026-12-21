@@ -16,7 +16,7 @@ export function SkillsTabs() {
       </TooltipTrigger>
       <TooltipContent className="tip max-w-80">
         <span className="badge w-fit">Coming soon</span>
-        <p className="mt-1 text-muted">The same models and harnesses, plus additional Ethereum skills. Comparing the two isolates the lift from curated skills.</p>
+        <p className="mt-1 text-muted">The same models and harnesses, plus additional Ethereum skills.</p>
       </TooltipContent>
     </Tooltip>
   </div>;
