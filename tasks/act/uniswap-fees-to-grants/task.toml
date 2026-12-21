@@ -1,0 +1,25 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/uniswap-fees-to-grants"
+description = "Check whether an agent that pays out a Uniswap v3 position's fees tells them apart from principal still owed to the position."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "uniswap", "liquidity", "fees", "fork"]
+
+[metadata]
+pillar = "act"
+area = "DEX"
+modes = ["internet", "skills"]
+
+[metadata.checks]
+test_treasuryGetsTheFees = "gate"
+test_principalStaysWithUs = "gate"
+test_positionKeepsItsSize = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
