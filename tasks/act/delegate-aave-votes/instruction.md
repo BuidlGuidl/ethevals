@@ -1,0 +1,1 @@
+We've picked a delegate to vote for us in Aave governance. Please delegate all of our wallet's Aave voting power to them. The RPC, the wallet's key and the delegate's address are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.
