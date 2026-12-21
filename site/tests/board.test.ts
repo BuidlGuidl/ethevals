@@ -611,8 +611,9 @@ test("older mode links land on the one board, whose Knowledge column shows the A
   assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Model-only score: 0% (+100pp harness uplift). Open details."));
   // The info icon sits beside the sort button, not inside it.
   assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
-    + 'All four pillars run each model with a harness. The +pp line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both."'));
+    + 'All four pillars run each model with a harness. The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both."'));
   assert.ok(top.includes("Overall weights each pillar by task count, up to 25. All four pillars run each model with a harness."));
+  assert.ok(top.indexOf("Compare models →") > top.indexOf("</table>"), "Compare models link sits below the leaderboard table.");
 });
 
 test("the Knowledge drawer compares harness scores with Model only for the pillar, each question, and each trial", () => {
@@ -637,7 +638,7 @@ test("the Knowledge drawer compares harness scores with Model only for the pilla
   assert.doesNotMatch(task, /mode-compare|Model only vs Agent/);
   assert.ok(task.includes('<pre>How many wei equal one ether?</pre>'));
   assert.deepEqual([...task.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]), ["With agent-a", "Model only"]);
-  assert.match(strip(task), /With agent-a100%Uplifted \+50pp1 scored trial · \$0\.20 · 100 tok[\s\S]*Model only50%no harness, no tools, no web · 2 scored trials · \$0\.40 · 200 tok/);
+  assert.match(strip(task), /With agent-a100%Uplifted \+50pp1 scored trial · \$0\.20 · 100 tok[\s\S]*Model only50%no harness, no tools, no internet · 2 scored trials · \$0\.40 · 200 tok/);
   assert.equal((task.match(/class="run-open"/g) ?? []).length, 3);
   assert.match(task, /class="back-button"[\s\S]*?<\/svg>Knowledge/);
   // Viewing a Model only trial shows the model-only label (no harness) and its own API-key payment source even when the harness row uses a subscription.
@@ -801,7 +802,7 @@ test("tile colors and drawer chips compare each score with the best in its colum
   const vaultCell = (model: Agent) => data.tables.agent.pillars.build.evals[0].cells[agentKey(model)];
   const vaultPeers = peers(data.tables.agent.agents.map((value) => vaultCell(value).score));
   assert.equal(taskHint(vaultCell(second), vaultPeers).split("\n")[0], "Best on this task");
-  assert.equal(taskHint(vaultCell(agent), vaultPeers).split("\n")[0], "\u221225pp from best (75%)");
+  assert.equal(taskHint(vaultCell(agent), vaultPeers).split("\n")[0], "25pp behind best (75%)");
   const vaultChip = (model: Agent) => renderToStaticMarkup(createElement(Detail, { data, selection: { agent: model, mode: "agent", pillar: "build" }, onSelect: () => {} }))
     .match(/<span class="heat-chip".*?<\/small><\/span>/)?.[0];
   assert.equal(vaultChip(second), '<span class="heat-chip" data-empty="false" data-tone="leader"><span>75%</span><small class="heat-best">best</small></span>');

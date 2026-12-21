@@ -6,7 +6,7 @@ import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
 const scope = {
-  knowledge: "Questions about Ethereum. Each model runs with its harness and in a model-only baseline (no harness, no tools, no web) so the board shows both the score and harness uplift.",
+  knowledge: "Questions about Ethereum. Each model runs with its harness and in a model-only baseline (no harness, no tools, no internet) so the board shows both the score and harness uplift.",
   build: "The model writes contracts, frontends, or backends in a real environment. Automated tests or a judge run what it built.",
   act: "The model transacts on a fresh local chain or a fork. Tests verify what actually changed onchain.",
   security: "The model audits real smart contract codebases and writes a report. A judge checks which known vulnerabilities it found and explained.",
@@ -35,7 +35,7 @@ export default function Page() {
       <div className="how-modes"><h3>How we run models</h3>
         <div className="modes-grid">
           <article className="model-only"><p className="eyebrow">Model only · Knowledge baseline</p><h3>What does the model know alone?</h3>
-            <p>Each Knowledge question also runs in one direct call with no harness, no tools, and no web. Comparing that baseline against the harness score gives each model&apos;s harness uplift.</p></article>
+            <p>Each Knowledge question also runs in one direct call with no harness, no tools, and no internet. Comparing that baseline against the harness score gives each model&apos;s harness uplift.</p></article>
           <article><p className="eyebrow">Agent · All four pillars</p><h3>How well does the model work with a harness?</h3>
             <p>Each model runs in the coding harness a builder is most likely to use it with (such as Claude Code, Codex, or OpenCode) at real-user defaults, fixing only headless integration bugs. Every row discloses its harness and effort, and multiple harnesses for the same model can sit side by side.</p></article>
           <article><p className="eyebrow">Agent + Skills · Coming soon</p><h3>Do additional Ethereum skills help?</h3>

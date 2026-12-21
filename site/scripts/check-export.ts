@@ -21,10 +21,10 @@ const knowledgeNote = "All four pillars run each model with a harness.";
 if (expected === "demo") {
   assert.ok(html.includes('<button class="sort-button">Knowledge</button>'), "The leaderboard must have a Knowledge column.");
   assert.ok(html.indexOf('<button class="sort-button">Knowledge</button>') < html.indexOf('<button class="sort-button">Build</button>'), "Knowledge must come first.");
-  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both."`),
+  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both."`),
     "The Knowledge header must have its info hint.");
 }
-assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no web).`),
+assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no internet).`),
   "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
 for (const page of [html, comparison]) {

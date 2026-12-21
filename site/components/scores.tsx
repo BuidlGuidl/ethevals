@@ -46,7 +46,7 @@ export function standing(score: number, { top, tied }: Peers, best: string): str
   if (!top) return "No model scored";
   const gap = top - whole(score);
   if (gap === 0) return tied ? "Tied for best" : best;
-  return `\u2212${gap}pp from best (${top}%)`;
+  return `${gap}pp behind best (${top}%)`;
 }
 // One sentence per line, so a tooltip never runs ideas together.
 export const formulas = {
@@ -58,13 +58,15 @@ export const unscored = (count: number) => `${count} ${count === 1 ? "trial has"
 // A string splits on newlines; each line shows on its own row.
 type Lines = string | string[];
 const toLines = (text: Lines) => typeof text === "string" ? text.split("\n") : text;
-// Tooltip body: plain lines, then bullets set apart below a rule.
-export function TipBody({ text, bullets }: { text?: Lines; bullets?: string[] }) {
+// Tooltip body: plain lines, optional secondary lines below a rule, then bullets below a rule.
+export function TipBody({ text, extra, bullets }: { text?: Lines; extra?: Lines; bullets?: string[] }) {
+  const extraLines = extra !== undefined ? toLines(extra).filter(Boolean) : [];
   return <>{text !== undefined && <span className="tip-lines">{toLines(text).map((line, index) => <span key={index}>{line}</span>)}</span>}
+    {extraLines.length > 0 && <span className="tip-lines">{extraLines.map((line, index) => <span key={index}>{line}</span>)}</span>}
     {bullets && bullets.length > 0 && <ul className="tip-bullets">{bullets.map((line) => <li key={line}>{line}</li>)}</ul>}</>;
 }
-export function Hint({ text, bullets, children }: { text?: Lines; bullets?: string[]; children: React.ReactElement }) {
-  return <Tooltip disableHoverableContent><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]"><TipBody text={text} bullets={bullets} /></TooltipContent></Tooltip>;
+export function Hint({ text, extra, bullets, children }: { text?: Lines; extra?: Lines; bullets?: string[]; children: React.ReactElement }) {
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]"><TipBody text={text} extra={extra} bullets={bullets} /></TooltipContent></Tooltip>;
 }
 
 export function InfoHint({ label, text, align }: { label: string; text: Lines; align?: "start" | "center" | "end" }) {
@@ -113,9 +115,9 @@ export function Score({ score, lift, onOpen, label, peers, best, empty = "No tri
 }) {
   const note = score !== null && missing > 0 ? unscored(missing) : "";
   const hasLift = lift !== undefined && lift !== null;
-  const hint = score === null ? [empty] : [standing(score, peers, best), ...(extraHint ?? []), ...(hasLift ? formulas.lift : [])];
+  const hint = score === null ? [empty] : [standing(score, peers, best), ...(hasLift ? formulas.lift : [])];
   const extraLabel = extraHint?.length ? ` ${extraHint.map((line) => /[.!?]$/.test(line) ? line : `${line}.`).join(" ")}` : "";
-  return <div className="score-wrap"><Hint text={hint} bullets={ratio ? refusal : undefined}>
+  return <div className="score-wrap"><Hint text={hint} extra={score === null ? undefined : extraHint} bullets={ratio ? refusal : undefined}>
     <button className="score-cell" {...tile(score, peers)} onClick={onOpen}
       aria-label={`${label}. ${score === null ? empty : percent(score)}.${extraLabel}${note && ` ${note}`}${refusal ? ` ${sentences(refusal)}` : ""}${defensive ? ` ${sentences(defensive)}` : ""}${reroute ? ` ${sentences(reroute)}` : ""} Open details.`}>
       <span>{percent(score)}</span>

@@ -93,7 +93,7 @@ test("leaderboard, Compare and matrix use percentages and the matrix hint lists 
   assert.match(html, /aria-label="Overall, agent-a \/ model-a\. 75%\./);
   assert.match(html, /class="matrix-cell"[^>]*data-tone="leader"[^>]*>75%<\/button>/);
   assert.equal(taskHint(data.tables.agent.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
-    "\u221213pp from best (88%)\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
+    "13pp behind best (88%)\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
   const comparison = renderToStaticMarkup(createElement(Compare, { data }));
   assert.equal((comparison.match(/>75%<\/span>/g) ?? []).length, 2);
 });
