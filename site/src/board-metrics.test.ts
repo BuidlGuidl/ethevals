@@ -15,31 +15,50 @@ const overall = (evals: Eval[], rows: Row[], model = "m") => buildBoard(evals, r
 const run = (evals: Eval[], status: Partial<Record<Pillar, Row["status"]>>, model = "m") =>
   evals.filter((evaluation) => status[evaluation.pillar]).map((evaluation) => trial(model, evaluation.id, status[evaluation.pillar]!));
 
-test("turning off Security gives both models the same 16 agent tasks instead of 32 and leaves Knowledge alone", () => {
+test("Overall weights Knowledge, Build, Act, and Security Agent scores by task count, and turning off Security drops the same 16 tasks", () => {
   const questions = Array.from({ length: 25 }, (_, index) => question(`question-${index}`));
-  const evals = [...questions, ...tasks("build", 9), ...tasks("act", 7), ...tasks("security", 16)];
+  const evals = [...questions, ...tasks("build", 9), ...tasks("act", 8), ...tasks("security", 16)];
   const board = buildBoard(evals, [
     ...run(evals, { build: "failed", act: "passed", security: "failed" }),
     ...run(evals, { build: "passed", act: "failed", security: "passed" }, "other"),
+    // m's model-only passes 5 of 25 questions (stored as baseline); its agent passes all 25 and counts in Overall.
     ...questions.map((entry, index) => trial("m", entry.id, index < 5 ? "passed" : "failed", "model-only")),
+    ...questions.map((entry) => trial("m", entry.id, "passed")),
   ]);
   const scores = (data: typeof board, mode: "agent" | "model-only") => Object.values(data.tables[mode].summaries).map((s) => [s.total, s.scores.overall]);
-  assert.deepEqual(scores(board, "agent"), [[32, 7 / 32], [32, 25 / 32]]);
-  assert.deepEqual(scores(withoutSecurity(board), "agent"), [[16, 7 / 16], [16, 9 / 16]]);
+  // m: (25 × 100% + 9 × 0% + 8 × 100% + 16 × 0%) / 58. other has no Agent Knowledge trials, so Knowledge is skipped: (9 + 16) / 33.
+  assert.deepEqual(scores(board, "agent"), [[58, 33 / 58], [33, 25 / 33]]);
+  assert.deepEqual(scores(withoutSecurity(board), "agent"), [[42, 33 / 42], [17, 9 / 17]]);
   assert.deepEqual(scores(withoutSecurity(board), "model-only"), [[25, 5 / 25]]);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h",null]'].score, 5 / 25);
 });
 
-test("a Knowledge task fills the Knowledge group in the Model only and Agent tables, and the Agent overall leaves it out", () => {
+test("a row's Knowledge cell uses its Agent score while Model only stays alongside as the baseline shared across harnesses", () => {
   const evals = [question("units"), task("token", "build")];
-  const board = buildBoard(evals, [trial("m", "units", "passed", "model-only"), trial("m", "units", "passed"), trial("m", "token", "failed")]);
+  const board = buildBoard(evals, [
+    { ...trial("m", "units", "passed", "model-only"), model_cost_usd: 0.25 },
+    trial("m", "units", "failed"),
+    trial("m", "token", "failed"),
+    // A second harness on the same model and effort gets the same Model only baseline; another effort gets its own.
+    { ...trial("m", "units", "passed"), harness: "h2" },
+    { ...trial("m", "units", "failed", "model-only"), effort: "low", model_cost_usd: 0.1 },
+    { ...trial("m", "units", "passed"), effort: "low" },
+  ]);
   assert.deepEqual(board.tables["model-only"].visible, ["knowledge"]);
   assert.deepEqual(board.tables["model-only"].pillars.knowledge.evals.map((entry) => entry.id), ["units"]);
   assert.deepEqual(board.tables["model-only"].summaries['["m",null,null]'].scores, { overall: 1, build: null, act: null, security: null, knowledge: 1 });
-  assert.deepEqual(board.tables.agent.visible, ["build", "act", "security"]);
+  assert.deepEqual(board.tables.agent.visible, ["knowledge", "build", "act", "security"]);
   assert.deepEqual(board.tables.agent.pillars.build.evals.map((entry) => entry.id), ["token"]);
   assert.deepEqual(board.tables.agent.pillars.knowledge.evals.map((entry) => entry.id), ["units"]);
-  assert.equal(board.tables.agent.pillars.knowledge.cells['["m","h",null]'].score, 1);
-  assert.deepEqual(board.tables.agent.summaries['["m","h",null]'].scores, { overall: 0, build: 0, act: null, security: null, knowledge: null });
+  assert.equal(board.tables.agent.pillars.knowledge.cells['["m","h",null]'].score, 0);
+  assert.equal(board.tables.agent.pillars.knowledge.cells['["m","h2",null]'].score, 1);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h",null]'].score, 1);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h",null]'].cost, 0.25);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h2",null]'].score, 1);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h2",null]'].cost, 0.25);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h","low"]'].score, 0);
+  assert.equal(board.modelOnlyKnowledge.cells['["m","h","low"]'].cost, 0.1);
+  assert.deepEqual(board.tables.agent.summaries['["m","h",null]'].scores, { overall: 0, build: 0, act: null, security: null, knowledge: 0 });
 });
 
 test("Overall caps each pillar at 25 tasks, so 50/25/25 tasks give equal thirds", () => {

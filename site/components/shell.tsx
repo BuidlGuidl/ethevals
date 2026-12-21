@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Logo } from "./logo";
-import { repo, runGuidePath } from "../src/repo";
+import { repo, runGuideUrl } from "../src/repo";
 
 type Flight = { x: number; y: number; width: number; height: number; dx: number; dy: number; scale: number };
 
@@ -49,9 +49,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       initial={{ x: 0, y: 0, scale: 1 }} animate={{ x: flight.dx, y: flight.dy, scale: flight.scale }}
       transition={{ duration: .48, ease: [.2, .8, .2, 1] }} onAnimationComplete={() => setFlight(null)}><Logo id="flight-logo" /></motion.div>}
     {children}
-    <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>Open benchmark for AI on Ethereum</span><span aria-hidden="true">·</span>
+    <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>A practical Ethereum benchmark for models</span><span aria-hidden="true">·</span>
       <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals" target="_blank" rel="noreferrer">
         <Image src="/logos/huggingface.svg" width={20} height={19} alt="" />Hugging Face dataset ↗</a><span aria-hidden="true">·</span>
-      <a href={runGuidePath}>Run evals locally</a></span></footer>
+      <a href={runGuideUrl} target="_blank" rel="noreferrer">Run tasks locally ↗</a></span></footer>
   </>;
 }

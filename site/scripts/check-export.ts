@@ -10,12 +10,26 @@ assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-ev
 assert.ok(html.includes(`href="${runGuidePath}">Give this guide to your agent</a>`));
 assert.ok(html.includes(`href="${runGuidePath}">Run evals locally</a>`));
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
-assert.ok(html.includes("Agent + Skills") && html.includes("Model only"));
-assert.equal((html.match(/aria-label="Which results"/g) ?? []).length, 1, "The leaderboard must have a mode toggle.");
-assert.equal((html.match(/aria-label="Which task results"/g) ?? []).length, 1, "The matrix must have its own mode toggle.");
-assert.equal((html.match(/<button[^>]*disabled=""[^>]*>Agent \+ Skills<\/button>/g) ?? []).length, 2, "Agent + Skills must be coming soon in both toggles.");
-assert.equal((html.match(/<button(?![^>]*disabled="")[^>]*>Model only<\/button>/g) ?? []).length, 2, "Model only must be selectable in both toggles.");
-assert.equal((html.match(/aria-checked="true"[^>]*>Agent<\/button>/g) ?? []).length, 2);
+assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
+const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
+assert.ok(hero.includes('class="hero-tag">The Open Benchmark for AI on Ethereum<'), "The hero must carry the tagline.");
+assert.ok(hero.includes('href="https://ethevals.com/run-evals-locally.md"'), "The hero must link the run guide.");
+assert.ok(hero.includes('class="copy-url-button"') && hero.includes("Copy URL"), "The hero must include the Copy URL button.");
+const footer = html.slice(html.indexOf('<footer class="sitefoot"'));
+assert.ok(footer.includes('href="https://ethevals.com/run-evals-locally.md"'), "The footer must link the run guide.");
+assert.match(html, /class="skills-tabs"[^>]*>.*?aria-pressed="true">Agent<\/button>.*?disabled=""[^>]*>Agent \+ Skills<\/button>/s,
+  "The toolbar must show Agent beside a coming-soon Agent + Skills tab.");
+assert.doesNotMatch(html, /class="skills-tab[^"]*"[^>]*>Model only</, "Model only must not be a board tab.");
+const knowledgeNote = "All four pillars run each model with a harness.";
+// The empty export has no leaderboard table, only its note.
+if (expected === "demo") {
+  assert.ok(html.includes('<button class="sort-button">Knowledge</button>'), "The leaderboard must have a Knowledge column.");
+  assert.ok(html.indexOf('<button class="sort-button">Knowledge</button>') < html.indexOf('<button class="sort-button">Build</button>'), "Knowledge must come first.");
+  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no web). Open any score to compare both."`),
+    "The Knowledge header must have its info hint.");
+}
+assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no web).`),
+  "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
 for (const page of [html, comparison]) {
   if (expected === "demo") assert.doesNotMatch(page, /role="switch"/);
@@ -23,26 +37,32 @@ for (const page of [html, comparison]) {
 }
 const tasks = readFileSync("out/evals/index.html", "utf8");
 assert.ok(tasks.includes("<h1>Tasks</h1>") && tasks.includes('aria-label="Task counts"'));
+assert.doesNotMatch(tasks, /aria-label="Filter by mode"/, "The Tasks catalog must not expose internal mode filters.");
+// Both the demo catalog and the real one have tasks with a stack.
+assert.ok(tasks.includes('aria-label="Filter by stack"'), "Tasks with a stack must get the stack filter.");
 const tasksLink = tasks.match(/<a\b[^>]*href="\/evals\/"[^>]*>Tasks<\/a>/)?.[0];
 assert.ok(tasksLink?.includes('aria-current="page"'));
 const how = readFileSync("out/how-it-works/index.html", "utf8");
-assert.ok(how.includes("<h1>Automated, open tasks for AI on Ethereum</h1>"));
+assert.ok(how.includes("<h1>How ETH Evals tests models on Ethereum</h1>"));
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
-assert.deepEqual(sections, ["hw-pipe", "hw-pillars", "hw-eval", "hw-run", "hw-add"]);
-const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-eval"'));
+assert.deepEqual(sections, ["hw-pillars", "hw-run", "hw-eval", "hw-pipe", "hw-add"]);
+const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-run"'));
 assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>") && modes.includes("<h3>Knowledge</h3>"));
-assert.ok(modes.includes('<h3>Three ways to run a task</h3>') && modes.includes('class="modes-grid"'));
+assert.ok(modes.indexOf("<h3>Knowledge</h3>") < modes.indexOf("<h3>Build</h3>"), "Knowledge must come first.");
+assert.ok(modes.includes("<h3>How we run models</h3>") && modes.includes('class="modes-grid"'));
 assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
 assert.ok(modes.includes('<article class="model-only">'));
-for (const label of ["Model only", "Agent", "Agent + Skills"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
-assert.ok(modes.includes('href="https://ethskills.com">ethskills</a>'));
+for (const label of ["Model only · Knowledge baseline", "Agent · All four pillars", "Agent + Skills · Coming soon"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
+assert.ok(!how.includes("ethskills.com"), "Skills copy stays brand-neutral.");
+const howAdd = how.slice(how.indexOf('<section id="hw-add"'));
+assert.ok(howAdd.includes('href="https://ethevals.com/run-evals-locally.md"'), "How it works must link the run guide in its call to action.");
 for (const diagram of ["pipeline", "run"]) {
   for (const layout of ["desktop", "phone"]) assert.ok(how.includes(`class="diagram ${diagram}-diagram diagram-${layout}"`));
 }
-const tree = how.slice(how.indexOf('<section id="hw-eval"'), how.indexOf('<section id="hw-run"'));
+const tree = how.slice(how.indexOf('<section id="hw-eval"'), how.indexOf('<section id="hw-pipe"'));
 assert.ok(tree.includes('class="eval-tree"'));
 for (const file of ["task.toml", "instruction.md", "environment/", "Dockerfile", "docker-compose.yaml", "tests/", "test.sh", "judge.toml", "solution/", "solve.sh"]) assert.ok(tree.includes(file));
-const run = how.slice(how.indexOf('<section id="hw-run"'), how.indexOf('<section id="hw-add"'));
+const run = how.slice(how.indexOf('<section id="hw-run"'), how.indexOf('<section id="hw-eval"'));
 const runDiagrams = run.split(/(?=<svg class="diagram run-diagram)/).slice(1)
   .map((fragment) => fragment.slice(0, fragment.lastIndexOf("</svg>") + 6));
 assert.equal(runDiagrams.length, 2);
@@ -63,7 +83,7 @@ if (expected === "demo") {
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
   assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
 } else {
-  assert.ok(html.includes("No agent trials yet") && html.includes('class="matrix"'));
+  assert.ok(html.includes("<h3>No trials yet</h3>") && html.includes('class="matrix"'));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
   assert.ok(!html.includes("mockllm/model"));
 }

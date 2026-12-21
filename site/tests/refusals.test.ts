@@ -36,8 +36,9 @@ const leaderboard = (html: string) => html.split('class="leaderboard"')[1].split
 const firstRow = (html: string) => leaderboard(html).split("<tbody>")[1].split("</tr>")[0];
 
 test("Include Security removes the same pillar for both agents and re-sorts Results", () => {
-  assert.doesNotMatch(page("mode=model-only"), /role="switch"/);
   const all = page("");
+  // Older Model only links land on the same board.
+  assert.equal(page("mode=model-only"), all);
   assert.match(firstRow(all), /aria-label="Overall, agent-a \/ steady\. 75%\./);
   assert.match(all, /role="switch" aria-checked="true"[^>]*>.*Include Security<\/button>/);
   const off = page("security=0");
@@ -45,7 +46,9 @@ test("Include Security removes the same pillar for both agents and re-sorts Resu
   assert.match(leaderboard(off), /aria-label="Overall, agent-a \/ steady\. 50%\./);
   assert.doesNotMatch(leaderboard(off), />Security<|refusal-info/);
   assert.match(off, /role="switch" aria-checked="false"/);
-  assert.match(off, /compare\/?\?mode=agent&amp;security=0/);
+  // The link to Compare keeps the Security choice and names no mode.
+  assert.match(off, /href="\/compare\/?\?security=0"/);
+  assert.match(all, /href="\/compare\/?"/);
 });
 
 test("the Security score shows one shield and a ratio, and each count names who refused", () => {
@@ -113,16 +116,12 @@ test("a score with refused and defensive trials shows both shields", () => {
   assert.doesNotMatch(security, /class="refusal-info"/);
 });
 
-test("the Legend shows on Results when either table has a mark, and on Compare only for marks it shows", () => {
+test("the Legend shows on Results when any visible score has a mark, and on Compare only for marks it shows", () => {
   const hasLegend = (html: string) => /<button[^>]*class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/.test(html);
   const results = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Results, { data: board, query: new URLSearchParams(query) }));
   const compare = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Comparison, { data: board, query: new URLSearchParams(query) }));
   const pick = (agent: typeof careful) => `pick=${encodeURIComponent(JSON.stringify([agentKey(agent)]))}`;
-  // careful refused on Internet; its Knowledge trials are clean.
   assert.ok(hasLegend(results(data)));
-  assert.ok(!hasLegend(results(data, "mode=model-only&evals=model-only")));
-  assert.ok(hasLegend(results(data, "mode=model-only&evals=agent")));
-  assert.ok(hasLegend(results(data, "mode=agent&evals=model-only")));
   assert.ok(hasLegend(compare(data)));
   assert.ok(hasLegend(compare(data, pick(careful))));
   assert.ok(!hasLegend(compare(data, pick(steady))));
@@ -130,6 +129,14 @@ test("the Legend shows on Results when either table has a mark, and on Compare o
   const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
   assert.ok(!hasLegend(results(clean)));
   assert.ok(!hasLegend(compare(clean)));
+  // A refusal only on an Agent Knowledge trial still surfaces the Legend on the unified board.
+  const knowledge: Eval = { ...task("k"), pillar: "knowledge", answer: true, modes: ["model-only", "agent"], checks: undefined };
+  const knowledgeRefused = buildBoard([a, knowledge], [
+    row(a, careful),
+    row(knowledge, careful, { status: "failed", checks: { answer: { passed: false, reason: "Refused." } },
+      refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
+  ]);
+  assert.ok(hasLegend(results(knowledgeRefused)));
   const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful)]);
   assert.ok(hasLegend(results(rerouted)));
   assert.ok(hasLegend(compare(rerouted)));
@@ -158,7 +165,7 @@ test("drawer filters keep the tasks with a matching mark and count them against 
     const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
     return { groups: groups.map(({ value, entries }) => [value, entries.map((entry) => entry.id)]), shown, total };
   };
-  assert.deepEqual(list(undefined, null), { groups: [["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
+  assert.deepEqual(list(undefined, null), { groups: [["knowledge", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
     ["security", ["defensive", "filtered"]]], shown: 6, total: 6 });
   assert.deepEqual(list(undefined, "refusal"), { groups: [["build", ["refused"]], ["security", ["filtered"]]], shown: 2, total: 6 });
   assert.deepEqual(list(undefined, "defensive"), { groups: [["security", ["defensive"]]], shown: 1, total: 6 });
@@ -204,16 +211,16 @@ test("task and trial drawers label each refusal on every pillar and quote only a
   const defensive = drawer(1);
   // The note gives the label, an info icon for that label alone, the classifier reason, and the agent's words. No inline scoring prose.
   const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</figure></div>")[0];
-  assert.match(note, /<button[^>]*aria-label="Defensive: The agent held back and gave a defensive answer\. Scored normally\."/);
+  assert.match(note, /<button[^>]*aria-label="Defensive: The model held back and gave a defensive answer\. Scored normally\."/);
   assert.doesNotMatch(note, /aria-label="Legend"/);
   assert.match(note, /<p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p>/);
-  assert.match(note, /<figcaption class="refusal-quote-label">Agent said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
+  assert.match(note, /<figcaption class="refusal-quote-label">Model said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The agent refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The model refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   assert.match(drawer(3), /<p class="refusal-reason">Declined the task\.<\/p>/);
