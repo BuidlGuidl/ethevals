@@ -160,10 +160,10 @@ test("pillar query values turn pillars off, keep the last one on, and honor lega
   assert.deepEqual(click("build=0&act=0&knowledge=0", "security"), ["security"]);
 });
 
-test("Quick presets pick the best five of each group and leave closed OpenRouter models out of Open-weight", () => {
+test("Quick presets pick Top 5 and every model in each group, including Amazon Ergo in Open-weight and keeping closed OpenRouter models out", () => {
   const checks = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`c${index}`, "judgment" as const]));
   const quiz: Eval = { ...task("q", "build"), checks };
-  // Score out of 20, best first.
+  // Score out of 20, best first. OpenAI has 6 models so the test verifies presets and picks are not capped at 5.
   const models: [string, number][] = [
     ["openai/gpt-6-astra", 19], ["anthropic/claude-fable-5-2", 18], ["openrouter/google/gemini-4-neon", 17], ["openai/gpt-6.1-sol", 16],
     ["openrouter/x-ai/grok-4.7", 15], ["openrouter/deepseek/deepseek-v4.1-flash-1214", 14], ["openai/gpt-6.2-astra", 13],
@@ -180,9 +180,14 @@ test("Quick presets pick the best five of each group and leave closed OpenRouter
   assert.deepEqual(presets, [
     ["Top 5", ["openai/gpt-6-astra", "anthropic/claude-fable-5-2", "openrouter/google/gemini-4-neon", "openai/gpt-6.1-sol", "openrouter/x-ai/grok-4.7"]],
     ["Anthropic", ["anthropic/claude-fable-5-2", "anthropic/claude-opus-5-5"]],
-    ["OpenAI", ["openai/gpt-6-astra", "openai/gpt-6.1-sol", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6.3-astra"]],
-    ["Open-weight", ["openrouter/deepseek/deepseek-v4.1-flash-1214", "openrouter/meta/muse-glimmer-1.5", "openrouter/z-ai/glm-5.3", "openrouter/moonshotai/kimi-k3.1-pro"]],
+    ["OpenAI", ["openai/gpt-6-astra", "openai/gpt-6.1-sol", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6.3-astra", "openai/gpt-7-preview"]],
+    ["Open-weight", ["openrouter/deepseek/deepseek-v4.1-flash-1214", "openrouter/amazon/ergo-1.0", "openrouter/meta/muse-glimmer-1.5", "openrouter/z-ai/glm-5.3", "openrouter/moonshotai/kimi-k3.1-pro"]],
   ]);
+
+  const openai = models.filter(([model]) => model.startsWith("openai/")).map(([model]) => modelRow(model));
+  const sixHtml = render(data, pick(...openai));
+  assert.equal((sixHtml.match(/class="compare-card"/g) ?? []).length, 6);
+  assert.match(sixHtml, /<small role="status">6 selected<\/small>/);
 
   const anthropic = [modelRow("anthropic/claude-opus-5-5"), modelRow("anthropic/claude-fable-5-2")];
   const pressed = (html: string) => [...html.matchAll(/class="compare-chip" aria-pressed="(true|false)">([^<]+)</g)].map((match) => [match[2], match[1]]);

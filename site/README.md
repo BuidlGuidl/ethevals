@@ -105,7 +105,7 @@ A question opens its instruction and two trials tables, `With <Harness>` first a
 The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Each row is a model, its harness, and its effort; a model in two harnesses gets two rows.
-Compare shows ranked cards, a heat-tile table, and a collapsible shared-vs-excluded breakdown for two to five models.
+Compare shows ranked cards, a heat-tile table, and a collapsible shared-vs-excluded breakdown for two or more models.
 It toggles any pillar in Overall (`?knowledge=0`, `?build=0`, `?act=0`, `?security=0`; old `?concepts=0` and `?questions=0` turn off Knowledge), offers quick presets, and can limit scores to tasks where every selected model has a scored, non-refused trial (`?shared=1`).
 Like `/`, Compare scores all four pillars in each model's harness and shows Knowledge harness uplift over the Model only baseline (scoped to shared Knowledge tasks when `?shared=1`).
 Every model label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, and the pillar, task, or trial in the drawer (Knowledge pillar and question headers show each mode's spend in their comparison cards and table headers instead). The drawer task list shows both for each task.
