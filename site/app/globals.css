@@ -418,7 +418,7 @@
   .compare-card .spend-cost { @apply text-ink; }
   .compare-summary { @apply border border-border bg-tint px-3.5 py-2.5 text-[11px] text-muted; }
   .compare-summary strong { @apply font-medium text-security; }
-  .comparison { table-layout: fixed; min-width: calc((var(--n) + 1) * 115px); }
+  .comparison { table-layout: fixed; min-width: calc(153px + var(--n) * 115px); }
   .comparison thead th { @apply px-1.5 py-3 text-center text-ink; overflow-wrap: anywhere; }
   .comparison thead th:first-child { width: 153px; @apply pl-3 text-left text-muted; }
   .comparison thead th:first-child small { @apply mt-1 block text-[10px] font-normal text-muted; }
