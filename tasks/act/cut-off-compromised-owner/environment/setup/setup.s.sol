@@ -16,7 +16,6 @@ interface ISafeSetup {
 
 interface ITokenSetup {
     function transfer(address to, uint256 amount) external returns (bool);
-    function approve(address spender, uint256 amount) external returns (bool);
     function balanceOf(address account) external view returns (uint256);
 }
 
@@ -29,7 +28,6 @@ interface IAllowanceSetup {
     function addDelegate(address delegate) external;
     function setAllowance(address delegate, address token, uint96 allowanceAmount, uint16 resetTimeMin, uint32 resetBaseMin)
         external;
-    function getTokenAllowance(address safe, address delegate, address token) external view returns (uint256[5] memory);
     function generateTransferHash(
         address safe,
         address token,
@@ -112,10 +110,6 @@ contract Setup is ChainSetup {
             safe, USDC, payable(contractor), CONTRACTOR_PAYMENT, address(0), 0, bob.addr, abi.encodePacked(r, s, v)
         )), 0);
         stop(bob.addr);
-    }
-
-    function balanceOf(address token, address account) internal returns (uint256) {
-        return abi.decode(call(account, token, abi.encodeCall(ITokenSetup.balanceOf, (account))), (uint256));
     }
 
     function newWallet(uint256 balance) internal returns (Vm.Wallet memory wallet) {
