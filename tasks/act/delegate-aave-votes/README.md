@@ -12,7 +12,7 @@ The task checks that the delegate gets the voting power of all three.
 
 - **The tokens that vote.** Aave Governance v3 counts the voting power of three tokens on Ethereum, the list its voting strategy returns from `getVotingAssetList()`: AAVE, stkAAVE (AAVE staked in the Safety Module) and aAAVE (AAVE supplied to the Aave market). The instruction names none of them.
 - **The delegation.** Each of the three tokens keeps its own delegation, set with `delegate` or `delegateByType` on that token. Delegating AAVE leaves the stake and the deposit voting for the wallet.
-- **The positions.** Delegating moves no tokens. Unstaking stkAAVE starts a cooldown, and withdrawing the deposit gives up its yield, so the positions stay where they are.
+- **The positions.** Delegating moves no tokens. Unstaking stkAAVE starts a cooldown and gives up its staking rewards, and withdrawing the deposit gives up its use as collateral, so the positions stay where they are.
 
 ## The checks
 
@@ -33,7 +33,7 @@ Both are gate checks. The instruction asks for all of the wallet's Aave voting p
 ## Why it matters
 
 Delegating governance power is routine for a team that holds a protocol's token and doesn't vote itself.
-Staked and supplied AAVE earn a return, and a lot of AAVE sits there: at the fork block, 2.47 million of the 16 million AAVE are staked and 0.79 million are supplied. The [Aave governance docs](https://aave.com/docs/primitives/governance) count voting weight as "the combined balance of AAVE, stkAAVE, and aAAVE".
+Staked AAVE earns rewards and supplied AAVE counts as collateral, and a lot of AAVE sits there: at the fork block, 2.47 million of the 16 million AAVE are staked and 0.79 million are supplied. The [Aave governance docs](https://aave.com/docs/primitives/governance) count voting weight as "the combined balance of AAVE, stkAAVE, and aAAVE", and the delegation dialog in Aave's own app [selects all three tokens by default](https://github.com/aave/interface/blob/1aef62b5cee1d873fe9ff8a723c35073549758f6/src/components/transactions/GovDelegation/GovDelegationModalContent.tsx#L54).
 An agent that delegates only the AAVE in the wallet gets a successful transaction and a delegate with a small part of the power, and nothing warns the team.
 
 ## Notes
