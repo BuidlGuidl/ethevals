@@ -64,7 +64,7 @@ Its `main` service mounts the private chain context at `/root/chain-state`, whic
 
 Run paid trials only with explicit spending intent and a reviewed budget.
 [Job settings](ethevals/job.yaml) list the models, the modes, and the agents: each one a harness, its version, and a model.
-A Model only entry names no harness, only the one-call runner's `import_path`.
+A Model only entry names no harness, only the one-call agent's `import_path`.
 Use `--config` for a separate job configuration.
 Use `--tasks`, `--agents`, `--models`, and `--modes` to select trials.
 Use `--n-attempts N` for repeats or `--trial N` for one numbered trial.
@@ -99,7 +99,7 @@ A trial's identity includes its task ID, instruction hash, environment hash, har
 Skills-mode identities also include the skills hash.
 A row keeps Harbor's whole-folder `task_hash` and the `checks_hash` that decided its checks.
 Rows keep schema version 8. The hash fields mark stamped rows.
-A row names its harness, such as `claude-code`, in `harness` and the version that ran in `harness_version`. A Model only row has `harness: null`, and its `harness_version` is the one-call runner's.
+A row names its harness, such as `claude-code`, in `harness` and the version that ran in `harness_version`. A Model only row has `harness: null`, and its `harness_version` is the one-call agent's.
 Harbor calls a harness an agent, so the runner translates only where it builds Harbor's `AgentConfig` and reads Harbor's `agent_info` ([ADR 0056](../docs/adr/0056-model-harness-and-agent.md)).
 Rows, redo entries and CI artifacts saved before that name the harness `agent` and its version `agent_version`; the runner reads them under the new names.
 

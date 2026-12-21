@@ -16,7 +16,7 @@ from pathlib import Path
 import tomllib
 
 from .harbor_tasks import is_answer_task
-from .task_hashes import digest, task_slug
+from .task_hashes import current_names, digest, task_slug
 
 LOG = logging.getLogger(__name__)
 
@@ -479,7 +479,7 @@ def backfill_rows(rows_path: Path, *, cache_dir: Path, tasks_root: Path = Path("
     """Give saved rows the refusal record: migrate provider refusals, then classify the remaining failed rows."""
     from .trial_rows import write_rows
 
-    rows = [json.loads(line) for line in rows_path.read_text().splitlines() if line.strip()]
+    rows = [current_names(json.loads(line)) for line in rows_path.read_text().splitlines() if line.strip()]
     migrated = sum(_migrate_provider(row) for row in rows)
     candidates = [row for row in rows if row.get("status") == "failed"
                   and (row.get("refusal") or {}).get("source") != "provider"

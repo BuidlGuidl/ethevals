@@ -109,7 +109,7 @@
   .spend-cost.has-hint { cursor: help; }
   .task-cost { @apply text-xs tabular-nums text-muted; }
   .leaderboard { table-layout: fixed; min-width: 1110px; }
-  .config-col { width: 256px; }
+  .model-col { width: 256px; }
   .score-col { width: 142px; }
   .leaderboard tbody td { @apply p-1; }
   /* The leaderboard names the model larger, and its tiles stretch to the row the label sets. */
@@ -475,7 +475,7 @@
   h2 { font-size: 32px; }
   .results-section { margin-bottom: 48px; }
   .leaderboard { min-width: 810px; }
-  .config-col { width: 150px; }
+  .model-col { width: 150px; }
   .score-col { width: 110px; }
   .leaderboard .row-label { padding-inline: 10px; }
   .model-label b { font-size: 12px; }

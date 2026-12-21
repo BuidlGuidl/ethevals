@@ -7,19 +7,15 @@ from pathlib import Path
 import pytest
 
 from harbor.agents.factory import AgentFactory
-from harbor.models.trial.config import AgentConfig
 
 from ethevals.job_config import load_job
+from ethevals.jobs import harbor_agent
 from ethevals.opencode import PLUGIN
 
 
 def build(config, agent, logs_dir):
-    """Build a Harbor agent from job.yaml with its merged model kwargs, agent kwargs, version, and env."""
-    model = config.models[agent.model]
-    harbor = AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path,
-                         model_name=model.name, kwargs={**model.kwargs, **agent.kwargs, "version": agent.version},
-                         env=agent.env)
-    return AgentFactory.create_agent_from_config(harbor, logs_dir=logs_dir)
+    """Build a Harbor agent from a job.yaml entry the way the runner does."""
+    return AgentFactory.create_agent_from_config(harbor_agent(agent, config.models[agent.model]), logs_dir=logs_dir)
 
 
 def agents(tmp_path, monkeypatch):
@@ -90,7 +86,7 @@ def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tm
 def test_jobs_pass_only_the_import_path_so_harbor_loads_the_subclass():
     config = load_job()
     agent = config.agents["opencode-glm-5.3"]
-    harbor = AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path)
+    harbor = harbor_agent(agent, config.models[agent.model])
     assert AgentFactory.get_agent_class_from_config(harbor).__module__ == "ethevals.opencode"
 
 
