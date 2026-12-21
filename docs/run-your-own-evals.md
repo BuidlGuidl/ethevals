@@ -2,7 +2,8 @@
 
 Run ETH Evals with your Claude Code or Codex subscription, an OpenRouter key, a local or remote OpenAI-compatible `/v1` server, or another Harbor harness — preview scores locally, and optionally submit results to the public board.
 
-> **Submitting a score to `ethevals.com`?** See [Submit results to the public board](#submit-results-to-the-public-board) below for board eligibility rules (default Opus 5.5 Claude Code judge, full task coverage with `MAINNET_RPC_URL`, and a board harness). Custom judges, task subsets, or other harnesses work locally, just not for public board submissions.
+> [!IMPORTANT]
+> **Submitting a score to `ethevals.com`?** See [Submit results to the public board](#submit-results-to-the-public-board) below for board eligibility rules (default Opus 5.5 Claude Code judge, full task coverage with `MAINNET_RPC_URL`, a board harness, and a model available on OpenRouter, Anthropic, or OpenAI so CI can keep it current on future tasks). Local-only models, custom judges, task subsets, or other harnesses work locally, just not for public board submissions.
 
 ## How ETH Evals runs (the presets)
 
@@ -267,53 +268,45 @@ The static board renders only models declared under `models:` in `runner/etheval
 
 ### Submit results to the public board
 
-To keep scores comparable across `ethevals.com`, public board submissions must use the **default Opus 5.5 Claude Code judge**, **full task coverage** (with `MAINNET_RPC_URL` set), and a **board harness** (`claude-code`, `codex`, or `opencode` + `VanillaAgent`). Keep `results/<run-name>/` and `local-model.yaml` out of git.
+To keep scores comparable and maintained as new tasks are added to `ethevals.com`, public board PRs must use:
+
+- The **default Opus 5.5 Claude Code judge** and **full task coverage** (with `MAINNET_RPC_URL` set).
+- A **board harness** (`claude-code`, `codex`, or `opencode` + `VanillaAgent`).
+- A **model available on OpenRouter** (or Anthropic / OpenAI) so CI can automatically run future new tasks on it without requiring manual re-runs from the contributor. For the cleanest handoff, run the initial sweep with your own `OPENROUTER_API_KEY` using the exact `openrouter/<org>/<model>` ID so your saved rows match the `runner/ethevals/job.yaml` agent identity 1:1 (CI then skips already-completed tasks and only pays for future tasks). If you ran locally or through another `/v1` provider for a model that is also live on OpenRouter, include the quantization, serving runtime, hardware, and OpenRouter model ID in the PR.
+
+Keep `results/<run-name>/` and `local-model.yaml` out of git.
 
 <details>
-<summary>Option A: Self-serve PR via GitHub Releases on your fork</summary>
+<summary>Package checked jobs and upload to a GitHub Release on your fork</summary>
 
-1. Optional Harbor Hub upload: add a `hub:` block (`org` and `key_env: HARBOR_API_KEY`) to `local-model.yaml`, export `HARBOR_API_KEY`, and run:
-
-```sh
-export HARBOR_API_KEY="..."
-uv run ethevals upload-hub --config local-model.yaml --output results/<run-name>
-```
-
-2. Publish trajectories, verifier archives, and saved artifacts to a release on your fork (`--commit` must exist on `YOUR_GITHUB_USER/ethevals`):
-
-```sh
-uv run ethevals publish-logs \
-  --output results/<run-name> \
-  --repo YOUR_GITHUB_USER/ethevals \
-  --run-id <run-name> \
-  --commit "$(git rev-parse origin/main)" \
-  --publish
-```
-
-3. On a branch from `main`, append your published rows (safe because Step 3 isolated `--rows` to `results/<run-name>/rows.jsonl`), keep your model under `models:` **only** in `runner/ethevals/job.yaml`, add its display label in `site/src/labels.ts` and a matching test row in `site/tests/board.test.ts`, and verify the site build:
-
-```sh
-cat results/<run-name>/published/results-<run-name>.jsonl >> results/rows.jsonl
-(cd site && pnpm install --frozen-lockfile && pnpm test && pnpm typecheck && pnpm lint && pnpm build)
-```
-
-4. Open a PR against `BuidlGuidl/ethevals` noting the quantization, serving runtime, and hardware.
-
-**Done when:** the local site build exits 0 with zero duplicate-trial errors and your PR is open against `BuidlGuidl/ethevals`.
-
-</details>
-
-<details>
-<summary>Option B: Hand off a checked archive to maintainers</summary>
-
-Stage only checked, non-withheld jobs first (this excludes private `.publication-secrets/` fingerprints and any job withheld by the secret check), then archive the staged folder:
+1. Stage only checked, non-withheld jobs first (this excludes private `.publication-secrets/` fingerprints and any job withheld by the secret check), then archive the staged folder:
 
 ```sh
 uv run python -c "from pathlib import Path; from ethevals.secret_check import stage_artifact; stage_artifact(Path('results/<run-name>'), Path('results/<run-name>-checked'))"
 tar -czf <run-name>-results.tar.gz -C results <run-name>-checked
 ```
 
-**Done when:** `tar -tzf <run-name>-results.tar.gz` lists `<run-name>-checked/rows.jsonl` and `<run-name>-checked/jobs/` with no `.publication-secrets` directory.
+2. Upload the archive to a GitHub Release on your fork (a maintainer will pull this single file and mirror the full trials onto BuidlGuidl's Harbor Hub org and `BuidlGuidl/ethevals` Releases):
+
+```sh
+gh release create "results-<run-name>" <run-name>-results.tar.gz \
+  --repo YOUR_GITHUB_USER/ethevals \
+  --title "results-<run-name>" \
+  --notes "Checked ETH Evals trial archive for <run-name>."
+```
+
+3. On a branch from `main`:
+   - Add the model under `models:` and its OpenRouter `agents:` entries (`vanilla-*` and `opencode-*`) in `runner/ethevals/job.yaml`.
+   - Add its display label in `site/src/labels.ts` and a matching test row in `site/tests/board.test.ts`.
+   - Verify the site builds cleanly:
+
+```sh
+(cd site && pnpm install --frozen-lockfile && pnpm test && pnpm typecheck && pnpm lint && pnpm build)
+```
+
+4. Open a PR against `BuidlGuidl/ethevals` linking your fork's `results-<run-name>` release URL and noting the OpenRouter model ID, plus quantization, serving runtime, and hardware if run locally.
+
+**Done when:** `tar -tzf <run-name>-results.tar.gz` lists `<run-name>-checked/rows.jsonl` and `<run-name>-checked/jobs/` with no `.publication-secrets` directory, the local site build exits 0, and your PR links the fork release.
 
 </details>
 
