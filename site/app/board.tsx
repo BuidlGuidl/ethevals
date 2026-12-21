@@ -282,7 +282,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">We test agents and bare models on Ethereum work. You can read the tasks and follow each trial.</p>
       <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Concepts</b>, <b>Build</b>, <b>Act</b>, and <b>Security</b>.</p>
-      <p className="hero-desc hero-run-guide">Running your own evals? <a className="text-link" href={runGuidePath}>Give this guide to your agent</a><CopyUrlButton path={runGuidePath} /></p>
+      <p className="hero-desc hero-run-guide">Running evals locally? <a className="text-link" href={runGuidePath}>Give this guide to your agent</a><CopyUrlButton path={runGuidePath} /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>

@@ -9,8 +9,8 @@ The browser receives public instructions and check records, without verifier fil
 Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 The build writes `out/` for a static file host.
-It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-your-own-evals.md` to `public/run-your-own-evals.md` so the static export serves it at `/run-your-own-evals.md`.
-The hero links to `/run-your-own-evals.md` with a Copy URL button, and the footer links to it from every page.
+It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
+The hero links to `/run-evals-locally.md` with a Copy URL button, and the footer links to it from every page.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.

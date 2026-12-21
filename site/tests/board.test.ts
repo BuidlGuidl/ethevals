@@ -698,7 +698,7 @@ test("the hero links to the self-serve agent guide with an accessible copy-URL c
   const data = buildBoard([evaluation], [row()]);
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
   const hero = html.slice(html.indexOf('<header class="hero">'), html.indexOf("</header>"));
-  assert.ok(hero.includes('href="/run-your-own-evals.md">Give this guide to your agent</a>'));
+  assert.ok(hero.includes('href="/run-evals-locally.md">Give this guide to your agent</a>'));
   assert.match(hero, /<button type="button" class="copy-url-button">.*Copy URL<\/button>/);
   assert.match(hero, /role="status" aria-live="polite"/);
 });

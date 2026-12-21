@@ -1,4 +1,4 @@
-"""Guard docs/run-your-own-evals.md against runner, mode, path, pointer, and OpenCode config drift."""
+"""Guard docs/run-evals-locally.md against Harbor, runner, mode, path, pointer, and OpenCode config drift."""
 import json
 import re
 import shlex
@@ -8,7 +8,7 @@ from ethevals.cli import parse_args
 from ethevals.job_config import load_job
 from support import ROOT, in_process
 
-GUIDE = ROOT / "docs/run-your-own-evals.md"
+GUIDE = ROOT / "docs/run-evals-locally.md"
 PLACEHOLDERS = {
     "<BUDGET>": "0",
     "<run-name>": "example-run",
@@ -72,7 +72,7 @@ def _rewrite_plan_command(argv: list[str], *, config: Path | None, workdir: Path
     return executable
 
 
-def test_run_your_own_evals_yaml_matches_board_settings(tmp_path):
+def test_run_evals_locally_yaml_matches_board_settings(tmp_path):
     """The guide's sample config must stay compatible with the runner and job.yaml OpenCode/judge pins.
 
     Catches stale Harbor/OpenCode versions, renamed modes, changed judge identity,
@@ -106,15 +106,25 @@ def test_run_your_own_evals_yaml_matches_board_settings(tmp_path):
             assert model["limit"]["output"] > 0
 
 
-def test_run_your_own_evals_commands_pointers_and_smoke_plans(tmp_path):
-    """Documented CLI commands, repo file pointers, isolated --rows flags, and smoke plans must stay valid.
+def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
+    """Documented Harbor/runner commands, repo pointers, isolated --rows flags, and smoke plans must stay valid.
 
-    Catches removed CLI flags, moved task folders or runner/site files, renamed board agent keys,
-    or omitted --rows isolation (which would fold results/rows.jsonl into local output on publish).
+    Catches stale Harbor pins, missing HF task names, removed CLI flags, moved task folders or runner/site files,
+    renamed board agent keys, or omitted --rows isolation (which would duplicate results/rows.jsonl on publish).
     """
     markdown = GUIDE.read_text()
     sample_config, guide_job = _load_guide_job(tmp_path)
     board_job = load_job()
+
+    harbor_pins = re.findall(r"harbor==([0-9]+\.[0-9]+\.[0-9]+)", markdown)
+    assert harbor_pins, "Guide must pin the Harbor version matching job.yaml"
+    assert set(harbor_pins) == {board_job.harbor_version}
+
+    hf_tasks = re.findall(r"--include-task-name\s+([a-z0-9-]+)--([a-z0-9-]+)", markdown)
+    assert hf_tasks, "Guide must include at least one direct Harbor --include-task-name example"
+    for pillar, slug in hf_tasks:
+        assert (ROOT / "tasks" / pillar / slug / "task.toml").is_file(), f"Missing HF task in guide: {pillar}--{slug}"
+
     commands = _ethevals_commands(markdown)
     assert commands, "Guide must include uv run ethevals commands"
 
