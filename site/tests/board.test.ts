@@ -613,7 +613,7 @@ test("older mode links land on the one board, whose Knowledge column shows the A
   assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Model-only score: 0% (+100pp harness uplift). Open details."));
   // The info icon sits beside the sort button, not inside it.
   assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
-    + 'All four pillars run each model with a harness. The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both."'));
+    + 'All four pillars run each model with a harness. The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both."'));
   assert.ok(top.includes("Overall weights each pillar by task count, up to 25. All four pillars run each model with a harness."));
   assert.ok(top.indexOf("Compare models →") > top.indexOf("</table>"), "Compare models link sits below the leaderboard table.");
 });

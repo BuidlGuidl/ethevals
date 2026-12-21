@@ -21,10 +21,10 @@ const knowledgeNote = "All four pillars run each model with a harness.";
 if (expected === "demo") {
   assert.ok(html.includes('<button class="sort-button">Knowledge</button>'), "The leaderboard must have a Knowledge column.");
   assert.ok(html.indexOf('<button class="sort-button">Knowledge</button>') < html.indexOf('<button class="sort-button">Build</button>'), "Knowledge must come first.");
-  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no internet). Open any score to compare both."`),
+  assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both."`),
     "The Knowledge header must have its info hint.");
 }
-assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over model-only (no harness, no tools, no internet).`),
+assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over Model only (no harness, no tools, no internet).`),
   "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
 if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
@@ -34,7 +34,7 @@ const compareLink = comparison.match(/<a\b[^>]*href="\/compare\/"[^>]*>Compare<\
 assert.ok(compareLink?.includes('aria-current="page"'), "Compare must be active in the top navigation.");
 if (expected === "demo") {
   assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
-  assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over model-only (no harness, no tools, no web)."`),
+  assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over Model only (no harness, no tools, no internet)."`),
     "Compare must show the Knowledge info hint.");
 } else {
   assert.doesNotMatch(comparison, /role="switch"/);
