@@ -149,7 +149,7 @@ Export the shared credentials your run needs (all optional if you only run code-
 ```sh
 export CLAUDE_CODE_OAUTH_TOKEN="..."   # Claude subscription for judged tasks (or switch judge to ANTHROPIC_API_KEY)
 export MAINNET_RPC_URL="..."           # Mainnet archive RPC for fork tasks (unset defers fork tasks cleanly)
-export EXA_API_KEY="..."               # Optional: OpenCode web search
+export EXA_API_KEY="..."               # Needed for OpenCode web search (Claude Code & Codex have built-in search)
 ```
 
 **Three things to know about the `ethevals` runner:**
