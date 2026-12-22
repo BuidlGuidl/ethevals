@@ -519,10 +519,12 @@
   .diagram-node.dest .diagram-icon { stroke: var(--color-sheet); }
   .diagram-edge .diagram-pulse { stroke-width: 4; stroke-dasharray: 4 96; opacity: 0; animation: diagram-pulse 3.2s linear infinite; }
   .diagram-node.container .diagram-box { stroke: var(--color-accent); stroke-width: 1.5; }
-  .container-tag rect { fill: var(--color-tint); stroke: var(--color-border-strong); }
-  .container-tag text { fill: var(--color-muted); font-size: 10px; font-family: var(--font-mono); }
-  .run-diagram .container-tag text { font-size: 12px; }
-  .run-diagram.diagram-phone .diagram-sub, .run-diagram.diagram-phone .diagram-file, .run-diagram.diagram-phone .container-tag text { font-size: 13px; }
+  .diagram-node.thin .diagram-box { fill: color-mix(in srgb, var(--color-accent) 4%, var(--color-sheet)); stroke: var(--color-border-strong); stroke-dasharray: 5 4; }
+  .diagram-node.thin .diagram-icon { stroke: var(--color-defensive); }
+  .container-tag rect, .thin-tag rect { fill: var(--color-tint); stroke: var(--color-border-strong); }
+  .container-tag text, .thin-tag text { fill: var(--color-muted); font-size: 10px; font-family: var(--font-mono); }
+  .run-diagram .container-tag text, .run-diagram .thin-tag text { font-size: 11px; }
+  .run-diagram.diagram-phone .diagram-sub, .run-diagram.diagram-phone .diagram-file, .run-diagram.diagram-phone .container-tag text, .run-diagram.diagram-phone .thin-tag text { font-size: 12px; }
   .evals-frame { fill: transparent; stroke: var(--color-accent); stroke-width: 1.5; }
   .evals-frame-title { font-size: 18px; }
   .run-band-title { font-size: 13px; }
