@@ -31,9 +31,13 @@ const isLimit = orNull((value) => isPlainObject(value) && isString(value.type) &
   && orNull(isString)(value.reason));
 const isNoAnswer = (value: unknown) => Array.isArray(value) && value.every((entry) => isPlainObject(entry)
   && (entry.kind === "refused" || entry.kind === "empty") && orNull(isString)(entry.stop_reason));
-const isRefusal = (value: unknown) => isPlainObject(value) && (value.kind === "refused" || value.kind === "defensive")
-  && ["source", "stop_reason", "classifier", "reason", "quote"].every((key) => optional(value[key], isString))
-  && optional(value.quote_verified, (verified) => verified === false);
+// The same shapes as refusalSchema in rows.ts, without bringing zod into the page.
+const isText = (value: unknown) => isString(value) && value.length > 0;
+const isModelLabel = (value: Record<string, unknown>) => isText(value.classifier) && optional(value.reason, isText)
+  && optional(value.quote, isText) && optional(value.quote_verified, (verified) => verified === false);
+const isRefusal = (value: unknown) => isPlainObject(value) && (value.kind === "defensive" ? isModelLabel(value)
+  : value.kind === "refused" && (value.source === "provider" ? isText(value.stop_reason)
+    : value.source === "model" && isModelLabel(value)));
 const isTrialDetail = (value: unknown) => isPlainObject(value) && valuesAre(value.checks, isCheck) && isString(value.issue)
   && orNull(isString)(value.trajectoryUrl) && optional(value.error_kind, orNull(isString)) && optional(value.limit, isLimit)
   && optional(value.no_answer, isNoAnswer) && optional(value.cost_source, isString) && optional(value.refusal, isRefusal);

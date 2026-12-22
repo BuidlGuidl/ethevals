@@ -140,6 +140,8 @@ test("a failed or malformed detail file is not kept, and the next drawer fetches
   };
   for (const body of [undefined, {}, { instruction: "Write the token contract." }, { instruction: "Write the token contract.", trials: null },
     withTrial({ checks: { finds_bug: null } }), withTrial({ trajectoryUrl: 123 }), withTrial({ issue: undefined }),
+    withTrial({ refusal: { kind: "refused" } }), withTrial({ refusal: { kind: "refused", source: "other", stop_reason: "x" } }),
+    withTrial({ refusal: { kind: "refused", source: "provider" } }), withTrial({ refusal: { kind: "defensive" } }),
     { ...details.token, trials: { agent: { [agentKey(c)]: { 1: {} } } } }]) {
     globalThis.fetch = async () => body === undefined ? new Response("Down", { status: 503 }) : Response.json(body);
     await assert.rejects(loadTaskDetail(token), (error) => !(error instanceof StaleDetail), JSON.stringify(body));

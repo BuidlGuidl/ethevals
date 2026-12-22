@@ -46,6 +46,12 @@ export function useTaskDetail(data: BoardData, id: string | undefined): { data: 
   const [attempt, setAttempt] = useState(0);
   // The failure of this drawer's latest request, kept only while the same file and attempt are open.
   const [failure, setFailure] = useState<{ request: string; state: "failed" | "stale" }>();
+  // A drawer that stays open while its task closes and opens again starts a fresh request, so it drops the old failure.
+  const [prevPath, setPrevPath] = useState(path);
+  if (prevPath !== path) {
+    setPrevPath(path);
+    setFailure(undefined);
+  }
   const request = `${path}#${attempt}`;
   useEffect(() => {
     if (path === undefined) return;
