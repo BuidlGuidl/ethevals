@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { runGuideFile, runGuideUrl } from "../src/repo";
 
 const expected = process.argv[2];
@@ -94,7 +94,11 @@ if (expected === "demo") {
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
   assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
   // The board page leaves instructions and check reasons to each task's file, which the drawer fetches.
-  const detail = JSON.parse(readFileSync("out/data/tasks/token-contract.json", "utf8"));
+  // Its file is named by a hash of its content, which the page carries, so an old page never reads a newer file.
+  const files = readdirSync("out/data/tasks").filter((file) => /^token-contract\.[0-9a-f]{10}\.json$/.test(file));
+  assert.equal(files.length, 1, "The export must hold one file for each task.");
+  assert.ok(html.includes(files[0].split(".")[1]), "The page must name the task's file by its hash.");
+  const detail = JSON.parse(readFileSync(`out/data/tasks/${files[0]}`, "utf8"));
   assert.ok(detail.instruction.includes("Implement the token described in the environment."));
   assert.ok(Object.keys(detail.trials.agent ?? {}).length > 0, "The task file must hold its trial details.");
   for (const page of [html, comparison]) assert.ok(!page.includes("Implement the token described in the environment."));

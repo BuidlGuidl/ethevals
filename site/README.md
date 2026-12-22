@@ -10,7 +10,8 @@ The hero, How it works, and the footer link the GitHub guide to running ETH Eval
 How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
 The pages at `/` and `/compare/` carry scores, marks, costs, and trial labels, but not instructions or check reasons.
-The build writes each task's instruction and trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.json`, and the drawer fetches that file when it opens the task.
+The build writes each task's instruction and trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.<hash>.json`, named by a hash of its content that the page carries, and the drawer fetches that file when it opens the task.
+A page from an older build finds its file gone, or missing a trial, and asks the reader to reload.
 `pnpm build` fails if `out/index.html` or `out/compare/index.html` reaches 1.8 MB, since X skips link previews for pages over 2 MB.
 
 ## Build

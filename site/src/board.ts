@@ -40,7 +40,10 @@ export interface Eval {
   modes: Mode[];
 }
 export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
-  | "carried_instruction_hashes" | "carried_environment_hashes">;
+  | "carried_instruction_hashes" | "carried_environment_hashes"> & {
+  // On a page with lazyDetails, the hash in the name of the task's detail file (src/payload.ts).
+  detailHash?: string;
+};
 
 // An agent is a harness driving a model at an effort. A Model only row has no harness.
 export interface Agent {

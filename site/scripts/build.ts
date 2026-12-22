@@ -3,7 +3,8 @@ import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync, statSync, wr
 import path from "node:path";
 import { siteRoot } from "../src/paths";
 import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
-import { splitBoard, taskDetailPath } from "../src/payload";
+import { taskDetailPath } from "../src/payload";
+import { serializeDetail, splitBoard } from "../src/split";
 import { runGuideFile } from "../src/repo";
 
 // X (Twitter) skips link previews for pages over 2 MB. Keep the board pages well under that.
@@ -14,11 +15,11 @@ function writeTaskDetails() {
   const folder = path.join(siteRoot, "public/data");
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(path.join(folder, "tasks"), { recursive: true });
-  const { details } = splitBoard(loadBoard());
+  const { page, details } = splitBoard(loadBoard());
   for (const [id, detail] of Object.entries(details)) {
-    const file = path.join(siteRoot, "public", decodeURIComponent(taskDetailPath(id)));
+    const file = path.join(siteRoot, "public", decodeURIComponent(taskDetailPath(id, page.evaluations[id].detailHash!)));
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(detail));
+    writeFileSync(file, serializeDetail(detail));
   }
 }
 

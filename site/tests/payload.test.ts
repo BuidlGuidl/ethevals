@@ -6,7 +6,8 @@ import Board, { Detail, Results } from "../app/board";
 import { Comparison } from "../app/compare/compare";
 import { loadTaskDetail } from "../components/task-detail";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Row } from "../src/board";
-import { expandBoard, splitBoard, taskDetailPath } from "../src/payload";
+import { bareKey, expandBoard, taskDetailPath, type TaskDetail } from "../src/payload";
+import { splitBoard } from "../src/split";
 import type { Selection } from "../src/selection";
 
 // The page ships the board without instructions and drawer-only trial details, and the drawer fetches them per task.
@@ -57,6 +58,7 @@ const full = buildBoard([gas, vault, token], [
   row(vault, c, 1, { status: "error", error_kind: "DockerError", error_reason: "The container did not start." }),
 ], false, 3);
 const { page, details } = splitBoard(full);
+const fileOf = (data: BoardData, id: string) => taskDetailPath(id, data.evaluations[id].detailHash!);
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -78,7 +80,13 @@ test("the page board leaves out instructions and trial details yet renders the b
   const sent = JSON.stringify(page);
   for (const text of [gas.instruction, vault.instruction, "The reply says 100 gas.", "Missed the reentrancy", "It hedged the audit.",
     "I will not audit this.", "Trial reached time limit 300.", "hub.harborframework.com"]) assert.ok(!sent.includes(text), text);
-  assert.equal(renderToStaticMarkup(createElement(Board, { data: page })), renderToStaticMarkup(createElement(Board, { data: full })));
+  const board = renderToStaticMarkup(createElement(Board, { data: page }));
+  assert.equal(board, renderToStaticMarkup(createElement(Board, { data: full })));
+  // Vault misses its gate twice (0%), and model-b's token trial passes its gate and misses its judgment check (1 of 2).
+  // Each trial spends $0.25 and 100 tokens, so model-a's vault cell holds two trials' spend.
+  for (const text of ['aria-label="Gas, agent-a / model-a. Task score 100%.', 'aria-label="Vault, agent-a / model-a. Task score 0%.',
+    'aria-label="Token, agent-a / model-b. Task score 50%.', 'data-model="model-a" data-harness="agent-a · high · $0.50 · 200 tok"',
+    'data-model="model-b" data-harness="agent-a · high · $0.25 · 100 tok"']) assert.ok(board.includes(text), text);
   for (const query of ["security=0", `d=${JSON.stringify({ agent: agentKey(a), mode: "agent", pillar: "knowledge" })}`]) {
     const render = (data: BoardData) => renderToStaticMarkup(createElement(Results, { data: expandBoard(data), query: new URLSearchParams(query) }));
     assert.equal(render(page), render(full), query);
@@ -99,8 +107,8 @@ test("the drawer shows a task's instruction and trial details once its file load
   assert.match(detail(loaded, vaultTrial), /role="status">Loading the checks…/);
   assert.match(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }), /role="status">Loading the instruction…/);
   assert.ok(!detail(loaded, vaultTrial).includes("Missed the reentrancy"));
-  serve({ [taskDetailPath("gas")]: details.gas, [taskDetailPath("vault")]: details.vault });
-  await Promise.all([loadTaskDetail("gas"), loadTaskDetail("vault")]);
+  serve({ [fileOf(page, "gas")]: details.gas, [fileOf(page, "vault")]: details.vault });
+  await Promise.all([loadTaskDetail(fileOf(page, "gas")), loadTaskDetail(fileOf(page, "vault"))]);
   const selections: (Omit<Selection, "evaluation"> & { evaluation?: string })[] = [
     { agent: a, mode: "agent", evaluation: "vault" }, vaultTrial, { ...vaultTrial, run: 2 }, { agent: b, mode: "agent", evaluation: "vault", run: 1 },
     { agent: c, mode: "agent", evaluation: "vault", run: 1 },
@@ -110,15 +118,46 @@ test("the drawer shows a task's instruction and trial details once its file load
   ];
   for (const selection of selections) assert.equal(detail(loaded, selection), detail(full, selection), JSON.stringify(selection));
   assert.ok(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }).includes(vault.instruction));
+  assert.ok(detail(loaded, { agent: a, mode: "agent", evaluation: "gas" }).includes(gas.instruction));
+  assert.ok(detail(loaded, { agent: bare, mode: "model-only", evaluation: "gas", run: 2 }).includes("The reply says 100 gas."));
+  assert.ok(detail(loaded, { agent: b, mode: "agent", evaluation: "vault", run: 1 }).includes("Trial reached time limit 300."));
   const refused = detail(loaded, { ...vaultTrial, run: 2 });
   for (const text of ["It declined the audit.", "I will not audit this.", "Missed the reentrancy in withdraw."]) assert.ok(refused.includes(text), text);
 });
 
-// Protects: a drawer whose file fails to load can try again. Red when a failed request stays cached, so the task's
-// details never load until the page reloads. No other test fetches.
-test("a failed detail request is forgotten, so the next try fetches the file again", async () => {
+// Protects: a drawer whose file fails to load, or loads something that is not a task's details, says so and can try
+// again. Red when a failed or malformed response stays cached, so the task never loads until the page reloads, or when
+// a malformed file reaches the drawer as an empty task. No other test fetches a bad file.
+test("a failed or malformed detail file shows Try again, and the next try fetches the file again", async () => {
+  const token = fileOf(page, "token"), trial = { agent: c, mode: "agent" as const, evaluation: "token", run: 1 };
+  for (const body of [undefined, {}, { instruction: "Write the token contract." }, { instruction: "Write the token contract.", trials: null }]) {
+    globalThis.fetch = async () => body === undefined ? new Response("Down", { status: 503 }) : Response.json(body);
+    await assert.rejects(loadTaskDetail(token));
+    const shown = detail(page, trial);
+    assert.match(shown, /role="alert">Could not load the checks\. <button type="button" class="text-link">Try again<\/button>/, JSON.stringify(body));
+  }
+  serve({ [token]: details.token });
+  assert.deepEqual(await loadTaskDetail(token), details.token);
+  assert.ok(detail(page, trial).includes("No events."));
+});
+
+// Protects: a page and a detail file from different builds never pass for one task. Red when the drawer shows a
+// listed trial the file lacks as "No checks counted.", or treats a missing file as a passing glitch that Try again
+// fixes. Content-hashed names make a mismatch rare, so no other test builds one.
+test("a detail file that is missing or lacks a listed trial asks for a reload", async () => {
+  const stale = (id: string, hash: string): BoardData => ({ ...page, evaluations: { ...page.evaluations, [id]: { ...page.evaluations[id], detailHash: hash } } });
+  const gasTrial = { agent: bare, mode: "model-only" as const, evaluation: "gas", run: 2 };
+  const trials = structuredClone(details.gas.trials);
+  delete trials["model-only"]![bareKey(agentKey(a))]["2"];
+  const partial: TaskDetail = { instruction: gas.instruction, trials };
+  const older = stale("gas", "0000000000");
+  serve({ [fileOf(older, "gas")]: partial });
+  await loadTaskDetail(fileOf(older, "gas"));
+  const shown = detail(older, gasTrial);
+  assert.match(shown, /role="alert">This page is out of date\./);
+  assert.ok(!shown.includes("No checks counted.") && !shown.includes("Try again"));
+  const gone = stale("vault", "1111111111");
   serve({});
-  await assert.rejects(loadTaskDetail("flaky"), /HTTP 404/);
-  serve({ [taskDetailPath("flaky")]: details.gas });
-  assert.deepEqual(await loadTaskDetail("flaky"), details.gas);
+  await assert.rejects(loadTaskDetail(fileOf(gone, "vault")), /HTTP 404/);
+  assert.match(detail(gone, { agent: a, mode: "agent", evaluation: "vault" }), /role="alert">This page is out of date\./);
 });
