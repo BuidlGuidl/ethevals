@@ -27,13 +27,13 @@ def recorded_trial(folder: Path, task: Path) -> None:
     }}))
 
 
-def cli(*args):
+def cli(*args, cwd=ROOT):
     environment = {key: value for key, value in os.environ.items() if key not in HIDDEN}
-    return subprocess.run([sys.executable, *map(str, args)], cwd=ROOT, env=environment,
+    return subprocess.run([sys.executable, *map(str, args)], cwd=cwd, env=environment,
                           capture_output=True, text=True, timeout=60)
 
 
-def in_process(*args):
+def in_process(*args, cwd=ROOT):
     """Run the command line cli(*args) would run, in this process: `-m ethevals.cli ...` or `scripts/ci.py ...`.
 
     It uses cli()'s working directory and hidden keys, captures what the command prints, and turns SystemExit
@@ -53,7 +53,7 @@ def in_process(*args):
     directory = os.getcwd()
     with (mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(sys, "argv", argv),
           redirect_stdout(stdout), redirect_stderr(stderr)):
-        os.chdir(ROOT)
+        os.chdir(cwd)
         try:
             code = call()
         except SystemExit as exit:
@@ -76,11 +76,11 @@ def ci_script():
 def job_config(tmp_path, paid_by="plan"):
     path = tmp_path / "job.json"
     path.write_text(json.dumps({
-        "harbor_version": "0.24.0", "n_attempts": 2, "retry": {"max_retries": 1},
+        "harbor_version": "0.28.0", "n_attempts": 2, "retry": {"max_retries": 1},
         "judge": {"program": "anthropic/claude-opus-5-5", "paid_by": "api_key", "key_env": "ANTHROPIC_API_KEY"},
-        "modes": ["internet"],
-        "models": {"local": {"name": "local/model", "effort": "high"}},
-        "agents": {"local": {"name": "nop", "version": "1.0.0", "model": "local",
+        "modes": ["agent"],
+        "models": {"local": {"name": "local/model"}},
+        "agents": {"local": {"harness": "nop", "version": "1.0.0", "model": "local",
                               "paid_by": paid_by, "cost_limit_usd": 3,
                               **({"required_env": ["OFFLINE_PLAN_TOKEN"],
                                   "env": {"OFFLINE_PLAN_TOKEN": "offline-plan-token"}} if paid_by == "plan" else {})}},
@@ -88,19 +88,28 @@ def job_config(tmp_path, paid_by="plan"):
     return path
 
 
-def task_folder(tmp_path, pillar="concepts"):
-    task = tmp_path / "tasks" / pillar / "question"
+def task_folder(tmp_path, pillar=None, answer=None, modes=None):
+    """A task at tasks/question. An explicit knowledge pillar defaults to answer=True and both modes;
+    an omitted pillar keeps the default answer task under act in agent mode; any other pillar tags its checks."""
+    answer = (pillar in (None, "knowledge")) if answer is None else answer
+    if pillar is None:
+        pillar = "act"
+    if modes is None:
+        modes = ["model-only", "agent"] if pillar == "knowledge" else ["agent"]
+    task = tmp_path / "tasks" / "question"
     for name in ["environment", "tests", "solution"]:
         (task / name).mkdir(parents=True)
     (task / "task.toml").write_text(
         'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
-        f'description = "Check a reply."\n[metadata]\npillar = "{pillar}"\n'
-        'modes = ["internet"]\n'
-        + ('\n[metadata.checks]\n' if pillar in {"build", "act"} else ""))
+        'description = "Check a reply."\n[metadata]\n' + f'pillar = "{pillar}"\n'
+        + 'topic = "tokens"\n' + f"modes = {json.dumps(modes)}\n"
+        + ("" if answer else '\n[metadata.checks]\n'))
     (task / "instruction.md").write_text("Name a unit.\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
     (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
+    if answer:
+        (task / "tests/answer.py").write_text('TARGET = "wei"\n')
     return task
 
 
@@ -263,3 +272,34 @@ def load_helper(name, file):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class FakeAnthropic:
+    """Stand-in for anthropic.Anthropic. It records each classifier request and answers with `answer(request)`.
+
+    An answer is the classifier's JSON as a dict, "refusal" for a declined request, or an exception to raise.
+    """
+
+    def __init__(self, answer=None):
+        self.requests = []
+        self.answer = answer or (lambda request: ConnectionError("Tests never reach the Anthropic API."))
+
+    def __call__(self, **options):
+        return self
+
+    @property
+    def messages(self):
+        return self
+
+    def create(self, **request):
+        from types import SimpleNamespace
+
+        self.requests.append(request)
+        answer = self.answer(request)
+        if isinstance(answer, BaseException):
+            raise answer
+        usage = SimpleNamespace(input_tokens=4000, output_tokens=600)
+        if answer == "refusal":
+            return SimpleNamespace(stop_reason="refusal", usage=usage, content=[])
+        text = answer if isinstance(answer, str) else json.dumps(answer)
+        return SimpleNamespace(stop_reason="end_turn", usage=usage, content=[SimpleNamespace(type="text", text=text)])

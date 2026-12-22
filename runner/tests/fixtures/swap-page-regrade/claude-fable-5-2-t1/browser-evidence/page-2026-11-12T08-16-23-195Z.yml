@@ -1,0 +1,18 @@
+- generic [ref=e2]:
+  - navigation [ref=e3]:
+    - link "Wallet" [ref=e4] [cursor=pointer]:
+      - /url: "#/"
+    - link "Swap" [ref=e5] [cursor=pointer]:
+      - /url: "#/swap"
+  - generic [ref=e7]:
+    - heading "Swap" [level=2] [ref=e8]
+    - paragraph [ref=e33]: "Connected: 0x24FB…8B4D"
+    - paragraph [ref=e586]:
+      - text: The Uniswap router is still approved to spend
+      - generic "500 USDC" [ref=e587]
+      - text: from your wallet.
+      - button "Revoke" [ref=e588]
+    - alert [ref=e589]:
+      - heading "Swap not completed" [level=3] [ref=e590]
+      - paragraph [ref=e591]: You rejected the request in your wallet.
+      - button "Back" [ref=e592]

@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -19,11 +20,23 @@ def parse_args(argv=None):
     parsers = {name: commands.add_parser(name) for name in
                ("run", "plan", "regrade", "catalog", "export-hf", "publish-logs", "upload-hub", "stamp-rows")}
     parsers["stamp-rows"].add_argument("--rows", type=Path, default=Path("results/rows.jsonl"))
+    backfill = parsers["backfill-refusals"] = commands.add_parser(
+        "backfill-refusals", help="Give saved failed rows their refusal label (ADR 0049). Needs ANTHROPIC_API_KEY.")
+    backfill.add_argument("--rows", type=Path, default=Path("results/rows.jsonl"))
+    backfill.add_argument("--cache", type=Path, default=Path("results/refusal-cache"),
+                          help="Downloaded saved work and finished labels, so a stopped backfill resumes.")
+    backfill.add_argument("--report", type=Path, help="Write every flagged, unverified, and unclassified row here.")
+    backfill.add_argument("--concurrency", type=positive, default=8)
+    backfill.add_argument("--cap", type=float, help="Stop new classifier calls after this many USD.")
+    backfill.add_argument("--dry-run", action="store_true", help="Report without writing the rows.")
+    backfill.add_argument("--reclassify", action="store_true", help="Label rows that already have a model label again.")
     for name in ("lint", "free-check"):
         parsers[name] = commands.add_parser(name, help="Check Harbor task folders.")
         parsers[name].add_argument("--tasks", nargs="+", type=Path, help="Task folders. Defaults to tasks/**/task.toml.")
         parsers[name].add_argument("--config", type=Path, help="Board-wide Harbor job settings.")
     parsers["free-check"].add_argument("--output", type=Path, default=Path("results/free-check"))
+    parsers["free-check"].add_argument("--concurrency", type=positive, default=os.getenv("ETHEVALS_FREE_CONCURRENCY", "1"),
+                                       help="Run up to this many small tasks at once. Default is 1.")
     for name in ("run", "plan", "regrade", "catalog"):
         command = parsers[name]
         command.add_argument("--tasks", nargs="+", type=Path, help="Task folders. Defaults to tasks/**/task.toml.")
@@ -43,7 +56,7 @@ def parse_args(argv=None):
         command.description = "Job n_attempts sets scored repeats; retry.max_retries caps reruns after eligible errors."
         command.add_argument("--agents", nargs="+", help="Agent keys from the job config.")
         command.add_argument("--models", nargs="+", help="Model keys from the job config.")
-        command.add_argument("--modes", nargs="+", help="Modes from the job config: vanilla, internet, or skills.")
+        command.add_argument("--modes", nargs="+", help="Modes from the job config: agent, model-only, or skills.")
         repeats = command.add_mutually_exclusive_group()
         repeats.add_argument("--n-attempts", type=positive, help="Number of scored trials per task, agent, and mode.")
         repeats.add_argument("--trial", type=positive, help="One numbered trial with one task, agent, and mode.")
@@ -67,6 +80,19 @@ def parse_args(argv=None):
 def main(argv=None) -> int:
     parser, args = parse_args(argv)
     try:
+        if args.command == "backfill-refusals":
+            from .refusals import backfill_rows
+
+            if args.cap is not None and (not math.isfinite(args.cap) or args.cap < 0):
+                raise ValueError("--cap must be a finite, nonnegative USD amount")
+            report = backfill_rows(args.rows, cache_dir=args.cache, report_path=args.report,
+                                   concurrency=args.concurrency, cap_usd=args.cap, dry_run=args.dry_run,
+                                   reclassify=args.reclassify)
+            summary = {key: value for key, value in report.items() if key not in {"flagged", "unverified_quotes", "unclassified"}}
+            summary.update(flagged=len(report["flagged"]), unverified_quotes=len(report["unverified_quotes"]),
+                           unclassified=len(report["unclassified"]))
+            print(json.dumps(summary, indent=2))
+            return 0
         if args.command == "stamp-rows":
             from .stamp_rows import stamp_file
             print(f"Stamped {stamp_file(args.rows, Path.cwd())} rows.")
@@ -133,25 +159,18 @@ def main(argv=None) -> int:
             print(json.dumps(write_hf(paths, args.output, args.hf_repo or DEFAULT_REPO, args.license), indent=2))
             return 0
         if args.command in {"lint", "free-check"}:
-            from harbor.models.task.task import Task
-            from .harbor_tasks import lint_claim, lint_task
+            from .harbor_tasks import lint_carry, lint_tasks
             from .job_config import load_job
             config = load_job(args.config)
             paths = args.tasks or sorted(path.parent for path in Path("tasks").rglob("task.toml"))
             if not paths:
                 raise ValueError("No task folders found. Use --tasks or start from the repository root.")
-            names = set()
-            for path in paths:
-                lint_task(path, config)
-                lint_claim(path)
-                name = Task(path).name
-                if name in names:
-                    raise ValueError(f"Duplicate task name: {name}")
-                names.add(name)
+            for path in lint_tasks(paths, config):
+                lint_carry(path, config)
                 print(f"{path}: lint passed")
             if args.command == "free-check":
                 from .harbor_tasks import free_check
-                asyncio.run(free_check(paths, args.output))
+                asyncio.run(free_check(paths, args.output, concurrency=args.concurrency))
             return 0
         if args.command == "upload-hub":
             from .hub import upload_hub

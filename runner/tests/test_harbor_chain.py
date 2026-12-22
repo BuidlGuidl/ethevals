@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.docker
 def test_sidecar_controls_and_context_access_before_verification(tmp_path):
-    source = ROOT / "runner/tests/fixtures/harbor/act/send-six-decimal-token"
+    source = ROOT / "runner/tests/fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "transfer"
     shutil.copytree(source, task)
     judge = task / "tests/transfer.toml"
@@ -39,7 +39,7 @@ methods = ['anvil_setBalance', 'evm_setAutomine', 'hardhat_reset', 'debug_setHea
 refusals = {method: request(call(method))['error']['code'] for method in methods}
 batch = request([call('eth_chainId'), call('anvil_setBalance')])
 try:
-    Path('/private/private_chain_context.json').read_text()
+    Path('/root/chain-state/private_chain_context.json').read_text()
     private = 'readable'
 except PermissionError:
     private = 'denied'
@@ -58,6 +58,7 @@ Path('/logs/agent/sidecar-proof.json').write_text(json.dumps({
     'private': private, 'public_write': public_write, 'upstream': upstream,
     'refusals': refusals, 'batch': [item['error']['code'] for item in batch],
     'setup_visible': Path('/setup').exists(), 'tests_visible': Path('/tests').exists(),
+    'private_visible': Path('/private').exists(), 'chain_setup_visible': Path('/chain-setup').exists(),
 }))
 '''
     (task / "solution/probe.py").write_text(probe)
@@ -75,6 +76,7 @@ Path('/logs/agent/sidecar-proof.json').write_text(json.dumps({
             "anvil_setBalance", "evm_setAutomine", "hardhat_reset", "debug_setHead",
             "eth_sendTransaction", "unknown_control"]},
         "batch": [-32601, -32601], "setup_visible": False, "tests_visible": False,
+        "private_visible": False, "chain_setup_visible": False,
     }
     for agent, reward in (("oracle", 1), ("nop", 0)):
         trial = next((output / agent).glob("*/result.json"))

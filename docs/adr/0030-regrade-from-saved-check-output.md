@@ -26,16 +26,16 @@ Whole-file checks hashes cannot express that code records still stand.
   Instruction, environment, and artifact changes still rerun the trial.
   This rule comes before the task's normal regrade kind.
   Other hashes keep their existing treatment.
-- The regrade runs the real `tests/test.sh` with saved check output and trajectory.
+- The regrade runs the real `tests/test.sh` with saved check output and trajectory, or the task's own `tests/run_reward.py` when it has one.
   It starts no chain, workspace, or agent container.
   `ETHEVALS_REGRADE_ITEM` tells the tests to preserve saved evidence and skip live-trial steps.
   Treasury keeps exactly the code records it still defines and rejects a missing record.
   Voting keeps its compile record, source bundle, and source manifest without building or bundling again.
-  Every current judge runs through the task's helper with the plan credential.
-  The regrade never reuses saved judge answers.
+  A judge whose files and inputs are unchanged keeps its saved answers, and every other judge runs through the task's helper with the subscription credential.
+  See [ADR 0045](0045-keep-unchanged-judges-in-a-saved-output-regrade.md).
 - Recovery keeps trial identity, agent, model, model cost, and trajectory.
   It replaces checks, status, check output, checks hash, checks generation, regrade time, and judge fields.
-  A treasury row has four saved code records and four new criterion answers.
+  A treasury row has four saved code records, and four criterion answers that are new unless the script judge is unchanged.
 - Saved work uses the judge-only fetch path for trajectory and check output.
   Confirmed missing work plans a rerun.
 - A judge-only change with a live judge uses the task's workspace regrade kind when available.

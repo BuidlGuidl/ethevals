@@ -25,7 +25,12 @@ jobs:
       actions: read # Fetch saved trial files from older CI artifacts.
     timeout-minutes: 15
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
+      api_matrix: ${{ steps.plan.outputs.api_matrix }}
+      api_trials: ${{ steps.plan.outputs.api_trials }}
+      claude_code_matrix: ${{ steps.plan.outputs.claude_code_matrix }}
+      claude_code_trials: ${{ steps.plan.outputs.claude_code_trials }}
+      codex_matrix: ${{ steps.plan.outputs.codex_matrix }}
+      codex_trials: ${{ steps.plan.outputs.codex_trials }}
       scheduled_trials: ${{ steps.plan.outputs.scheduled_trials }}
       regrade_matrix: ${{ steps.plan.outputs.regrade_matrix }}
       scheduled_regrades: ${{ steps.plan.outputs.scheduled_regrades }}
@@ -50,7 +55,7 @@ jobs:
           MAINNET_RPC_URL: &mainnet-rpc ${{ secrets.MAINNET_RPC_URL }}
           BASE_RPC_URL: &base-rpc ${{ secrets.BASE_RPC_URL }}
         run: |
-          uv run python scripts/ci.py plan-trials --modes internet vanilla --budget "$RUN_BUDGET" --restore-results --output results/ci-plan --github-output "$GITHUB_OUTPUT"
+          uv run python scripts/ci.py plan-trials --modes agent model-only --budget "$RUN_BUDGET" --restore-results --output results/ci-plan --github-output "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -71,22 +76,20 @@ jobs:
         run: |
           echo "::error::$DEFERRED regrades were deferred. Their rows keep the old result until a later CI run regrades them. The plan job's log gives each reason."
           exit 1
-  matrix:
+  api-trials:
     name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
     needs: plan
-    if: needs.plan.outputs.scheduled_trials != '0'
+    if: needs.plan.outputs.api_trials != '0'
     runs-on: ubuntu-latest
     # Harbor builds task environments and runs their declared sidecars.
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    concurrency:
-      # Plan lanes are shared across runs, since they share a credential. Key lanes belong to one run.
-      group: ${{ matrix.plan_group && format('ethevals-{0}', matrix.lane) || format('ethevals-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.lane) }}
-      queue: max
-      cancel-in-progress: false
-    steps:
+      matrix: ${{ fromJSON(needs.plan.outputs.api_matrix) }}
+      # GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
+      max-parallel: 18
+    # Each subscription's trial job runs these same steps.
+    steps: &trial-steps
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ needs.plan.outputs.sha }}
@@ -99,10 +102,21 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.artifact_name }}
           path: results/ci-plan
+      # A re-run keeps the saved plan, so drop the trials that got a result on main or ci/results since.
+      # This step has no agent or judge credential, and the steps below execute only when a trial is left (ADR 0043).
+      - name: Check recorded results
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run python scripts/ci.py filter-trial --plan results/ci-plan
+          --index ${{ matrix.index }} --fetch --github-output "$GITHUB_OUTPUT"
       # Keep Docker's default builder. A buildx container builder can't see local images and pulls from GHCR.
       # Pull this job's published shared images, and build any that release.yml has not pushed yet.
-      - run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }}
+      - if: steps.check.outputs.run == 'true'
+        run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }}
       - name: Run one planned trial
+        if: steps.check.outputs.run == 'true'
         timeout-minutes: 190
         env:
           CLAUDE_CODE_OAUTH_TOKEN: &judge-key ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -116,8 +130,14 @@ jobs:
         run: >-
           uv run python scripts/ci.py run-trial --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
+      # Harbor removes the trial's environment, but the CI machine's kernel log keeps any out-of-memory kill.
+      - name: Show out-of-memory kills
+        if: always() && steps.check.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' || true
       - name: Upload checked trials to Harbor Hub
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -126,7 +146,7 @@ jobs:
           uv run ethevals upload-hub --output results/ci-run
           --config results/ci-plan/config.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         with:
           name: trial-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.index }}
           path: results/ci-run/public/
@@ -134,6 +154,32 @@ jobs:
           if-no-files-found: warn
           # The publication check covers hidden files, such as an agent's .gitignore.
           include-hidden-files: true
+  # A subscription executes at most 5 of its trials at once. GitHub's only limit above one at a time is a matrix's
+  # max-parallel, so each subscription has its own job, named in SUBSCRIPTION_JOBS in scripts/ci.py.
+  # The limit counts one CI run's trials. It holds because the concurrency group above executes one CI run at a time.
+  # A re-run of failed CI jobs waits in that group and keeps to max-parallel.
+  claude-code-trials:
+    name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
+    needs: plan
+    if: needs.plan.outputs.claude_code_trials != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.claude_code_matrix) }}
+      max-parallel: 5
+    steps: *trial-steps
+  codex-trials:
+    name: ${{ matrix.task_id }} / ${{ matrix.agent_key }} / ${{ matrix.mode }} / trial ${{ matrix.trial }}
+    needs: plan
+    if: needs.plan.outputs.codex_trials != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.codex_matrix) }}
+      max-parallel: 5
+    steps: *trial-steps
   regrade:
     name: Regrade ${{ matrix.task_id }}
     needs: plan
@@ -157,21 +203,29 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.artifact_name }}
           path: results/ci-plan
-      - run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }} --regrade
+      - name: Check recorded results
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run python scripts/ci.py filter-trial --regrade --plan results/ci-plan
+          --index ${{ matrix.index }} --fetch --github-output "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.run == 'true'
+        run: uv run python scripts/ci.py images --plan results/ci-plan --index ${{ matrix.index }} --regrade
       - name: Regrade saved trials
-        if: ${{ !matrix.judge && !matrix.workspace }}
+        if: steps.check.outputs.run == 'true' && !matrix.judge && !matrix.workspace
         run: >-
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - name: Regrade saved trials with the judge
-        if: matrix.judge && !matrix.workspace
+        if: steps.check.outputs.run == 'true' && matrix.judge && !matrix.workspace
         env:
           CLAUDE_CODE_OAUTH_TOKEN: *judge-key
         run: >-
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - name: Regrade saved work in a fresh trial environment
-        if: matrix.workspace
+        if: steps.check.outputs.run == 'true' && matrix.workspace
         timeout-minutes: 60
         env:
           CLAUDE_CODE_OAUTH_TOKEN: *judge-key
@@ -181,7 +235,7 @@ jobs:
           uv run python scripts/ci.py run-trial --regrade --plan results/ci-plan
           --index ${{ matrix.index }} --output results/ci-run
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.check.outputs.run == 'true'
         with:
           name: trial-run-${{ github.run_id }}-${{ github.run_attempt }}-regrade-${{ matrix.index }}
           path: results/ci-run/public/
@@ -190,7 +244,7 @@ jobs:
           include-hidden-files: true
   publish:
     name: Publish results
-    needs: [plan, matrix, regrade]
+    needs: [plan, api-trials, claude-code-trials, codex-trials, regrade]
     if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.plan.outputs.scheduled_trials != '0' || needs.plan.outputs.scheduled_regrades != '0')
     runs-on: ubuntu-latest
     timeout-minutes: 180

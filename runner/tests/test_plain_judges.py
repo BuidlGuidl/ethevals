@@ -10,7 +10,7 @@ import pytest
 from ethevals.job_config import load_job, check_judge_key
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / 'tasks/concepts/wallet-atomic-ready/tests'
+TESTS = ROOT / 'tasks/wallet-atomic-ready/tests'
 
 
 def modules(monkeypatch):
@@ -75,7 +75,7 @@ def test_no_credential_prints_one_line_removes_stale_scores_and_starts_no_judge(
     assert not (tmp_path / 'reward.json').exists()
 
 
-def test_board_plan_override_never_falls_back_to_an_api_key(monkeypatch):
+def test_board_subscription_override_never_falls_back_to_an_api_key(monkeypatch):
     clear_credentials(monkeypatch)
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'offline-api-key')
     settings = load_job().judge
@@ -105,8 +105,8 @@ def test_native_tasks_ship_the_same_credential_rule_and_optional_host_inputs(mon
 
     clear_credentials(monkeypatch)
     canonical = (TESTS / 'judge_credentials.py').read_bytes()
-    files = list((ROOT / 'tasks').glob('*/*/tests/judge_credentials.py'))
-    assert len(files) == 26
+    files = list((ROOT / 'tasks').glob('*/tests/judge_credentials.py'))
+    assert len(files) == 27
     for file in files:
         assert file.read_bytes() == canonical
         task = tomllib.loads((file.parent.parent / 'task.toml').read_text())

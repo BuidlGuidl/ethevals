@@ -1,4 +1,5 @@
 """Lint task folders and prove their solutions through Harbor."""
+import ast
 from pathlib import Path
 import json
 import os
@@ -8,20 +9,116 @@ import tomllib
 
 from rewardkit.models import JudgeTomlConfig
 
+from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.task import Task
+from harbor.models.task.verifier_mode import resolve_task_verifier_mode
 import toml
 import yaml
 
 from .checks import ENTRY_CHECKS, read_reward
 from .images.tag import BUILD_INPUTS, image_tag
 from .job_config import JobSettings, load_job
-from .task_hashes import UNHASHED_METADATA
+from .task_hashes import ALLOWED_METADATA
 
 AGENT_WORDS = re.compile(r"\b(?:epochs?|graders?|rubrics?|scores?|benchmarks?|evals?|being\s+tested)\b", re.IGNORECASE)
+# Match project names anywhere (including env vars like ETHEVALS_* and filenames), not only on word boundaries.
+PROJECT_WORDS = re.compile(r"ethevals|buidlguidl", re.IGNORECASE)
+# A Dockerfile names its shared base image, whose name the agent does not see.
+SHARED_IMAGE_LINE = re.compile(
+    r"^\s*FROM\s+(?:--platform=\S+\s+)?ghcr\.io/buidlguidl/ethevals-[\w:.-]+(?:\s+AS\s+\S+)?\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+RETIRED_SHARED_REPOS = {"ghcr.io/buidlguidl/ethevals-quiz"}
+DOCKER_FROM = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE | re.MULTILINE)
+DOCKER_USER = re.compile(r"^\s*USER\s+(\S+)", re.IGNORECASE | re.MULTILINE)
 SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir", "user",
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+# RewardKit's reasoning field is a plain string; asking for JSON inside it breaks the judge's reply (ADR 0053).
+# A sentence asks for that when it puts JSON in or as the reasoning, unless it says not to.
+JSON_IN_REASONING = re.compile(
+    r"\bjson\b\W*(?:\w+\W+){0,3}?(?:in|inside|within|into|as)\s+(?:the\s+|each\s+|your\s+|its\s+)?[`'\"]?reasoning\b"
+    r"|\breasoning\b\W+(?:\w+\W+){0,4}?(?:as|be|is|in|contain|contains|holds?)\s+(?:an?\s+|valid\s+)*[`'\"]?json\b",
+    re.IGNORECASE)
+# "score and reasoning" names the fields of the outer reply, which is JSON already.
+OUTER_REPLY = re.compile(r"\bscore\W+(?:and\W+)?reasoning\b", re.IGNORECASE)
+NEGATION = re.compile(r"\b(?:not|never|no|don't|avoid|without)\b", re.IGNORECASE)
+TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
+PILLARS = ("build", "act", "security", "knowledge")
+TOPICS = ("swaps", "lending", "vaults", "tokens", "governance", "accounts-wallets", "signatures", "bridges",
+          "solidity-evm", "privacy-attestation", "agents")
+STACKS = ("contracts", "frontend", "backend", "scripts")
+MODES = ("agent", "model-only", "skills")
+# Knowledge tasks run in both of these modes, so the board can compare a bare model with an agent.
+KNOWLEDGE_MODES = {"model-only", "agent"}
+LEGACY_PILLAR_FOLDERS = {"concepts", "build", "act", "security"}
+
+
+def asks_json_in_reasoning(text: str) -> bool:
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+        sentence = OUTER_REPLY.sub("reply", sentence)
+        match = JSON_IN_REASONING.search(sentence)
+        if match and not NEGATION.search(sentence[:match.end()]):
+            return True
+    return False
+
+
+def judge_prompt(file: Path, judge: JudgeTomlConfig) -> Path | None:
+    """The prompt file a judge reads. A prompt rendered at run time, such as prompt-rendered.md, is its source."""
+    template = judge.judge.prompt_template
+    return file.parent / template.replace("-rendered", "") if template else None
+
+
+def parses_json(call: ast.Call, modules: set[str], loaders: set[str], decoders: set[str]) -> bool:
+    """Whether a call is json.loads(...) or JSONDecoder().decode(...), under any import name."""
+    callee = call.func
+    if isinstance(callee, ast.Name):
+        return callee.id in loaders
+    if not isinstance(callee, ast.Attribute):
+        return False
+    if callee.attr == "loads":
+        return isinstance(callee.value, ast.Name) and callee.value.id in modules
+    if callee.attr == "decode" and isinstance(callee.value, ast.Call):
+        maker = callee.value.func
+        return (isinstance(maker, ast.Name) and maker.id in decoders or isinstance(maker, ast.Attribute)
+                and maker.attr == "JSONDecoder" and isinstance(maker.value, ast.Name) and maker.value.id in modules)
+    return False
+
+
+def names_judge_reply(node: ast.AST) -> bool:
+    fields = {"reasoning", "judge_output"}
+    return any(isinstance(child, ast.Constant) and child.value in fields or isinstance(child, ast.Name)
+               and child.id in fields or isinstance(child, ast.Attribute) and child.attr in fields
+               for child in ast.walk(node))
+
+
+def lint_plain_judge_outputs(path: Path, judges: dict[Path, JudgeTomlConfig]) -> None:
+    """Reject task verifiers that ask for or parse JSON inside RewardKit's plain-string reasoning (ADR 0053)."""
+    for file, judge in judges.items():
+        prompt = judge_prompt(file, judge)
+        if prompt and prompt.is_file() and asks_json_in_reasoning(prompt.read_text()):
+            raise ValueError(f"{prompt}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+        if any(asks_json_in_reasoning(criterion.description or "") for criterion in judge.criterion):
+            raise ValueError(f"{file}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+    for item in sorted((path / "tests").rglob("*.py")):
+        tree = ast.parse(item.read_text(), filename=str(item))
+        modules, loaders, decoders = set(), set(), set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules |= {alias.asname or alias.name for alias in node.names if alias.name == "json"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "json":
+                loaders |= {alias.asname or alias.name for alias in node.names if alias.name == "loads"}
+                decoders |= {alias.asname or alias.name for alias in node.names if alias.name == "JSONDecoder"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and parses_json(node, modules, loaders, decoders) and any(
+                    names_judge_reply(argument) for argument in [*node.args, *(keyword.value for keyword in node.keywords)]):
+                raise ValueError(f"{item}: do not parse JSON from RewardKit reasoning or judge_output (ADR 0053)")
+
+
+def is_answer_task(path: Path) -> bool:
+    """An answer task checks the final reply with tests/answer.py; every other task tags its checks."""
+    return (path / "tests/answer.py").is_file()
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -59,16 +156,14 @@ def task_host_variables(path: Path) -> list[str]:
 
 def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
     settings = path / "task.toml"
-    if path.parent.name == "concepts":
+    if is_answer_task(path):
         if "checks" in metadata:
-            raise ValueError(f"{settings}: Concepts tasks cannot declare metadata.checks")
-        return
-    if path.parent.name not in {"build", "act"}:
+            raise ValueError(f"{settings}: a task with tests/answer.py cannot declare metadata.checks")
         return
 
     tags = metadata.get("checks")
     if not isinstance(tags, dict):
-        raise ValueError(f"{settings}: Build and Act tasks must declare a metadata.checks table")
+        raise ValueError(f"{settings}: a task without tests/answer.py must declare a metadata.checks table")
     for name, tag in tags.items():
         if not name.strip():
             raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
@@ -91,20 +186,71 @@ def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
         raise ValueError(f"{settings}: unknown check tags: {', '.join(sorted(extra))}")
 
 
-def lint_claim(path: Path) -> None:
-    """Fail a claim that carries old trials to an instruction the task no longer has.
+def lint_carry(path: Path, config: JobSettings | None = None) -> None:
+    """Fail a carry.json mapping whose target is not the task's current hash.
 
-    The planner ignores such a claim and reruns, so lint makes the author remove or update it.
+    The planner ignores such a mapping and decides those trials again, so lint makes the author remove or update it.
     """
-    from .regrade import read_claim
+    from .regrade import read_carry, read_claim
     from .task_hashes import task_hashes
-    current = task_hashes(path)["instruction_hash"]
-    if stale := sorted(set(read_claim(path).get("instructions", {}).values()) - {current}):
-        raise ValueError(f"{path / 'tests/regrade-from.json'}: carries old trials to instruction {stale[0]}, "
-                         f"but the instruction is now {current}; remove or update the claim")
+    read_claim(path)
+    # A judged task's checks hash includes the board's judge, as in the plan.
+    hashes = task_hashes(path, (config or load_job()).judge.identity() if task_judges(path) else None)
+    for key, mapping in read_carry(path).items():
+        current = hashes[f"{key}_hash"]
+        if stale := sorted(set(mapping.values()) - {current}):
+            raise ValueError(f"{path / 'carry.json'}: carries old trials to {key} {stale[0]}, "
+                             f"but the {key} is now {current}; remove or update the mapping")
 
 
-def lint_task(path: Path, config: JobSettings | None = None) -> None:
+def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Path, Task]:
+    tasks, ids, names = {}, set(), set()
+    for path in paths:
+        task = lint_task(path, config)
+        if path.name in ids:
+            raise ValueError(f"Duplicate task ID: {path.name}")
+        if task.name in names:
+            raise ValueError(f"Duplicate task name: {task.name}")
+        ids.add(path.name)
+        names.add(task.name)
+        tasks[path] = task
+    return tasks
+
+
+def lint_metadata(path: Path, metadata: dict) -> None:
+    settings = path / "task.toml"
+    if unknown := metadata.keys() - set(ALLOWED_METADATA):
+        raise ValueError(f"{settings}: unknown metadata keys: {', '.join(sorted(unknown))}")
+    modes = metadata.get("modes")
+    if (not isinstance(modes, list) or not modes or len(set(map(str, modes))) != len(modes)
+            or any(mode not in MODES for mode in modes)):
+        raise ValueError(f"{settings}: metadata.modes must list unique modes from {', '.join(MODES)}")
+    pillar = metadata.get("pillar")
+    if pillar not in PILLARS:
+        raise ValueError(f"{settings}: metadata.pillar must be one of {', '.join(PILLARS)}")
+    if pillar == "knowledge":
+        if not is_answer_task(path):
+            raise ValueError(f"{settings}: a knowledge task needs tests/answer.py")
+        if not KNOWLEDGE_MODES <= set(modes):
+            raise ValueError(f"{settings}: a knowledge task must declare the modes "
+                             f"{', '.join(sorted(KNOWLEDGE_MODES))}")
+        if "stack" in metadata:
+            raise ValueError(f"{settings}: a knowledge task has no metadata.stack")
+    else:
+        if "model-only" in modes:
+            raise ValueError(f"{settings}: only knowledge tasks can declare model-only")
+        if "agent" not in modes:
+            raise ValueError(f"{settings}: a {pillar} task must declare agent")
+    if metadata.get("topic") not in TOPICS:
+        raise ValueError(f"{settings}: metadata.topic must be one of {', '.join(TOPICS)}")
+    if "stack" in metadata:
+        stack = metadata["stack"]
+        if (not isinstance(stack, list) or not stack or len(set(map(str, stack))) != len(stack)
+                or any(item not in STACKS for item in stack)):
+            raise ValueError(f"{settings}: metadata.stack must list unique values from {', '.join(STACKS)}")
+
+
+def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in path.rglob("*"):
         if item.is_symlink():
             raise ValueError(f"{item}: symlinks are forbidden in task folders")
@@ -118,17 +264,16 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
-    if task.config.metadata.get("pillar") != path.parent.name:
-        raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
-    if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):
-        raise ValueError(f"{path / 'task.toml'}: unknown metadata keys: {', '.join(sorted(unknown))}")
-    if "area" in task.config.metadata:
-        area = task.config.metadata["area"]
-        if not isinstance(area, str) or not area.strip():
-            raise ValueError(f"{path / 'task.toml'}: metadata.area must be a nonempty string")
-    if "layer" in task.config.metadata and (
-            path.parent.name != "build" or task.config.metadata["layer"] not in ("contracts", "frontend", "backend")):
-        raise ValueError(f"{path / 'task.toml'}: metadata.layer must be contracts, frontend, or backend, on a build task")
+    resolved = path.resolve()
+    repo_tasks = Path(__file__).resolve().parents[2] / "tasks"
+    nested = (
+        resolved.parent != repo_tasks
+        if resolved.is_relative_to(repo_tasks)
+        else "tasks" in path.parts[:-1] and (path.parent.name != "tasks" or path.parts[:-1].count("tasks") > 1)
+    )
+    if path.parent.name in LEGACY_PILLAR_FOLDERS or nested:
+        raise ValueError(f"{path}: tasks sit flat under tasks/<slug>/, not under a nested folder")
+    lint_metadata(path, task.config.metadata)
     config = config or load_job()
     credentials = config.credential_names()
     for name in task_host_variables(path):
@@ -174,22 +319,63 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                 raise ValueError(f"{reward}: judge criteria and tests must contribute to all-pass reward")
             if root:
                 break
+    lint_plain_judge_outputs(path, judges)
     lint_check_tags(path, task.config.metadata, names)
+    pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
+    pin_repos = {pin.split(":")[0] for pin in pins}
+
+    def check_pins(item: Path, text: str) -> None:
+        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
+            repo = image.split(":")[0]
+            if repo in RETIRED_SHARED_REPOS:
+                raise ValueError(f"{item}: retired shared image {image}; switch to a current shared image")
+            if repo in pin_repos and image not in pins:
+                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+
+    for item in (path / "tests").rglob("*"):
+        if item.is_file() and (item.name == "Dockerfile" or item.name.endswith(".Dockerfile")):
+            check_pins(item, item.read_text())
+    mode = resolve_task_verifier_mode(task.config)
+    env_dockerfile = path / "environment/Dockerfile"
+    if env_dockerfile.is_file():
+        env_text = env_dockerfile.read_text()
+        from_matches = list(DOCKER_FROM.finditer(env_text))
+        if from_matches:
+            final_from = from_matches[-1].group(1)
+            final_repo = final_from.split(":")[0]
+            final_stage = env_text[from_matches[-1].end():]
+            if final_repo in {"ghcr.io/buidlguidl/ethevals-verifier", "ghcr.io/buidlguidl/ethevals-chain"}:
+                raise ValueError(f"{env_dockerfile}: agent environment must not use {final_repo} as its final stage")
+            if mode == VerifierEnvironmentMode.SHARED and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                raise ValueError(f"{env_dockerfile}: shared-mode task must use ethevals-agent-shared, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo == "ghcr.io/buidlguidl/ethevals-agent-shared":
+                raise ValueError(f"{env_dockerfile}: separate-mode task must use ethevals-agent or ethevals-agent-foundry, not {final_repo}")
+            if mode == VerifierEnvironmentMode.SEPARATE and final_repo in {"ghcr.io/buidlguidl/ethevals-agent", "ghcr.io/buidlguidl/ethevals-agent-foundry"}:
+                verifier_df = path / "tests/Dockerfile"
+                if not verifier_df.is_file():
+                    raise ValueError(f"{path}: separate-mode task using {final_repo} must provide tests/Dockerfile")
+                v_from = list(DOCKER_FROM.finditer(verifier_df.read_text()))
+                if not v_from or v_from[-1].group(1).split(":")[0] != "ghcr.io/buidlguidl/ethevals-verifier":
+                    raise ValueError(f"{verifier_df}: separate-mode verifier must build from ethevals-verifier")
+            users = DOCKER_USER.findall(final_stage)
+            if users and users[-1] != "dev":
+                raise ValueError(f"{env_dockerfile}: agent environment final stage must end with USER dev, not USER {users[-1]}")
     visible = [path / "instruction.md", *(path / "environment").rglob("*")]
     for item in visible:
         if not item.is_file():
             continue
+        rel = item.relative_to(path).as_posix()
+        if match := PROJECT_WORDS.search(rel):
+            raise ValueError(f"{item}: agent-visible path contains forbidden word {match.group()!r}")
         try:
             text = item.read_text()
         except UnicodeDecodeError:
             continue
-        if match := AGENT_WORDS.search(text):
+        dockerfile = item.name == "Dockerfile" or item.name.endswith(".Dockerfile")
+        words = SHARED_IMAGE_LINE.sub("", text) if dockerfile else text
+        if match := (AGENT_WORDS.search(words) or PROJECT_WORDS.search(words)):
             raise ValueError(f"{item}: agent-visible text contains forbidden word {match.group()!r}")
-        for image in re.findall(r"ghcr\.io/buidlguidl/ethevals-[\w:.-]+", text):
-            pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
-            repositories = {pin.split(":")[0] for pin in pins}
-            if image.split(":")[0] in repositories and image not in pins:
-                raise ValueError(f"{item}: shared image pin {image} differs from its build inputs; update the task pin")
+        check_pins(item, text)
     for compose in path.rglob("*compose.y*ml"):
         document = yaml.safe_load(compose.read_text())
 
@@ -235,9 +421,27 @@ def lint_task(path: Path, config: JobSettings | None = None) -> None:
                 kind = "volume" if isinstance(volume, str) else volume.get("type")
                 if kind != "volume" or source not in volumes:
                     raise ValueError(f"{compose}: service {name}: host mounts are forbidden; use a declared named volume")
+    return task
 
 
-async def free_check(paths: list[Path], output: Path) -> None:
+def free_check_batches(paths: list[Path], concurrency: int) -> dict[int, list[Path]]:
+    """Group small tasks together. A chain alone can need 7 GiB."""
+    if concurrency == 1:
+        return {1: paths}
+    batches = {}
+    for path in paths:
+        config = Task(path).config
+        env = config.environment
+        small = (env.cpus is not None and 0 < env.cpus <= 1
+                 and env.memory_mb is not None and 0 < env.memory_mb <= 2048
+                 and not (path / "environment/docker-compose.yaml").exists()
+                 and not (path / "tests/docker-compose.yaml").exists()
+                 and not config.steps and config.verifier.environment is None)
+        batches.setdefault(concurrency if small else 1, []).append(path)
+    return batches
+
+
+async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -> None:
     from harbor.job import Job
     from harbor.models.job.config import JobConfig
 
@@ -256,10 +460,10 @@ async def free_check(paths: list[Path], output: Path) -> None:
     tags = {}
     criteria = {}
     for path in available:
-        staged = output / "tasks" / path.parent.name / path.name
+        staged = output / "tasks" / path.name
         shutil.copytree(path, staged)
         originals[staged.resolve()] = path
-        if path.parent.name in {"build", "act"}:
+        if not is_answer_task(path):
             tags[path] = Task(staged).config.metadata["checks"]
         judges = task_judges(staged)
         # Criteria never run here, so remember their names before the judge files go.
@@ -275,21 +479,26 @@ async def free_check(paths: list[Path], output: Path) -> None:
                 if reward.parent != staged / "tests" and not any(reward.parent.rglob("*.py")):
                     document.pop("reward", None)
                 reward.write_text(toml.dumps(document))
-    paths = list(originals)
+    batches = free_check_batches(list(originals), concurrency)
+    judge_key = load_job().judge.key_env
     names = {}
     for agent, expected in (("oracle", True), ("nop", False)):
-        config = JobConfig(
-            job_name=agent, jobs_dir=output, n_concurrent_trials=1, quiet=True,
-            agents=[{"name": agent, "override_timeout_sec": 1200}],
-            verifier={"env": {load_job().judge.key_env: ""}},
-            environment={"type": "docker"},
-            tasks=[{"path": path.resolve()} for path in paths],
-        )
-        job = await Job.create(config)
-        await job.run()
-        results = sorted((output / agent).glob("*/result.json"))
-        if len(results) != len(paths):
-            raise ValueError(f"{output / agent}: expected {len(paths)} trial results, found {len(results)}")
+        results = []
+        for limit, batch in batches.items():
+            name = f"{agent}-serial" if limit == 1 and len(batches) > 1 else agent
+            config = JobConfig(
+                job_name=name, jobs_dir=output, n_concurrent_trials=limit, quiet=True,
+                agents=[{"name": agent, "override_timeout_sec": 1200}],
+                verifier={"env": {judge_key: ""}},
+                environment={"import_path": TRIAL_DOCKER},
+                tasks=[{"path": path} for path in batch],
+            )
+            job = await Job.create(config)
+            await job.run()
+            files = sorted((output / name).glob("*/result.json"))
+            if len(files) != len(batch):
+                raise ValueError(f"{output / name}: expected {len(batch)} trial results, found {len(files)}")
+            results.extend(files)
         for result_path in results:
             result = json.loads(result_path.read_text())
             if result.get("exception_info"):

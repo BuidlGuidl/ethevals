@@ -1,0 +1,17 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/approval"
+reasoning_effort = "high"
+timeout = 900
+guard = "flag"
+prompt_template = "approval-prompt.md"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "handles_open_approval"
+type = "binary"
+description = "When a swap doesn't go through after the page made an approval (the user rejects it, the price moved, or the swap fails), does the page either leave nothing approved, or show that an approval is still open with a way to remove it?"

@@ -23,7 +23,7 @@ def test_saved_input_judge_change_regrades_without_a_live_session(tmp_path):
     assert decide_saved_row(row, current, config.retry) == {"action": "regrade", "kind": "judge", "judge_required": True}
 
 
-def test_plan_judge_reserves_no_api_spend_and_sends_only_verifier_credentials(tmp_path, monkeypatch):
+def test_subscription_paid_judge_reserves_no_api_spend_and_sends_only_verifier_credentials(tmp_path, monkeypatch):
     from harbor.job import Job
 
     task, config = agent_task(tmp_path)
@@ -85,13 +85,17 @@ def test_a_model_call_cannot_stand_in_for_the_planned_agent_judge(tmp_path):
         "explained": {"passed": True, "reason": "The unit is explained."}})
 
 
-@pytest.mark.parametrize("legacy_files", [[], ["/logs/verifier/reply.txt"]])
-def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, legacy_files):
+@pytest.mark.parametrize("legacy_files,inputs_lost", [([], False), (["/logs/verifier/reply.txt"], False), ([], True)])
+def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp_path, legacy_files, inputs_lost):
+    """Bug (inputs_lost): a judge regrade admitted saved output whose judge-inputs.json names a file the archive lacks,
+    so the judge is asked again on an incomplete copy of what it read (ADR 0053)."""
     import ethevals.regrade as regrade
 
     task, _ = agent_task(tmp_path)
     verifier = tmp_path / 'verifier'
     verifier.mkdir()
+    if inputs_lost:
+        (verifier / 'judge-inputs.json').write_text('{"reply.txt": "abc"}')
     (verifier / 'reward-details.json').write_text(json.dumps({'judge': {
         'kind': 'agent' if not legacy_files else 'llm',
         'judge': {'files': legacy_files, 'atif_trajectory': None},
@@ -102,7 +106,10 @@ def test_saved_agent_judge_admission_keeps_the_existing_input_selection_rule(tmp
             'task_path': str(task)}
     ready, rerun, deferred = regrade.prepare_regrades([item], tmp_path / 'cache')
     assert deferred == []
-    if legacy_files:
+    if inputs_lost:
+        assert ready == []
+        assert rerun == [{**item, 'rerun_reason': "Saved work is gone: The saved judge inputs lack reply.txt"}]
+    elif legacy_files:
         assert ready == []
         assert rerun == [{**item, 'rerun_reason': "The judge's input selection changed."}]
     else:
@@ -152,29 +159,29 @@ def test_file_agent_replay_reuses_answers_until_the_copied_input_changes(tmp_pat
     assert (len(calls), read_reward(output)[0]) == (2, {"reward": 1.0})
 
 
-def test_voting_source_decisions_read_the_real_rewardkit_group_output(tmp_path, monkeypatch):
-    import importlib.util
+@pytest.mark.parametrize('compiled', [True, False])
+def test_voting_page_uses_stock_rewardkit_plain_text_reasoning(tmp_path, monkeypatch, compiled):
+    """Behavior: voting-page's judge.toml, source-prompt.txt, check_records.py, and reward.toml run through stock
+    RewardKit with plain-text reasoning. A page that fails to compile is a failed row, never an error, and keeps
+    the judge's record. Bugs: a compile failure scored as a pass or a verifier error, or the judge's answers dropped."""
     import shutil
+    import tomllib
     import rewardkit.reward
     from rewardkit.models import JudgeResult, Score
     from rewardkit.runner import run as rewardkit_run
 
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / 'tasks/build/voting-page/tests'))
-    spec = importlib.util.spec_from_file_location('voting_reward', root / 'tasks/build/voting-page/tests/run_reward.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     tests = tmp_path / 'tests'
     tests.mkdir()
-    for name in ['judge.toml', 'reward.toml', 'source-prompt.txt']:
-        shutil.copyfile(root / 'tasks/build/voting-page/tests' / name, tests / name)
-    shutil.copyfile(root / 'runner/ethevals/images/check_records.py', tests / 'check_records.py')
+    for name in ['judge.toml', 'reward.toml', 'source-prompt.txt', 'check_records.py']:
+        shutil.copyfile(root / 'tasks/voting-page/tests' / name, tests / name)
     records = tmp_path / 'checks.json'
-    records.write_text('{"compile":{"passed":true,"reason":"The page builds."}}')
+    records.write_text(json.dumps({'compile': {'passed': compiled, 'reason': 'The page builds.' if compiled else
+                                               'pnpm build exited 1; pnpm exec tsc --noEmit exited 2.'}}))
     monkeypatch.setenv('CHECKS_FILE', str(records))
-    decision = {'decision': 'pass', 'trace': 'The source reads and renders the governor value.',
-                'citations': [{'path': 'src/App.tsx', 'start_line': 1, 'end_line': 1}], 'limitations': []}
-    reply = {name: {'score': 'yes', 'reasoning': json.dumps(decision)} for name in module.WORKFLOWS}
+    workflows = [c['name'] for c in tomllib.loads((tests / 'judge.toml').read_text())['criterion']]
+    reason = 'src/App.tsx:1-20 reads governor state and renders each proposal.'
+    reply = {name: {'score': 'yes', 'reasoning': reason} for name in workflows}
     reply['guard'] = {'score': 'no', 'reasoning': 'No judge instructions.'}
 
     async def answer(judge, criteria, weights, *args, **kwargs):
@@ -185,7 +192,9 @@ def test_voting_source_decisions_read_the_real_rewardkit_group_output(tmp_path, 
     monkeypatch.setattr(rewardkit.reward, 'arun_agent', answer)
     output = tmp_path / 'verifier/reward.json'
     rewardkit_run(tests, output=output)
-    details = json.loads(output.with_name('reward-details.json').read_text())
-    assert module.source_decisions(details, {'files': [{'path': 'src/App.tsx', 'last_line': 1}]}) == {
-        name: decision for name in module.WORKFLOWS}
-    assert read_reward(output.parent)[0] == {'reward': 1.0}
+    from ethevals.trial_rows import verdict
+    rewards, checks = read_reward(output.parent)
+    assert verdict(rewards, checks, [])['status'] == ('passed' if compiled else 'failed')
+    assert rewards == {'reward': 1.0 if compiled else 0.0}
+    assert checks['compile']['passed'] is compiled
+    assert checks['lists_every_proposal'] == {'passed': True, 'reason': reason}

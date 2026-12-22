@@ -7,82 +7,119 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tarfile
-from urllib.error import HTTPError
 
 from harbor.models.task.task import Task
 from harbor.models.task.artifacts import normalize_artifact_entries
 from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.verifier_mode import resolve_task_verifier_mode, resolve_verifier_environment_definition
 
-from .checks import read_details
-from .harbor_tasks import task_judges
-from .saved_work import SavedWorkGone, fetch_work
+from .checks import JUDGE_KINDS, read_details, recorded_errors
+from .harbor_tasks import is_answer_task, judge_prompt, task_judges
+from .regrade_checks import judge_keys
+from .saved_work import FETCH_ERRORS, SavedWorkGone, fetch_work, is_gone
 from .secret_check import check_output, remember_secrets
 from .task_hashes import digest
 from .trial_rows import fold_rows, write_rows, recover_regrades
 
 
-def read_claim(path: Path) -> dict:
-    """Read tests/regrade-from.json: an array of old checks hashes, or an object with `checks`
-    and `instructions`, which maps old instruction hashes to the instruction they carry to."""
+SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
+CARRIED = ("instruction", "environment", "checks")
+
+
+def read_claim(path: Path) -> list[str]:
+    """Read tests/regrade-from.json: the old checks hashes whose saved check output test.sh can decide again."""
     statement = path / "tests/regrade-from.json"
     claim = json.loads(statement.read_text()) if statement.is_file() else []
-    claim = {"checks": claim} if isinstance(claim, list) else claim
-    sha = lambda value: isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value)
-    if (not isinstance(claim, dict) or set(claim) - {"checks", "instructions"}
-            or not isinstance(claim.get("checks", []), list) or not all(map(sha, claim.get("checks", [])))
-            or not isinstance(claim.get("instructions", {}), dict)
-            or not all(sha(old) and sha(new) for old, new in claim.get("instructions", {}).items())):
-        raise ValueError(f"{statement}: expected an array of SHA256 checks hashes, or an object with "
-                         "checks and instructions (old hash to current hash)")
+    if not isinstance(claim, list) or not all(isinstance(value, str) and SHA256.fullmatch(value) for value in claim):
+        raise ValueError(f"{statement}: expected an array of SHA256 checks hashes")
     return claim
+
+
+def read_carry(path: Path) -> dict[str, dict[str, str]]:
+    """Read carry.json: for instruction, environment and checks, old hashes mapped to the current hash they carry to."""
+    statement = path / "carry.json"
+    carry = json.loads(statement.read_text()) if statement.is_file() else {}
+    sha = lambda value: isinstance(value, str) and SHA256.fullmatch(value)
+    if (not isinstance(carry, dict) or set(carry) - set(CARRIED)
+            or not all(isinstance(mapping, dict) and all(sha(old) and sha(new) and old != new for old, new in mapping.items())
+                       for mapping in carry.values())):
+        raise ValueError(f"{statement}: expected an object whose instruction, environment and checks keys "
+                         "each map old SHA256 hashes to a different current hash")
+    return {key: carry.get(key, {}) for key in CARRIED}
 
 
 def regrade_options(path: Path) -> dict:
     task = Task(path)
-    kind = "concepts" if path.parent.name == "concepts" else None
-    if (path.parent.name == "build" and resolve_task_verifier_mode(task.config) == VerifierEnvironmentMode.SEPARATE
+    build = task.config.metadata.get("pillar") == "build"
+    kind = "concepts" if is_answer_task(path) else None
+    if (kind is None and build and resolve_task_verifier_mode(task.config) == VerifierEnvironmentMode.SEPARATE
             and not list((path / "environment").glob("*compose.y*ml"))
             and (path / "environment/foundry.toml").is_file()):
         kind = "contract"
-    if kind is None and path.parent.name == "build" and any(
+    if kind is None and build and any(
             entry.source.rstrip("/") == "/workspace" and entry.service in {None, "main"}
             and set(entry.exclude) <= {"node_modules", "dist", ".git", "chain_context.json"}
             for entry in normalize_artifact_entries(task.config.artifacts)):
         kind = "workspace"
     judges = task_judges(path)
-    claim = read_claim(path)
     # A judge's files are its criteria, its prompt template, and the helper that prepares its inputs.
     files = {file.relative_to(path).as_posix() for file in judges}
-    files |= {(file.parent / judge.judge.prompt_template).relative_to(path).as_posix()
+    files |= {judge_prompt(file, judge).relative_to(path).as_posix()
               for file, judge in judges.items() if judge.judge.prompt_template}
     if judges and (path / "tests/agent_judge.py").is_file():
         files.add("tests/agent_judge.py")
     return {"kind": kind, "judge_files": sorted(files),
-            "regrade_from": claim.get("checks", []), "regrade_instructions": claim.get("instructions", {}),
-            "live_judge": any(judge.judge.mcp_servers for judge in judges.values())}
+            "regrade_from": read_claim(path), "carry": read_carry(path),
+            # The checks inputs of each judge that needs a live page or chain; empty when none does.
+            "live_judge": sorted({key for file, judge in judges.items() if judge.judge.mcp_servers
+                                  for key in judge_keys(file.parent, file.stem)})}
+
+
+class JudgeInputChanged(SavedWorkGone):
+    """The saved judge answers came from a different input selection than the task's judges use now."""
+
+
+def admit(item: dict, kind: str, cache: Path) -> dict:
+    """Fetch an item's saved work for one route. Raise SavedWorkGone when that work cannot serve the route."""
+    work = fetch_work(item["source_row"], kind, cache)
+    judges = task_judges(Path(item["task_path"])).values()
+    if kind == "judge":
+        details = read_details(Path(work["verifier"]))
+        saved = [detail.get("judge") or {} for detail in details if detail.get("kind") in JUDGE_KINDS]
+        for judge in judges:
+            if not any((settings.get("files") or []) == (getattr(judge.judge, "files", []) or [])
+                       and settings.get("atif_trajectory") == judge.judge.atif_trajectory
+                       for settings in saved):
+                raise JudgeInputChanged("The judge's input selection changed.")
+    if kind == "evidence" and item["source_row"].get("status") == "error":
+        # A live judge can't be asked again on saved output, so an errored row needs its saved answer.
+        details = read_details(Path(work["verifier"])) if (Path(work["verifier"]) / "reward-details.json").is_file() else []
+        for judge in judges:
+            if judge.judge.mcp_servers:
+                names = {criterion.name for criterion in judge.criterion}
+                answers = [detail for detail in details if detail.get("kind") in JUDGE_KINDS
+                           and {criterion.get("name") for criterion in detail.get("criteria") or []} == names]
+                if len(answers) != 1 or recorded_errors(answers[0]):
+                    raise SavedWorkGone("The saved live judge answer is missing or errored")
+    return work
 
 
 def prepare_regrades(candidates: list[dict], cache: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Split regrade candidates into ready, gone (each with a rerun reason), and deferred (each with a reason).
+    A candidate whose route's saved work is gone tries its fallback route before it counts as gone."""
     def prepare(item):
         if item["kind"] == "carry":
             return {**item, "saved_work": {}}, None, None
-        try:
-            work = fetch_work(item["source_row"], item["kind"], cache)
-            if item["kind"] == "judge":
-                details = read_details(Path(work["verifier"]))
-                saved = [detail["judge"] for detail in details if detail.get("kind") in {"llm", "agent", "jev"}]
-                for judge in task_judges(Path(item["task_path"])).values():
-                    if not any((settings.get("files") or []) == (getattr(judge.judge, "files", []) or [])
-                               and settings.get("atif_trajectory") == judge.judge.atif_trajectory
-                               for settings in saved):
-                        return None, {**item, "rerun_reason": "The judge's input selection changed."}, None
-            return {**item, "saved_work": work}, None, None
-        except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
-            if isinstance(error, SavedWorkGone) or isinstance(error, HTTPError) and error.code in {404, 410}:
-                return None, {**item, "rerun_reason": f"Saved work is gone: {error}"}, None
-            return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {error}"}
+        fallback = item.get("fallback_kind")
+        for kind in [item["kind"], *([fallback] if fallback and fallback != item["kind"] else [])]:
+            try:
+                return {**item, "kind": kind, "saved_work": admit(item, kind, cache)}, None, None
+            except FETCH_ERRORS as error:
+                if not is_gone(error):
+                    return None, None, {**item, "defer_reason": f"Saved work fetch deferred: {error}"}
+                gone = error
+        reason = str(gone) if isinstance(gone, JudgeInputChanged) else f"Saved work is gone: {gone}"
+        return None, {**item, "rerun_reason": reason}, None
     with ThreadPoolExecutor(max_workers=8) as pool:
         prepared = list(pool.map(prepare, candidates))
     return tuple([entry[index] for entry in prepared if entry[index]] for index in range(3))

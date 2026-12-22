@@ -4,7 +4,7 @@ status: accepted
 
 # Check trials for secrets, then publish them to Harbor Hub
 
-[ADR 0010](0010-run-tasks-on-harbor.md) accepts that the plan token or API key sits in the agent's container.
+[ADR 0010](0010-run-tasks-on-harbor.md) accepts that the subscription token or API key sits in the agent's container.
 So an agent can put a secret into its trajectory or into a file it leaves, and paid CI publishes those files.
 On Inspect, the board also bundled a viewer that opened every result as a readable trajectory.
 Harbor's viewer is a server that reads job folders, so it can't be bundled into a static site, and the board's link opened raw JSON.

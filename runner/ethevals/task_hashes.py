@@ -8,8 +8,36 @@ from harbor.publisher.packager import DEFAULT_IGNORES
 import pathspec
 
 
-# Metadata keys that stay out of every hash. Lint allows no others.
-UNHASHED_METADATA = ("pillar", "area", "layer", "modes", "checks")
+# Allowed metadata keys stay out of every hash by construction. Older commits also used area and layer,
+# so retired keys remain unhashed to keep stamping old commits stable.
+ALLOWED_METADATA = ("pillar", "topic", "stack", "modes", "checks")
+RETIRED_METADATA = ("area", "layer")
+UNHASHED_METADATA = ALLOWED_METADATA + RETIRED_METADATA
+
+LEGACY_MODES = {"internet": "agent", "vanilla": "model-only"}
+# Rows, plans, and CI artifacts saved before ADR 0056 call the harness `agent`.
+LEGACY_KEYS = {"agent": "harness", "agent_version": "harness_version"}
+
+
+def canonical_mode(mode: str | None) -> str | None:
+    """Older rows and CI artifacts use the earlier mode names internet and vanilla."""
+    return LEGACY_MODES.get(mode, mode)
+
+
+def current_names(row: dict) -> dict:
+    """A saved row, plan item, or board.json with today's mode names and harness keys (ADR 0054, ADR 0056)."""
+    if not LEGACY_KEYS.keys() & row.keys() and canonical_mode(row.get("mode")) == row.get("mode"):
+        return row
+    renamed = {LEGACY_KEYS[key]: value for key, value in row.items() if key in LEGACY_KEYS}
+    renamed.update((key, value) for key, value in row.items() if key not in LEGACY_KEYS)
+    if "mode" in renamed:
+        renamed["mode"] = canonical_mode(renamed["mode"])
+    return renamed
+
+
+def task_slug(task_id: str) -> str:
+    """Older trial IDs include the pillar folder."""
+    return task_id.rsplit("/", 1)[-1]
 
 
 def digest(value) -> str:
@@ -25,7 +53,8 @@ def task_hashes(path: Path, judge: dict | None = None) -> dict:
         name = file.relative_to(path).as_posix()
         if not file.is_file() or spec.match_file(name) or name == "task.toml":
             continue
-        if name == "README.md" or name.startswith("solution/"):
+        # carry.json only says which saved trials still hold, so it changes no hash.
+        if name in {"README.md", "carry.json"} or name.startswith("solution/"):
             continue
         inputs = instruction if name == "instruction.md" else checks if name.startswith("tests/") else environment
         inputs[name] = "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest()

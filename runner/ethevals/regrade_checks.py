@@ -1,6 +1,7 @@
 """Replay RewardKit in a task image, with saved judge results when inputs match."""
 import asyncio
 from datetime import datetime, timezone
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,23 @@ import subprocess
 import sys
 import tomllib
 
-sys.path.insert(0, "/opt")
+sys.path[0:0] = ["/root/verifier", "/opt"]
+
+
+def _path_ok(path: Path, *, directory: bool = False) -> bool:
+    try:
+        return path.is_dir() if directory else path.is_file()
+    except PermissionError:
+        return False
+
+
+def saved_details(path: Path):
+    """The saved reward details, or None when they are missing or unreadable, such as a file a crash cut short."""
+    try:
+        details = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return details if isinstance(details, dict) and all(isinstance(detail, dict) for detail in details.values()) else None
 
 
 def leaves(details):
@@ -21,6 +38,20 @@ def leaves(details):
             yield detail
 
 
+def prompt_source(template):
+    """A prompt template rendered at run time, such as prompt-rendered.md, is named by the file it is rendered from."""
+    return template.replace("-rendered", "")
+
+
+def judge_keys(tests, name):
+    """The checks inputs that make up one judge: its criteria file, its settings (tests/<name>-settings.json, else
+    tests/judge-settings.json), the judge version, and its prompt's source."""
+    spec = Path(tests) / f"{name}.toml"
+    template = tomllib.loads(spec.read_text()).get("judge", {}).get("prompt_template") if spec.is_file() else None
+    settings = f"{name}-settings.json" if (Path(tests) / f"{name}-settings.json").is_file() else "judge-settings.json"
+    return ["@judge", *("tests/" + file for file in [f"{name}.toml", settings, *([prompt_source(template)] if template else [])])]
+
+
 def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", **kwargs):
     from rewardkit import Reward
     from rewardkit.runner import _discover_layout, _evaluate_layout, _flatten_layout, _write_outputs
@@ -28,7 +59,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     item = json.loads(Path(os.environ["ETHEVALS_REGRADE_ITEM"]).read_text())
     source = Path(os.environ["ETHEVALS_REGRADE_SOURCE"])
     saved_path = source / "saved-verifier/reward-details.json"
-    saved = list(leaves(json.loads(saved_path.read_text()))) if saved_path.exists() else []
+    details = saved_details(saved_path)
+    saved = list(leaves(details)) if details else []
     layout = _discover_layout(tests_dir, workspace)
 
     class SavedReward(Reward):
@@ -47,15 +79,16 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     pending = []
     old_inputs = item["source_row"].get("checks_inputs", {})
     new_inputs = item["checks_inputs"]
+    def has_error(detail):
+        guard = detail.get("guard")
+        return bool(isinstance(guard, dict) and guard.get("error")) or any(
+            isinstance(criterion, dict) and criterion.get("error") for criterion in detail.get("criteria") or [])
+
     for reward in _flatten_layout(layout):
         if reward.judge is None:
             pending.append(reward)
             continue
-        name = "tests/" + reward.name + ".toml"
-        spec = Path(tests_dir) / (reward.name + ".toml")
-        template = tomllib.loads(spec.read_text()).get("judge", {}).get("prompt_template") if spec.is_file() else None
-        keys = [name, "@judge", *(["tests/" + template] if template else [])]
-        changed = any(old_inputs.get(key) != new_inputs.get(key) for key in keys)
+        changed = any(old_inputs.get(key) != new_inputs.get(key) for key in judge_keys(tests_dir, reward.name))
         judge = reward.judge
         files = [*getattr(judge, "files", []), *([judge.atif_trajectory] if getattr(judge, "atif_trajectory", None) else [])]
         if getattr(judge, "agent", None):
@@ -72,14 +105,21 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                         source / "saved-verifier" / Path(filename).relative_to("/logs/verifier"))
             if not previous.is_file() or previous.read_bytes() != Path(filename).read_bytes():
                 changed = True
+        names = {criterion.name for criterion in reward.criteria}
+        matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
+                    and {criterion.get("name") for criterion in detail.get("criteria") or []
+                         if isinstance(criterion, dict)} == names]
+        # Never reuse a saved judge detail that recorded an error or is missing on an errored trial (ADR 0053).
+        if not changed and (any(has_error(detail) for detail in matching)
+                            or (item["source_row"].get("status") == "error" and len(matching) != 1)):
+            changed = True
         if changed:
             if not item["judge_required"]:
                 raise ValueError("The judge's input changed without a judge reserve")
+            if getattr(judge, "mcp_servers", None):
+                raise ValueError(f"The {reward.name} judge changed and needs a live page or chain, which saved output can't give it")
             pending.append(reward)
         else:
-            names = {criterion.name for criterion in reward.criteria}
-            matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
-                        and {criterion["name"] for criterion in detail["criteria"]} == names]
             if len(matching) != 1:
                 raise ValueError("The saved judge result is unavailable")
             cached[id(reward)] = SavedReward(reward, matching[0])
@@ -140,27 +180,39 @@ def batch():
             shutil.copytree(destination / "saved-verifier", "/logs/verifier")
         else:
             Path("/logs/verifier").mkdir(parents=True)
-        for filename in ("reward.json", "reward-details.json"):
+        # A judge error note from the saved run would outlive the fresh answers.
+        for filename in ("reward.json", "reward-details.json", "judge-error.txt"):
             (Path("/logs/verifier") / filename).unlink(missing_ok=True)
         (destination / "regrade-error.json").unlink(missing_ok=True)
         item_file = destination / "item.json"
         item_file.write_text(json.dumps(item))
-        environment = {**os.environ, "ETHEVALS_REGRADE_ITEM": str(item_file), "ETHEVALS_REGRADE_SOURCE": str(destination),
-                       "PYTHON_DOTENV_DISABLED": "1"}
+        # Shared-mode images keep RewardKit in /root/verifier/.venv so the agent cannot see it in global Python.
+        verifier_venv_bin = Path("/root/verifier/.venv/bin")
+        verifier_python = str(verifier_venv_bin / "python3") if (
+            importlib.util.find_spec("rewardkit") is None and _path_ok(verifier_venv_bin / "python3")
+        ) else "python3"
+        base_path = os.environ.get("PATH", "")
+        if _path_ok(verifier_venv_bin, directory=True) and str(verifier_venv_bin) not in base_path.split(":"):
+            base_path = f"{base_path}:{verifier_venv_bin}" if base_path else str(verifier_venv_bin)
+        environment = {**os.environ, "PATH": base_path, "ETHEVALS_REGRADE_ITEM": str(item_file),
+                       "ETHEVALS_REGRADE_SOURCE": str(destination), "PYTHON_DOTENV_DISABLED": "1"}
         # Judges whose criteria and inputs are unchanged keep their saved answers.
-        if item["kind"] in {"concepts", "recheck"}:
+        # Saved output with its own run_reward.py replays in process, since a rewardkit wrapper would call it again.
+        in_process = item["kind"] == "evidence" and Path("/tests/run_reward.py").is_file()
+        if item["kind"] in {"concepts", "evidence", "recheck"} and not in_process:
             wrapper = Path("/regrade-bin/rewardkit")
             wrapper.parent.mkdir(exist_ok=True)
-            wrapper.write_text("#!/bin/sh\nexec python3 /regrade.py check\n")
+            wrapper.write_text(f"#!/bin/sh\nexec {verifier_python} /regrade.py check\n")
             wrapper.chmod(0o755)
-            environment["PATH"] = str(wrapper.parent) + ":" + os.environ["PATH"]
-        if item["kind"] in {"concepts", "evidence", "recheck"}:
+            environment["PATH"] = str(wrapper.parent) + ":" + base_path
             command = ["sh", "/tests/test.sh"]
         else:
-            script = Path("/tests/test.sh").read_text()
-            if "cp /opt/check_records.py /tests/check_records.py" in script:
-                shutil.copyfile("/opt/check_records.py", "/tests/check_records.py")
-            command = ["python3", "/regrade.py", "check"]
+            if not Path("/tests/check_records.py").is_file():
+                for candidate in ("/root/verifier/check_records.py", "/opt/check_records.py"):
+                    if _path_ok(Path(candidate)):
+                        shutil.copyfile(candidate, "/tests/check_records.py")
+                        break
+            command = [verifier_python, "/regrade.py", "check"]
         completed = subprocess.run(command, env=environment, capture_output=True, text=True)
         Path("/logs/verifier/regrade.log").write_text(completed.stdout + completed.stderr)
         if completed.returncode:
