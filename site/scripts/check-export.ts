@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { runGuideFile, runGuidePath } from "../src/repo";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
+assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
 const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
 assert.ok(hero.includes('class="hero-tag">The Open Benchmark for AI on Ethereum<'), "The hero must carry the tagline.");
-assert.ok(hero.includes('href="https://ethevals.com/run-evals-locally.md"'), "The hero must link the run guide.");
-assert.ok(hero.includes('class="copy-url-button"') && hero.includes("Copy URL"), "The hero must include the Copy URL button.");
+assert.ok(hero.includes(`href="${runGuidePath}"`), "The hero must link the run guide.");
+assert.ok(hero.includes('class="copy-url-button"') && hero.includes("Copy prompt"), "The hero must include the Copy prompt button.");
 const footer = html.slice(html.indexOf('<footer class="sitefoot"'));
-assert.ok(footer.includes('href="https://ethevals.com/run-evals-locally.md"'), "The footer must link the run guide.");
+assert.ok(footer.includes(`href="${runGuidePath}">Run ETH Evals locally</a>`), "The footer must link the run guide.");
 assert.match(html, /class="skills-tabs"[^>]*>.*?aria-pressed="true">Agent<\/button>.*?disabled=""[^>]*>Agent \+ Skills<\/button>/s,
   "The toolbar must show Agent beside a coming-soon Agent + Skills tab.");
 assert.doesNotMatch(html, /class="skills-tab[^"]*"[^>]*>Model only</, "Model only must not be a board tab.");
@@ -48,18 +50,22 @@ const tasksLink = tasks.match(/<a\b[^>]*href="\/evals\/"[^>]*>Tasks<\/a>/)?.[0];
 assert.ok(tasksLink?.includes('aria-current="page"'));
 const how = readFileSync("out/how-it-works/index.html", "utf8");
 assert.ok(how.includes("<h1>How ETH Evals tests models on Ethereum</h1>"));
+const howHero = how.slice(how.indexOf('<header class="how-hero"'), how.indexOf("</header>"));
+assert.ok(howHero.includes(`href="${runGuidePath}"`) && howHero.includes("Copy prompt"), "How it works hero must link the run guide with Copy prompt.");
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
-assert.deepEqual(sections, ["hw-pillars", "hw-run", "hw-eval", "hw-pipe", "hw-add"]);
-const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-run"'));
+assert.deepEqual(sections, ["hw-pillars", "hw-scoring", "hw-run", "hw-eval", "hw-pipe", "hw-add"]);
+const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-scoring"'));
 assert.ok(modes.includes("<h2>Four pillars</h2>") && modes.includes("<h3>Security</h3>") && modes.includes("<h3>Knowledge</h3>"));
 assert.ok(modes.indexOf("<h3>Knowledge</h3>") < modes.indexOf("<h3>Build</h3>"), "Knowledge must come first.");
-assert.ok(modes.includes("<h3>How we run models</h3>") && modes.includes('class="modes-grid"'));
-assert.equal((modes.match(/<article[ >]/g) ?? []).length, 3);
-assert.ok(modes.includes('<article class="model-only">'));
-for (const label of ["Model only · Knowledge baseline", "Agent · All four pillars", "Agent + Skills · Coming soon"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
+assert.ok(modes.includes("<h3>How models run</h3>") && modes.includes('class="modes-grid"'));
+assert.equal((modes.match(/<article[ >]/g) ?? []).length, 2);
+for (const label of ["Agent · All four pillars", "Agent + Skills · Coming soon"]) assert.ok(modes.includes(`<p class="eyebrow">${label}</p>`));
 assert.ok(!how.includes("ethskills.com"), "Skills copy stays brand-neutral.");
+const scoring = how.slice(how.indexOf('<section id="hw-scoring"'), how.indexOf('<section id="hw-run"'));
+assert.ok(scoring.includes("<h2>Checks, refusals, and the scoreboard</h2>") && scoring.includes("Gate checks") && scoring.includes("Judgment checks"));
+assert.ok(scoring.includes('class="scoring-marks"') && scoring.includes("Refused") && scoring.includes("Defensive") && scoring.includes("Rerouted"));
 const howAdd = how.slice(how.indexOf('<section id="hw-add"'));
-assert.ok(howAdd.includes('href="https://ethevals.com/run-evals-locally.md"'), "How it works must link the run guide in its call to action.");
+assert.ok(howAdd.includes(`href="${runGuidePath}"`) && howAdd.includes("Copy prompt"), "How it works must link the run guide and Copy prompt in its call to action.");
 for (const diagram of ["pipeline", "run"]) {
   for (const layout of ["desktop", "phone"]) assert.ok(how.includes(`class="diagram ${diagram}-diagram diagram-${layout}"`));
 }
@@ -73,7 +79,7 @@ assert.equal(runDiagrams.length, 2);
 for (const svg of runDiagrams) {
   assert.equal((svg.match(/class="container-tag"/g) ?? []).length, 2);
   assert.equal((svg.match(/class="diagram-file"/g) ?? []).length, 2);
-  for (const label of ["ETH Evals", "Harbor runs it", "Decide what to run", "Record it", "One result per trial", "LLM as judge", "Forge tests", "Results +", "trajectories", "instruction", "environment", "RewardKit on the host", "Verifier"]) assert.ok(svg.includes(label));
+  for (const label of ["ETH Evals", "Harbor runs it", "Decide what to run", "Record it", "One result per trial", "Judge", "Forge tests", "Results +", "trajectories", "instruction", "environment", "RewardKit on the host", "Verifier"]) assert.ok(svg.includes(label));
 }
 assert.ok(!/no route|Grader model|Result row|filtered RPC|grader/i.test(how));
 if (expected === "demo") {

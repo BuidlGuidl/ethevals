@@ -147,8 +147,8 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
     <g className="diagram-node">
       <rect className="diagram-box" x={judge.x} y={judge.y} width={judge.width} height={mobile ? 120 : 108} rx="10" />
       <Scale className="diagram-icon" x={judge.x + 18} y={judge.y + 18} width="24" height="24" strokeWidth="1.6" />
-      <text className="diagram-title" x={judge.x + 54} y={judge.y + 35}>LLM as judge</text>
-      <text className="diagram-sub" x={judge.x + 18} y={judge.y + 65}>{mobile ? <><tspan x={judge.x + 18}>answers yes-or-no </tspan><tspan x={judge.x + 18} dy="18">questions</tspan></> : "answers yes-or-no questions"}</text>
+      <text className="diagram-title" x={judge.x + 54} y={judge.y + 35}>Judge</text>
+      <text className="diagram-sub" x={judge.x + 18} y={judge.y + 65}>{mobile ? <><tspan x={judge.x + 18}>grades yes-or-no </tspan><tspan x={judge.x + 18} dy="18">criteria</tspan></> : "grades yes-or-no criteria"}</text>
       <text className="diagram-sub" x={judge.x + 18} y={judge.y + (mobile ? 105 : 88)}>RewardKit on the host</text>
     </g>
     <text className="diagram-title run-band-title" x={mobile ? 75 : 340} y={mobile ? 1622 : 664}>Record it</text>

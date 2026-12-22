@@ -19,7 +19,10 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
   const ordered = pillars.flatMap((pillar) => filtered.filter((task) => task.pillar === pillar)
     .sort((a, b) => a.title.localeCompare(b.title)));
   return <TooltipProvider delayDuration={200}><main id="main" className="page tasks-page">
-    <h1>Tasks</h1>
+    <header className="tasks-head">
+      <h1>Tasks</h1>
+      <p className="muted">Every task in ETH Evals, its instruction, and its source on GitHub.</p>
+    </header>
     <section aria-label="Task counts" className="task-counts">
       {filters.pillars.length > 0 && <div className="task-totals" role="group" aria-label="Filter by pillar">
         <button type="button" aria-pressed={!pillar} onClick={() => choosePillar(undefined)}>

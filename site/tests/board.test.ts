@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
+import { localRunPrompt } from "../components/copy-prompt";
 import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
@@ -604,13 +605,18 @@ test("older mode links land on the one board, whose Knowledge column shows the A
   const html = render("");
   for (const query of ["mode=agent&evals=agent", "mode=skills&evals=skills", "mode=unknown&evals=unknown", "mode=internet&evals=internet",
     "mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
+  const hero = html.slice(html.indexOf('<header class="hero">'), html.indexOf("</header>"));
+  assert.ok(hero.includes('href="/run-evals-locally.md">this guide</a>'));
+  assert.match(hero, /<button type="button" class="copy-url-button">.*Copy prompt<\/button>/);
+  assert.match(hero, /role="status" aria-live="polite"/);
+  assert.equal(localRunPrompt("https://ethevals.com"), "Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.");
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const bottom = html.slice(html.indexOf('id="evals"'));
   assert.ok(top.includes('class="row-label">Model<small>harness · effort</small>'));
   assert.doesNotMatch(html, /role="radiogroup"|aria-label="Which (task )?results"/);
-  assert.ok(top.includes("Knowledge, agent-a / model-a. 100%. Model-only score: 0% (+100pp harness uplift). Open details."));
+  assert.ok(top.includes("Knowledge, agent-a / model-a. 100%. Model only: 0% (+100pp harness uplift). Open details."));
   assert.ok(top.includes("Overall, agent-a / model-a. 100%. Open details."));
-  assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Model-only score: 0% (+100pp harness uplift). Open details."));
+  assert.ok(bottom.includes("Knowledge units, agent-a / model-a. Task score 100%. Model only: 0% (+100pp harness uplift). Open details."));
   // The info icon sits beside the sort button, not inside it.
   assert.ok(top.includes('<span class="col-head"><button class="sort-button">Knowledge</button><button type="button" class="info-hint" aria-label="Knowledge: '
     + 'All four pillars run each model with a harness. The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both."'));
