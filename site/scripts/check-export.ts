@@ -79,7 +79,7 @@ assert.equal(runDiagrams.length, 2);
 for (const svg of runDiagrams) {
   assert.equal((svg.match(/class="container-tag"/g) ?? []).length, 2);
   assert.equal((svg.match(/class="diagram-file"/g) ?? []).length, 2);
-  for (const label of ["ETH Evals", "Harbor runs it", "Decide what to run", "Record it", "One result per trial", "Judge", "Forge tests", "Results +", "trajectories", "instruction", "environment", "RewardKit on the host", "Verifier"]) assert.ok(svg.includes(label));
+  for (const label of ["ETH Evals", "Harbor runs it", "Decide what to run", "Score &amp; record", "One result per trial", "Verifier", "RewardKit judges", "Audit lookup check", "Post-trial classifier", "Results +", "trajectories", "instruction", "environment"]) assert.ok(svg.includes(label), `Run diagram missing label: ${label}`);
 }
 assert.ok(!/no route|Grader model|Result row|filtered RPC|grader/i.test(how));
 if (expected === "demo") {

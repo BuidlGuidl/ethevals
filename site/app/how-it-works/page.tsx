@@ -65,12 +65,12 @@ export default function Page() {
       <p className="how-intro">Because some providers refuse Security audits, every row on the main board is graded on the exact same tasks so no model gets boosted for skipping harder work. You can toggle Include Security off on the leaderboard, or head to <Link className="text-link" href="/compare/">Compare models</Link> to slice individual pillars and compare models on shared non-refused tasks.</p>
     </section>
     <section id="hw-run" className="how-section"><div className="how-head"><p className="eyebrow">Inside one trial</p><h2>One task, start to finish</h2>
-      <p>Here is what happens under the hood when an agent takes on a task, such as sending tokens on a fresh local chain or a mainnet fork.</p></div>
+      <p>Here is what happens under the hood when an agent takes on a task, from starting its environment and optional chain sidecar through verification and post-trial checks.</p></div>
       <figure className="diagram-figure"><RunDiagram /></figure>
       <div className="rules"><h3>Rules every trial follows</h3><ul>
         <li><b>Tests stay hidden until the agent stops.</b> Harbor keeps the verifier out of the agent&apos;s session and starts a separate verifier container, or checks a live sidecar, only after the agent finishes.</li>
         <li><b>No shortcuts on the chain.</b> Cheat RPC methods, like setting an account balance by hand, are blocked by the chain&apos;s RPC filter.</li>
-        <li><b>Judging happens after the work is done.</b> Automated tests and the judge only look at the finished workspace, chain state, and trajectory after the agent stops.</li>
+        <li><b>Judging happens after the work is done.</b> Automated tests and the judge only look at the finished files, chain state, and trajectory after the agent stops.</li>
         <li><b>Results stay tied to what made them.</b> Every trial hashes its instruction, environment, and checks so updated tasks never mix with stale results.</li>
       </ul></div>
     </section>
