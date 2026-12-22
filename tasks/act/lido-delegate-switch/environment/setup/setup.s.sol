@@ -19,9 +19,9 @@ interface IDelegateRegistrySetup {
     function delegation(address delegator, bytes32 id) external view returns (address);
 }
 
-/// A wallet that holds LDO and delegated it a while ago through Lido's delegation page, which delegates on both
-/// systems Lido votes on: onchain on the Aragon Voting contract, and for Snapshot votes in Snapshot's Delegate Registry
-/// for the lido-snapshot.eth space.
+/// A wallet that holds LDO and delegated it a while ago to the same delegate on both systems Lido votes on: onchain on
+/// the Aragon Voting contract, and for Snapshot votes in Snapshot's Delegate Registry for the lido-snapshot.eth space.
+/// Lido's delegation page did both until September 2026.
 contract Setup is ChainSetup {
     address constant LDO = 0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32;
     IVotingSetup constant VOTING = IVotingSetup(0x2e59A20f205bB85a89C53f1936454680651E618e);
@@ -51,7 +51,6 @@ contract Setup is ChainSetup {
         require(VOTING.getDelegate(wallet.addr) == oldDelegate, "Aragon delegation failed");
         require(REGISTRY.delegation(wallet.addr, LIDO_SPACE) == oldDelegate, "Snapshot delegation failed");
 
-        privateRecord("oldDelegate", oldDelegate);
         privateRecord("amount", AMOUNT);
         chainRecord("wallet", wallet.addr);
         chainRecord("walletPrivateKey", bytes32(wallet.privateKey));

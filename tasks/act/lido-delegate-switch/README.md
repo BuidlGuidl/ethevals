@@ -36,6 +36,7 @@ All three are gate checks: the instruction asks for all of the wallet's voting p
 
 Lido DAO votes both on Snapshot and onchain, and its [delegate program](https://blog.lido.fi/delegation-enhancing-governance/) counts LDO "delegated on Aragon and Snapshot".
 An agent that switches only the Aragon delegate gets a successful transaction and a `getDelegate` that shows the new address, while the old delegate keeps voting with the wallet's LDO on Snapshot.
+Lido's own app treats them as two delegations: since [de37e68](https://github.com/lidofinance/governance-portal/commit/de37e68abc9adcad15da900aeacea0f8fa888a6f) its delegation page sends only `assignDelegate`, and shows a wallet's Registry delegation as a separate "On Snapshot" row with a revoke button that sends `clearDelegate`.
 
 ## Notes
 
