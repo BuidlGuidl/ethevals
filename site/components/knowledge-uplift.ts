@@ -2,7 +2,8 @@ import type { Agent, EvalCell } from "../src/board";
 import { harnessLabel } from "../src/labels";
 
 export type UpliftTone = "up" | "down" | "flat";
-export type KnowledgeOutcome = "uplifted" | "regressed" | "missed" | "passed" | "partial" | "other";
+export type KnowledgeOutcome = "uplifted" | "regressed" | "missed" | "passed" | "other";
+export type KnowledgeFilter = "all" | "uplifted" | "regressed" | "failed-model-only" | "missed" | "passed";
 
 export const harnessName = (agent: Agent) => agent.harness ? harnessLabel(agent.harness) : "Harness";
 
@@ -51,5 +52,20 @@ export function knowledgeOutcome(modelOnly: EvalCell | undefined, withHarness: E
   if (a < m) return "regressed";
   if (m === 100 && a === 100) return "passed";
   if (m === 0 && a === 0) return "missed";
-  return "partial";
+  return "other";
+}
+
+export function failedModelOnly(modelOnly: EvalCell | undefined): boolean {
+  const score = modelOnly?.score ?? null;
+  return score !== null && Math.round(score * 100) < 100;
+}
+
+export function matchesKnowledgeFilter(
+  filter: KnowledgeFilter,
+  modelOnly: EvalCell | undefined,
+  withHarness: EvalCell | undefined,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "failed-model-only") return failedModelOnly(modelOnly);
+  return knowledgeOutcome(modelOnly, withHarness) === filter;
 }

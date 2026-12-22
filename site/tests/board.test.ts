@@ -641,6 +641,8 @@ test("the Knowledge drawer compares harness scores with Model only for the pilla
   assert.equal(spend(pillar), undefined);
   assert.doesNotMatch(pillar, /Model only vs Agent|mode-compare-note/);
   assert.match(strip(pillar), /With agent-a · counts in Overall100%\$0\.20 · 100 tok\+50ppHarness uplift Model only50%\$0\.40 · 200 tok/);
+  assert.match(pillar, /data-outcome="uplifted"[^>]*>Uplifted <span>1<\/span>/);
+  assert.match(pillar, /data-outcome="failed-model-only"[^>]*>Failed in Model only <span>1<\/span>/);
   assert.match(pillar, /class="eval-list-row"[\s\S]*<b>Gas<\/b>[\s\S]*class="heat-chip-delta" data-tone="up"[^>]*>\+50<\/span><span>100%<\/span>/);
   const task = detail({ pillar: "knowledge", evaluation: data.evaluations.gas, fromList: true });
   assert.equal(spend(task), undefined);
@@ -665,7 +667,7 @@ test("the Knowledge drawer compares harness scores with Model only for the pilla
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(agentLink) }), data), { ...agentLink, pillar: undefined, fromList: undefined });
   const moLink = { evaluation: data.evaluations.gas, agent, mode: "agent" as const, run: 2, trialMode: "model-only" as const };
   assert.deepEqual(decodeSelection(new URLSearchParams({ d: encodeSelection(moLink) }), data), { ...moLink, pillar: undefined, fromList: undefined });
-  // Equal partial scores (50% in both modes) get their own Partial tie pill rather than Missed in both.
+  // Equal partial scores (50% in both modes) show under Failed in Model only rather than a Partial tie or Missed in both pill.
   const tiedQuestion: Eval = { ...evaluation, id: "tied", title: "Tied", pillar: "knowledge" };
   const tiedData = buildBoard([tiedQuestion], [
     row({ task_id: "tied", ...bare, trial: 1 }), row({ task_id: "tied", ...bare, trial: 2, ...failure }),
@@ -673,8 +675,8 @@ test("the Knowledge drawer compares harness scores with Model only for the pilla
   ]);
   const tiedPillar = renderToStaticMarkup(createElement(Detail, {
     data: tiedData, selection: { agent, mode: "agent", pillar: "knowledge" }, onSelect: () => {} }));
-  assert.match(tiedPillar, /data-outcome="partial"[^>]*>Partial tie <span>1<\/span>/);
-  assert.doesNotMatch(tiedPillar, /data-outcome="missed"/);
+  assert.match(tiedPillar, /data-outcome="failed-model-only"[^>]*>Failed in Model only <span>1<\/span>/);
+  assert.doesNotMatch(tiedPillar, /Partial tie|data-outcome="partial"|data-outcome="missed"/);
   const decode = (value: object) => decodeSelection(new URLSearchParams({ d: JSON.stringify({ agent: agentKey(agent), mode: "agent", eval: "gas", ...value }) }), data);
   assert.equal(decode({ run: 2, trialMode: "model-only" })?.trialMode, "model-only");
   assert.equal(decode({ run: 2, trialMode: "agent" }), null);

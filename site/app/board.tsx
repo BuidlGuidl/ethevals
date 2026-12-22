@@ -25,11 +25,11 @@ import { CopyPromptButton } from "../components/copy-prompt";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
 import {
-  chipDeltaBadge, formatDelta, harnessName, knowledgeOutcome, knowledgeSubline, knowledgeTooltipLines, upliftDelta, upliftTone,
+  chipDeltaBadge, failedModelOnly, formatDelta, harnessName, knowledgeOutcome, knowledgeSubline, knowledgeTooltipLines,
+  matchesKnowledgeFilter, upliftDelta, upliftTone, type KnowledgeFilter,
 } from "../components/knowledge-uplift";
 
 type Sort = "overall" | Pillar;
-type OutcomeFilter = "all" | "uplifted" | "regressed" | "missed" | "passed" | "partial";
 
 const knowledgeHeaderTooltip = [
   "All four pillars run each model with a harness.",
@@ -66,7 +66,7 @@ function UniformEvalRow({ evaluation, cell, row, onEval, deltaBadge, extraTitle 
 function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, modelOnlyKnowledge, outcomeFilter }: {
   table: Table; evaluations: BoardData["evaluations"]; agent: Agent; pillar?: Pillar;
   filter: StatusKind | null; onClear: () => void; onEval: (evaluation: Eval) => void;
-  modelOnlyKnowledge: PillarRow; outcomeFilter: OutcomeFilter;
+  modelOnlyKnowledge: PillarRow; outcomeFilter: KnowledgeFilter;
 }) {
   const key = agentKey(agent), scope = pillar ? table.pillars[pillar].cells[key] : table.summaries[key];
   const { groups, total } = filterDrawerTasks(table, key, pillar, filter);
@@ -74,7 +74,7 @@ function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, 
   const visibleGroups = groups.map(({ value, entries }) => ({
     value,
     entries: value === "knowledge" && pillar === "knowledge" && outcomeFilter !== "all"
-      ? entries.filter((entry) => knowledgeOutcome(moById.get(entry.id), entry.cells[key]) === outcomeFilter)
+      ? entries.filter((entry) => matchesKnowledgeFilter(outcomeFilter, moById.get(entry.id), entry.cells[key]))
       : entries,
   }));
   const shown = visibleGroups.reduce((sum, group) => sum + group.entries.length, 0);
@@ -126,22 +126,24 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agEvals, 
   agent: Agent; modelOnly: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
   withHarness: Pick<EvalCell, "score" | "total" | "cost" | "tokens"> | undefined;
   moRow: PillarRow; agEvals: PillarRow["evals"]; agentKeyStr: string;
-  activeFilter: OutcomeFilter; onFilter: (value: OutcomeFilter) => void;
+  activeFilter: KnowledgeFilter; onFilter: (value: KnowledgeFilter) => void;
 }) {
   const delta = upliftDelta(modelOnly?.score ?? null, withHarness?.score ?? null);
   const harness = harnessName(agent);
   const moById = new Map(moRow.evals.map((item) => [item.id, item.cells[agentKeyStr]]));
-  const counts = { uplifted: 0, regressed: 0, missed: 0, partial: 0, passed: 0 };
+  const counts = { uplifted: 0, regressed: 0, failedModelOnly: 0, missed: 0, passed: 0 };
   for (const entry of agEvals) {
-    const kind = knowledgeOutcome(moById.get(entry.id), entry.cells[agentKeyStr]);
-    if (kind in counts) counts[kind as keyof typeof counts]++;
+    const moCell = moById.get(entry.id);
+    if (failedModelOnly(moCell)) counts.failedModelOnly++;
+    const kind = knowledgeOutcome(moCell, entry.cells[agentKeyStr]);
+    if (kind === "uplifted" || kind === "regressed" || kind === "missed" || kind === "passed") counts[kind]++;
   }
-  const filters: { id: OutcomeFilter; label: string; count: number }[] = [
+  const filters: { id: KnowledgeFilter; label: string; count: number }[] = [
     { id: "all", label: "All", count: agEvals.length },
     ...(counts.uplifted ? [{ id: "uplifted" as const, label: "Uplifted", count: counts.uplifted }] : []),
     ...(counts.regressed ? [{ id: "regressed" as const, label: "Regressed", count: counts.regressed }] : []),
+    ...(counts.failedModelOnly ? [{ id: "failed-model-only" as const, label: "Failed in Model only", count: counts.failedModelOnly }] : []),
     ...(counts.missed ? [{ id: "missed" as const, label: "Missed in both", count: counts.missed }] : []),
-    ...(counts.partial ? [{ id: "partial" as const, label: "Partial tie", count: counts.partial }] : []),
     ...(counts.passed ? [{ id: "passed" as const, label: "Passed in both", count: counts.passed }] : []),
   ];
   return <div className="uplift-header-stack">
@@ -332,7 +334,7 @@ export function Detail({ selection, data, onSelect }: {
   const filter = filterState.scope === filterScope ? filterState.kind : null;
   const toggleFilter = (kind: StatusKind | null) => setFilterState({ scope: filterScope, kind });
 
-  const [outcomeState, setOutcomeState] = useState<{ scope: string; outcome: OutcomeFilter }>({ scope: filterScope, outcome: "all" });
+  const [outcomeState, setOutcomeState] = useState<{ scope: string; outcome: KnowledgeFilter }>({ scope: filterScope, outcome: "all" });
   if (outcomeState.scope !== filterScope) setOutcomeState({ scope: filterScope, outcome: "all" });
   const outcomeFilter = outcomeState.scope === filterScope ? outcomeState.outcome : "all";
   const clearFilters = () => {

@@ -98,7 +98,7 @@ Overall and the cost and token totals then cover Knowledge, Build and Act.
 
 The board keeps `agent` and `model-only` as internal task modes, while `/` shows `Agent` beside a coming-soon `Agent + Skills` tab and no `Model only` tab. Old links with `?mode=` or `?evals=`, such as `?mode=vanilla`, `?mode=model-only` or `?mode=internet`, open the same board.
 Open a Knowledge score to compare the model's harness score against its Model only baseline in the drawer.
-The Knowledge drawer header shows the harness score, the `Harness uplift` delta with an info icon, and the Model only baseline, followed by outcome filter pills (`All`, `Uplifted`, `Regressed`, `Missed in both`, `Passed in both`, plus `Partial tie` when both modes match at a partial score).
+The Knowledge drawer header shows the harness score, the `Harness uplift` delta with an info icon, and the Model only baseline, followed by outcome filter pills (`All`, `Uplifted`, `Regressed`, `Failed in Model only`, `Missed in both`, and `Passed in both`).
 Each Knowledge row uses the same native row and heat-chip layout as Build, Act and Security, placing a compact `+N` / `−N` corner delta inside the heat-chip only when the harness changed the task score.
 A question opens its instruction and two trials tables, `With <Harness>` first and `Model only` second, with each mode's score and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
 The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
