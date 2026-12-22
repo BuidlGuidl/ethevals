@@ -36,7 +36,7 @@ const knowledgeHeaderTooltip = [
   "The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
-const harnessUpliftTooltip = "Score change when the model runs in its harness as builders use it (with its default shell, tools, internet access, web search, and loop), compared to Model only.";
+const harnessUpliftTooltip = "Score change when the model runs in its harness (with shell, tools, internet access, web search, and loop), compared to Model only.";
 
 function UniformEvalRow({ evaluation, cell, row, onEval, deltaBadge, extraTitle }: {
   evaluation: Eval; cell: EvalCell; row: ReturnType<typeof peers>;
