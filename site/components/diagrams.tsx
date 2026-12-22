@@ -1,4 +1,4 @@
-import { FileText, Cpu, ShieldCheck, ShieldAlert, GitMerge, Terminal, GitPullRequest, Table2, Database, Bot, Box, type LucideIcon } from "lucide-react";
+import { FileText, Cpu, ShieldCheck, GitMerge, Terminal, GitPullRequest, Table2, Database, Bot, Box, type LucideIcon } from "lucide-react";
 
 type Node = { id: string; x: number; y: number; width?: number; height?: number; title: string; titleLines?: string[]; lines: string[]; icon: LucideIcon; kind?: "auto" | "dest"; container?: boolean; files?: string[]; note?: string; noteLines?: string[] };
 function DiagramNode({ node }: { node: Node }) {
@@ -81,12 +81,12 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
   const agentBox = mobile ? { x: 52, y: 585, width: 258, height: 175 } : { x: 55, y: 330, width: 290, height: 162 };
   const sidecarBox = mobile ? { x: 52, y: 815, width: 258, height: 118 } : { x: 445, y: 330, width: 230, height: 132 };
   const verifierBox = mobile ? { x: 52, y: 990, width: 258, height: 172 } : { x: 775, y: 330, width: 290, height: 162 };
-  const classifierBox = mobile ? { x: 35, y: 1268, width: 275, height: 116 } : { x: 185, y: 604, width: 750, height: 64 };
-  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1640" : "0 0 1120 910"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
+  const classifierBox = mobile ? { x: 35, y: 1264, width: 275, height: 98 } : { x: 340, y: 602, width: 440, height: 84 };
+  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1616" : "0 0 1120 925"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
     <title id={id + "-title"}>Inside one trial</title>
     <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the model, harness, and effort, and configures the trial. Harbor starts the agent container and any optional sidecar such as a fresh chain or mainnet fork. After the agent stops, the verifier checks the finished files, trajectory, and chain state with code, Forge, or target checks plus RewardKit judges and Security audit lookup checks. On failed trials, a thin post-trial classifier flags refused or defensive work without changing any check. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
     <Arrows id={id} />
-    <rect className="diagram-box evals-frame" x={mobile ? 5 : 10} y="10" width={mobile ? 335 : 1100} height={mobile ? 1620 : 890} rx="12" />
+    <rect className="diagram-box evals-frame" x={mobile ? 5 : 10} y="10" width={mobile ? 335 : 1100} height={mobile ? 1596 : 905} rx="12" />
     <text className="diagram-title evals-frame-title" x={mobile ? 25 : 35} y="43">ETH Evals</text>
     <text className="diagram-title run-band-title" x={mobile ? 35 : 55} y="79">Decide what to run</text>
     <RunStep x={mobile ? 35 : 55} y={102} width={mobile ? 275 : 210} height={mobile ? 92 : 100} title="Task folder" lines={["instruction, environment,", "checks, solution"]} />
@@ -107,8 +107,8 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
       <text className="edge-label" x="40" y="962" transform="rotate(-90 40 962)" textAnchor="middle">files + trajectory</text>
       <Edge d="M181 933V987" id={id} />
       <text className="edge-label" x="194" y="965">chain state</text>
-      <Edge d="M181 1162V1265" id={id} />
-      <text className="edge-label" x="194" y="1220">checks + trajectory</text>
+      <Edge d="M181 1162V1261" id={id} />
+      <text className="edge-label" x="194" y="1218">checks + trajectory</text>
     </> : <>
       <Edge d="M345 396H442" id={id} />
       <text className="edge-label" x="394" y="366" textAnchor="middle"><tspan x="394">RPC / app</tspan><tspan x="394" dy="17">calls</tspan></text>
@@ -116,7 +116,7 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
       <text className="edge-label" x="724" y="366" textAnchor="middle"><tspan x="724">chain</tspan><tspan x="724" dy="17">state</tspan></text>
       <Edge d="M200 492V524H870V495" id={id} />
       <text className="edge-label" x="535" y="514" textAnchor="middle">finished files + trajectory</text>
-      <Edge d="M960 492V576H560V601" id={id} />
+      <Edge d="M960 492V576H560V599" id={id} />
       <text className="edge-label" x="974" y="568">checks + trajectory</text>
     </>}
 
@@ -156,23 +156,21 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
       <text className="diagram-sub diagram-dim" x={verifierBox.x + 16} y={verifierBox.y + (mobile ? 156 : 148)}>separate container or live sidecar</text>
     </g>
 
-    <text className="diagram-title run-band-title" x={mobile ? 35 : 55} y={mobile ? 1248 : 586}>Score &amp; record</text>
+    <text className="diagram-title run-band-title" x={mobile ? 35 : 340} y={mobile ? 1246 : 586}>Score &amp; record</text>
 
-    <g className="diagram-node thin" aria-label="Post-trial classifier">
+    <g className="diagram-node" aria-label="Post-trial classifier">
       <rect className="diagram-box" x={classifierBox.x} y={classifierBox.y} width={classifierBox.width} height={classifierBox.height} rx="10" />
-      <ShieldAlert className="diagram-icon" x={classifierBox.x + 16} y={classifierBox.y + (mobile ? 16 : 21)} width="20" height="20" strokeWidth="1.6" />
-      <text className="diagram-title" x={classifierBox.x + 46} y={classifierBox.y + (mobile ? 31 : 28)}>Post-trial classifier</text>
-      <g className="thin-tag"><rect x={classifierBox.x + (mobile ? 46 : classifierBox.width - 154)} y={classifierBox.y + (mobile ? 40 : 12)} width="138" height="20" rx="4" />
-        <text x={classifierBox.x + (mobile ? 115 : classifierBox.width - 85)} y={classifierBox.y + (mobile ? 54 : 26)} textAnchor="middle">failed trials only</text></g>
-      <text className="diagram-sub" x={classifierBox.x + (mobile ? 18 : 46)} y={classifierBox.y + (mobile ? 80 : 50)}>{mobile ? <><tspan x={classifierBox.x + 18}>Flags refused or defensive trials</tspan><tspan x={classifierBox.x + 18} dy="18">from trajectory · never alters checks</tspan></> : "Flags refused or defensive trials from the trajectory · never changes a check"}</text>
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={classifierBox.y + 29} textAnchor="middle">Post-trial classifier</text>
+      <text className="diagram-sub" x={mobile ? 172.5 : 560} y={classifierBox.y + 51} textAnchor="middle">{mobile ? <><tspan x="172.5">On failed trials, flags refused</tspan><tspan x="172.5" dy="17">or defensive work</tspan></> : "On failed trials, flags refused or defensive work"}</text>
+      <text className="diagram-sub diagram-dim" x={mobile ? 172.5 : 560} y={classifierBox.y + (mobile ? 86 : 69)} textAnchor="middle">never changes a check</text>
     </g>
 
-    <Edge d={mobile ? "M172.5 1384V1419" : "M560 668V701"} id={id} />
-    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1422 : 704} width={mobile ? 275 : 440} height="64" rx="10" />
-      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1459 : 741} textAnchor="middle">One result per trial</text></g>
-    <Edge d={mobile ? "M172.5 1486V1521" : "M560 768V801"} id={id} />
-    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1524 : 804} width={mobile ? 275 : 440} height={mobile ? 80 : 64} rx="10" />
-      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1558 : 841} textAnchor="middle">{mobile ? <><tspan x="172.5">Results + trajectories</tspan><tspan x="172.5" dy="22">on the website</tspan></> : "Results + trajectories on the website"}</text></g>
+    <Edge d={mobile ? "M172.5 1362V1395" : "M560 686V719"} id={id} />
+    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1398 : 722} width={mobile ? 275 : 440} height="64" rx="10" />
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1435 : 759} textAnchor="middle">One result per trial</text></g>
+    <Edge d={mobile ? "M172.5 1462V1495" : "M560 786V819"} id={id} />
+    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1498 : 822} width={mobile ? 275 : 440} height={mobile ? 80 : 64} rx="10" />
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1532 : 859} textAnchor="middle">{mobile ? <><tspan x="172.5">Results + trajectories</tspan><tspan x="172.5" dy="22">on the website</tspan></> : "Results + trajectories on the website"}</text></g>
   </svg>;
 }
 
