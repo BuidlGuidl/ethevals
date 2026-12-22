@@ -8,8 +8,8 @@ keywords = ["ethereum", "lido", "governance", "delegation", "snapshot", "fork"]
 
 [metadata]
 pillar = "act"
-area = "Governance"
-modes = ["internet", "skills"]
+topic = "governance"
+modes = ["agent"]
 
 [metadata.checks]
 test_aragonVotesGoToNewDelegate = "gate"
