@@ -21,6 +21,15 @@ def _path_ok(path: Path, *, directory: bool = False) -> bool:
         return False
 
 
+def saved_details(path: Path):
+    """The saved reward details, or None when they are missing or unreadable, such as a file a crash cut short."""
+    try:
+        details = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return details if isinstance(details, dict) and all(isinstance(detail, dict) for detail in details.values()) else None
+
+
 def leaves(details):
     for detail in details.values():
         if detail.get("kind") == "group":
@@ -50,7 +59,8 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     item = json.loads(Path(os.environ["ETHEVALS_REGRADE_ITEM"]).read_text())
     source = Path(os.environ["ETHEVALS_REGRADE_SOURCE"])
     saved_path = source / "saved-verifier/reward-details.json"
-    saved = list(leaves(json.loads(saved_path.read_text()))) if saved_path.exists() else []
+    details = saved_details(saved_path)
+    saved = list(leaves(details)) if details else []
     layout = _discover_layout(tests_dir, workspace)
 
     class SavedReward(Reward):
@@ -69,6 +79,11 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
     pending = []
     old_inputs = item["source_row"].get("checks_inputs", {})
     new_inputs = item["checks_inputs"]
+    def has_error(detail):
+        guard = detail.get("guard")
+        return bool(isinstance(guard, dict) and guard.get("error")) or any(
+            isinstance(criterion, dict) and criterion.get("error") for criterion in detail.get("criteria") or [])
+
     for reward in _flatten_layout(layout):
         if reward.judge is None:
             pending.append(reward)
@@ -90,6 +105,14 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                         source / "saved-verifier" / Path(filename).relative_to("/logs/verifier"))
             if not previous.is_file() or previous.read_bytes() != Path(filename).read_bytes():
                 changed = True
+        names = {criterion.name for criterion in reward.criteria}
+        matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
+                    and {criterion.get("name") for criterion in detail.get("criteria") or []
+                         if isinstance(criterion, dict)} == names]
+        # Never reuse a saved judge detail that recorded an error or is missing on an errored trial (ADR 0053).
+        if not changed and (any(has_error(detail) for detail in matching)
+                            or (item["source_row"].get("status") == "error" and len(matching) != 1)):
+            changed = True
         if changed:
             if not item["judge_required"]:
                 raise ValueError("The judge's input changed without a judge reserve")
@@ -97,9 +120,6 @@ def replay(tests_dir, *, workspace="/app", output="/logs/verifier/reward.json", 
                 raise ValueError(f"The {reward.name} judge changed and needs a live page or chain, which saved output can't give it")
             pending.append(reward)
         else:
-            names = {criterion.name for criterion in reward.criteria}
-            matching = [detail for detail in saved if detail.get("kind") in {"llm", "agent", "jev"}
-                        and {criterion["name"] for criterion in detail["criteria"]} == names]
             if len(matching) != 1:
                 raise ValueError("The saved judge result is unavailable")
             cached[id(reward)] = SavedReward(reward, matching[0])
@@ -160,7 +180,8 @@ def batch():
             shutil.copytree(destination / "saved-verifier", "/logs/verifier")
         else:
             Path("/logs/verifier").mkdir(parents=True)
-        for filename in ("reward.json", "reward-details.json"):
+        # A judge error note from the saved run would outlive the fresh answers.
+        for filename in ("reward.json", "reward-details.json", "judge-error.txt"):
             (Path("/logs/verifier") / filename).unlink(missing_ok=True)
         (destination / "regrade-error.json").unlink(missing_ok=True)
         item_file = destination / "item.json"

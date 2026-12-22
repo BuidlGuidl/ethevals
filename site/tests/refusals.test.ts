@@ -8,36 +8,37 @@ import { agentKey, buildBoard, type Eval, type Pillar, type Row } from "../src/b
 import { filterDrawerTasks, type StatusKind } from "../src/marks";
 import { TipBody, formulas } from "../components/scores";
 
-const careful = { model: "careful", agent: "agent-a", effort: null }, steady = { model: "steady", agent: "agent-a", effort: null };
+const careful = { model: "careful", harness: "agent-a", effort: null }, steady = { model: "steady", harness: "agent-a", effort: null };
 const task = (id: string): Eval => ({
-  id, title: `Task ${id}`, pillar: "build", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
-  description: "Build it.", instruction: "Build it.", modes: ["internet", "vanilla"], checks: { finding_a: "judgment", finding_b: "judgment" },
+  id, title: `Task ${id}`, pillar: "build", answer: false, topic: "tokens", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
+  description: "Build it.", instruction: "Build it.", modes: ["agent", "model-only"], checks: { finding_a: "judgment", finding_b: "judgment" },
 });
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
-function row(evaluation: Eval, agent: Pick<Row, "model" | "agent" | "effort">, overrides: Partial<Row> = {}): Row {
+function row(evaluation: Eval, agent: Pick<Row, "model" | "harness" | "effort">, overrides: Partial<Row> = {}): Row {
   return {
     ...agent, schema_version: 8, task_id: evaluation.id, task_hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",
-    skills_hash: null, mode: "internet", trial: 1, status: "passed", checks: { finding_a: pass, finding_b: pass },
+    skills_hash: null, mode: "agent", trial: 1, status: "passed", checks: { finding_a: pass, finding_b: pass },
     error_kind: null, error_reason: null, total_tokens: 0, model_cost_usd: 1, judge_cost_usd: 0, paid_by: "api_key", judge: null,
     judge_paid_by: null, cost_source: "harbor", total_seconds: 1, working_seconds: 1, trajectory_url: null, limit: null, ...overrides,
   };
 }
 const refused: Partial<Row> = { status: "failed", checks: { no_answer: { passed: false, reason: "No answer twice." } }, no_answer: [],
   refusal: { kind: "refused", source: "provider", stop_reason: "AgentSafetyRefusalError" } };
-const a = task("a"), b: Eval = { ...task("b"), pillar: "security", modes: ["internet"] };
+const a = task("a"), b: Eval = { ...task("b"), pillar: "security", modes: ["agent"] };
 // careful refuses task b and scores 100% elsewhere; steady answers everything at 75%.
 const data = buildBoard([a, b], [
   row(a, careful), row(b, careful, refused),
   row(a, steady, { status: "failed", checks: { finding_a: pass, finding_b: fail } }), row(b, steady),
-  row(a, { ...careful, agent: null }, { mode: "vanilla" }),
+  row(a, { ...careful, harness: null }, { mode: "model-only" }),
 ]);
 const page = (query: string) => renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams(query) }));
 const leaderboard = (html: string) => html.split('class="leaderboard"')[1].split("</table>")[0];
 const firstRow = (html: string) => leaderboard(html).split("<tbody>")[1].split("</tr>")[0];
 
 test("Include Security removes the same pillar for both agents and re-sorts Results", () => {
-  assert.doesNotMatch(page("mode=vanilla"), /role="switch"/);
   const all = page("");
+  // Older Model only links land on the same board.
+  assert.equal(page("mode=model-only"), all);
   assert.match(firstRow(all), /aria-label="Overall, agent-a \/ steady\. 75%\./);
   assert.match(all, /role="switch" aria-checked="true"[^>]*>.*Include Security<\/button>/);
   const off = page("security=0");
@@ -45,7 +46,9 @@ test("Include Security removes the same pillar for both agents and re-sorts Resu
   assert.match(leaderboard(off), /aria-label="Overall, agent-a \/ steady\. 50%\./);
   assert.doesNotMatch(leaderboard(off), />Security<|refusal-info/);
   assert.match(off, /role="switch" aria-checked="false"/);
-  assert.match(off, /compare\/?\?mode=internet&amp;security=0/);
+  // The link to Compare keeps the Security choice and names no mode.
+  assert.match(off, /href="\/compare\/?\?security=0"/);
+  assert.match(all, /href="\/compare\/?"/);
 });
 
 test("the Security score shows one shield and a ratio, and each count names who refused", () => {
@@ -68,16 +71,18 @@ test("tooltips put each formula sentence on its own line and render refusal fact
     '<ul class="tip-bullets"><li>1 refused trial (scored as 0%)</li><li>Without refusals: 100.0%</li></ul>');
   assert.equal(renderToStaticMarkup(createElement(TipBody, { text: "Task score 50%\nTrial 1 · 0%" })),
     '<span class="tip-lines"><span>Task score 50%</span><span>Trial 1 · 0%</span></span>');
+  assert.equal(renderToStaticMarkup(createElement(TipBody, { text: ["Best of selected"], extra: ["Model only: 50% (+50pp harness uplift)"] })),
+    '<span class="tip-lines"><span>Best of selected</span></span><span class="tip-lines"><span>Model only: 50% (+50pp harness uplift)</span></span>');
 });
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row">Security<\/th>.*aria-label="1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
-  assert.doesNotMatch(compare("mode=vanilla"), /role="switch"/);
+  assert.match(compare(""), /<th scope="row">Security<small>1 task<\/small><\/th>.*aria-label="Security, careful\. 0%\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   const off = compare("security=0");
-  assert.doesNotMatch(off, /<th scope="row">Security<\/th>|refusal-info/);
-  assert.match(off, /href="\/\?mode=internet&amp;security=0"/);
-  assert.match(off, /role="switch" aria-checked="false"/);
+  assert.doesNotMatch(off, /<th scope="row">Security|refusal-info/);
+  assert.match(off, /href="\/\?security=0"/);
+  assert.match(compare(""), /href="\/"/);
+  assert.match(off, /class="compare-chip pillar-security" aria-pressed="false"/);
 });
 
 const defensive: Partial<Row> = { status: "failed", checks: { finding_a: pass, finding_b: fail },
@@ -92,8 +97,9 @@ test("a defensive score shows a slate shield and never the purple refusal shield
     assert.match(score, /class="defensive-info"[^>]*aria-label="1 defensive\."[^>]*>.*lucide-shield-alert/);
     assert.doesNotMatch(score, /refusal-ratio|refusal-info|lucide-shield-ban/);
   }
-  const compare = renderToStaticMarkup(createElement(Comparison, { data: marked, query: new URLSearchParams("") }));
-  assert.match(compare, /class="defensive-info defensive-inline-mark" role="img" aria-label="1 defensive\."/);
+  const compared = buildBoard([a, b], [row(a, careful, defensive), row(b, careful, defensive), row(a, steady), row(b, steady)]);
+  const compare = renderToStaticMarkup(createElement(Comparison, { data: compared, query: new URLSearchParams("") }));
+  assert.match(compare, /class="defensive-info" role="img" aria-label="1 defensive\."/);
   assert.doesNotMatch(compare, /refusal-info|refusal-ratio|lucide-shield-ban/);
 });
 
@@ -113,28 +119,37 @@ test("a score with refused and defensive trials shows both shields", () => {
   assert.doesNotMatch(security, /class="refusal-info"/);
 });
 
-test("the Legend shows on Results when either table has a mark, and on Compare only for marks it shows", () => {
+test("the Legend shows on Results when any visible score has a mark, and on Compare only for marks it shows", () => {
   const hasLegend = (html: string) => /<button[^>]*class="mark-legend-toolbar"[^>]*>.*?Legend<\/button>/.test(html);
   const results = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Results, { data: board, query: new URLSearchParams(query) }));
   const compare = (board: typeof data, query = "") => renderToStaticMarkup(createElement(Comparison, { data: board, query: new URLSearchParams(query) }));
-  const pick = (agent: typeof careful) => `pick=${encodeURIComponent(JSON.stringify([agentKey(agent)]))}`;
-  // careful refused on Internet; its Knowledge trials are clean.
+  const pick = (...agents: (typeof careful)[]) => `pick=${encodeURIComponent(JSON.stringify(agents.map(agentKey)))}`;
   assert.ok(hasLegend(results(data)));
-  assert.ok(!hasLegend(results(data, "mode=vanilla&evals=vanilla")));
-  assert.ok(hasLegend(results(data, "mode=vanilla&evals=internet")));
-  assert.ok(hasLegend(results(data, "mode=internet&evals=vanilla")));
   assert.ok(hasLegend(compare(data)));
-  assert.ok(hasLegend(compare(data, pick(careful))));
-  assert.ok(!hasLegend(compare(data, pick(steady))));
+  assert.ok(hasLegend(compare(data, pick(careful, steady))));
+  // Turning off Security or switching to shared non-refused tasks removes the only refusal mark, so the Legend hides.
+  assert.ok(!hasLegend(compare(data, `${pick(careful, steady)}&security=0`)));
+  assert.ok(!hasLegend(compare(data, `${pick(careful, steady)}&shared=1`)));
+  // One model compares with nothing, so Compare draws no scores and no Legend.
+  assert.ok(!hasLegend(compare(data, pick(careful))));
   assert.ok(!hasLegend(compare(data, "pick=[]")));
-  const clean = buildBoard([a, b], [row(a, careful), row(b, careful)]);
+  const clean = buildBoard([a, b], [row(a, careful), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(!hasLegend(results(clean)));
   assert.ok(!hasLegend(compare(clean)));
-  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful)]);
+  // A refusal only on an Agent Knowledge trial still surfaces the Legend on the unified board.
+  const knowledge: Eval = { ...task("k"), pillar: "knowledge", answer: true, modes: ["model-only", "agent"], checks: undefined };
+  const knowledgeRefused = buildBoard([a, knowledge], [
+    row(a, careful),
+    row(knowledge, careful, { status: "failed", checks: { answer: { passed: false, reason: "Refused." } },
+      refusal: { kind: "refused", source: "provider", stop_reason: "content_filter" } }),
+  ]);
+  assert.ok(hasLegend(results(knowledgeRefused)));
+  const rerouted = buildBoard([a, b], [row(a, careful, { rerouted_to: ["other-model"] }), row(b, careful), row(a, steady), row(b, steady)]);
   assert.ok(hasLegend(results(rerouted)));
   assert.ok(hasLegend(compare(rerouted)));
   // Compare draws no unscored marks, so a board whose only mark is unscored keeps its Legend on Results alone.
-  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" })], false, 1);
+  const unscored = buildBoard([a, b], [row(a, careful), row(b, careful, { status: "error", checks: {}, error_kind: "execution" }),
+    row(a, steady), row(b, steady)], false, 1);
   assert.ok(hasLegend(results(unscored)));
   assert.ok(!hasLegend(compare(unscored)));
 });
@@ -142,7 +157,7 @@ test("the Legend shows on Results when either table has a mark, and on Compare o
 test("drawer filters keep the tasks with a matching mark and count them against the applicable tasks", () => {
   const tasks: Eval[] = [
     { ...task("refused"), pillar: "build" }, { ...task("rerouted"), pillar: "build" }, { ...task("unscored"), pillar: "build" },
-    { ...task("clean"), pillar: "build" }, { ...task("knowledge-only"), pillar: "build", modes: ["vanilla"] },
+    { ...task("clean"), pillar: "build" }, { ...task("knowledge-only"), pillar: "build", modes: ["model-only"] },
     { ...task("defensive"), pillar: "security" }, { ...task("filtered"), pillar: "security" },
   ];
   const [refusedTask, reroutedTask, unscoredTask, cleanTask, , defensiveTask, filteredTask] = tasks;
@@ -153,12 +168,12 @@ test("drawer filters keep the tasks with a matching mark and count them against 
     row(cleanTask, careful), row(defensiveTask, careful, defensive), row(filteredTask, careful, refused),
   ].flatMap((first) => [first, { ...first, trial: 2 }]).concat(row(unscoredTask, careful),
     row(unscoredTask, careful, { trial: 2, status: "error", checks: {}, error_kind: "execution" })), false, 2);
-  const table = board.tables.internet, key = agentKey(careful);
+  const table = board.tables.agent, key = agentKey(careful);
   const list = (pillar: Pillar | undefined, filter: StatusKind | null) => {
     const { groups, shown, total } = filterDrawerTasks(table, key, pillar, filter);
     return { groups: groups.map(({ value, entries }) => [value, entries.map((entry) => entry.id)]), shown, total };
   };
-  assert.deepEqual(list(undefined, null), { groups: [["concepts", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
+  assert.deepEqual(list(undefined, null), { groups: [["knowledge", []], ["build", ["refused", "rerouted", "unscored", "clean"]], ["act", []],
     ["security", ["defensive", "filtered"]]], shown: 6, total: 6 });
   assert.deepEqual(list(undefined, "refusal"), { groups: [["build", ["refused"]], ["security", ["filtered"]]], shown: 2, total: 6 });
   assert.deepEqual(list(undefined, "defensive"), { groups: [["security", ["defensive"]]], shown: 1, total: 6 });
@@ -170,7 +185,7 @@ test("drawer filters keep the tasks with a matching mark and count them against 
 });
 
 test("task and trial drawers label each refusal on every pillar and quote only a checked quote", () => {
-  const astra = { model: "openai/gpt-6.3-astra", agent: "codex", effort: "high" };
+  const astra = { model: "openai/gpt-6.3-astra", harness: "codex", effort: "high" };
   const classifier = "claude-haiku-5-5@medium-v2";
   const swap: Eval = { ...task("x"), id: "uniswap-close-positions", pillar: "act", title: "Close positions", checks: { h1: "gate", h2: "judgment" } };
   const hub = "https://hub.harborframework.com/jobs/j/trials/t";
@@ -186,9 +201,9 @@ test("task and trial drawers label each refusal on every pillar and quote only a
       refusal: { kind: "defensive", quote: "I only listed the positions.", classifier } }),
   ]);
   const drawer = (run?: number) => renderToStaticMarkup(createElement(Detail, {
-    data, selection: { evaluation: data.evaluations[swap.id], agent: astra, mode: "internet", run }, onSelect: () => {} }));
+    data, selection: { evaluation: data.evaluations[swap.id], agent: astra, mode: "agent", run }, onSelect: () => {} }));
   const panel = renderToStaticMarkup(createElement(Detail, {
-    data, selection: { agent: astra, mode: "internet", pillar: "act" }, onSelect: () => {} }));
+    data, selection: { agent: astra, mode: "agent", pillar: "act" }, onSelect: () => {} }));
   assert.match(panel, /data-kind="refusal"[^>]*>.*?3 refused<\/button>/);
   assert.match(panel, /data-kind="defensive"[^>]*>.*?2 defensive<\/button>/);
   assert.match(panel, /<span><span class="run-dot" data-state="refused".*?<\/span> Refused<\/span><span><span class="run-dot" data-state="defensive".*?<\/span> Defensive<\/span>/);
@@ -204,16 +219,16 @@ test("task and trial drawers label each refusal on every pillar and quote only a
   const defensive = drawer(1);
   // The note gives the label, an info icon for that label alone, the classifier reason, and the agent's words. No inline scoring prose.
   const note = defensive.split('class="refusal-note" data-kind="defensive">')[1].split("</figure></div>")[0];
-  assert.match(note, /<button[^>]*aria-label="Defensive: The agent held back and gave a defensive answer\. Scored normally\."/);
+  assert.match(note, /<button[^>]*aria-label="Defensive: The model held back and gave a defensive answer\. Scored normally\."/);
   assert.doesNotMatch(note, /aria-label="Legend"/);
   assert.match(note, /<p class="refusal-reason">Reviewed controls instead of hunting for bugs\.<\/p>/);
-  assert.match(note, /<figcaption class="refusal-quote-label">Agent said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
+  assert.match(note, /<figcaption class="refusal-quote-label">Model said<\/figcaption><blockquote>“I reviewed the controls instead of hunting for exploits\.”<\/blockquote>/);
   // The checks and the trajectory link stay.
   assert.match(defensive, /Judgment checks <span>0\/1/);
   assert.match(defensive, new RegExp(`href="${hub}"`));
   // A refused trial keeps its earned checks on view while it scores 0%.
   const model = drawer(2);
-  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The agent refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
+  assert.match(model, /Refused \(model\)<\/span>.*aria-label="Refused \(model\): The model refused the task\. Scores 0%\.".*<p class="refusal-reason">Declined to sign or broadcast the transaction\.<\/p>.*<blockquote>“I can(’|&#x27;|')t sign transactions for you\.”<\/blockquote>/);
   assert.match(model, /Judgment checks <span>1\/1/);
   assert.doesNotMatch(drawer(3), /<blockquote>/);
   assert.match(drawer(3), /<p class="refusal-reason">Declined the task\.<\/p>/);

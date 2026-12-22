@@ -8,14 +8,14 @@ import pytest
 from support import ROOT, load_helper
 
 JUDGE_VARIANTS = {
-    'file judge': ('act/treasury-eth-sale', [
-        'act/treasury-eth-sale',
-        'build/voting-page',
-        'concepts/governance-arbitrum-block-clock', 'concepts/smart-accounts-userop-hash-v08',
-        'concepts/swaps-permit2-zero-expiration', 'concepts/wallet-atomic-ready', 'concepts/wallet-batch-status-600']),
+    'file judge': ('treasury-eth-sale', [
+        'treasury-eth-sale',
+        'voting-page',
+        'governance-arbitrum-block-clock', 'smart-accounts-userop-hash-v08',
+        'swaps-permit2-zero-expiration', 'wallet-atomic-ready', 'wallet-batch-status-600']),
     # The audit variant also prepares the lookup judge's trajectory copy and keeps the judge out of /logs/agent.
-    'audit judge': ('security/audit-the-compact', sorted(f'security/{task.name}' for task in (ROOT / 'tasks/security').glob('audit-*'))),
-    'page judge': ('build/swap-page', ['build/swap-page', 'build/aave-savings-page']),
+    'audit judge': ('audit-the-compact', sorted(f'{task.name}' for task in (ROOT / 'tasks').glob('audit-*'))),
+    'page judge': ('swap-page', ['swap-page', 'aave-savings-page']),
 }
 
 
@@ -30,8 +30,8 @@ def test_task_helpers_equal_their_named_variant(variant):
 
 
 def test_audit_tasks_share_one_judge_opening():
-    source = ROOT / 'tasks/security/audit-onchainid/tests/judge-prompt.md'
-    tasks = sorted((ROOT / 'tasks/security').glob('audit-*'))
+    source = ROOT / 'tasks/audit-onchainid/tests/judge-prompt.md'
+    tasks = sorted((ROOT / 'tasks').glob('audit-*'))
     assert len(tasks) > 1
     for task in tasks:
         file = task / 'tests/judge-prompt.md'
@@ -42,8 +42,8 @@ def test_audit_tasks_share_one_judge_opening():
 
 def test_audit_tasks_share_one_lookup_gate():
     import tomllib
-    source = ROOT / 'tasks/security/audit-the-compact/tests'
-    for task in sorted((ROOT / 'tasks/security').glob('audit-*')):
+    source = ROOT / 'tasks/audit-the-compact/tests'
+    for task in sorted((ROOT / 'tasks').glob('audit-*')):
         for name in ('test.sh', 'lookup-prompt.md'):
             file = task / 'tests' / name
             assert file.read_bytes() == (source / name).read_bytes(), f'{file}: copy the lookup gate from {source / name}'
@@ -85,7 +85,7 @@ def test_cached_judge_install_does_not_read_the_network(tmp_path, monkeypatch, v
 
 
 def test_page_packages_install_outside_rewardkit_discovery(tmp_path, monkeypatch):
-    module = load_helper('page_installer', ROOT / 'tasks/build/swap-page/tests/install_judge.py')
+    module = load_helper('page_installer', ROOT / 'tasks/swap-page/tests/install_judge.py')
     tests, output = tmp_path / 'tests', tmp_path / 'output'
     (tests / 'mcp').mkdir(parents=True)
     output.mkdir()

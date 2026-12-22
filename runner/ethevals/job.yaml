@@ -14,13 +14,16 @@ judge:
   paid_by: plan
   cost_limit_usd: 2.0
   key_env: CLAUDE_CODE_OAUTH_TOKEN
-modes: [vanilla, internet, skills]
+modes: [model-only, agent, skills]
 models:
   opus-5.5:
     name: anthropic/claude-opus-5-5
     effort: high
   fable-5.2:
     name: anthropic/claude-fable-5-2
+    effort: high
+  opus-5.6:
+    name: anthropic/claude-opus-5-6
     effort: high
   gpt-6.1-sol:
     name: openai/gpt-6.1-sol
@@ -61,75 +64,87 @@ models:
   ergo-1.0:
     name: openrouter/amazon/ergo-1.0
     effort: high
+  muse-glimmer-1.5:
+    name: openrouter/meta/muse-glimmer-1.5
+    effort: high
 agents:
-  vanilla-opus-5.5:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-opus-5.5:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: opus-5.5
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
-  vanilla-fable-5.2:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-fable-5.2:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: fable-5.2
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
-  vanilla-gpt-6.1-sol:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-opus-5.6:
+    import_path: ethevals.model_only:ModelOnlyAgent
+    version: 0.1.0
+    model: opus-5.6
+    modes: [model-only]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    env:
+      ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
+  model-only-gpt-6.1-sol:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.1-sol
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6-astra:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.2-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.2-astra:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.3-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.3-astra:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.3-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.2-sol:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.2-sol:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-sol
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-kimi-k3.1-pro:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-kimi-k3.1-pro:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: kimi-k3.1-pro
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -139,11 +154,11 @@ agents:
           provider: &kimi-low-cost {order: [fireworks/spot]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-glm-5.3:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-glm-5.3:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: glm-5.3
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -153,38 +168,38 @@ agents:
           provider: &glm-low-cost {order: [cloudflare, fireworks/spot/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-deepseek-v4.1-flash-1017:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-deepseek-v4.1-flash-1017:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1017
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-deepseek-v4.1-flash-1214:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-deepseek-v4.1-flash-1214:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1214
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-4-argon:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-4-argon:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-argon
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-4-neon:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-4-neon:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-neon
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -194,11 +209,11 @@ agents:
           provider: &neon-flex-first {order: [google-ai-studio/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-helium:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-helium:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-helium
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -208,11 +223,11 @@ agents:
           provider: &helium-flex-first {order: [google-ai-studio/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-ergo-1.0:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-ergo-1.0:
+    import_path: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: ergo-1.0
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -222,31 +237,56 @@ agents:
           provider: &ergo-low-cost {order: [amazon-bedrock/global]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+  model-only-muse-glimmer-1.5:
+    import_path: ethevals.model_only:ModelOnlyAgent
+    version: 0.1.0
+    model: muse-glimmer-1.5
+    modes: [model-only]
+    paid_by: api_key
+    cost_limit_usd: 2.0
+    kwargs:
+      completion:
+        extra_body:
+          # DeepInfra is the only OpenRouter endpoint that takes tool calls, so OpenCode always lands there.
+          # Model only asks for it first too, so both modes run the same weights; other providers stay as fallbacks.
+          provider: &glimmer-deepinfra {order: [deepinfra/fp4]}
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
   claude-code-opus-5.5:
-    name: claude-code
+    harness: claude-code
     version: 2.1.284
     model: opus-5.5
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
   claude-code-fable-5.2:
-    name: claude-code
+    harness: claude-code
     version: 2.1.290
     model: fable-5.2
-    modes: [internet, skills]
+    modes: [agent, skills]
+    paid_by: plan
+    cost_limit_usd: 20.0
+    env:
+      CLAUDE_FORCE_OAUTH: "YES"
+    required_env: [CLAUDE_CODE_OAUTH_TOKEN]
+  claude-code-opus-5.6:
+    harness: claude-code
+    version: 2.1.354
+    model: opus-5.6
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
       CLAUDE_FORCE_OAUTH: "YES"
     required_env: [CLAUDE_CODE_OAUTH_TOKEN]
   codex-gpt-6.1-sol:
-    name: codex
+    harness: codex
     version: 0.163.0
     model: gpt-6.1-sol
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -257,10 +297,10 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6-astra:
-    name: codex
+    harness: codex
     version: 0.163.0
     model: gpt-6-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -271,10 +311,10 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.2-astra:
-    name: codex
+    harness: codex
     version: 0.169.1
     model: gpt-6.2-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -285,10 +325,10 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.3-astra:
-    name: codex
+    harness: codex
     version: 0.177.1
     model: gpt-6.3-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -299,10 +339,10 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   codex-gpt-6.2-sol:
-    name: codex
+    harness: codex
     version: 0.169.1
     model: gpt-6.2-sol
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -313,11 +353,11 @@ agents:
       - path: '${CODEX_AUTH_JSON_PATH:-~/.codex/auth.json}'
         policy: plan_tokens
   opencode-kimi-k3.1-pro:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: kimi-k3.1-pro
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -337,11 +377,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-glm-5.3:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: glm-5.3
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -361,11 +401,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-deepseek-v4.1-flash-1017:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1017
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -377,11 +417,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-deepseek-v4.1-flash-1214:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1214
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -393,11 +433,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-4-argon:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-argon
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -409,11 +449,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-4-neon:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-neon
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -433,11 +473,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-gemini-helium:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-helium
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -472,11 +512,11 @@ agents:
       # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
       OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
   opencode-ergo-1.0:
-    name: opencode
+    harness: opencode
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: ergo-1.0
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -487,6 +527,32 @@ agents:
               amazon/ergo-1.0:
                 options:
                   provider: *ergo-low-cost
+    env:
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      EXA_API_KEY: '${EXA_API_KEY:-}'
+      # OpenCode 1.18.33 offers its websearch tool to OpenRouter models only with this set (ADR 0052).
+      OPENCODE_ENABLE_EXA: "true"
+      # OpenCode 1.x caps each model call at 32k tokens (ADR 0015).
+      # Harbor 0.28.0 still redacts TOKEN values in strings and logs; the plus sign keeps 131072 itself out of that.
+      OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: '+131072'
+  opencode-muse-glimmer-1.5:
+    harness: opencode
+    import_path: ethevals.opencode:OpenCode
+    version: 1.18.33
+    model: muse-glimmer-1.5
+    modes: [agent, skills]
+    paid_by: api_key
+    cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              meta/muse-glimmer-1.5:
+                # models.dev lists openrouter/meta/muse-glimmer-1.5 with tool_call false, which hides OpenCode's tools from it.
+                tool_call: true
+                options:
+                  provider: *glimmer-deepinfra
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'

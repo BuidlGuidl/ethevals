@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0054
 ---
+
+[ADR 0054](0054-v2-evaluation-modes.md) renames the `internet` and `vanilla` modes to `agent` and `model-only`, updates the `vanilla-*` job keys to `model-only-*`, and renames the routing guard test to `test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model`.
 
 # Enable OpenCode's Exa web search and route open models to low-cost providers
 

@@ -6,7 +6,7 @@
   <a href="docs/add-a-task.md">Add a task</a>
 </h4>
 
-ETH Evals is an open task framework built on [Harbor](https://harborframework.com). It evaluates AI agents and models across four pillars. Concepts tests knowledge, Build tests coding, Act tests onchain work, and Security tests how well agents review code for vulnerabilities.
+ETH Evals is a practical benchmark on how models understand and operate on Ethereum, built on [Harbor](https://harborframework.com). Tasks sit in four pillars. Knowledge asks Ethereum questions, Build tests coding, Act tests onchain work, and Security tests how well models review code for vulnerabilities. All four pillars run each model in its harness, such as Claude Code, Codex, or OpenCode. Knowledge also runs the model alone, with no harness, no tools, and no internet, as the baseline for harness uplift.
 
 - **A task is a Harbor folder**: an instruction, an environment, a verifier, and a solution.
 - **New models on launch day**: adding one is a config change.
@@ -19,7 +19,7 @@ flowchart LR
 	task["Add or edit a task<br/>a Harbor task folder"] --> pr["PR: free checks<br/>oracle and nop runs"]
 	model["Add a model<br/>one entry in job.yaml"] --> pr
 	pr --> merge["Merge to main<br/>a maintainer reviews"]
-	merge --> ci["CI runs only what's new<br/>every agent and model"]
+	merge --> ci["CI runs only what's new<br/>every model and harness"]
 	ci --> results["Results PR<br/>results + trajectories"]
 	results -- merge --> site["Website<br/>the board updates"]
 	merge --> hf["Hugging Face dataset<br/>Harbor task folders"]
@@ -66,6 +66,7 @@ pnpm run dev
 
 **What's next**
 
+- Run ETH Evals locally with Harbor or the runner in the [run-evals-locally guide](docs/run-evals-locally.md).
 - Find a task worth adding with the [find-a-task guide](docs/find-a-task.md).
 - Write your own task with the [add-a-task guide](docs/add-a-task.md).
 - Add a model or an agent in [`job.yaml`](runner/ethevals/job.yaml).
