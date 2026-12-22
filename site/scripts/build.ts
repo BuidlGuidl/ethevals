@@ -1,9 +1,26 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { siteRoot } from "../src/paths";
-import { currentRows, loadCatalog, parseRows } from "../src/load";
+import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
+import { splitBoard, taskDetailPath } from "../src/payload";
 import { runGuideFile } from "../src/repo";
+
+// X (Twitter) skips link previews for pages over 2 MB. Keep the board pages well under that.
+const htmlBudget = 1_800_000;
+
+// Each task's instruction and drawer-only trial details, fetched when the drawer opens the task.
+function writeTaskDetails() {
+  const folder = path.join(siteRoot, "public/data");
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(path.join(folder, "tasks"), { recursive: true });
+  const { details } = splitBoard(loadBoard());
+  for (const [id, detail] of Object.entries(details)) {
+    const file = path.join(siteRoot, "public", decodeURIComponent(taskDetailPath(id)));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(detail));
+  }
+}
 
 function run(command: string, args: string[], cwd: string) {
   const result = spawnSync(command, args, { cwd, stdio: "inherit" });
@@ -33,12 +50,21 @@ function build() {
       copyFileSync(path.resolve(path.dirname(rowsFile), row.trajectory_file), path.join(destination, path.basename(row.trajectory_url)));
     }
   }
+  writeTaskDetails();
   const command = process.argv[2] ?? "build";
   run("pnpm", ["exec", "next", command, ...process.argv.slice(3)], siteRoot);
   if (command === "build") {
     const exportedGuide = path.join(siteRoot, "out", runGuideFile);
     if (!existsSync(exportedGuide) || !readFileSync(exportedGuide).equals(readFileSync(runGuideSource))) {
       throw new Error(`${exportedGuide}: exported guide is missing or differs from ${runGuideSource}.`);
+    }
+    for (const file of ["robots.txt", "data/tasks"]) {
+      if (!existsSync(path.join(siteRoot, "out", file))) throw new Error(`out/${file}: missing from the export.`);
+    }
+    for (const page of ["index.html", "compare/index.html"]) {
+      const bytes = statSync(path.join(siteRoot, "out", page)).size;
+      console.log(`out/${page}: ${bytes.toLocaleString("en")} bytes (budget ${htmlBudget.toLocaleString("en")}).`);
+      if (bytes >= htmlBudget) throw new Error(`out/${page}: ${bytes} bytes is over the ${htmlBudget} byte budget for link previews.`);
     }
   }
 }

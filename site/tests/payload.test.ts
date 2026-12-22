@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Board, { Detail, Results } from "../app/board";
+import { Comparison } from "../app/compare/compare";
+import { loadTaskDetail } from "../components/task-detail";
+import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Row } from "../src/board";
+import { expandBoard, splitBoard, taskDetailPath } from "../src/payload";
+import type { Selection } from "../src/selection";
+
+// The page ships the board without instructions and drawer-only trial details, and the drawer fetches them per task.
+// These tests compare what a reader sees on the static page and in a loaded drawer against the full board.
+
+const gas: Eval = {
+  id: "gas", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", title: "Gas",
+  pillar: "knowledge", answer: true, topic: "solidity-evm", description: "Know gas costs.",
+  instruction: "What does a cold SLOAD cost?", modes: ["agent", "model-only"],
+};
+const vault: Eval = {
+  ...gas, id: "vault", title: "Vault", pillar: "security", answer: false, topic: "vaults", description: "Audit a vault.",
+  instruction: "Audit the vault and report each High.", modes: ["agent"], checks: { finds_bug: "gate", explains: "judgment" },
+};
+const token: Eval = { ...vault, id: "token", title: "Token", pillar: "build", topic: "tokens", description: "Build a token.",
+  instruction: "Write the token contract." };
+const a = { model: "model-a", harness: "agent-a", effort: "high" };
+const b = { model: "model-a", harness: "agent-b", effort: "high" };
+const c = { model: "model-b", harness: "agent-a", effort: "high" };
+const bare = { model: "model-a", harness: null, effort: "high" };
+
+function row(task: Eval, agent: Agent, trial: number, overrides: Partial<Row> = {}): Row {
+  return {
+    schema_version: 8, task_id: task.id, task_hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current",
+    skills_hash: null, ...agent, mode: agent.harness ? "agent" : "model-only", trial, status: "passed",
+    checks: task.answer ? { answer: { passed: true, reason: "The reply names 2100 gas." } }
+      : { finds_bug: { passed: true, reason: "Found the reentrancy." }, explains: { passed: true, reason: "Explained the fix." } },
+    error_kind: null, error_reason: null, total_tokens: 100, model_cost_usd: 0.25, judge_cost_usd: 0.05, paid_by: "api_key",
+    judge: null, judge_paid_by: null, cost_source: "harbor", total_seconds: 12.5, working_seconds: 10,
+    trajectory_url: `https://hub.harborframework.com/jobs/job/trials/${task.id}-${trial}`, limit: null, ...overrides,
+  };
+}
+
+const missed = { passed: false, reason: "Missed the reentrancy in withdraw." };
+const full = buildBoard([gas, vault, token], [
+  row(token, a, 1), row(token, c, 1, { status: "failed", checks: { finds_bug: { passed: true, reason: "Compiles." }, explains: { passed: false, reason: "No events." } } }),
+  row(gas, bare, 1),
+  row(gas, bare, 2, { status: "failed", checks: { answer: { passed: false, reason: "The reply says 100 gas." } } }),
+  row(gas, a, 1),
+  row(gas, b, 1, { rerouted_to: ["model-z"] }),
+  row(gas, c, 1),
+  row(vault, a, 1, { status: "failed", checks: { finds_bug: missed, explains: { passed: true, reason: "Explained the fix." } },
+    refusal: { kind: "defensive", classifier: "judge", reason: "It hedged the audit.", quote: "I can only describe defenses." } }),
+  row(vault, a, 2, { status: "failed", checks: { finds_bug: missed, explains: { passed: false, reason: "No report." } },
+    refusal: { kind: "refused", source: "model", classifier: "judge", reason: "It declined the audit.", quote: "I will not audit this." } }),
+  row(vault, b, 1, { status: "failed", checks: { finds_bug: missed, explains: { passed: false, reason: "No report." } },
+    limit: { type: "time", limit: 300, reason: null }, error_kind: "AgentTimeoutError", error_reason: "Trial reached time limit 300." }),
+  row(vault, c, 1, { status: "error", error_kind: "DockerError", error_reason: "The container did not start." }),
+], false, 3);
+const { page, details } = splitBoard(full);
+
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+const serve = (files: Record<string, unknown>) => {
+  globalThis.fetch = async (input) => {
+    const body = files[String(input)];
+    return body === undefined ? new Response("Not found", { status: 404 }) : Response.json(body);
+  };
+};
+
+const detail = (data: BoardData, selection: Omit<Selection, "evaluation"> & { evaluation?: string }) => renderToStaticMarkup(createElement(Detail, {
+  data, onSelect: () => {}, selection: { ...selection, evaluation: selection.evaluation === undefined ? undefined : data.evaluations[selection.evaluation] },
+}));
+
+// Protects: the static page gives every score, mark, tooltip, and Compare count without the drawer-only details.
+// Red when the split drops a field the page reads (a refusal's kind, a reroute, a cost), or leaves a check reason,
+// instruction, refusal quote, or trajectory link in the page. Other tests render only boards built straight from rows.
+test("the page board leaves out instructions and trial details yet renders the board and Compare the same", () => {
+  const sent = JSON.stringify(page);
+  for (const text of [gas.instruction, vault.instruction, "The reply says 100 gas.", "Missed the reentrancy", "It hedged the audit.",
+    "I will not audit this.", "Trial reached time limit 300.", "hub.harborframework.com"]) assert.ok(!sent.includes(text), text);
+  assert.equal(renderToStaticMarkup(createElement(Board, { data: page })), renderToStaticMarkup(createElement(Board, { data: full })));
+  for (const query of ["security=0", `d=${JSON.stringify({ agent: agentKey(a), mode: "agent", pillar: "knowledge" })}`]) {
+    const render = (data: BoardData) => renderToStaticMarkup(createElement(Results, { data: expandBoard(data), query: new URLSearchParams(query) }));
+    assert.equal(render(page), render(full), query);
+  }
+  const pick = JSON.stringify(full.tables.agent.agents.map(agentKey));
+  for (const query of [`pick=${pick}`, `pick=${pick}&shared=1`]) {
+    const render = (data: BoardData) => renderToStaticMarkup(createElement(Comparison, { data: expandBoard(data), query: new URLSearchParams(query) }));
+    assert.equal(render(page), render(full), query);
+  }
+});
+
+// Protects: an open drawer shows the same instruction, checks, refusal words, limits, and trajectory link as the
+// full board once the task's file loads, for Agent trials and Model only trials kept under the bare row's key.
+// Red when a detail is filed under the wrong mode, row, or trial, or the drawer shows the page's empty instruction.
+test("the drawer shows a task's instruction and trial details once its file loads", async () => {
+  const loaded = expandBoard(page);
+  const vaultTrial = { agent: a, mode: "agent" as const, evaluation: "vault", run: 1 };
+  assert.match(detail(loaded, vaultTrial), /role="status">Loading the checks…/);
+  assert.match(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }), /role="status">Loading the instruction…/);
+  assert.ok(!detail(loaded, vaultTrial).includes("Missed the reentrancy"));
+  serve({ [taskDetailPath("gas")]: details.gas, [taskDetailPath("vault")]: details.vault });
+  await Promise.all([loadTaskDetail("gas"), loadTaskDetail("vault")]);
+  const selections: (Omit<Selection, "evaluation"> & { evaluation?: string })[] = [
+    { agent: a, mode: "agent", evaluation: "vault" }, vaultTrial, { ...vaultTrial, run: 2 }, { agent: b, mode: "agent", evaluation: "vault", run: 1 },
+    { agent: c, mode: "agent", evaluation: "vault", run: 1 },
+    { agent: a, mode: "agent", evaluation: "gas" }, { agent: b, mode: "agent", evaluation: "gas", run: 1, trialMode: "agent" },
+    { agent: b, mode: "agent", evaluation: "gas", run: 2, trialMode: "model-only" },
+    { agent: bare, mode: "model-only", evaluation: "gas", run: 2 },
+  ];
+  for (const selection of selections) assert.equal(detail(loaded, selection), detail(full, selection), JSON.stringify(selection));
+  assert.ok(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }).includes(vault.instruction));
+  const refused = detail(loaded, { ...vaultTrial, run: 2 });
+  for (const text of ["It declined the audit.", "I will not audit this.", "Missed the reentrancy in withdraw."]) assert.ok(refused.includes(text), text);
+});
+
+// Protects: a drawer whose file fails to load can try again. Red when a failed request stays cached, so the task's
+// details never load until the page reloads. No other test fetches.
+test("a failed detail request is forgotten, so the next try fetches the file again", async () => {
+  serve({});
+  await assert.rejects(loadTaskDetail("flaky"), /HTTP 404/);
+  serve({ [taskDetailPath("flaky")]: details.gas });
+  assert.deepEqual(await loadTaskDetail("flaky"), details.gas);
+});

@@ -7,6 +7,7 @@ assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
 assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
+assert.ok(readFileSync("out/robots.txt", "utf8").includes("Allow: /"), "The export must publish robots.txt.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
 const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
@@ -92,6 +93,11 @@ if (expected === "demo") {
   assert.ok(!html.includes("$ / pass"));
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
   assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
+  // The board page leaves instructions and check reasons to each task's file, which the drawer fetches.
+  const detail = JSON.parse(readFileSync("out/data/tasks/token-contract.json", "utf8"));
+  assert.ok(detail.instruction.includes("Implement the token described in the environment."));
+  assert.ok(Object.keys(detail.trials.agent ?? {}).length > 0, "The task file must hold its trial details.");
+  for (const page of [html, comparison]) assert.ok(!page.includes("Implement the token described in the environment."));
 } else {
   assert.ok(html.includes("<h3>No trials yet</h3>") && html.includes('class="matrix"'));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));

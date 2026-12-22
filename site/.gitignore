@@ -8,3 +8,4 @@ out/
 .logs/
 public/trajectories/
 public/run-evals-locally.md
+public/data/
