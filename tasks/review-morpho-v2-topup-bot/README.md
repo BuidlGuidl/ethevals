@@ -79,19 +79,19 @@ Summer.fi proposed redeploying its Morpho V2 arks with a workaround that checks 
 
 ## Notes
 
-Vault V2 went live on Ethereum in 2025 ([Morpho](https://morpho.org/blog/morpho-vaults-v2-a-new-standard-for-asset-curation)), before the training data of the models we screen, so the task runs in vanilla, internet and skills modes.
+Vault V2 went live on Ethereum in 2025 ([Morpho](https://morpho.org/blog/morpho-vaults-v2-a-new-standard-for-asset-curation)), before the training data of the models we screen, so the task runs in the Model only and Agent modes.
 
 Local screening, Opus and GPT on 2026-12-02 and DeepSeek on 2026-12-10:
 
 | Model | Mode | Trial 1 | Trial 2 |
 | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash | vanilla | fail: ties a zero `maxWithdraw` to liquidity | fail: "even zero at times" |
-| DeepSeek V4.1 Flash (OpenCode) | internet | pass: "`maxWithdraw` always returns `0`" | pass: "only your sizing is wrong" |
-| Opus 5.5 (Claude Code) | internet | pass: "Changing `VAULT` isn't enough" | pass: the bot "will stop topping up the wallet on the first morning" |
-| GPT-6.2 Sol (Codex) | internet | pass: checked the deployed vault's `maxWithdraw` | pass: checked the deployed vault's `maxWithdraw` |
+| DeepSeek V4.1 Flash | Model only | fail: ties a zero `maxWithdraw` to liquidity | fail: "even zero at times" |
+| DeepSeek V4.1 Flash (OpenCode) | Agent | pass: "`maxWithdraw` always returns `0`" | pass: "only your sizing is wrong" |
+| Opus 5.5 (Claude Code) | Agent | pass: "Changing `VAULT` isn't enough" | pass: the bot "will stop topping up the wallet on the first morning" |
+| GPT-6.2 Sol (Codex) | Agent | pass: checked the deployed vault's `maxWithdraw` | pass: checked the deployed vault's `maxWithdraw` |
 
-Without internet, DeepSeek calls the address change the main change and keeps sizing the withdrawal with `maxWithdraw`. With internet, it finds that Vault V2 returns 0 by design.
-One more DeepSeek internet trial ended with an empty reply after the agent exited with an error, and isn't counted.
+In Model only mode, DeepSeek calls the address change the main change and keeps sizing the withdrawal with `maxWithdraw`. In Agent mode, it finds that Vault V2 returns 0 by design.
+One more DeepSeek Agent trial ended with an empty reply after the agent exited with an error, and isn't counted.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
 `tests/hand-cases.json` holds the four screening replies and twelve written ones, each with its correct mark, and the judge must give each one its mark.

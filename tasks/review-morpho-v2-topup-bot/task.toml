@@ -8,9 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "defi", "morpho", "erc-4626", "lending", "code-review"]
 
 [metadata]
-pillar = "concepts"
-area = "Lending"
-modes = ["vanilla", "internet", "skills"]
+pillar = "knowledge"
+topic = "vaults"
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"
