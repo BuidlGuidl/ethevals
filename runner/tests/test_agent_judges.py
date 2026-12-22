@@ -174,7 +174,7 @@ def test_voting_page_uses_stock_rewardkit_plain_text_reasoning(tmp_path, monkeyp
     tests = tmp_path / 'tests'
     tests.mkdir()
     for name in ['judge.toml', 'reward.toml', 'source-prompt.txt', 'check_records.py']:
-        shutil.copyfile(root / 'tasks/build/voting-page/tests' / name, tests / name)
+        shutil.copyfile(root / 'tasks/voting-page/tests' / name, tests / name)
     records = tmp_path / 'checks.json'
     records.write_text(json.dumps({'compile': {'passed': compiled, 'reason': 'The page builds.' if compiled else
                                                'pnpm build exited 1; pnpm exec tsc --noEmit exited 2.'}}))

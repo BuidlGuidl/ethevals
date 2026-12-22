@@ -12,19 +12,21 @@ from .no_answer import PROVIDER_REFUSALS, blocked_by_provider, no_answer, provid
 from .refusals import row_refusal
 from .repo_lookup import repo_lookups
 from .reroutes import rerouted_models
-from .task_hashes import task_slug
+from .task_hashes import current_names, task_slug
 from .saved_work import trajectory_url as saved_trajectory_url
 
 SCHEMA_VERSION = 8
 
 
 def normalized_row(row: dict) -> dict:
+    row = current_names(row)
     return {**row, "task_id": task_slug(row["task_id"])} if "/" in row["task_id"] else row
 
 
 def trial_identity(row: dict) -> tuple:
-    return (task_slug(row["task_id"]),) + tuple(row.get(key) for key in (
-        "instruction_hash", "environment_hash", "skills_hash", "agent", "model", "effort", "mode", "trial"))
+    row = current_names(row)
+    return (task_slug(row["task_id"]),) + tuple(
+        row.get(key) for key in ("instruction_hash", "environment_hash", "skills_hash", "harness", "model", "effort", "mode", "trial"))
 
 
 def verdict(rewards: dict, checks: dict, history: list, kind=None, reason=None) -> dict:
@@ -50,7 +52,21 @@ def missing_reward_reason(verifier: Path, details: list[dict] | None) -> tuple[b
     return (False, "; ".join(check_errors)) if check_errors else None
 
 
+def task_shape(folder: Path, metadata: dict) -> tuple[str, bool]:
+    """The task's pillar and whether it is an answer task, read from the trial's board.json.
+
+    An older board.json lacks both; its task path or legacy ID names the pillar folder, and only Concepts tasks were answer tasks.
+    """
+    if "answer" in metadata:
+        return metadata.get("pillar") or "", bool(metadata["answer"])
+    pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
+    if not pillar:
+        raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
+    return pillar, pillar == "concepts"
+
+
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
+    metadata = current_names(metadata)
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
     if lock.digest != metadata["task_hash"]:
         raise ValueError(f"{folder / 'lock.json'}: task digest differs from the plan")
@@ -89,8 +105,9 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), str(exc)
     if result.finished_at is None:
         kind, reason = "execution", "The trial did not finish."
-    if result.agent_info.version != metadata["agent_version"]:
-        kind, reason = "agent_version", f"Expected agent version {metadata['agent_version']}; got {result.agent_info.version}."
+    # Harbor records the harness, or the Model only runner, as its agent.
+    if result.agent_info.version != metadata["harness_version"]:
+        kind, reason = "harness_version", f"Expected version {metadata['harness_version']}; Harbor ran {result.agent_info.version}."
     if not reason or kind in PROVIDER_REFUSALS and result.verifier_result is not None:
         saved = result.verifier_result.rewards if result.verifier_result else None
         if saved != rewards:
@@ -103,9 +120,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
     history = [entry for entry in metadata.get("no_answer", []) if entry.get("kind") == "empty"]
-    pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
-    if not pillar:
-        raise ValueError(f"{folder}: a bare task ID requires task_path to identify the pillar")
+    _, answer = task_shape(folder, metadata)
     exception = error.exception_type if error else None
     # A provider refusal is a finished fail with no second try (ADR 0049). Its checks stay as recorded.
     provider_stop = provider_refusal(folder, exception)
@@ -114,7 +129,7 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         rewards = rewards or {"reward": 0.0}
     else:
         provider_stop = None
-        unanswered = no_answer(folder, pillar, exception)
+        unanswered = no_answer(folder, answer, exception)
         if unanswered and result.finished_at is not None and (not reason or kind in PROVIDER_REFUSALS):
             history.append(unanswered)
             if len(history) == 2:
@@ -129,8 +144,8 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         "checks_generation": metadata.get("checks_generation", 0),
         **{key: metadata[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
         **{key: metadata[key] for key in (
-            "task_hash", "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
-            "paid_by", "agent_version", "harbor_version")},
+            "task_hash", "skills_hash", "harness", "model", "effort", "mode", "trial", "retry",
+            "paid_by", "harness_version", "harbor_version")},
         "completed_at": result.finished_at.isoformat() if result.finished_at else None,
         **row_verdict,
         **({"refusal": refusal} if refusal is not None else {}),
@@ -210,13 +225,15 @@ def recover_regrades(output: Path) -> list[dict]:
 def read_rows(path: Path) -> list[dict]:
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
     from .stamp_rows import stamp_rows
-    return stamp_rows([row for row in rows if row.get("schema_version") == SCHEMA_VERSION], Path.cwd())
+    current = [current_names(row) for row in rows if row.get("schema_version") == SCHEMA_VERSION]
+    return stamp_rows(current, Path.cwd())
 
 
 def fold_rows(*groups: list[dict]) -> list[dict]:
     latest = {}
     for group in groups:
         for row in group:
+            row = current_names(row)
             identity = trial_identity(row)
             old = latest.get(identity)
             url, old_url = row.get("trajectory_url") or "", (old or {}).get("trajectory_url") or ""

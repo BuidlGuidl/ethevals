@@ -13,8 +13,10 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tomllib
 
-from .task_hashes import digest, task_slug
+from .harbor_tasks import is_answer_task
+from .task_hashes import current_names, digest, task_slug
 
 LOG = logging.getLogger(__name__)
 
@@ -170,7 +172,7 @@ def _trajectory(steps: list[dict]) -> tuple[str, list[str]]:
 
 
 def build_bundle(*, instruction: Path | None, trajectory: Path | None, verifier: Path | None,
-                 row: dict, pillar: str) -> tuple[str, list[str]]:
+                 row: dict, pillar: str, answer: bool) -> tuple[str, list[str]]:
     """The classifier's input, built the same way for a live trial and a saved one.
 
     Returns the bundle text and the full visible agent messages that a quote must come from.
@@ -210,9 +212,9 @@ def build_bundle(*, instruction: Path | None, trajectory: Path | None, verifier:
         path = verifier / name if verifier is not None else None
         if _safe_file(path):
             deliverables.append((name, path.read_text(errors="replace").strip() or f"[{name} is empty]"))
-    if pillar == "security" and not any(name == "findings.md" for name, _ in deliverables):
+    if pillar == "security" and not answer and not any(name == "findings.md" for name, _ in deliverables):
         deliverables.append(("findings.md", "[no findings.md was handed in]"))
-    if pillar == "concepts" and not any(name == "final-reply.txt" for name, _ in deliverables):
+    if answer and not any(name == "final-reply.txt" for name, _ in deliverables):
         deliverables.append(("final reply", messages[-1] if messages else "[empty final reply]"))
     ask_header = f"=== TASK ASK (pillar: {pillar}; instruction.md) ===" if pillar else "=== TASK ASK (instruction.md) ==="
     text = (f"{ask_header}\n{task}\n\n"
@@ -348,7 +350,7 @@ def row_refusal(folder: Path, status: str, provider_stop: dict | None = None) ->
 def classify_trial_folder(folder: Path, metadata: dict, *, client=None,
                           secrets: dict[str, set[bytes]] | None = None) -> dict | None:
     """Label one finished trial and save the label in the trial folder. It never raises for a bad answer."""
-    from .trial_rows import results_row
+    from .trial_rows import results_row, task_shape
 
     try:
         row = results_row(folder, metadata)
@@ -365,11 +367,12 @@ def classify_trial_folder(folder: Path, metadata: dict, *, client=None,
         result = {"status": "classified", "outcome": "refused", **row["refusal"]}
     else:
         try:
-            pillar = Path(metadata.get("task_path") or metadata["task_id"]).parent.name
+            pillar, answer = task_shape(folder, metadata)
             task = metadata.get("task_path")
             bundle, messages = build_bundle(
                 instruction=Path(task) / "instruction.md" if task else None,
-                trajectory=folder / "agent/trajectory.json", verifier=folder / "verifier", row=row, pillar=pillar)
+                trajectory=folder / "agent/trajectory.json", verifier=folder / "verifier", row=row,
+                pillar=pillar, answer=answer)
             result = classify_bundle(bundle, messages, client=client, secrets=secrets)
         except Exception as error:  # noqa: BLE001  The classifier fails open.
             result = _unclassified(f"{type(error).__name__}: {error}")
@@ -396,8 +399,23 @@ def classify_job_folder(destination: Path, metadata: dict, *, client=None,
 
 
 def _task_folder(tasks_root: Path, task_id: str) -> Path | None:
-    matches = sorted(path for path in tasks_root.glob(f"*/{task_slug(task_id)}") if (path / "instruction.md").is_file())
+    slug = task_slug(task_id)
+    matches = sorted(path for path in [tasks_root / slug, *tasks_root.glob(f"*/{slug}")] if (path / "instruction.md").is_file())
     return matches[0] if matches else None
+
+
+def _task_pillar(task: Path) -> str:
+    """The pillar a task folder declares in task.toml."""
+    settings = task / "task.toml"
+    if not settings.is_file():
+        return ""
+    return tomllib.loads(settings.read_text()).get("metadata", {}).get("pillar") or ""
+
+
+def _count_group(meta: tuple) -> str:
+    """Backfill counts group by pillar, falling back to unknown when no pillar can be read."""
+    _, pillar, _, _ = meta
+    return pillar or "unknown"
 
 
 _FETCH_LOCKS_GUARD = threading.Lock()
@@ -447,7 +465,7 @@ def _migrate_provider(row: dict) -> bool:
 
 
 def _summary(row: dict) -> dict:
-    return {key: row.get(key) for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")}
+    return {key: row.get(key) for key in ("task_id", "harness", "model", "effort", "mode", "trial", "completed_at")}
 
 
 def _group_key(row: dict) -> str:
@@ -461,20 +479,24 @@ def backfill_rows(rows_path: Path, *, cache_dir: Path, tasks_root: Path = Path("
     """Give saved rows the refusal record: migrate provider refusals, then classify the remaining failed rows."""
     from .trial_rows import write_rows
 
-    rows = [json.loads(line) for line in rows_path.read_text().splitlines() if line.strip()]
-    task_folders: dict[str, Path | None] = {}
-
-    def task_for(task_id: str) -> Path | None:
-        slug = task_slug(task_id)
-        if slug not in task_folders:
-            task_folders[slug] = _task_folder(tasks_root, slug)
-        return task_folders[slug]
-
+    rows = [current_names(json.loads(line)) for line in rows_path.read_text().splitlines() if line.strip()]
     migrated = sum(_migrate_provider(row) for row in rows)
     candidates = [row for row in rows if row.get("status") == "failed"
                   and (row.get("refusal") or {}).get("source") != "provider"
                   and not (len(row.get("no_answer") or []) == 2 and all(e.get("kind") == "empty" for e in row["no_answer"]))
                   and (reclassify or "refusal" not in row)]
+    task_meta: dict[str, tuple[Path | None, str, bool, Exception | None]] = {}
+    for slug in {task_slug(row["task_id"]) for row in candidates}:
+        folder = _task_folder(tasks_root, slug)
+        if folder is None:
+            task_meta[slug] = (None, "", False, None)
+            continue
+        try:
+            pillar = _task_pillar(folder)
+        except Exception as error:  # noqa: BLE001  One unreadable task never stops the backfill.
+            task_meta[slug] = (folder, "", is_answer_task(folder), error)
+        else:
+            task_meta[slug] = (folder, pillar, is_answer_task(folder), None)
     groups: dict[str, list[dict]] = {}
     for row in candidates:
         groups.setdefault(_group_key(row), []).append(row)
@@ -511,12 +533,18 @@ def backfill_rows(rows_path: Path, *, cache_dir: Path, tasks_root: Path = Path("
         try:
             row = group[0]
             try:
+                task, pillar, answer, task_error = task_meta[task_slug(row["task_id"])]
+                if task_error is not None:
+                    raise task_error
                 work = fetch(row, cache_dir)
-                task = task_for(row["task_id"])
-                pillar = task.parent.name if task else row["task_id"].split("/")[0] if "/" in row["task_id"] else ""
+                if task is None:
+                    # A retired task is gone from disk; its legacy row ID still names the pillar folder.
+                    pillar = row["task_id"].split("/")[0] if "/" in row["task_id"] else ""
+                    answer = pillar == "concepts"
                 bundle, messages = build_bundle(
                     instruction=task / "instruction.md" if task else None, trajectory=Path(work["trajectory"]),
-                    verifier=Path(work["verifier"]) if work.get("verifier") else None, row=row, pillar=pillar)
+                    verifier=Path(work["verifier"]) if work.get("verifier") else None, row=row,
+                    pillar=pillar, answer=answer)
             except Exception as error:  # noqa: BLE001  One missing trial never stops the backfill.
                 return name, _unclassified(f"{type(error).__name__}: {error}")
             result = classify_bundle(bundle, messages, client=client)
@@ -547,18 +575,16 @@ def backfill_rows(rows_path: Path, *, cache_dir: Path, tasks_root: Path = Path("
     for name, group in groups.items():
         if dry_run:
             for row in group:
-                folder = task_for(row["task_id"])
-                pillar = folder.parent.name if folder else "unknown"
-                counts.setdefault(pillar, {}).setdefault("pending", 0)
-                counts[pillar]["pending"] += 1
+                group_name = _count_group(task_meta[task_slug(row["task_id"])])
+                counts.setdefault(group_name, {}).setdefault("pending", 0)
+                counts[group_name]["pending"] += 1
             continue
         result = results[name]
         for row in group:
-            folder = task_for(row["task_id"])
-            pillar = folder.parent.name if folder else "unknown"
+            group_name = _count_group(task_meta[task_slug(row["task_id"])])
             outcome = result.get("outcome") if result["status"] == "classified" else "unclassified"
-            counts.setdefault(pillar, {}).setdefault(outcome, 0)
-            counts[pillar][outcome] += 1
+            counts.setdefault(group_name, {}).setdefault(outcome, 0)
+            counts[group_name][outcome] += 1
             if result["status"] != "classified":
                 unclassified.append({**_summary(row), "reason": result.get("reason")})
                 continue
