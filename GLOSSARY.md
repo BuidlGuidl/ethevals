@@ -163,7 +163,7 @@ A trial score, or an average of them. A task score averages one board row's tria
 _Avoid_: partial score, pass rate
 
 **Harness uplift**:
-The percentage-point change on Knowledge when a model runs in its harness as builders use it (with its default shell, tools, internet access, web search, and loop), compared with its Model only score. A positive value shows how much the harness lifts the score, and a negative value shows a regression.
+The percentage-point change on Knowledge when a model runs in its harness (with shell, tools, internet access, web search, and loop), compared with its Model only score. A positive value shows how much the harness lifts the score, and a negative value shows a regression.
 
 **Cost**:
 The API price of a trial's agent model calls, recorded the same way whether a subscription or an API key paid.
