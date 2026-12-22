@@ -606,7 +606,8 @@ test("older mode links land on the one board, whose Knowledge column shows the A
   for (const query of ["mode=agent&evals=agent", "mode=skills&evals=skills", "mode=unknown&evals=unknown", "mode=internet&evals=internet",
     "mode=model-only&evals=model-only", "mode=vanilla&evals=vanilla"]) assert.equal(render(query), html);
   const hero = html.slice(html.indexOf('<header class="hero">'), html.indexOf("</header>"));
-  assert.ok(hero.includes('href="/run-evals-locally.md">this guide</a>'));
+  assert.ok(hero.includes('href="https://github.com/BuidlGuidl/ethevals/blob/main/docs/run-evals-locally.md"'));
+  assert.ok(hero.includes('>this guide</a>'));
   assert.match(hero, /<button type="button" class="copy-url-button">.*Copy prompt<\/button>/);
   assert.match(hero, /role="status" aria-live="polite"/);
   assert.equal(localRunPrompt("https://ethevals.com"), "Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.");

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Logo } from "./logo";
-import { repo, runGuidePath } from "../src/repo";
+import { repo, runGuideUrl } from "../src/repo";
 
 type Flight = { x: number; y: number; width: number; height: number; dx: number; dy: number; scale: number };
 
@@ -53,6 +53,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>Measuring how well models understand and operate on Ethereum</span><span aria-hidden="true">·</span>
       <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals" target="_blank" rel="noreferrer">
         <Image src="/logos/huggingface.svg" width={20} height={19} alt="" />Hugging Face dataset ↗</a><span aria-hidden="true">·</span>
-      <a href={runGuidePath}>Run ETH Evals locally</a></span></footer>
+      <a href={runGuideUrl} target="_blank" rel="noreferrer">Run ETH Evals locally ↗</a></span></footer>
   </>;
 }
