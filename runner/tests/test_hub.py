@@ -29,7 +29,7 @@ def saved_job(tmp_path):
     fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
     shutil.copytree(fixture, folder / "trial")
     # Keep the paid identity from the plan and the recorded agent's version.
-    item["agent_version"] = json.loads((fixture / "board.json").read_text())["agent_version"]
+    item["harness_version"] = json.loads((fixture / "board.json").read_text())["agent_version"]
     (folder / "board.json").write_text(json.dumps(item))
     (folder / "result.json").write_text(json.dumps({"id": JOB_ID}))
     (folder / "config.json").write_text("{}")
@@ -124,7 +124,7 @@ def test_local_run_uploads_only_with_flag_and_hides_key_from_agent(tmp_path, mon
     config_path, task = job_config(tmp_path, "api_key"), task_folder(tmp_path)
     config = load_job(config_path)
     config.hub = load_job().hub
-    config.agents["local"].name = "oracle"
+    config.agents["local"].harness = "oracle"
     config_path.write_text(config.model_dump_json())
     monkeypatch.setenv("HARBOR_API_KEY", "offline-hub-key")
     execution_keys = []
@@ -209,7 +209,7 @@ def test_ci_upload_command_keeps_hub_links_through_final_publication(tmp_path, m
     assert (report["rows"][0]["status"], report["rows"][0]["trajectory_url"]) == ("passed", HUB_URL)
     assert len(report["assets"]) == 2
     published = [json.loads(line) for line in (artifact.parent / "combined/rows.jsonl").read_text().splitlines()]
-    assert [row["trajectory_url"] for row in published if row["task_id"] == "concepts/question"] == [HUB_URL]
+    assert [row["trajectory_url"] for row in published if row["task_id"] == "question"] == [HUB_URL]
 
 
 def test_upload_step_withholds_a_newly_available_hub_secret_from_artifact(tmp_path, monkeypatch):

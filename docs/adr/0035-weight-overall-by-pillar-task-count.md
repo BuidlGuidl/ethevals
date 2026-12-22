@@ -1,8 +1,12 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0055 and ADR-0057
 ---
 
+[ADR 0055](0055-v2-task-taxonomy-and-flat-layout.md) applies this formula to four pillars: Knowledge, Build, Act, and Security. Issue #234 kept the cap of 25 tasks per pillar. [ADR 0057](0057-agent-first-knowledge-and-harness-uplift.md) counts Knowledge with its Agent score, like the other three pillars. The examples below use the earlier three pillars, where Concepts held the questions that Knowledge holds now.
+
 # Weight Overall by each pillar's task count, up to 25
+
+[ADR 0046](superseded/0046-four-pillars-concepts-build-act-security.md) applied this formula to four pillars, with Concepts in place of Knowledge.
 
 Overall was the plain average of the three pillar scores (ADR 0034 kept it).
 The pillars are uneven for now: Concepts has 25 tasks, Build 25, and Act 3, against targets of 50, 25 and 25.

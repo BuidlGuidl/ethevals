@@ -15,127 +15,179 @@ from harbor.publisher.packager import Packager
 from pydantic import ValidationError
 
 from .files import write_whole
-from .job_config import JobSettings, check_credentials, check_judge_key, load_job
-from .harbor_tasks import TRIAL_DOCKER, lint_task, task_host_variables, task_judges
+from .job_config import AgentSettings, JobSettings, ModelSettings, check_credentials, check_judge_key, load_job
+from .harbor_tasks import TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
-from .task_hashes import task_hashes
+from .task_hashes import current_names, task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
-from .trial_rows import fold_rows, recover_rows, trial_identity, write_rows
+from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
 from .regrade import prepare_regrades, regrade_options, run_regrades
+from .refusals import classify_job_folder
+
+# Errors the verifier or judge raised after the agent finished; its saved work can take a regrade (ADR 0053).
+VERIFIER_ERRORS = frozenset({
+    "judge", "verification", "RewardFileNotFoundError", "RewardFileEmptyError",
+    "VerifierOutputParseError", "VerifierTimeoutError"})
 
 
 def task_entry(path: Path, config: JobSettings | None = None) -> dict:
-    lint_task(path, config)
-    task = Task(path)
+    return _task_entry(path, lint_task(path, config), config or load_job())
+
+
+def _task_entry(path: Path, task: Task, config: JobSettings) -> dict:
     metadata = task.config.metadata
-    pillar = metadata.get("pillar")
-    if pillar not in {"concepts", "build", "act"}:
-        raise ValueError(f"{path}: metadata.pillar must name a board pillar")
-    modes = metadata.get("modes")
-    if not isinstance(modes, list) or not modes or any(not isinstance(mode, str) or mode not in {"vanilla", "internet", "skills"} for mode in modes):
-        raise ValueError(f"{path}: metadata.modes must list supported modes")
     digest, _ = Packager.compute_content_hash(path)
-    config = config or load_job()
     judge = config.judge.identity() if task_judges(path) else None
-    return {"id": f"{pillar}/{path.name}", "hash": "sha256:" + digest, "pillar": pillar,
+    # lint_task has checked the metadata; a knowledge task has no stack.
+    return {"id": path.name, "hash": "sha256:" + digest, "pillar": metadata.get("pillar"),
             **task_hashes(path, judge),
-            "area": metadata.get("area"), "layer": metadata.get("layer"),
-            **({"checks": metadata["checks"]} if "checks" in metadata else {}),
+            "topic": metadata["topic"], "stack": metadata.get("stack"),
+            "answer": is_answer_task(path), **({"checks": metadata["checks"]} if "checks" in metadata else {}),
             "name": task.name, "description": task.config.task.description,
-            "instruction": (path / "instruction.md").read_text(), "modes": modes}
+            "instruction": (path / "instruction.md").read_text(), "modes": metadata["modes"]}
 
 
 def write_catalog(paths: list[Path], output: Path) -> None:
     job = load_job()
-    entries = [task_entry(path, job) for path in paths]
-    for path, entry in zip(paths, entries):
+    entries = []
+    for path, task in lint_tasks(paths, job).items():
+        entry = _task_entry(path, task, job)
         del entry["checks_inputs"]
-        # The board shows a carried old row until the trial has a row on the current instruction.
-        carried = carried_instructions(regrade_options(path), entry["instruction_hash"])
-        if carried:
-            entry["carried_instruction_hashes"] = carried
-    if len({entry["id"] for entry in entries}) != len(entries):
-        raise ValueError("Task IDs must be unique")
-    names = set()
-    for entry in entries:
-        if entry["name"] in names:
-            raise ValueError(f"Duplicate task name: {entry['name']}")
-        names.add(entry["name"])
+        # The board shows a carried old row until the trial has a row on the current instruction and environment.
+        options = regrade_options(path)
+        for key in ("instruction", "environment"):
+            if carried := carried_hashes(options, key, entry[f"{key}_hash"]):
+                entry[f"carried_{key}_hashes"] = carried
+        entries.append(entry)
     output.mkdir(parents=True, exist_ok=True)
     models = [model.name for model in job.models.values()]
     catalog = {"tasks": entries, "skills_hash": pack_skills().hash, "models": models, "n_attempts": job.n_attempts}
     (output / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 
-REDO_KEYS = ("task_id", "agent", "model", "effort", "mode", "trial")
+REDO_KEYS = ("task_id", "harness", "model", "effort", "mode", "trial")
+
+
+def harbor_agent(agent: AgentSettings, model: ModelSettings) -> AgentConfig:
+    """Harbor's config for an agent entry, with its merged model kwargs, agent kwargs, version, and env.
+    Harbor calls the harness an agent; this is where the runner translates (ADR 0056).
+    Harbor prefers a known name over import_path, so pass only one."""
+    return AgentConfig(name=None if agent.import_path else agent.harness, import_path=agent.import_path,
+                       model_name=model.name, kwargs={**model.kwargs, **agent.kwargs, "version": agent.version}, env=agent.env)
 
 
 def read_redo(path: Path) -> list[dict]:
     """Read the redo list: saved trials to run once more, each named by its row's completed_at."""
     entries = json.loads(path.read_text()) if path.is_file() else []
+    if isinstance(entries, list):
+        entries = [current_names(entry) if isinstance(entry, dict) else entry for entry in entries]
     keys = {*REDO_KEYS, "completed_at", "reason"}
     if not isinstance(entries, list) or any(
             not isinstance(entry, dict) or set(entry) != keys
             or any(not isinstance(entry[key], str) or not entry[key].strip() for key in ("task_id", "model", "mode", "completed_at", "reason"))
             or type(entry["trial"]) is not int for entry in entries):
         raise ValueError(f"{path}: each entry needs {', '.join(sorted(keys))}, with a finished trial's completed_at")
+    entries = [normalized_row(entry) for entry in entries]
     if len({tuple(entry[key] for key in REDO_KEYS) for entry in entries}) != len(entries):
         raise ValueError(f"{path}: a trial is listed twice")
     return entries
 
 
-def carried_instructions(options: dict, instruction_hash: str) -> list[str]:
-    """The old instruction hashes that the task's claim carries to its current instruction."""
-    return sorted(old for old, new in options["regrade_instructions"].items() if new == instruction_hash)
+def carried_hashes(options: dict, key: str, current: str) -> list[str]:
+    """The old instruction, environment, or checks hashes that the task's carry.json carries to the current one."""
+    return sorted(old for old, new in options["carry"][key].items() if new == current)
 
 
 def carried_rows(rows: list[dict], task: dict) -> list[dict]:
-    """Move saved rows onto the current instruction when the task's claim carries their old instruction to it."""
-    sources = set(carried_instructions(task["regrade"], task["instruction_hash"]))
-    return fold_rows([{**row, "instruction_hash": task["instruction_hash"]} for row in rows
-                      if row.get("task_id") == task["id"] and row.get("instruction_hash") in sources
-                      and row.get("environment_hash") == task["environment_hash"]])
+    """Move saved rows onto the current instruction and environment when carry.json carries their old ones.
+
+    For each trial, a row with fewer carried hashes wins, so a row on the current instruction beats one carried to it.
+    """
+    instructions = {task["instruction_hash"], *carried_hashes(task["regrade"], "instruction", task["instruction_hash"])}
+    environments = {task["environment_hash"], *carried_hashes(task["regrade"], "environment", task["environment_hash"])}
+    groups = {}
+    for row in rows:
+        if (row.get("task_id") != task["id"] or row.get("instruction_hash") not in instructions
+                or row.get("environment_hash") not in environments):
+            continue
+        rank = sum(row[f"{key}_hash"] != task[f"{key}_hash"] for key in ("instruction", "environment"))
+        if rank:
+            groups.setdefault(rank, []).append(
+                {**row, "instruction_hash": task["instruction_hash"], "environment_hash": task["environment_hash"]})
+    carried = {}
+    for rank in sorted(groups, reverse=True):
+        carried.update({trial_identity(row): row for row in fold_rows(groups[rank])})
+    return list(carried.values())
+
+
+def changed_inputs(row: dict, current: dict) -> set[str]:
+    before, after = row.get("checks_inputs", {}), current["checks_inputs"]
+    return {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+
+
+def regrade_route(changed: set[str], options: dict, *, named: bool, errored: bool) -> dict:
+    """The saved-work route for a finished row whose checks changed, or the reason it needs a rerun.
+    An errored row's saved judge answers are unusable, so its judges are always asked again, and a route that
+    reads saved check output falls back to the task's own route when that output is incomplete."""
+    if "@artifacts" in changed:
+        return {"action": "rerun", "reason": "The saved work lacks the changed artifacts."}
+    judges = set(options["judge_files"])
+    # Only a workspace regrade can ask a live judge again, so a task with one falls back to nothing else.
+    fallback = ({"fallback_kind": options["kind"]} if errored and options["kind"]
+                and (options["kind"] == "workspace" or not options.get("live_judge")) else {})
+    # A changed live judge can't be asked on saved output, so its rows take the route below.
+    if named and not changed & set(options.get("live_judge") or ()):
+        return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges), **fallback}
+    if judges and changed <= judges | {"@judge"}:
+        if options.get("live_judge"):
+            if options["kind"] == "workspace":
+                return {"action": "regrade", "kind": "workspace", "judge_required": True}
+            return {"action": "rerun", "reason": "The judge needs a live browser or chain."}
+        return {"action": "regrade", "kind": "judge", "judge_required": True, **fallback}
+    if options["kind"]:
+        producer_changed = changed - judges - {"@judge", "tests/answer.py", "tests/hand-cases.json", "tests/reward.toml"}
+        return {"action": "regrade", "kind": options["kind"],
+                "judge_required": bool(judges and (errored or options["kind"] == "workspace"
+                                                   or changed & (judges | {"@judge"}) or producer_changed))}
+    return {"action": "rerun", "reason": "The changed checks cannot use a saved-input regrade."}
 
 
 def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=False, carried=False) -> dict:
+    """Decide a saved row. `carried` says carry.json moved it from an old instruction or environment."""
     options = current.get("regrade", {})
-    # A carried pass or fail, or a carried error with no retry left, moves onto the current hashes as it is,
-    # with no saved work, container, or judge. A carried error with a retry left keeps its retry count.
+    # A row moves onto the current hashes as it is, with no saved work, container, or judge, when carry.json
+    # carries one of its hashes and its checks hash is current or carried too. Any other checks change
+    # falls through to the normal regrade or rerun decision.
     carry = {"action": "regrade", "kind": "carry", "judge_required": False}
-    if carried and row.get("status") in {"passed", "failed"}:
+    checks = row.get("checks_hash")
+    checks_held = bool(checks) and (
+        checks == current["checks_hash"] or options.get("carry", {}).get("checks", {}).get(checks) == current["checks_hash"]
+    )
+    moved = checks_held and (carried or checks != current["checks_hash"])
+    if moved and row.get("status") in {"passed", "failed"}:
         return carry
-    named = row.get("checks_hash") in options.get("regrade_from", [])
+    named = checks in options.get("regrade_from", [])
     if row and any(row.get(key) != current[key] for key in ("instruction_hash", "environment_hash")):
         return {"action": "rerun", "reason": "The instruction or environment changed."}
     if row.get("status") in {"passed", "failed"}:
         if row.get("checks_hash") == current["checks_hash"]:
             return {"action": "keep"}
-        before, after = row.get("checks_inputs", {}), current["checks_inputs"]
-        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
-        if "@artifacts" in changed:
-            return {"action": "rerun", "reason": "The saved work lacks the changed artifacts."}
-        judges = set(options["judge_files"])
-        # A changed live judge can't be asked on saved output, so its rows take the route below.
-        if named and not changed & set(options.get("live_judge") or ()):
-            return {"action": "regrade", "kind": "evidence", "judge_required": bool(judges)}
-        if judges and changed <= judges | {"@judge"}:
-            if options.get("live_judge"):
-                if options["kind"] == "workspace":
-                    return {"action": "regrade", "kind": "workspace", "judge_required": True}
-                return {"action": "rerun", "reason": "The judge needs a live browser or chain."}
-            return {"action": "regrade", "kind": "judge", "judge_required": True}
-        if options["kind"]:
-            producer_changed = changed - judges - {"@judge", "tests/answer.py", "tests/hand-cases.json", "tests/reward.toml"}
-            return {"action": "regrade", "kind": options["kind"],
-                    "judge_required": bool(judges and (options["kind"] == "workspace" or changed & (judges | {"@judge"}) or producer_changed))}
-        return {"action": "rerun", "reason": "The changed checks cannot use a saved-input regrade."}
+        # A provider safety stop has no agent work to regrade when checks change.
+        if row.get("status") == "failed" and (row.get("refusal") or {}).get("source") == "provider":
+            return carry
+        return regrade_route(changed_inputs(row, current), options, named=named, errored=False)
     exception = row.get("error_kind")
     recovery = bool(retry_judge_error and row.get("judge") and exception in {
         "judge", "RewardFileNotFoundError", "RewardFileEmptyError", "VerifierOutputParseError"})
+    # A verifier or judge error regrades from saved work when the checks change, and never becomes
+    # an agent rerun: with no saved-work route it stays exhausted (ADR 0053).
+    if row.get("status") == "error" and not recovery and exception in VERIFIER_ERRORS and checks and not checks_held:
+        decision = regrade_route(changed_inputs(row, current), options, named=named, errored=True)
+        return {**decision, "no_rerun": True} if decision["action"] == "regrade" else {"action": "exhausted"}
     if row and not recovery and (exception == "judge" or row.get("retry", -1) >= policy.max_retries
                 or exception in (policy.exclude_exceptions or set())
                 or policy.include_exceptions and exception not in policy.include_exceptions):
-        return carry if carried else {"action": "exhausted"}
+        return carry if moved else {"action": "exhausted"}
     return {"action": "retry", "recovery": recovery}
 
 
@@ -155,30 +207,26 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
     for selected, available, label in [(agents, config.agents, "agent"), (models, config.models, "model")]:
         if selected and set(selected) - available.keys():
             raise ValueError(f"Unknown {label}: {', '.join(sorted(set(selected) - available.keys()))}")
+    previous = [normalized_row(row) for row in previous]
     prior = {trial_identity(row): row for row in previous}
-    carried = set()
-    redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo or []}
+    carried: set[tuple] = set()
+    redo = redo or []  # read_redo already resolved legacy IDs before checking for duplicates.
+    redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo}
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
-    ids, names = set(), set()
+    ids = {path.name for path in paths}
     combinations = 0
-    for path in paths:
-        task = task_entry(path, config)
+    for path, declaration in lint_tasks(paths, config).items():
+        task = _task_entry(path, declaration, config)
         task["regrade"] = regrade_options(path)
         if recheck and (task["regrade"]["kind"] in {"workspace", "contract"} or task["regrade"]["live_judge"]):
             raise ValueError(f"{path}: --recheck replays only the saved trajectory and verifier output, "
                              "and this task needs its saved workspace or a live chain or browser")
-        # A row already on the current instruction always wins over a carried old row.
+        # A row already on the current instruction and environment always wins over a carried old row.
         for row in carried_rows(previous, task):
             if trial_identity(row) not in prior:
                 prior[trial_identity(row)] = row
                 carried.add(trial_identity(row))
         judges = task_judges(path)
-        if task["id"] in ids:
-            raise ValueError(f"Duplicate task ID: {task['id']}")
-        ids.add(task["id"])
-        if task["name"] in names:
-            raise ValueError(f"Duplicate task name: {task['name']}")
-        names.add(task["name"])
         missing_env = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if missing_env:
             print(f"{path}: deferred trials because {', '.join(missing_env)} is unset.", file=sys.stderr, flush=True)
@@ -194,7 +242,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                     metadata = {"task_id": task["id"], "task_hash": task["hash"],
                                 **{key: task[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
                                 "skills_hash": skills_pack.hash if mode == "skills" else None,
-                                "agent": None if mode == "vanilla" else agent.name, "model": model.name, "effort": model.effort,
+                                "harness": None if mode == "model-only" else agent.harness, "model": model.name, "effort": model.effort,
                                 "mode": mode, "trial": number}
                     identity = trial_identity(metadata)
                     if identity in selected:
@@ -211,7 +259,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         decision = {"action": "rerun", "reason": f"On the redo list: {entry['reason']}"}
                     if recheck:
                         # A local screen decides saved passes and fails again with the current checks.
-                        if row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2:
+                        if (row.get("status") not in {"passed", "failed"} or len(row.get("no_answer") or []) == 2
+                                or (row.get("refusal") or {}).get("source") == "provider"):
                             continue
                         decision = {"action": "regrade", "kind": "recheck", "judge_required": bool(judges)}
                     if decision["action"] == "keep":
@@ -220,8 +269,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                         exhausted.append(row)
                         continue
                     judge = config.judge.identity() if judges else None
-                    item = {**metadata, "task_path": str(path.resolve()), "agent_key": key,
-                            "agent_version": agent.version, "harbor_version": config.harbor_version,
+                    item = {**metadata, "task_path": str(path.resolve()), "pillar": task["pillar"], "answer": task["answer"],
+                            "agent_key": key, "harness_version": agent.version, "harbor_version": config.harbor_version,
                             "paid_by": agent.paid_by,
                             "judge": judge, "judge_paid_by": config.judge.paid_by if judge else None}
                     # A redo row must replace the saved row it redoes.
@@ -239,6 +288,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                                 deferred.append({**item, "missing_env": missing_env})
                                 continue
                             candidates.append({**item, "kind": decision["kind"], "judge_required": decision["judge_required"],
+                                               "fallback_kind": decision.get("fallback_kind"),
+                                               "no_rerun": bool(decision.get("no_rerun")),
                                                "source_row": row, "retry": row["retry"], "rerun": rerun,
                                                "worst_case_usd": judge_reserve if decision["judge_required"] else 0.0})
                         elif missing_env:
@@ -264,9 +315,22 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         raise ValueError("--recheck cannot fetch the saved work of: " + "; ".join(
             f"{item['task_id']} {item['model']} {item['mode']} trial {item['trial']} "
             f"({item.get('rerun_reason') or item.get('defer_reason')})" for item in [*unavailable, *pending]))
+    ready = []
+    for item in regrades:
+        if item["kind"] == "workspace":
+            absent = [name for name in task_host_variables(Path(item["task_path"])) if not os.environ.get(name)]
+            if absent:
+                deferred.append({**item, "missing_env": absent})
+                deferred_ids.add(trial_identity(item))
+                continue
+        ready.append(item)
+    regrades = ready
     deferred.extend(pending)
     deferred_ids.update(trial_identity(item) for item in pending)
     for item in unavailable:
+        if item.get("no_rerun"):
+            exhausted.append(item["source_row"])
+            continue
         path = Path(item["task_path"])
         absent = [name for name in task_host_variables(path) if not os.environ.get(name)]
         if absent:
@@ -278,7 +342,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         missing, selected = [], [trial_identity(item) for item in regrades]
     # An entry whose completed_at no saved row has was mistyped, or its trial was already redone.
     saved = {(tuple(row.get(key) for key in REDO_KEYS), row.get("completed_at")) for row in previous}
-    unmatched = [entry for entry in redo or [] if entry["task_id"] in ids
+    unmatched = [entry for entry in redo if entry["task_id"] in ids
                  and (tuple(entry[key] for key in REDO_KEYS), entry["completed_at"]) not in saved]
     return {"missing": missing, "redo_unmatched": unmatched, "missing_trials": len(missing), "exhausted_errors": exhausted, "deferred": deferred,
             "regrades": regrades, "regrade_trials": len(regrades),
@@ -333,10 +397,7 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         agent = config.agents[item["agent_key"]]
         model = config.models[agent.model]
         check_credentials(agent, item["agent_key"])
-        kwargs = {**model.kwargs, **agent.kwargs, "version": agent.version}
-        # Harbor prefers a known name over import_path, so pass only one.
-        harbor = AgentConfig(name=None if agent.import_path else agent.name, import_path=agent.import_path,
-                             model_name=model.name, kwargs=kwargs, env=agent.env)
+        harbor = harbor_agent(agent, model)
         options = AgentFactory.get_agent_class_from_config(harbor).options_model
         fields = options.model_fields if options is not None else {}
         if model.effort is not None:
@@ -397,7 +458,7 @@ async def run_trial(item, harbor, config, output, secrets, rows):
         # no task uses either today.
         compose = (Path(item["task_path"]) / "environment" / "docker-compose.yaml").exists()
         replay = item.get("kind") == "workspace"
-        record = config.record and item["mode"] != "vanilla" and not replay and not compose
+        record = config.record and item["mode"] != "model-only" and not replay and not compose
         # Leave workspace regrades on the built-in provider. Harbor also checks
         # the saved provider on resume, so keep it for older jobs.
         environment = {"type": "docker", "record": record}
@@ -410,6 +471,9 @@ async def run_trial(item, harbor, config, output, secrets, rows):
             environment=environment,
         ))
         await job.run()
+        if not replay:
+            # The label must be in the trial folder before the publication check fingerprints it.
+            classify_job_folder(destination, item, secrets=secrets)
     finally:
         check_output(output, secrets, require_inventory=True)
         rows = fold_rows(rows, recover_rows(output))

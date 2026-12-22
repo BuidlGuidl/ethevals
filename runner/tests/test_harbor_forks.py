@@ -33,7 +33,7 @@ def test_free_check_keeps_compose_host_values_out_of_main_container(tmp_path, mo
     from harbor.environments.docker.docker import DockerEnvironment
     from ethevals.harbor_tasks import free_check
 
-    source = next(path.parent for path in (ROOT / "tasks").glob("*/*/task.toml")
+    source = next(path.parent for path in (ROOT / "tasks").glob("*/task.toml")
                   if task_host_variables(path.parent))
     task = tmp_path / source.parent.name / "fork-env"
     shutil.copytree(source, task)
@@ -90,7 +90,7 @@ def test_pinned_fork_keeps_its_secret_out_of_setup_agent_and_logs(tmp_path, monk
         docker("exec", name, "cast", "rpc", "anvil_setBalance", "0x0000000000000000000000000000000000001234",
                "0x7ce66c50e2840000")
         docker("exec", name, "cast", "rpc", "evm_mine")
-        source = ROOT / "runner/tests/fixtures/harbor/act/send-six-decimal-token"
+        source = ROOT / "runner/tests/fixtures/harbor/send-six-decimal-token"
         task = tmp_path / source.parent.name / "fork"
         shutil.copytree(source, task)
         (task / "tests/transfer.toml").unlink()

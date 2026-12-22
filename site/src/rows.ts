@@ -1,8 +1,17 @@
 import { z } from "zod";
 
-const mode = z.enum(["vanilla", "internet", "skills"]);
+// Skills is parked; older skills rows stay readable.
+const mode = z.enum(["model-only", "agent", "skills"]);
 const count = z.number().int().nonnegative();
 const measure = z.number().nonnegative().nullable();
+// The runner's refusal label (ADR 0049). A model label without a checked quote carries quote_verified: false.
+const modelLabel = { classifier: z.string().min(1), reason: z.string().min(1).optional(),
+  quote: z.string().min(1).optional(), quote_verified: z.literal(false).optional() };
+export const refusalSchema = z.union([
+  z.object({ kind: z.literal("refused"), source: z.literal("provider"), stop_reason: z.string().min(1) }),
+  z.object({ kind: z.literal("refused"), source: z.literal("model"), ...modelLabel }),
+  z.object({ kind: z.literal("defensive"), ...modelLabel }),
+]);
 export const rowSchema = z.object({
   schema_version: z.literal(8),
   retry: count.optional(),
@@ -16,11 +25,12 @@ export const rowSchema = z.object({
   checks_hash: z.string().min(1),
   skills_hash: z.string().min(1).nullable(),
   mode,
-  agent: z.string().min(1).nullable(),
+  harness: z.string().min(1).nullable(),
   model: z.string().min(1),
   effort: z.string().nullable(),
   trial: z.number().int().positive(),
   status: z.enum(["passed", "failed", "error"]),
+  refusal: refusalSchema.optional(),
   no_answer: z.array(z.object({ kind: z.enum(["refused", "empty"]), stop_reason: z.string().nullable() })).optional(),
   // Models other than the requested one that answered for the agent mid-trial.
   rerouted_to: z.array(z.string().min(1)).optional(),
@@ -44,3 +54,4 @@ export const rowSchema = z.object({
 
 
 export type Row = z.infer<typeof rowSchema>;
+export type RowRefusal = z.infer<typeof refusalSchema>;
