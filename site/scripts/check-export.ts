@@ -65,7 +65,7 @@ const scoring = how.slice(how.indexOf('<section id="hw-scoring"'), how.indexOf('
 assert.ok(scoring.includes("<h2>Checks, refusals, and the scoreboard</h2>") && scoring.includes("Gate checks") && scoring.includes("Judgment checks"));
 assert.ok(scoring.includes('class="scoring-marks"') && scoring.includes("Refused") && scoring.includes("Defensive") && scoring.includes("Rerouted"));
 const howAdd = how.slice(how.indexOf('<section id="hw-add"'));
-assert.ok(howAdd.includes(`href="${runGuideUrl}"`) && howAdd.includes("Copy prompt"), "How it works must link the run guide on GitHub and Copy prompt in its call to action.");
+assert.ok(howAdd.includes(`href="${runGuideUrl}"`) && howAdd.includes('class="split-button"') && howAdd.includes("Copy prompt"), "How it works must link the run guide on GitHub with an inline Copy prompt button.");
 for (const diagram of ["pipeline", "run"]) {
   for (const layout of ["desktop", "phone"]) assert.ok(how.includes(`class="diagram ${diagram}-diagram diagram-${layout}"`));
 }

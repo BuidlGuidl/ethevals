@@ -539,6 +539,11 @@
   .how-page code { @apply border border-border bg-tint px-1; }
   .how-add { @apply flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6; }
   .how-add-actions { @apply flex flex-wrap items-center gap-3; }
+  .split-button { @apply inline-flex items-stretch; }
+  .split-button .split-button-copy { @apply -ml-px px-2.5 text-muted; }
+  .split-button .split-button-copy:hover { @apply text-sheet; }
+  .split-button .split-button-copy[data-copied="true"] { @apply text-accent; }
+  .split-button .split-button-copy[data-copied="true"]:hover { @apply text-sheet; }
 }
 
 @keyframes cursor-blink { 50% { opacity: 0; } }
