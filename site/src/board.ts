@@ -40,7 +40,10 @@ export interface Eval {
   modes: Mode[];
 }
 export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
-  | "carried_instruction_hashes" | "carried_environment_hashes">;
+  | "carried_instruction_hashes" | "carried_environment_hashes"> & {
+  // On a page with lazyDetails, the hash in the name of the task's detail file (src/payload.ts).
+  detailHash?: string;
+};
 
 // An agent is a harness driving a model at an effort. A Model only row has no harness.
 export interface Agent {
@@ -49,17 +52,21 @@ export interface Agent {
   effort: string | null;
 }
 
-export type Trial = Pick<Row, "trial" | "status" | "checks" | "error_kind"
-  | "total_seconds" | "cost_source" | "limit" | "paid_by" | "no_answer" | "rerouted_to" | "refusal"> & {
+// What only the drawer's trial view reads. The static page leaves these out, and the drawer fetches them
+// for the task it opens (src/payload.ts). A board built from rows always has them.
+export type TrialDetail = Pick<Row, "checks" | "error_kind" | "limit" | "no_answer" | "cost_source"> & {
+  issue: string;
+  trajectoryUrl: string | null;
+};
+
+export type Trial = Pick<Row, "trial" | "status" | "total_seconds" | "paid_by" | "rerouted_to" | "refusal"> & {
   // What the agent spent at API prices. The judge's cost is left out.
   cost: number | null;
   // The agent's input and output tokens, cached input included. Null with the cost: a row records both or neither,
   // and a missing count is saved as 0, so only the missing cost tells "unknown" from a real zero.
   tokens: number | null;
   score: TrialScore;
-  issue: string;
-  trajectoryUrl: string | null;
-};
+} & Partial<TrialDetail>;
 
 interface Counts {
   score: number | null;
@@ -110,6 +117,8 @@ export interface BoardData {
   modelOnlyKnowledge: PillarRow;
   lifts: Record<string, Record<Pillar | "overall", number | null>>;
   counts: { evals: number; agents: number; runs: number };
+  // The static page leaves instructions and drawer-only trial details out. The drawer fetches them per task (src/payload.ts).
+  lazyDetails?: true;
 }
 
 function meanScore(scores: (number | null)[]): number | null {
@@ -320,8 +329,9 @@ function summarize(data: Omit<BoardData, "lifts">, hidden: readonly Pillar[] = [
     const lift: AgentSummary["scores"] = { overall: null, build: null, act: null, security: null, knowledge: null };
     for (const pillar of liftPillars) {
       const agent = tables.agent.pillars[pillar].evals;
+      // The page drops an Agent + Skills table without trials, so its rows can be missing.
       const skills = tables.skills.pillars[pillar].evals;
-      const paired = agent.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
+      const paired = agent.map((entry, index) => skillLift(skills[index]?.cells[key]?.score ?? null, entry.cells[key].score));
       lift[pillar] = meanScore(paired);
     }
     lift.overall = weightedOverall(liftPillars.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.agent.pillars[pillar], key) })));

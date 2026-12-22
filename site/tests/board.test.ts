@@ -250,7 +250,7 @@ test("an error-only cell has no score, and a time limit counts as a failure", ()
   assert.deepEqual([pending.state, pending.score, pending.errors], ["pending", null, 1]);
   assert.deepEqual([limited.state, limited.score, limited.total], ["score", 0, 1]);
   assert.equal(limited.trials[0].issue, "Trial reached time limit 300.");
-  assert.equal(limited.trials[0].checks.answer.reason, "Trial reached time limit 300.");
+  assert.equal(limited.trials[0].checks?.answer.reason, "Trial reached time limit 300.");
 });
 
 test("pillar means give tasks equal weight and skip tasks without scored trials", () => {

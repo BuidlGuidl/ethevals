@@ -1,11 +1,12 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
 import Link from "next/link";
 import { Check, ChevronDown } from "lucide-react";
 import { agentKey, pillarTaskCap, type Agent, type BoardData, type PillarRow } from "../../src/board";
 import { costNote, names, pillarClass } from "../../src/labels";
 import { ModelLabel } from "../../components/model-label";
+import { expandBoard } from "../../src/payload";
 import { CornerMarks, Hint, InfoHint, RefusalRatio, Spend, UpliftSubline, formulas, percent, peers, pp, standing, tile } from "../../components/scores";
 import { MarkLegend } from "../../components/mark-legend";
 import { defensiveBullets, refusalBullets, sentences } from "../../src/refusals";
@@ -18,7 +19,8 @@ import {
 } from "../../src/compare";
 
 export default function Compare({ data }: { data: BoardData }) {
-  return <Comparison data={data} query={useQuery()} />;
+  const board = useMemo(() => expandBoard(data), [data]);
+  return <Comparison data={board} query={useQuery()} />;
 }
 
 const knowledgeHeaderTooltip = [

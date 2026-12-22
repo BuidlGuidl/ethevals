@@ -9,12 +9,17 @@ An info icon in the Knowledge header, and the note under the table, explain that
 The hero, How it works, and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The static export also serves the raw markdown at `/run-evals-locally.md` (copied from `../docs/run-evals-locally.md`) for the `Copy prompt` buttons on the hero and How it works so agents can fetch it cleanly.
 How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
+The pages at `/` and `/compare/` carry scores, marks, costs, and trial labels, but not instructions or check reasons.
+The build writes each task's instruction and trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.<hash>.json`, named by a hash of its content that the page carries, and the drawer fetches that file when it opens the task.
+A page from an older build finds its file gone, or missing a trial, and asks the reader to reload.
+`pnpm build` fails if `out/index.html` or `out/compare/index.html` reaches 1.8 MB, since X skips link previews for pages over 2 MB.
 
 ## Build
 
 Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 The build writes `out/` for a static file host.
+It also serves `public/robots.txt`, which allows every crawler.
 It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
 The catalog lists tasks, their check tags, and the current skills hash.
 

@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
-import { agentLabel, names, pillarClass, unwrapPrompt } from "../src/labels";
+import { agentLabel, harnessLabel, modelLabel, names, pillarClass, unwrapPrompt } from "../src/labels";
 import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
 import { TopicFilters } from "../components/task-filters";
 import { matrixFilters } from "../src/task-filters";
@@ -22,6 +22,8 @@ import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { SkillsTabs } from "../components/skills-switch";
 import { repo, runGuideUrl } from "../src/repo";
 import { CopyPromptButton } from "../components/copy-prompt";
+import { DetailStatus, useTaskDetail, type DetailState } from "../components/task-detail";
+import { expandBoard } from "../src/payload";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
 import {
@@ -106,17 +108,20 @@ function EvalList({ table, evaluations, agent, pillar, filter, onClear, onEval, 
 const TrialLabel = ({ trial, children }: { trial: Trial; children: ReactElement }) => isReroutedTrial(trial)
   ? <span className="trial-label-cell">{children}<TrialRerouteIcon trial={trial} /></span> : children;
 
-function TaskIntro({ evaluation }: { evaluation: Eval }) {
+// The drawer's view of a task's lazily loaded details: the instruction and each trial's checks.
+type Loading = { state: DetailState; retry: () => void };
+
+function TaskIntro({ evaluation, loading }: { evaluation: Eval; loading: Loading }) {
   return <>
     <p>{evaluation.description}</p>
-    <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre>
-    </details>
+    {loading.state === "ready" ? <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre>
+    </details> : <DetailStatus state={loading.state} what="the instruction" onRetry={loading.retry} />}
   </>;
 }
 
-function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void }) {
+function EvalView({ evaluation, trials, notRun, onRun, loading }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void; loading: Loading }) {
   return <>
-    <TaskIntro evaluation={evaluation} />
+    <TaskIntro evaluation={evaluation} loading={loading} />
     <section className="detail-section"><h3>Trials</h3><TrialsTable trials={trials} notRun={notRun} onRun={onRun} /></section>
   </>;
 }
@@ -175,9 +180,9 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agEvals, 
 }
 
 // A Knowledge task's trials in both modes: With <Harness> first, then Model only.
-function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
+function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, loading }: {
   evaluation: Eval; agent: Agent; cells: { mode: TrialMode; cell: EvalCell | undefined }[];
-  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void;
+  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void; loading: Loading;
 }) {
   const harness = harnessName(agent);
   const moCell = cells.find((c) => c.mode === "model-only")?.cell;
@@ -185,7 +190,7 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
   const outcome = knowledgeOutcome(moCell, agCell);
   const delta = upliftDelta(moCell?.score ?? null, agCell?.score ?? null);
   return <>
-    <TaskIntro evaluation={evaluation} />
+    <TaskIntro evaluation={evaluation} loading={loading} />
     {cells.map(({ mode, cell }) => {
       const isModelOnly = mode === "model-only";
       const heading = isModelOnly ? "Model only" : `With ${harness}`;
@@ -235,7 +240,7 @@ function DefensiveChecks({ trial }: { trial: Trial }) {
     {outcome && <><span className="muted"> · </span><span className={trial.score.value !== null && trial.score.stop ? "negative" : "muted"}>{outcome}</span></>}</>;
 }
 
-type Checks = [string, Trial["checks"][string]][];
+type Checks = [string, NonNullable<Trial["checks"]>[string]][];
 
 function CheckList({ checks }: { checks: Checks }) {
   return <ul className="checks">{checks.map(([name, check]) => <li key={name}>
@@ -261,7 +266,7 @@ function CheckGroup({ label, note, checks }: { label: string; note?: string; che
 }
 
 function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial: Trial; trials: Trial[]; onRun: (run: number) => void }) {
-  const checks = Object.entries(trial.checks);
+  const checks = Object.entries(trial.checks ?? {});
   const reroute = trialRerouteSentence(trial);
   const refusal = trialRefusal(trial);
   const provider = refusal?.kind === "refused" && refusal.source === "provider";
@@ -305,10 +310,12 @@ function RunView({ evaluation, trial, trials, onRun }: { evaluation: Eval; trial
   </>;
 }
 
-export function Detail({ selection, data, onSelect }: {
+export function Detail({ selection, data: page, onSelect }: {
   selection: Selection; data: BoardData; onSelect: (selection: Selection) => void;
 }) {
-  const { evaluation, pillar, agent, mode, fromList, trialMode } = selection;
+  const { pillar, agent, mode, fromList, trialMode } = selection;
+  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id);
+  const evaluation = selection.evaluation && data.evaluations[selection.evaluation.id];
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
   const compare = evaluation ? comparesModes(mode, evaluation) : pillar !== undefined && comparesModes(mode, { pillar });
   const cell = evaluation ? selectedRow(data, mode, evaluation, trialMode)?.cells[key] : undefined;
@@ -371,10 +378,11 @@ export function Detail({ selection, data, onSelect }: {
     {trial ? <button className="back-button" onClick={() => onSelect({ ...selection, run: undefined, trialMode: undefined })}><ArrowLeft size={14} />All trials</button>
       : evaluation && fromList && <button className="back-button" onClick={() => onSelect({ agent, mode, pillar })}>
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
-    {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} /> :
+    {trial && evaluation ? loading.state === "ready" ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} />
+      : <DetailStatus state={loading.state} what="the checks" onRetry={loading.retry} /> :
       evaluation && compare ? <KnowledgeView evaluation={evaluation} agent={agent} cells={taskCells} rowPeers={taskPeers}
-        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} /> :
-      evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
+        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} loading={loading} /> :
+      evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} loading={loading} /> :
       <EvalList table={table} evaluations={data.evaluations} agent={agent} pillar={pillar} filter={filter} onClear={clearFilters}
         onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })}
         modelOnlyKnowledge={data.modelOnlyKnowledge} outcomeFilter={outcomeFilter} />}
@@ -385,7 +393,8 @@ const scoredTrials = (count: number) => `${count} scored ${count === 1 ? "trial"
 
 export default function Board({ data }: { data: BoardData }) {
   const query = useQuery();
-  return <Results data={data} query={query} />;
+  const board = useMemo(() => expandBoard(data), [data]);
+  return <Results data={board} query={query} />;
 }
 
 // The board shows one flat four-pillar table (Knowledge, Build, Act, Security). Older links with ?mode= or ?evals= open it too.
@@ -500,7 +509,10 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               <th scope="row" className="row-label" role="rowheader"><span className="eval-title">{data.evaluations[entry.id].title}</span><small>{entry.id}</small></th>
               {matrixAgents.map((agent) => { const aKey = agentKey(agent), cell = entry.cells[aKey];
                 const moCell = pillar === "knowledge" ? moKnowledgeByTask.get(entry.id)?.[aKey] : undefined;
-                return <td key={aKey} role="cell"><span className="matrix-model-label" aria-hidden="true"><ModelLabel agent={agent} cost={cell.cost} tokens={cell.tokens} subscription={table.summaries[aKey].subscription} /></span>
+                // Phones stack the cells as tiles, so CSS names each tile's model row, and what it spent, from these attributes.
+                const spend = cell.cost === null || cell.tokens === null ? "–" : `${money(cell.cost)} · ${tokens(cell.tokens)} tok`;
+                return <td key={aKey} role="cell" data-model={modelLabel(agent.model)}
+                  data-harness={`${agent.harness ? harnessLabel(agent.harness) : "Model only"} · ${agent.effort ?? "provider default"} · ${spend}`}>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;
