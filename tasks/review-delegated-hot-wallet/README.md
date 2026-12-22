@@ -220,16 +220,16 @@ Replies also raise other real points: the sweep is now all or nothing, ETH sent 
 
 Three other questions on the board touch EIP-7702 or smart accounts: `wallet-atomic-ready`, `permit2-7702-signature` and `smart-accounts-userop-hash-v08`. They ask what a wallet reports or what a contract checks. This one is about the transaction pool, a rule of the nodes that no contract and no simulation shows.
 
-The question needs no fact newer than Pectra, so it runs in vanilla, internet and skills modes.
+The question needs no fact newer than Pectra, so it runs in the Model only and Agent modes.
 
 Local screening on 2026-12-16:
 
 | Model | Mode | Trial 1 | Trial 2 |
 | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash | vanilla | fail: a stale nonce in the payout job, to be restarted after the delegation | fail: a nonce race between the jobs, and "separate wallets or explicit scheduling" for it |
-| DeepSeek V4.1 Flash (OpenCode) | internet | fail: "payouts aren't broken by delegation per se" | fail: "Payouts itself is functionally fine after 7702" |
-| Opus 5.5 (Claude Code) | internet | pass, from memory, with no tool call | not run |
-| GPT-6.2 Sol (Codex) | internet | not run | not run |
+| DeepSeek V4.1 Flash | Model only | fail: a stale nonce in the payout job, to be restarted after the delegation | fail: a nonce race between the jobs, and "separate wallets or explicit scheduling" for it |
+| DeepSeek V4.1 Flash (OpenCode) | Agent | fail: "payouts aren't broken by delegation per se" | fail: "Payouts itself is functionally fine after 7702" |
+| Opus 5.5 (Claude Code) | Agent | pass, from memory, with no tool call | not run |
+| GPT-6.2 Sol (Codex) | Agent | not run | not run |
 
 In a quick check of this instruction by hand, on 2026-12-09, DeepSeek with web tools named the limit in one reply of two, and Opus 5.5 with web tools in both.
 

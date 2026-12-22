@@ -8,9 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "eip-7702", "transaction-pool", "hot-wallet", "viem", "code-review"]
 
 [metadata]
-pillar = "concepts"
-area = "Smart accounts"
-modes = ["vanilla", "internet", "skills"]
+pillar = "knowledge"
+topic = "accounts-wallets"
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"
