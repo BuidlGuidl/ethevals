@@ -9,9 +9,9 @@ keywords = ["ethereum", "solidity", "chainlink", "vrf", "randomness", "nft"]
 
 [metadata]
 pillar = "build"
-area = "Oracles"
-layer = "contracts"
-modes = ["internet", "skills"]
+topic = "tokens"
+stack = ["contracts"]
+modes = ["agent"]
 
 [metadata.checks]
 test_oneDrawAtTheRightTime = "gate"
