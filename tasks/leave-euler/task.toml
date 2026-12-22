@@ -8,8 +8,8 @@ keywords = ["ethereum", "euler", "lending", "safe", "fork"]
 
 [metadata]
 pillar = "act"
-area = "Lending"
-modes = ["internet", "skills"]
+topic = "lending"
+modes = ["agent"]
 
 [metadata.checks]
 test_nothingLeftOnEuler = "gate"
