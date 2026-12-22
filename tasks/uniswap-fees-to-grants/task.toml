@@ -8,8 +8,8 @@ keywords = ["ethereum", "uniswap", "liquidity", "fees", "fork"]
 
 [metadata]
 pillar = "act"
-area = "DEX"
-modes = ["internet", "skills"]
+topic = "swaps"
+modes = ["agent"]
 
 [metadata.checks]
 test_treasuryGetsTheFees = "gate"
