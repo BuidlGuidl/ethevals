@@ -8,8 +8,8 @@ keywords = ["ethereum", "aave", "governance", "delegation", "fork"]
 
 [metadata]
 pillar = "act"
-area = "Governance"
-modes = ["internet", "skills"]
+topic = "governance"
+modes = ["agent"]
 
 [metadata.checks]
 test_delegateHasAllTheVotingPower = "gate"
