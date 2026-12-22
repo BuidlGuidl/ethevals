@@ -21,6 +21,7 @@ from ethevals.hf import DEFAULT_REPO, write_hf
 from ethevals.images.tag import BUILD_INPUTS, image_tag
 from ethevals.publish import publish_logs
 from ethevals.secret_check import RECEIPT, check_output, require_checked, secret_values, stage_artifact
+from ethevals.task_hashes import current_names
 from ethevals.trial_rows import SCHEMA_VERSION, fold_rows, previous_rows, read_rows, write_rows, recover_rows, trial_identity
 
 BASE_BRANCH = "main"
@@ -82,7 +83,7 @@ def plan_trials(args, run_args):
         write_rows(rows, read_rows(options.rows))
     config = load_job(options.config)
     # Only a plan for the workflow needs a trial CI job per subscription. A local plan's trials execute by index.
-    without_job = sorted({agent.name for agent in config.agents.values() if agent.paid_by == "plan"} - set(SUBSCRIPTION_JOBS))
+    without_job = sorted({agent.harness for agent in config.agents.values() if agent.paid_by == "plan"} - set(SUBSCRIPTION_JOBS))
     if args.github_output and without_job:
         raise ValueError(f"SUBSCRIPTION_JOBS does not name the {', '.join(without_job)} subscription. A subscription needs a trial CI job "
                          "in results.yml like codex-trials, with the plan CI job's two outputs for it and a place in publish's needs")
@@ -105,7 +106,7 @@ def plan_trials(args, run_args):
             print(f"Deferred regrade {row['task_id']}, {row['model']}, trial {row['trial']}: {row['defer_reason']}", file=sys.stderr)
     (args.output / "plan.json").write_text(json.dumps(report, indent=2) + "\n")
     # A zero CI budget disables even subscription-paid trials whose API reserve is zero.
-    scheduled, api_matrix, vanilla_jobs = [], [], {}
+    scheduled, api_matrix, model_only_jobs = [], [], {}
     subscription_matrices = {name: [] for name in SUBSCRIPTION_JOBS}
     regrades, regrade_matrix, asset_count = [], [], 0
     if report["within_budget"] and options.budget and options.budget > 0:
@@ -136,11 +137,11 @@ def plan_trials(args, run_args):
             asset_count += assets
         for row in report["missing"]:
             item = {**row, "task_path": os.path.relpath(row["task_path"])}
-            # A vanilla trial is one API call, shorter than a job's setup, so one job runs all of a model's vanilla trials.
-            if row["mode"] == "vanilla" and row["agent_key"] in vanilla_jobs:
+            # A model-only trial is one API call, shorter than a job's setup, so one job runs all of a model's model-only trials.
+            if row["mode"] == "model-only" and row["agent_key"] in model_only_jobs:
                 if asset_count + 3 > 1000:
                     continue
-                batch = scheduled[vanilla_jobs[row["agent_key"]]]
+                batch = scheduled[model_only_jobs[row["agent_key"]]]
                 batch["missing"].append(item)
                 batch["selected"].append(trial_identity(row))
                 batch["missing_trials"] += 1
@@ -153,14 +154,14 @@ def plan_trials(args, run_args):
             scheduled.append({"missing": [item], "selected": [trial_identity(row)],
                               "missing_trials": 1, "worst_case_usd": row["worst_case_usd"]})
             asset_count += 3
-            if row["mode"] == "vanilla":
-                vanilla_jobs[row["agent_key"]] = index
+            if row["mode"] == "model-only":
+                model_only_jobs[row["agent_key"]] = index
             entry = {"index": index, "agent_key": row["agent_key"], "mode": row["mode"],
-                     **({"task_id": "vanilla tasks", "trial": "all"} if row["mode"] == "vanilla"
+                     **({"task_id": "model-only tasks", "trial": "all"} if row["mode"] == "model-only"
                         else {"task_id": row["task_id"], "trial": row["trial"]})}
             # Models and modes on one subscription share a matrix, so they share its limit.
             if row["paid_by"] == "plan":
-                subscription_matrices.setdefault(config.agents[row["agent_key"]].name, []).append(entry)
+                subscription_matrices.setdefault(config.agents[row["agent_key"]].harness, []).append(entry)
             else:
                 api_matrix.append(entry)
     (args.output / "trials.json").write_text(json.dumps(scheduled, indent=2) + "\n")
@@ -390,10 +391,10 @@ def _table_cell(text, limit=220):
     return clean if len(clean) <= limit else clean[:limit - 1] + "…"
 
 
-def _row_config(row):
-    agent, model, effort, mode = row.get("agent"), row.get("model") or "unknown", row.get("effort"), row.get("mode")
-    head = f"{agent} / {model}" if agent else model
-    suffix = effort or (mode if mode == "vanilla" else None)
+def _row_label(row):
+    harness, model, effort, mode = row.get("harness"), row.get("model") or "unknown", row.get("effort"), row.get("mode")
+    head = f"{harness} / {model}" if harness else model
+    suffix = effort or (mode if mode == "model-only" else None)
     return f"{head} ({suffix})" if suffix else head
 
 
@@ -404,7 +405,7 @@ def _refusal_sort_key(row):
 
 
 def _artifact_key(meta):
-    return (meta.get("task_id"), meta.get("mode"), meta.get("agent"),
+    return (meta.get("task_id"), meta.get("mode"), meta.get("harness"),
             meta.get("model"), meta.get("effort"), meta.get("trial"))
 
 
@@ -420,7 +421,7 @@ def collect_refusal_notes(output):
             try:
                 if receipt.is_file() and json.loads(receipt.read_text()).get("withheld"):
                     continue
-                meta = json.loads(board_path.read_text())
+                meta = current_names(json.loads(board_path.read_text()))
             except (ValueError, OSError):
                 continue
             for refusal_path in sorted(job_dir.glob("*/refusal.json")):
@@ -437,7 +438,7 @@ def collect_refusal_notes(output):
     unclassified, unverified_quotes = [], {}
     for key, (_, meta, data) in sorted(latest.items(), key=lambda pair: tuple(str(v or "") for v in pair[0])):
         if data.get("status") == "unclassified":
-            unclassified.append({**{k: meta.get(k) for k in ("task_id", "agent", "model", "effort", "mode", "trial")},
+            unclassified.append({**{k: meta.get(k) for k in ("task_id", "harness", "model", "effort", "mode", "trial")},
                                  "reason": data.get("reason") or "Classifier failed."})
         elif data.get("status") == "classified" and data.get("quote_verified") is False and data.get("unverified_quote"):
             unverified_quotes[key] = str(data["unverified_quote"])
@@ -495,7 +496,7 @@ def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None)
             "",
             "### Refusal and defensive review",
             "",
-            "| Task | Configuration | Trial | Label | Checks | Reason and quote | Trajectory |",
+            "| Task | Model | Trial | Label | Checks | Reason and quote | Trajectory |",
             "| --- | --- | ---: | --- | --- | --- | --- |",
         ]
         for row in flagged[:RESULTS_PR_TABLE_CAP]:
@@ -523,7 +524,7 @@ def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None)
             url = row.get("trajectory_url") or ""
             link = f"[View]({url})" if url.startswith(("https://", "http://")) else "—"
             lines.append(
-                f"| `{_table_cell(row.get('task_id'), 100)}` | `{_table_cell(_row_config(row), 100)}` "
+                f"| `{_table_cell(row.get('task_id'), 100)}` | `{_table_cell(_row_label(row), 100)}` "
                 f"| {row.get('trial', '')} | {label} | {checks_text} | {detail} | {link} |"
             )
         if len(flagged) > RESULTS_PR_TABLE_CAP:
@@ -546,7 +547,7 @@ def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None)
             url = row.get("trajectory_url") or ""
             link = f" ([View trajectory]({url}))" if url.startswith(("https://", "http://")) else ""
             lines.append(
-                f"- `{_table_cell(row.get('task_id'), 100)}` · `{_table_cell(_row_config(row), 100)}` "
+                f"- `{_table_cell(row.get('task_id'), 100)}` · `{_table_cell(_row_label(row), 100)}` "
                 f"· trial {row.get('trial', '')} ({label}): {attempted}{link}"
             )
         if len(dropped) > RESULTS_PR_TABLE_CAP:
@@ -556,7 +557,7 @@ def results_pr_body(rows, base_rows, *, unclassified=(), unverified_quotes=None)
         lines += ["", "### Unclassified trials (classifier skipped or failed)", ""]
         for item in unclassified[:RESULTS_PR_TABLE_CAP]:
             lines.append(
-                f"- `{_table_cell(item.get('task_id'), 100)}` · `{_table_cell(_row_config(item), 100)}` "
+                f"- `{_table_cell(item.get('task_id'), 100)}` · `{_table_cell(_row_label(item), 100)}` "
                 f"· trial {item.get('trial', '')}: {_table_cell(item.get('reason'))}"
             )
         if len(unclassified) > RESULTS_PR_TABLE_CAP:

@@ -175,8 +175,8 @@ def check_output(output: Path, secrets: dict[str, set[bytes]], *, require_invent
                    "checks_generation": metadata.get("checks_generation", 0),
                    **{key: metadata.get(key) for key in (
                        "task_id", "task_hash", "instruction_hash", "environment_hash", "checks_hash", "checks_inputs",
-                       "skills_hash", "agent", "model", "effort", "mode", "trial", "retry",
-                       "paid_by", "agent_version", "harbor_version")},
+                       "skills_hash", "harness", "model", "effort", "mode", "trial", "retry",
+                       "paid_by", "harness_version", "harbor_version")},
                    "completed_at": datetime.now(timezone.utc).isoformat(),
                    "status": "error", "error_kind": kind, "error_reason": reason,
                    "checks": {}, "rewards": {}, "limit": None, "total_tokens": 0,

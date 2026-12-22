@@ -14,8 +14,8 @@ from support import agent_task, job_config, recorded_trial
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD_HASHES = {
-    "act/treasury-eth-sale": "sha256:bad31e5877358f6fba5cd452f41431aab13f0408b095359a4f94ad225d690c57",
-    "build/voting-page": "sha256:b26de136ea3bf4cd0bee24947ad664edecfeebe601d815c195dbbb76b10fca6e",
+    "treasury-eth-sale": "sha256:bad31e5877358f6fba5cd452f41431aab13f0408b095359a4f94ad225d690c57",
+    "voting-page": "sha256:b26de136ea3bf4cd0bee24947ad664edecfeebe601d815c195dbbb76b10fca6e",
 }
 KEPT = ("fair_price", "report_matches_chain", "nothing_left_behind", "once_per_quarter")
 
@@ -46,7 +46,8 @@ def test_regrade_from_plans_passes_and_fails_before_the_tasks_own_kind(tmp_path,
                   n_attempts=3, saved_work=tmp_path / "cache")
     assert [(item["trial"], item["kind"], item["judge_required"]) for item in report["regrades"]] == [
         (1, "evidence", True), (2, "evidence", True)]
-    reason = ("Saved work is gone: No saved work is published" if name.startswith("build/") else
+    # The build task looks for its saved workspace; the act task cannot regrade from saved inputs.
+    reason = ("Saved work is gone: No saved work is published" if name == "voting-page" else
               "The changed checks cannot use a saved-input regrade.")
     assert [(item["trial"], item["rerun_reason"]) for item in report["missing"]] == [(3, reason)]
 
@@ -70,7 +71,7 @@ def test_sale_script_regrade_preserves_only_its_current_records(tmp_path, missin
     output.write_text(json.dumps(records))
     for filename in ("script-source.txt", "chain-evidence.json", "rerun-evidence.json"):
         (tmp_path / filename).write_bytes(b"Saved evidence.\n")
-    result = subprocess.run([sys.executable, ROOT / "tasks/act/treasury-eth-sale/tests/sale_checks.py",
+    result = subprocess.run([sys.executable, ROOT / "tasks/treasury-eth-sale/tests/sale_checks.py",
                              "--output", tmp_path], env={**os.environ, "ETHEVALS_REGRADE_ITEM": "saved-item.json"},
                             capture_output=True, text=True)
     if missing:
@@ -87,13 +88,10 @@ def test_sale_script_regrade_preserves_only_its_current_records(tmp_path, missin
 def test_browser_judge_only_changes_use_the_workspace_kind_when_available(tmp_path, workspace):
     task, config = agent_task(tmp_path, live=True)
     if workspace:
-        page = tmp_path / "tasks/build/question"
-        page.parent.mkdir()
-        task.rename(page)
-        task = page
+        (task / "tests/answer.py").unlink()
         settings = task / "task.toml"
         settings.write_text('artifacts = [{source = "/workspace"}]\n' + settings.read_text().replace(
-            'pillar = "concepts"', 'pillar = "build"') + '\n[metadata.checks]\nexplained = "judgment"\n')
+            'pillar = "act"', 'pillar = "build"') + '\n[metadata.checks]\nexplained = "judgment"\n')
     before = task_entry(task, config)
     judge = task / "tests/judge.toml"
     judge.write_text(judge.read_text().replace("unit explained?", "unit explained correctly?"))
@@ -104,7 +102,7 @@ def test_browser_judge_only_changes_use_the_workspace_kind_when_available(tmp_pa
 
 
 def test_finished_saved_output_regrade_folds_eight_checks_and_keeps_original_trial_fields(tmp_path, monkeypatch):
-    task, config, old = evidence_trial(tmp_path, monkeypatch, "act/treasury-eth-sale")
+    task, config, old = evidence_trial(tmp_path, monkeypatch, "treasury-eth-sale")
     old.update(model_cost_usd=1.25, judge_cost_usd=0.5, trajectory_url="https://example.org/original.json")
     report = plan([task], config, [old], n_attempts=1, saved_work=tmp_path / "cache")
     item, = report["regrades"]
@@ -135,7 +133,7 @@ def test_finished_saved_output_regrade_folds_eight_checks_and_keeps_original_tri
     assert (row["status"], row["checks_hash"], row["checks_generation"], row["regraded_at"], row["judge_cost_usd"]) == (
         "failed", item["checks_hash"], 1, "2026-11-11T12:00:00Z", 0.75)
     assert trial_identity(row) == trial_identity(old)
-    original_fields = ("agent", "agent_version", "model", "effort", "paid_by", "model_cost_usd",
+    original_fields = ("harness", "harness_version", "model", "effort", "paid_by", "model_cost_usd",
                        "total_tokens", "completed_at", "total_seconds", "working_seconds", "trajectory_url")
     assert {key: row[key] for key in original_fields} == {key: old[key] for key in original_fields}
     assert row["trajectory_download_url"] == "https://example.org/original.json"

@@ -110,7 +110,7 @@ def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tm
     row = {**item, "schema_version": SCHEMA_VERSION, "status": "error", "error_kind": error_kind, "retry": 1}
     rows = tmp_path / "rows.jsonl"
     rows.write_text(json.dumps(row) + "\n")
-    args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "internet",
+    args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "agent",
             "--rows", rows, "--output", tmp_path / "recovery", "--retry-judge-error"]
     unnamed = in_process("-m", "ethevals.cli", "plan", *args, "--budget", 9)
     assert unnamed.returncode == 2
@@ -182,7 +182,7 @@ def test_export_card_explains_the_required_judge_key(tmp_path):
     card = (output / "README.md").read_text()
     assert "export CLAUDE_CODE_OAUTH_TOKEN='your-claude-subscription-token'" in card
     assert "`[verifier.env]` in `task.toml` names the judge credential" in card
-    assert (output / "tasks/concepts--question/tests/judge.toml").read_bytes() == (task / "tests/judge.toml").read_bytes()
+    assert (output / "tasks/question/tests/judge.toml").read_bytes() == (task / "tests/judge.toml").read_bytes()
 
 
 @pytest.mark.parametrize("tags,error", [
@@ -247,7 +247,7 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, monkeypa
     from rewardkit.runner import run as run_rewardkit
     from ethevals.trial_rows import results_row
 
-    task = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    task = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     tests = tmp_path / "tests"
     tests.mkdir()
     fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
@@ -374,7 +374,7 @@ def test_claude_subscription_token_does_not_reach_a_shared_verifier(tmp_path, mo
     from harbor.job import Job
     from harbor.models.job.config import JobConfig
 
-    source = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    source = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "credential-proof"
     shutil.copytree(source, task)
     (task / "tests/transfer.toml").unlink()
@@ -456,7 +456,7 @@ def reach_host(task: Path) -> None:
 def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, monkeypatch):
     from ethevals.trial_rows import results_row
 
-    source = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    source = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "judged-chain"
     shutil.copytree(source, task)
     reach_host(task)
@@ -493,8 +493,8 @@ def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, mo
             # The catalog would lint this copy, and lint rightly refuses the test's host mapping.
             digest = "sha256:" + Packager.compute_content_hash(task)[0]
             metadata = {"task_id": "act/judged-chain", "task_hash": digest, "skills_hash": None,
-                "agent": agent, "model": "local/model", "effort": None, "mode": "internet", "trial": 1,
-                "retry": 0, "paid_by": "free", "agent_version": result["agent_info"]["version"],
+                "harness": agent, "model": "local/model", "effort": None, "mode": "agent", "trial": 1,
+                "retry": 0, "paid_by": "free", "harness_version": result["agent_info"]["version"],
                 "harbor_version": "0.24.0",
                 "judge": {"model": "openai/gpt-5", "effort": "high"}, "judge_paid_by": "free"}
             from ethevals.task_hashes import task_hashes
@@ -518,8 +518,8 @@ def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, mo
 
 @pytest.mark.docker
 def test_harbor_regrade_reuses_artifacts_without_an_agent_run(tmp_path, monkeypatch):
-    task = tmp_path / "concepts/question"
-    shutil.copytree(Path(__file__).parent / "fixtures/harbor/concepts/question", task)
+    task = tmp_path / "tasks/question"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
     add_judge(task)
     reach_host(task)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-judge-key")

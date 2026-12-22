@@ -1,15 +1,16 @@
-import type { Agent, Layer, Mode, Pillar } from "./board";
+import type { Agent, Pillar, Stack, Topic } from "./board";
 
-export const names: Record<Pillar, string> = { concepts: "Concepts", build: "Build", act: "Act", security: "Security" };
-export const layerNames: Record<Layer, string> = { contracts: "Contracts", frontend: "Frontend", backend: "Backend" };
-export const modeHints: Record<Mode, string> = {
-  internet: "Measures how agents do Ethereum work with web access, the way developers use them",
-  skills: "Measures whether giving agents skills makes them better at Ethereum work",
-  vanilla: "Measures what the model learned in training, with no web or tools",
+export const names: Record<Pillar, string> = { build: "Build", act: "Act", security: "Security", knowledge: "Knowledge" };
+// Knowledge reuses the old Concepts color.
+export const pillarClass = (pillar: Pillar) => `pillar-${pillar === "knowledge" ? "concepts" : pillar}`;
+export const topicNames: Record<Topic, string> = {
+  swaps: "Swaps", lending: "Lending", vaults: "Vaults", tokens: "Tokens", governance: "Governance",
+  "accounts-wallets": "Accounts & Wallets", signatures: "Signatures", bridges: "Bridges",
+  "solidity-evm": "Solidity & EVM", "privacy-attestation": "Privacy & Attestation", agents: "Agents",
 };
-export const modeNames: Record<Mode, string> = { internet: "Internet", skills: "Internet + Skills", vanilla: "Model only" };
+export const stackNames: Record<Stack, string> = { contracts: "Contracts", frontend: "Frontend", backend: "Backend", scripts: "Scripts" };
 
-const programs = new Map([
+const harnesses = new Map([
   ["claude-code", { label: "Claude Code", logo: "claude-code" }],
   ["codex", { label: "Codex", logo: "codex" }],
   ["opencode", { label: "OpenCode", logo: "opencode" }],
@@ -18,6 +19,7 @@ const models = new Map([
   ["anthropic/claude-opus-5-5", "Opus 5.5"],
   ["anthropic/claude-fable-5-1", "Fable 5.1"],
   ["anthropic/claude-fable-5-2", "Fable 5.2"],
+  ["anthropic/claude-opus-5-6", "Opus 5.6"],
   ["openai/gpt-6.1-sol", "GPT-6.1 Sol"],
   ["openai/gpt-6-astra", "GPT-6 Astra"],
   ["openai/gpt-6.2-astra", "GPT-6.2 Astra"],
@@ -53,11 +55,11 @@ export const modelLabel = (id: string) => {
   const base = id.replace(snapshot, "");
   return models.get(id) ?? shortNames.get(id) ?? models.get(base) ?? shortNames.get(base) ?? id;
 };
-export const programLabel = (id: string) => programs.get(id)?.label ?? id;
-export const agentLabel = (agent: Agent) => agent.agent
-  ? `${programLabel(agent.agent)} / ${modelLabel(agent.model)}` : modelLabel(agent.model);
+export const harnessLabel = (id: string) => harnesses.get(id)?.label ?? id;
+export const agentLabel = (agent: Agent) => agent.harness
+  ? `${harnessLabel(agent.harness)} / ${modelLabel(agent.model)}` : modelLabel(agent.model);
 // The tooltip on every cost. Return undefined to show costs without one.
 export const costNote = (subscription: boolean): string | undefined => subscription ? "Priced at API rates, paid by subscription" : "Priced at API rates";
 export const modelLogo = (id: string) => providers.get(id.split("/")[0]);
-export const agentLogo = (agent: Agent) => agent.agent
-  ? programs.get(agent.agent)?.logo : modelLogo(agent.model);
+export const agentLogo = (agent: Agent) => agent.harness
+  ? harnesses.get(agent.harness)?.logo : modelLogo(agent.model);

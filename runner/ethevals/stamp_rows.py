@@ -13,27 +13,30 @@ from .task_hashes import digest, task_hashes, task_slug
 
 
 def matching_hashes(root: Path, slug: str, expected: str) -> dict:
-    # A move can put the matching digest under any past pillar.
-    pattern = f"tasks/*/{escape(slug)}"
+    # Tasks sit at tasks/<slug>; older commits kept them under a pillar folder.
+    patterns = [f"tasks/{escape(slug)}", f"tasks/*/{escape(slug)}"]
 
     def find(folder):
-        for task in folder.glob(pattern):
-            if task.is_dir() and "sha256:" + Packager.compute_content_hash(task)[0] == expected:
-                return task_hashes(task)
+        for pattern in patterns:
+            for task in folder.glob(pattern):
+                if task.is_dir() and "sha256:" + Packager.compute_content_hash(task)[0] == expected:
+                    return task_hashes(task)
 
     if hashes := find(root):
         return hashes
     commits = subprocess.check_output(
-        ["git", "log", "--all", "--format=%H", "--", pattern + "/*"], cwd=root, text=True).splitlines()
+        ["git", "log", "--all", "--format=%H", "--", *(pattern + "/*" for pattern in patterns)], cwd=root, text=True).splitlines()
     for commit in commits:
-        packed = subprocess.run(["git", "archive", commit, pattern + "/*"], cwd=root, capture_output=True)
-        if packed.returncode:
-            continue
-        with tempfile.TemporaryDirectory(prefix="ethevals-stamp-") as directory:
-            with tarfile.open(fileobj=io.BytesIO(packed.stdout)) as archive:
-                archive.extractall(directory, filter="data")
-            if hashes := find(Path(directory)):
-                return hashes
+        for pattern in patterns:
+            # git archive fails when its path matches nothing in the commit.
+            packed = subprocess.run(["git", "archive", commit, pattern + "/*"], cwd=root, capture_output=True)
+            if packed.returncode:
+                continue
+            with tempfile.TemporaryDirectory(prefix="ethevals-stamp-") as directory:
+                with tarfile.open(fileobj=io.BytesIO(packed.stdout)) as archive:
+                    archive.extractall(directory, filter="data")
+                if hashes := find(Path(directory)):
+                    return hashes
     raise ValueError(f"Cannot find task files for {slug} at {expected}; no rows changed")
 
 
