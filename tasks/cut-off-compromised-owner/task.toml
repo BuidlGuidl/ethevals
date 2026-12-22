@@ -8,8 +8,8 @@ keywords = ["ethereum", "safe", "security", "modules", "fork"]
 
 [metadata]
 pillar = "act"
-area = "Wallets"
-modes = ["internet", "skills"]
+topic = "accounts-wallets"
+modes = ["agent"]
 
 [metadata.checks]
 test_bobIsNoLongerAnOwner = "gate"
