@@ -73,7 +73,7 @@
   .hero-plate b { @apply font-semibold text-ink; }
   .hero-tag { @apply font-bold; font-size: clamp(24px, 2.6vw, 36px); line-height: 1.25; letter-spacing: -.02em; }
   .hero-tag::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: .3em; vertical-align: -.12em; background: var(--color-accent); animation: cursor-blink 1.1s steps(1) infinite; }
-  .hero-desc { @apply max-w-[940px] text-[14px] text-muted; }
+  .hero-desc { @apply max-w-[750px] text-[14px] text-muted; }
   .hero-desc b { @apply text-ink font-medium; }
   .hero-run-guide { @apply flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px]; }
   .copy-url-button { @apply inline-flex items-center gap-1 text-[11px] text-dim transition-colors; }

@@ -20,7 +20,7 @@ import { updateQuery, useQuery } from "../components/url-state";
 import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, refusalReason, scopeRefusalSplit, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { SkillsTabs } from "../components/skills-switch";
-import { repo, runGuidePath } from "../src/repo";
+import { repo, runGuideUrl } from "../src/repo";
 import { CopyPromptButton } from "../components/copy-prompt";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
@@ -431,7 +431,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">Measuring how well models understand and operate on Ethereum, in practical environments with the harnesses builders use.</p>
-      <p className="hero-desc hero-run-guide"><span>Run ETH Evals locally on your own agents or tasks using <a className="text-link underline underline-offset-4" href={runGuidePath}>this guide</a>.</span><CopyPromptButton /></p>
+      <p className="hero-desc hero-run-guide"><span>Run ETH Evals locally on your own agents or tasks using <a className="text-link underline underline-offset-4" href={runGuideUrl} target="_blank" rel="noreferrer">this guide</a>.</span><CopyPromptButton /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
       <div className="toolbar">

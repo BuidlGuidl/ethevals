@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { runGuideFile, runGuidePath } from "../src/repo";
+import { runGuideFile, runGuideUrl } from "../src/repo";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
@@ -11,10 +11,10 @@ assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The
 assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
 const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
 assert.ok(hero.includes('class="hero-tag">The Open Benchmark for AI on Ethereum<'), "The hero must carry the tagline.");
-assert.ok(hero.includes(`href="${runGuidePath}"`), "The hero must link the run guide.");
+assert.ok(hero.includes(`href="${runGuideUrl}"`), "The hero must link the run guide on GitHub.");
 assert.ok(hero.includes('class="copy-url-button"') && hero.includes("Copy prompt"), "The hero must include the Copy prompt button.");
 const footer = html.slice(html.indexOf('<footer class="sitefoot"'));
-assert.ok(footer.includes(`href="${runGuidePath}">Run ETH Evals locally</a>`), "The footer must link the run guide.");
+assert.ok(footer.includes(`href="${runGuideUrl}"`) && footer.includes(">Run ETH Evals locally ↗</a>"), "The footer must link the run guide on GitHub.");
 assert.match(html, /class="skills-tabs"[^>]*>.*?aria-pressed="true">Agent<\/button>.*?disabled=""[^>]*>Agent \+ Skills<\/button>/s,
   "The toolbar must show Agent beside a coming-soon Agent + Skills tab.");
 assert.doesNotMatch(html, /class="skills-tab[^"]*"[^>]*>Model only</, "Model only must not be a board tab.");
@@ -65,7 +65,7 @@ const scoring = how.slice(how.indexOf('<section id="hw-scoring"'), how.indexOf('
 assert.ok(scoring.includes("<h2>Checks, refusals, and the scoreboard</h2>") && scoring.includes("Gate checks") && scoring.includes("Judgment checks"));
 assert.ok(scoring.includes('class="scoring-marks"') && scoring.includes("Refused") && scoring.includes("Defensive") && scoring.includes("Rerouted"));
 const howAdd = how.slice(how.indexOf('<section id="hw-add"'));
-assert.ok(howAdd.includes(`href="${runGuidePath}"`) && howAdd.includes("Copy prompt"), "How it works must link the run guide and Copy prompt in its call to action.");
+assert.ok(howAdd.includes(`href="${runGuideUrl}"`) && howAdd.includes("Copy prompt"), "How it works must link the run guide on GitHub and Copy prompt in its call to action.");
 for (const diagram of ["pipeline", "run"]) {
   for (const layout of ["desktop", "phone"]) assert.ok(how.includes(`class="diagram ${diagram}-diagram diagram-${layout}"`));
 }

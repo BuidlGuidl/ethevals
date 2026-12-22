@@ -3,7 +3,7 @@ import { AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { pillars, pillarTaskCap } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
 import { names } from "../../src/labels";
-import { repo, runGuidePath } from "../../src/repo";
+import { repo, runGuideUrl } from "../../src/repo";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 import { CopyPromptButton } from "../../components/copy-prompt";
 
@@ -95,7 +95,7 @@ export default function Page() {
     <section id="hw-add" className="how-add">
       <div><p>Want to test your own agents locally, or contribute a new Ethereum task to the benchmark?</p></div>
       <div className="how-add-actions">
-        <a className="button" href={runGuidePath}>Run ETH Evals locally</a>
+        <a className="button" href={runGuideUrl} target="_blank" rel="noreferrer">Run ETH Evals locally ↗</a>
         <CopyPromptButton className="button" />
         <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">Add a task ↗</a>
       </div>
