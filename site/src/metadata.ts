@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { siteOrigin } from "./repo";
 
-const description = "Measuring how well models understand and operate on Ethereum, in the harnesses builders use.";
+const description = "Measuring how well models understand and operate on Ethereum, in practical environments with the harnesses builders use.";
 
 export function pageMetadata(title: string, pathname: string): Metadata {
   return {
