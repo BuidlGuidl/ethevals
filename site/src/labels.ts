@@ -18,6 +18,7 @@ const models = new Map([
   ["anthropic/claude-opus-5-5", "Opus 5.5"],
   ["anthropic/claude-fable-5-1", "Fable 5.1"],
   ["anthropic/claude-fable-5-2", "Fable 5.2"],
+  ["anthropic/claude-opus-5-6", "Opus 5.6"],
   ["openai/gpt-6.1-sol", "GPT-6.1 Sol"],
   ["openai/gpt-6-astra", "GPT-6 Astra"],
   ["openai/gpt-6.2-astra", "GPT-6.2 Astra"],
