@@ -110,7 +110,7 @@ def test_explicit_judge_recovery_selects_one_trial_and_reserves_one_execution(tm
     row = {**item, "schema_version": SCHEMA_VERSION, "status": "error", "error_kind": error_kind, "retry": 1}
     rows = tmp_path / "rows.jsonl"
     rows.write_text(json.dumps(row) + "\n")
-    args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "internet",
+    args = ["--config", config, "--tasks", task, "--agents", "local", "--modes", "agent",
             "--rows", rows, "--output", tmp_path / "recovery", "--retry-judge-error"]
     unnamed = in_process("-m", "ethevals.cli", "plan", *args, "--budget", 9)
     assert unnamed.returncode == 2
@@ -182,7 +182,7 @@ def test_export_card_explains_the_required_judge_key(tmp_path):
     card = (output / "README.md").read_text()
     assert "export CLAUDE_CODE_OAUTH_TOKEN='your-claude-subscription-token'" in card
     assert "`[verifier.env]` in `task.toml` names the judge credential" in card
-    assert (output / "tasks/concepts--question/tests/judge.toml").read_bytes() == (task / "tests/judge.toml").read_bytes()
+    assert (output / "tasks/question/tests/judge.toml").read_bytes() == (task / "tests/judge.toml").read_bytes()
 
 
 @pytest.mark.parametrize("tags,error", [
@@ -247,7 +247,7 @@ def test_task_criterion_runs_in_rewardkit_and_reaches_the_row(tmp_path, monkeypa
     from rewardkit.runner import run as run_rewardkit
     from ethevals.trial_rows import results_row
 
-    task = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    task = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     tests = tmp_path / "tests"
     tests.mkdir()
     fixture = Path(__file__).parent / "fixtures/harbor/recorded-trial"
@@ -374,7 +374,7 @@ def test_claude_subscription_token_does_not_reach_a_shared_verifier(tmp_path, mo
     from harbor.job import Job
     from harbor.models.job.config import JobConfig
 
-    source = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    source = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "credential-proof"
     shutil.copytree(source, task)
     (task / "tests/transfer.toml").unlink()
@@ -394,7 +394,8 @@ proof["forced_fallback"] = _anthropic_subscription_key("anthropic/claude-opus-5-
 Path("/logs/verifier/auth-proof.json").write_text(json.dumps(proof))
 '''
     (task / "tests/probe.py").write_text(verifier_probe)
-    (task / "tests/test.sh").write_text('#!/bin/sh\nset -eu\npython3 /tests/probe.py\nrewardkit /tests\n')
+    (task / "tests/test.sh").write_text('#!/bin/sh\nset -eu\nexport PATH="$PATH:/root/verifier/.venv/bin"\n'
+                                       '/root/verifier/.venv/bin/python3 /tests/probe.py\nrewardkit /tests\n')
     (task / "tests/check.py").write_text(
         'from rewardkit import criterion\n@criterion\ndef isolated_credentials(workspace):\n'
         '    return {"score": True, "reasoning": "Verifier probe finished."}\n')
@@ -413,7 +414,7 @@ Path('/logs/agent/auth-proof.json').write_text(json.dumps({
     'api': os.environ.get('ANTHROPIC_API_KEY'),
     'container_plan': b'CLAUDE_CODE_OAUTH_TOKEN=' in Path('/proc/1/environ').read_bytes()}))
 '''
-        return await environment.exec(command="python3 -c " + shlex.quote(script), env=env, user="agent")
+        return await environment.exec(command="python3 -c " + shlex.quote(script), env=env, user="dev")
 
     monkeypatch.setattr(ClaudeCode, "setup", setup)
     monkeypatch.setattr(ClaudeCode, "exec_as_agent", exec_stand_in)
@@ -442,17 +443,20 @@ def reach_host(task: Path) -> None:
     """Map host.docker.internal to the host, which Docker on Linux doesn't do by itself."""
     import yaml
 
-    compose = task / "environment/docker-compose.yaml"
-    data = yaml.safe_load(compose.read_text()) if compose.exists() else {"services": {}}
-    data["services"].setdefault("main", {}).setdefault("extra_hosts", []).append("host.docker.internal:host-gateway")
-    compose.write_text(yaml.safe_dump(data, sort_keys=False))
+    targets = [task / "environment/docker-compose.yaml"]
+    if (task / "tests/Dockerfile").is_file() or (task / "tests/docker-compose.yaml").is_file():
+        targets.append(task / "tests/docker-compose.yaml")
+    for compose in targets:
+        data = yaml.safe_load(compose.read_text()) if compose.exists() else {"services": {}}
+        data["services"].setdefault("main", {}).setdefault("extra_hosts", []).append("host.docker.internal:host-gateway")
+        compose.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
 @pytest.mark.docker
 def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, monkeypatch):
     from ethevals.trial_rows import results_row
 
-    source = Path(__file__).parent / "fixtures/harbor/act/send-six-decimal-token"
+    source = Path(__file__).parent / "fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "judged-chain"
     shutil.copytree(source, task)
     reach_host(task)
@@ -489,8 +493,8 @@ def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, mo
             # The catalog would lint this copy, and lint rightly refuses the test's host mapping.
             digest = "sha256:" + Packager.compute_content_hash(task)[0]
             metadata = {"task_id": "act/judged-chain", "task_hash": digest, "skills_hash": None,
-                "agent": agent, "model": "local/model", "effort": None, "mode": "internet", "trial": 1,
-                "retry": 0, "paid_by": "free", "agent_version": result["agent_info"]["version"],
+                "harness": agent, "model": "local/model", "effort": None, "mode": "agent", "trial": 1,
+                "retry": 0, "paid_by": "free", "harness_version": result["agent_info"]["version"],
                 "harbor_version": "0.24.0",
                 "judge": {"model": "openai/gpt-5", "effort": "high"}, "judge_paid_by": "free"}
             from ethevals.task_hashes import task_hashes
@@ -514,8 +518,8 @@ def test_plain_harbor_and_board_agree_on_a_saved_judged_chain_trial(tmp_path, mo
 
 @pytest.mark.docker
 def test_harbor_regrade_reuses_artifacts_without_an_agent_run(tmp_path, monkeypatch):
-    task = tmp_path / "concepts/question"
-    shutil.copytree(Path(__file__).parent / "fixtures/harbor/concepts/question", task)
+    task = tmp_path / "tasks/question"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/question", task)
     add_judge(task)
     reach_host(task)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-judge-key")

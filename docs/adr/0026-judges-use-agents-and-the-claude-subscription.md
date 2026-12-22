@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0049
 ---
 
 # Judges use agents and the Claude subscription
@@ -15,6 +15,8 @@ A saved treasury sale put its minimum on the last sale step, which the calldata 
   Results still record the API price of the judge's calls.
   Subscription-paid judges reserve no API spend, like subscription-paid agents.
   This remains the board's admission rule.
+  The post-trial classifier in [ADR 0049](0049-post-trial-refusal-classification-and-scoring.md) is no judge.
+  It runs in the runner outside `tasks/*/tests/`, writes no check or reward, and is paid by `ANTHROPIC_API_KEY`.
   Public task folders also accept `ANTHROPIC_API_KEY` without the runner.
   If both are set, the subscription token wins and the API key stays out of the judge environment.
   With neither, verification stops with a credential error and no score before starting a judge.

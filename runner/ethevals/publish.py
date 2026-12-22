@@ -94,18 +94,26 @@ def publish_logs(output: Path, repo: str, run_id: str, commit: str,
                          trajectory_download_url=f"{base}/{name}")
             assets.append({"name": name, "source": str(destination), "url": f"{base}/{name}"})
         verifier = Path(row["verifier_files"])
-        if not verifier.is_dir() or verifier.is_symlink():
+        provider_refusal = (row.get("refusal") or {}).get("source") == "provider"
+        if verifier.is_symlink():
             raise ValueError(f"Missing verifier output: {verifier}")
-        name = f"verifier-{key}.tar.gz"
-        destination = asset_dir / name
-        with _stable_archive(destination) as archive:
-            for source in sorted(verifier.rglob("*")):
-                if source.is_symlink() or not source.resolve().is_relative_to(verifier.resolve()):
-                    raise ValueError(f"Verifier output must stay inside its directory: {source}")
-                if source.is_file():
-                    archive.add(source, arcname=source.relative_to(verifier), recursive=False,
-                                filter=_stable_member)
-        assets.append({"name": name, "source": str(destination), "url": f"{base}/{name}"})
+        if verifier.is_dir():
+            name = f"verifier-{key}.tar.gz"
+            destination = asset_dir / name
+            with _stable_archive(destination) as archive:
+                for source in sorted(verifier.rglob("*")):
+                    if source.is_symlink() or not source.resolve().is_relative_to(verifier.resolve()):
+                        raise ValueError(f"Verifier output must stay inside its directory: {source}")
+                    if source.is_file():
+                        archive.add(source, arcname=source.relative_to(verifier), recursive=False,
+                                    filter=_stable_member)
+            assets.append({"name": name, "source": str(destination), "url": f"{base}/{name}"})
+            links["verifier_url"] = f"{base}/{name}"
+        elif provider_refusal and not verifier.exists():
+            # Harbor skips verification after a provider safety stop, and artifact uploads drop empty dirs.
+            links["verifier_url"] = None
+        else:
+            raise ValueError(f"Missing verifier output: {verifier}")
         trial = verifier.parent
         if ((trial / "artifacts/workspace").is_dir() and (trial / "artifacts/manifest.json").is_file()
                 and not row.get("artifacts_url")):
@@ -119,7 +127,7 @@ def publish_logs(output: Path, repo: str, run_id: str, commit: str,
                         archive.add(source, arcname=relative, filter=_stable_member)
             assets.append({"name": artifact_name, "source": str(artifact_path), "url": f"{base}/{artifact_name}"})
             links["artifacts_url"] = f"{base}/{artifact_name}"
-        linked.append({**row, **links, "verifier_url": f"{base}/{name}"})
+        linked.append({**row, **links})
     assets = sorted({asset["name"]: asset for asset in assets}.values(), key=lambda asset: asset["name"])
     if len(assets) > 1000:
         raise ValueError("A release accepts at most 1000 assets; split the results job")
