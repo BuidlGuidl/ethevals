@@ -95,8 +95,10 @@ export default function Page() {
     <section id="hw-add" className="how-add">
       <div><p>Want to test your own agents locally, or contribute a new Ethereum task to the benchmark?</p></div>
       <div className="how-add-actions">
-        <a className="button" href={runGuideUrl} target="_blank" rel="noreferrer">Run ETH Evals locally ↗</a>
-        <CopyPromptButton className="button" />
+        <span className="split-button">
+          <a className="button" href={runGuideUrl} target="_blank" rel="noreferrer">Run ETH Evals locally ↗</a>
+          <CopyPromptButton className="button split-button-copy" iconOnly />
+        </span>
         <a className="button" href={`${repo}/blob/main/docs/add-a-task.md`} target="_blank" rel="noreferrer">Add a task ↗</a>
       </div>
     </section>
