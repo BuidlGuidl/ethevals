@@ -14,7 +14,7 @@ judge:
   paid_by: plan
   cost_limit_usd: 2.0
   key_env: CLAUDE_CODE_OAUTH_TOKEN
-modes: [vanilla, internet, skills]
+modes: [model-only, agent, skills]
 models:
   opus-5.5:
     name: anthropic/claude-opus-5-5
@@ -68,83 +68,83 @@ models:
     name: openrouter/meta/muse-glimmer-1.5
     effort: high
 agents:
-  vanilla-opus-5.5:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-opus-5.5:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: opus-5.5
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
-  vanilla-fable-5.2:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-fable-5.2:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: fable-5.2
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
-  vanilla-opus-5.6:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-opus-5.6:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: opus-5.6
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       ANTHROPIC_API_KEY: '${ANTHROPIC_API_KEY:-}'
-  vanilla-gpt-6.1-sol:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.1-sol:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.1-sol
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6-astra:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.2-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.2-astra:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.3-astra:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.3-astra:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.3-astra
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-gpt-6.2-sol:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gpt-6.2-sol:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gpt-6.2-sol
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
-  vanilla-kimi-k3.1-pro:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-kimi-k3.1-pro:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: kimi-k3.1-pro
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -154,11 +154,11 @@ agents:
           provider: &kimi-low-cost {order: [fireworks/spot]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-glm-5.3:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-glm-5.3:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: glm-5.3
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -168,38 +168,38 @@ agents:
           provider: &glm-low-cost {order: [cloudflare, fireworks/spot/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-deepseek-v4.1-flash-1017:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-deepseek-v4.1-flash-1017:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1017
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-deepseek-v4.1-flash-1214:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-deepseek-v4.1-flash-1214:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: deepseek-v4.1-flash-1214
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-4-argon:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-4-argon:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-argon
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-4-neon:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-4-neon:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-4-neon
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -209,11 +209,11 @@ agents:
           provider: &neon-flex-first {order: [google-ai-studio/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-gemini-helium:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-gemini-helium:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: gemini-helium
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -223,11 +223,11 @@ agents:
           provider: &helium-flex-first {order: [google-ai-studio/flex]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-ergo-1.0:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-ergo-1.0:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: ergo-1.0
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -237,11 +237,11 @@ agents:
           provider: &ergo-low-cost {order: [amazon-bedrock/global]}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
-  vanilla-muse-glimmer-1.5:
-    name: ethevals.vanilla:VanillaAgent
+  model-only-muse-glimmer-1.5:
+    name: ethevals.model_only:ModelOnlyAgent
     version: 0.1.0
     model: muse-glimmer-1.5
-    modes: [vanilla]
+    modes: [model-only]
     paid_by: api_key
     cost_limit_usd: 2.0
     kwargs:
@@ -256,7 +256,7 @@ agents:
     name: claude-code
     version: 2.1.284
     model: opus-5.5
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -266,7 +266,7 @@ agents:
     name: claude-code
     version: 2.1.290
     model: fable-5.2
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -276,7 +276,7 @@ agents:
     name: claude-code
     version: 2.1.354
     model: opus-5.6
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -286,7 +286,7 @@ agents:
     name: codex
     version: 0.163.0
     model: gpt-6.1-sol
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -300,7 +300,7 @@ agents:
     name: codex
     version: 0.163.0
     model: gpt-6-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -314,7 +314,7 @@ agents:
     name: codex
     version: 0.169.1
     model: gpt-6.2-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -328,7 +328,7 @@ agents:
     name: codex
     version: 0.177.1
     model: gpt-6.3-astra
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -342,7 +342,7 @@ agents:
     name: codex
     version: 0.169.1
     model: gpt-6.2-sol
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: plan
     cost_limit_usd: 20.0
     env:
@@ -357,7 +357,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: kimi-k3.1-pro
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -381,7 +381,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: glm-5.3
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -405,7 +405,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1017
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -421,7 +421,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: deepseek-v4.1-flash-1214
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -437,7 +437,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-argon
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     env:
@@ -453,7 +453,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-4-neon
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -477,7 +477,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: gemini-helium
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -516,7 +516,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: ergo-1.0
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:
@@ -540,7 +540,7 @@ agents:
     import_path: ethevals.opencode:OpenCode
     version: 1.18.33
     model: muse-glimmer-1.5
-    modes: [internet, skills]
+    modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
     kwargs:

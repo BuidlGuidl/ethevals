@@ -28,8 +28,8 @@ from rewardkit.runner import run as run_rewardkit
 from ethevals.jobs import write_catalog, task_entry
 from ethevals.trial_rows import results_row, write_rows
 fixture, output = Path(${JSON.stringify(fixture)}), Path(${JSON.stringify(root)})
-task, trial = output / "concepts/question", output / "trial"
-shutil.copytree(fixture / "concepts/question", task)
+task, trial = output / "question", output / "trial"
+shutil.copytree(fixture / "question", task)
 shutil.copytree(fixture / "recorded-trial", trial)
 metadata = json.loads((fixture / "recorded-trial/board.json").read_text())
 if ${withCriteria ? "True" : "False"}:
@@ -85,13 +85,13 @@ write_rows(output / "rows.jsonl", [results_row(trial, metadata,
   });
   assert.deepEqual(rows[0].judge, withCriteria ? { program: "openai/gpt-5", model: "openai/gpt-5", effort: "high" } : null);
   const data = buildBoard(evals, rows);
-  const agent = data.tables.internet.agents[0];
-  const cell = data.tables.internet.pillars.concepts.evals[0].cells[agentKey(agent)];
+  const agent = data.tables.agent.agents[0];
+  const cell = data.tables.agent.pillars.act.evals[0].cells[agentKey(agent)];
   assert.deepEqual([cell.passed, cell.total], [1, 1]);
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
   assert.ok(html.includes("Task score 100%. Open details."));
   const drawer = renderToStaticMarkup(createElement(Detail, {
-    data, selection: { agent, evaluation: data.evaluations["question"], mode: "internet", run: 1 }, onSelect: () => {},
+    data, selection: { agent, evaluation: data.evaluations["question"], mode: "agent", run: 1 }, onSelect: () => {},
   }));
   assert.ok(drawer.includes('href="https://example.org/trials/oracle/trajectory.json" target="_blank" rel="noreferrer">Open trajectory ↗'));
   assert.ok(drawer.includes("No model spend"));
