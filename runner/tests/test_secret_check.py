@@ -19,7 +19,7 @@ from support import ci_script, job_config, task_folder
 def test_local_run_withholds_secret_files_and_keeps_a_safe_error_row(tmp_path, monkeypatch, capsys, location):
     config_path = job_config(tmp_path, "free")
     data = json.loads(config_path.read_text())
-    data["agents"]["added-agent"] = {**data["agents"].pop("local"), "name": "oracle",
+    data["agents"]["added-agent"] = {**data["agents"].pop("local"), "harness": "oracle",
                                     "required_env": ["NEW_AGENT_CREDENTIAL"]}
     config_path.write_text(json.dumps(data))
     config = load_job(config_path)
@@ -52,7 +52,7 @@ def test_ci_failure_still_exports_only_checked_files_with_tokens_available(tmp_p
     ci = ci_script()
 
     config = load_job(job_config(tmp_path, "free"))
-    config.agents["local"].name = "oracle"
+    config.agents["local"].harness = "oracle"
     task = task_folder(tmp_path)
     saved = tmp_path / "plan"
     saved.mkdir()
@@ -315,9 +315,9 @@ def test_real_harbor_trial_withholds_an_environment_secret_from_both_publish_pat
     monkeypatch.syspath_prepend(str(fixture.resolve()))
     monkeypatch.setenv("OFFLINE_AGENT_TOKEN", "offline-real-trial-token")
     config = load_job(job_config(tmp_path, "free"))
-    config.agents["local"].name = "local_agent:LeakingAgent"
+    config.agents["local"].harness = "local_agent:LeakingAgent"
     config.agents["local"].required_env = ["OFFLINE_AGENT_TOKEN"]
-    task = fixture / "concepts/question"
+    task = fixture / "question"
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     raw, artifact = tmp_path / "raw", tmp_path / "artifact"
     assert asyncio.run(run(report, config, raw, [])) is False

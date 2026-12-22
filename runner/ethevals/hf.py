@@ -9,8 +9,8 @@ import yaml
 
 from .harbor_tasks import lint_tasks, task_host_variables
 
-DEFAULT_REPO = "buidlguidl/ethevals-test"
-DESCRIPTION = "Tasks that measure how well AI agents do Ethereum work and what bare models know about Ethereum."
+DEFAULT_REPO = "buidlguidl/ethevals"
+DESCRIPTION = "Tasks that measure how well models handle real Ethereum work."
 
 
 def write_hf(paths: list[Path], output: Path, repo: str = DEFAULT_REPO,
@@ -24,7 +24,7 @@ def write_hf(paths: list[Path], output: Path, repo: str = DEFAULT_REPO,
     tasks, requirements = [], []
     for path, task in lint_tasks(sorted(paths)).items():
         name = task.name
-        tasks.append({"name": name, "path": f"tasks/{path.parent.name}--{path.name}"})
+        tasks.append({"name": name, "path": f"tasks/{path.name}"})
         if variables := task_host_variables(path):
             requirements.append(f"- `{name}`: " + ", ".join(f"`{variable}`" for variable in variables))
     # Check every folder before copying; publication never rewrites task files.

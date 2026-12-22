@@ -56,18 +56,29 @@ class FileCredential(Declaration):
 
 
 class AgentSettings(Declaration):
-    name: str
-    # Load a different class while results keep `name`, e.g. a Harbor agent with an ETH Evals fix.
+    """One agent: a harness driving a model. A Model only entry names no harness, only the one-call agent's import_path."""
+    harness: str | None = None
+    # Load a different class while results keep `harness`, e.g. Harbor's OpenCode with an ETH Evals fix.
     import_path: str | None = None
     version: str = Field(min_length=1, pattern=r"^\d+\.\d+\.\d+[^\s]*$")
     model: str
     paid_by: Literal["plan", "api_key", "free"]
     cost_limit_usd: float = Field(ge=0, allow_inf_nan=False)
-    modes: list[Literal["vanilla", "internet", "skills"]] = Field(default_factory=lambda: ["internet"])
+    modes: list[Literal["model-only", "agent", "skills"]] = Field(default_factory=lambda: ["agent"])
     kwargs: dict[str, Any] = Field(default_factory=dict)
     env: dict[str, str] = Field(default_factory=dict)
     required_env: list[str] = Field(default_factory=list)
     required_files: list[FileCredential] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_harness(self):
+        if self.harness is None and set(self.modes) - {"model-only"}:
+            raise ValueError("An entry in the agent or skills mode must name its harness")
+        if self.harness is None and self.import_path is None:
+            raise ValueError("A Model only entry must set import_path")
+        if self.harness is None and self.paid_by == "plan":
+            raise ValueError("A subscription-paid entry must name its harness")
+        return self
 
     @model_validator(mode="after")
     def require_plan_credential(self):
@@ -95,7 +106,7 @@ class JobSettings(Declaration):
     retry: RetryConfig = Field(default_factory=lambda: RetryConfig(max_retries=1), validate_default=True)
     # Harbor's environment.record: new agent trials save the agent's file changes for the viewer.
     record: bool = False
-    modes: list[Literal["vanilla", "internet", "skills"]]
+    modes: list[Literal["model-only", "agent", "skills"]]
     models: dict[str, ModelSettings]
     agents: dict[str, AgentSettings]
     judge: JudgeSettings = Field(default_factory=JudgeSettings)

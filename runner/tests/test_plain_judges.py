@@ -10,7 +10,7 @@ import pytest
 from ethevals.job_config import load_job, check_judge_key
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / 'tasks/concepts/wallet-atomic-ready/tests'
+TESTS = ROOT / 'tasks/wallet-atomic-ready/tests'
 
 
 def modules(monkeypatch):
@@ -105,7 +105,7 @@ def test_native_tasks_ship_the_same_credential_rule_and_optional_host_inputs(mon
 
     clear_credentials(monkeypatch)
     canonical = (TESTS / 'judge_credentials.py').read_bytes()
-    files = list((ROOT / 'tasks').glob('*/*/tests/judge_credentials.py'))
+    files = list((ROOT / 'tasks').glob('*/tests/judge_credentials.py'))
     assert len(files) == 27
     for file in files:
         assert file.read_bytes() == canonical
