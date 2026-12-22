@@ -9,7 +9,7 @@ The language model itself, which only generates text. It is the subject of every
 _Avoid_: configuration
 
 **Harness**:
-The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex, or OpenCode. Each model runs in the harness a builder is most likely to use it with. Rows name it in `harness`. Harbor calls a harness an agent; the runner translates at Harbor's edge.
+The program that wraps a model with tools, a system prompt, and a loop, such as Claude Code, Codex, or OpenCode. Each model runs in the harness a builder is most likely to use it with, at real-user defaults. Rows name it in `harness`. Harbor calls a harness an agent; the runner translates at Harbor's edge.
 _Avoid_: agent, program
 
 **Agent**:
@@ -21,17 +21,17 @@ The reasoning effort a model runs at. It is part of a trial's identity.
 
 **Mode**:
 How ETH Evals runs a task internally: Agent or Model only. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent mode. Knowledge tasks run in both modes.
-_Avoid_: internet, vanilla
+_Avoid_: internet (as a mode name), vanilla
 
 **Agent mode**:
-A mode where an agent works as it normally would, with a shell, files, the open web, its environment, and the task's sidecars. Its key is `agent`.
+A mode where an agent works as a builder normally uses it, with its default shell, files, tools, internet access, web search, environment, and the task's sidecars. Its key is `agent`.
 
 **Model only**:
-A mode where the model answers the instruction alone in one plain API call at its effort, with no harness, no tools, no web, and no environment. Its key is `model-only`. It gives the Knowledge baseline for harness uplift.
+A mode where the model answers the instruction alone in one plain API call at its effort, with no harness, no tools, no internet, and no environment. Its key is `model-only`. It gives the Knowledge baseline for harness uplift.
 _Avoid_: bare model, direct API
 
 **Skills**:
-The Agent mode with additional Ethereum skills installed. It is parked for now.
+The Agent mode with Ethereum skills installed, measuring how much domain context lifts performance on real Ethereum work. Coming soon on the board as `Agent + Skills`.
 
 **Subscription**:
 A Claude or ChatGPT coding subscription that pays for an agent's model calls in place of an API key.
@@ -163,7 +163,7 @@ A trial score, or an average of them. A task score averages one board row's tria
 _Avoid_: partial score, pass rate
 
 **Harness uplift**:
-The percentage-point change on Knowledge when a model runs in its harness, with tools, the web, and a loop, compared with its Model only score. A positive value shows how much the harness lifts the score, and a negative value shows a regression.
+The percentage-point change on Knowledge when a model runs in its harness as builders use it (with its default shell, tools, internet access, web search, and loop), compared with its Model only score. A positive value shows how much the harness lifts the score, and a negative value shows a regression.
 
 **Cost**:
 The API price of a trial's agent model calls, recorded the same way whether a subscription or an API key paid.

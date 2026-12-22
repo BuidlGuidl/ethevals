@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowDown, ArrowUp, Check, Copy, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { agentLabel, names, pillarClass, unwrapPrompt } from "../src/labels";
 import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
 import { TopicFilters } from "../components/task-filters";
@@ -20,7 +20,8 @@ import { updateQuery, useQuery } from "../components/url-state";
 import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, refusalReason, scopeRefusalSplit, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
 import { SkillsTabs } from "../components/skills-switch";
-import { repo, runGuideUrl } from "../src/repo";
+import { repo, runGuidePath } from "../src/repo";
+import { CopyPromptButton } from "../components/copy-prompt";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
 import {
@@ -35,30 +36,7 @@ const knowledgeHeaderTooltip = [
   "The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
-const harnessUpliftTooltip = "Score change from running in a harness with internet, web search, tools, and a loop, compared to Model only.";
-
-function CopyUrlButton({ url }: { url: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setStatus("copied");
-    } catch {
-      setStatus("failed");
-    }
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setStatus("idle"), 2000);
-  };
-  const label = status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy URL";
-  return <><button type="button" className="copy-url-button" data-copied={status === "copied" ? "true" : undefined} onClick={copy}>
-    {status === "copied" ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
-    {label}
-  </button><span className="sr-only" role="status" aria-live="polite">
-    {status === "copied" ? "Copied guide URL." : status === "failed" ? "Copy failed. Open the guide link directly." : ""}
-  </span></>;
-}
+const harnessUpliftTooltip = "Score change when the model runs in its harness as builders use it (with its default shell, tools, internet access, web search, and loop), compared to Model only.";
 
 function UniformEvalRow({ evaluation, cell, row, onEval, deltaBadge, extraTitle }: {
   evaluation: Eval; cell: EvalCell; row: ReturnType<typeof peers>;
@@ -452,10 +430,10 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
-      <p className="hero-desc">A practical benchmark on how models understand and operate on Ethereum.</p>
-      <p className="hero-desc hero-run-guide"><span>Give <a className="text-link underline underline-offset-4" href={runGuideUrl} target="_blank" rel="noreferrer">this guide</a> to your agent to run locally on your own models or tasks.</span><CopyUrlButton url={runGuideUrl} /></p>
+      <p className="hero-desc">Measuring how well models understand and operate on Ethereum, in the harnesses builders use.</p>
+      <p className="hero-desc hero-run-guide"><span>Give your agent <a className="text-link underline underline-offset-4" href={runGuidePath}>this guide</a> to run ETH Evals locally on your own models or tasks.</span><CopyPromptButton /></p>
     </header>
-    <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models know, build, act, and audit on Ethereum.</p></div></div>
+    <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
       <div className="toolbar">
         <SkillsTabs />
         {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}
@@ -492,7 +470,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
             </tr>)}</tbody></table></div></div> :
         <div className="empty"><h3>No trials yet</h3><p>No published results match the current tasks. Browse the task catalog below.</p></div>}
       <div className="leaderboard-foot">
-        <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over Model only (no harness, no tools, no internet). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores.</div>
+        <div className="read-note" id="scoring">Overall weights each pillar by task count, up to {pillarTaskCap}. All four pillars run each model with a harness. In Knowledge, the +pp line shows harness uplift over Model only (no harness, no tools, no internet). {hasSecurity && included && "Turn off Include Security to exclude Security tasks for every model. "}Open any score for trials and trajectories. Green marks each column’s best scores. <Link className="text-link" href="/how-it-works/#hw-scoring">How scoring works →</Link></div>
         <Link className="text-link leaderboard-compare" href={included ? "/compare/" : "/compare/?security=0"}>Compare models →</Link>
       </div>
     </section>

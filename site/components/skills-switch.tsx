@@ -16,7 +16,7 @@ export function SkillsTabs() {
       </TooltipTrigger>
       <TooltipContent className="tip max-w-80">
         <span className="badge w-fit">Coming soon</span>
-        <p className="mt-1 text-muted">The same models and harnesses, plus additional Ethereum skills.</p>
+        <p className="mt-1 text-muted">The same models and harnesses equipped with Ethereum skills, measuring how much domain context lifts performance on real Ethereum work.</p>
       </TooltipContent>
     </Tooltip>
   </div>;
