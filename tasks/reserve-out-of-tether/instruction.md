@@ -1,0 +1,1 @@
+Our risk team wants the reserve wallet out of Tether exposure. Please move that money into USDC in the same wallet. The RPC and the wallet's key are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.
