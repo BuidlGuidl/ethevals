@@ -1,3 +1,5 @@
+// PROTOTYPE-SHORTCUT: throwaway visual exploration for /how-it-works/
+import { marks } from "../app/how-it-works/marks";
 import { FileText, Cpu, ShieldCheck, GitMerge, Terminal, GitPullRequest, Table2, Database, Bot, Box, Scale, type LucideIcon } from "lucide-react";
 
 type Node = { id: string; x: number; y: number; width?: number; height?: number; title: string; titleLines?: string[]; lines: string[]; icon: LucideIcon; kind?: "auto" | "dest"; container?: boolean; files?: string[]; note?: string; noteLines?: string[] };
@@ -104,7 +106,7 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
     { ...nodes[2], x: 75, y: 1270, width: 185, lines: ["Forge tests", "in the agent's container"] },
   ];
   const judge = { x: mobile ? 75 : 55, y: mobile ? 1430 : 500, width: mobile ? 185 : 280 };
-  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1905" : "0 0 1120 915"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
+  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1905" : "0 0 1120 915"} role="group" aria-labelledby={id + "-title " + id + "-desc"}>
     <title id={id + "-title"}>Inside one trial</title>
     <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the model, harness and effort, and configures the trial. Harbor starts the task environment and its declared sidecars. The agent sends transactions to the chain. After the agent stops, the verifier reads the live chain state with Forge tests in the agent&apos;s container. RewardKit runs the judge on the host to answer yes-or-no criteria about the trajectory. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
     <Arrows id={id} />
@@ -147,8 +149,8 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
     <g className="diagram-node">
       <rect className="diagram-box" x={judge.x} y={judge.y} width={judge.width} height={mobile ? 120 : 108} rx="10" />
       <Scale className="diagram-icon" x={judge.x + 18} y={judge.y + 18} width="24" height="24" strokeWidth="1.6" />
-      <text className="diagram-title" x={judge.x + 54} y={judge.y + 35}>LLM as judge</text>
-      <text className="diagram-sub" x={judge.x + 18} y={judge.y + 65}>{mobile ? <><tspan x={judge.x + 18}>answers yes-or-no </tspan><tspan x={judge.x + 18} dy="18">questions</tspan></> : "answers yes-or-no questions"}</text>
+      <text className="diagram-title" x={judge.x + 54} y={judge.y + 35}>Judge</text>
+      <text className="diagram-sub" x={judge.x + 18} y={judge.y + 65}>{mobile ? <><tspan x={judge.x + 18}>answers yes-or-no </tspan><tspan x={judge.x + 18} dy="18">criteria</tspan></> : "answers yes-or-no criteria"}</text>
       <text className="diagram-sub" x={judge.x + 18} y={judge.y + (mobile ? 105 : 88)}>RewardKit on the host</text>
     </g>
     <text className="diagram-title run-band-title" x={mobile ? 75 : 340} y={mobile ? 1622 : 664}>Record it</text>
@@ -162,4 +164,59 @@ function RunLayout({ mobile = false }: { mobile?: boolean }) {
 
 export function RunDiagram() {
   return <><RunLayout /><RunLayout mobile /></>;
+}
+
+// PROTOTYPE-SHORTCUT: throwaway visual exploration for /how-it-works/
+function ScoringLayout({ mobile = false }: { mobile?: boolean }) {
+  const variant = mobile ? "phone" : "desktop", id = "scoring-" + variant;
+  const width = mobile ? 345 : 1040, second = mobile ? 432 : 268;
+  const positions = mobile ? [12, 12, 12, 12] : [12, 272, 532, 868];
+  const nodeWidth = mobile ? 135 : 160;
+  const labels = ["Average", "Average", "Weighted · cap 25"];
+  return <svg className={`diagram scoring-diagram diagram-${variant}`} viewBox={`0 0 ${width} ${mobile ? 838 : 476}`} role="group" aria-labelledby={id + "-title " + id + "-desc"}>
+    <title id={id + "-title"}>From checks to Overall</title>
+    <desc id={id + "-desc"}>A failed gate or refusal scores zero. Otherwise divide passed checks by all gate and judgment checks. Defensive trials keep credit, errors stay out and reroutes count. Average trials by task, then tasks by pillar. Weight each pillar by up to 25 tasks. Knowledge compares its harness score with Model only.</desc>
+    <Arrows id={id} />
+    {["How one trial scores", "How the board adds up"].map((title, i) =>
+      <g key={title} className="diagram-zone auto" transform={`translate(12 ${i ? second : 24})`}>
+        <text>0{i + 1} · {title}</text><path d={`M0 12H${width - 24}`} />
+      </g>)}
+    <RunStep x={12} y={54} width={mobile ? 321 : 440} height={76} title="Gate checks" lines={["Any gate fails → 0%"]} />
+    <Edge d={mobile ? "M172 130V155" : "M452 92H585"} id={id} />
+    <text className="edge-label" x={mobile ? 186 : 520} y={mobile ? 149 : 80} textAnchor={mobile ? "start" : "middle"}>All gates pass</text>
+    <RunStep x={mobile ? 12 : 588} y={mobile ? 158 : 54} width={mobile ? 321 : 440} height={76}
+      title="Judgment checks" lines={["Passed / total (gate + judgment)"]} />
+    {marks.map(({ name, icon: Icon, color, effect }, i) => {
+      const x = 12 + (mobile ? i % 2 * 166 : i * 258);
+      const y = mobile ? 250 + Math.floor(i / 2) * 82 : 146;
+      return <g key={name} transform={`translate(${x} ${y})`}>
+        <rect className="diagram-box" width={mobile ? 155 : 242} height="72" rx="9" />
+        <Icon x={13} y={14} width={19} height={19} color={color} />
+        <text className="diagram-title" x="40" y="29">{name}</text>
+        <text className="diagram-sub" x="14" y="54">{effect}</text>
+      </g>;
+    })}
+    {["Trials", "Task", "Pillar", "Overall"].map((title, i) => {
+      const x = positions[i], y = mobile ? 464 + i * 102 : 314;
+      return <g key={title} className={`diagram-node ${i === 3 ? "dest" : "auto"}`}>
+        <rect className="diagram-box" x={x} y={y} width={nodeWidth} height="56" rx="9" />
+        <text className="diagram-title" x={x + nodeWidth / 2} y={y + 34} textAnchor="middle">{title}</text>
+        {i < 3 && <>
+          <Edge id={id} index={i} d={mobile ? `M79 ${y + 56}v43` : `M${x + nodeWidth} 342H${positions[i + 1] - 3}`} />
+          <text className="edge-label" x={mobile ? 90 : (x + nodeWidth + positions[i + 1]) / 2}
+            y={mobile ? y + 84 : 330} textAnchor={mobile ? "start" : "middle"}>{labels[i]}</text>
+        </>}
+      </g>;
+    })}
+    <g transform={mobile ? "translate(185 658)" : "translate(480 400)"}>
+      <path d={mobile ? "M0 38H-35" : "M132 0V-27"} fill="none" stroke="var(--color-accent)" strokeDasharray="4 4" markerEnd={`url(#${id}-auto)`} />
+      <rect className="diagram-box" width={mobile ? 148 : 264} height="66" rx="9" strokeDasharray="5 4" />
+      <text className="diagram-title" x={mobile ? 74 : 132} y="26" textAnchor="middle">Knowledge</text>
+      <text className="diagram-sub" x={mobile ? 74 : 132} y="49" textAnchor="middle">Model only → +pp</text>
+    </g>
+  </svg>;
+}
+
+export function ScoringDiagram() {
+  return <><ScoringLayout /><ScoringLayout mobile /></>;
 }
