@@ -3,7 +3,7 @@
 Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test). Pick the path that fits what you are doing:
 
 - **Use Harbor directly (`harbor run`)** to run one task or a small subset with Claude Code, Codex, OpenCode, or any other built-in Harbor harness. No repo clone required; plain Harbor runs both code checks and agent judges.
-- **Use the `ethevals` runner (`uv run ethevals`)** to run every task (or any subset) in **Model only** mode or with your chosen harness (Claude Code, Codex, OpenCode, a local or remote `/v1` server, or any other Harbor harness), and compare your results side-by-side with published ETH Evals trials on the local board.
+- **Use the `ethevals` runner (`uv run ethevals`)** to run the full suite (or any subset) with your chosen harness (Claude Code, Codex, OpenCode, a local or remote `/v1` server, or any other Harbor harness), compare your results side-by-side with published ETH Evals trials on the local board, or run **Model only** mode.
 
 **What tasks need on your machine:**
 
@@ -134,7 +134,7 @@ harbor view jobs/
 
 ---
 
-## 2. Run the full suite, Model-only, or a local `/v1` model with the `ethevals` runner
+## 2. Run the full suite or a local `/v1` model with the `ethevals` runner
 
 Clone the repo and install the runner (Git, Python 3.13, `uv`, and Docker with Compose):
 
@@ -154,9 +154,9 @@ export EXA_API_KEY="..."               # Optional: OpenCode web search
 
 **Three things to know about the `ethevals` runner:**
 
-- **Modes (`vanilla` vs `internet`):**
-  - `vanilla` (**Model only**): tests what a bare model knows on its own. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no shell, and no web access.
+- **Modes (`internet` vs `vanilla`):**
   - `internet`: tests an agent end-to-end. Runs your chosen harness inside a Docker container with a shell, tools, the task's environment (and chain container, when needed), and web access.
+  - `vanilla` (**Model only**): tests what a bare model knows on its own. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no shell, and no web access.
 - **Plan first & isolate `--rows`:** Run `ethevals plan` before `ethevals run` to inspect `missing`, `deferred`, and `worst_case_usd`, and confirm spend before any paid call (OpenCode and bare-model calls have no runtime spend cap). Always pass `--rows results/<run-name>/rows.jsonl --output results/<run-name>` so your local trials stay separate from `results/rows.jsonl` (re-running skips trials already saved).
 - **Zero-spend local runs:** Unset `ANTHROPIC_API_KEY` during free local runs so failed trials skip the paid post-trial refusal classifier. Pass real API keys via `env:` and `{env:VAR}`, never literal strings in YAML.
 
@@ -281,7 +281,7 @@ uv run ethevals plan \
 
 </details>
 
-### Step B: Run one task first, then run every task
+### Step B: Run one task first, then run the full suite
 
 Confirm spend before any paid call, and set `--budget` to `0` when `worst_case_usd` is `0` (or at least `worst_case_usd`).
 
@@ -319,7 +319,7 @@ uv run ethevals run \
 </details>
 
 <details>
-<summary>Run every task (full suite)</summary>
+<summary>Run the full suite</summary>
 
 Plan first (for a built-in preset, replace `--config local-model.yaml` with `--agents <agent-key>` and select its supported `--modes`):
 
