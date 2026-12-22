@@ -17,6 +17,7 @@ const catalogSchema = z.object({
     instruction_hash: z.string().min(1), environment_hash: z.string().min(1), checks_hash: z.string().min(1),
     carried_instruction_hashes: z.array(z.string().min(1)).min(1).optional(),
     carried_environment_hashes: z.array(z.string().min(1)).min(1).optional(),
+    answer: z.boolean(),
     checks: z.record(z.string().refine((name) => name.trim().length > 0), z.enum(checkKinds)).optional(),
     area: z.string().trim().min(1).nullish(), layer: z.enum(layers).nullish(),
     description: z.string().min(1), instruction: z.string().min(1),

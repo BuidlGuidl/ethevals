@@ -74,6 +74,8 @@ write_rows(output / "rows.jsonl", [results_row(trial, metadata,
   const result = spawnSync("uv", ["run", "python", "-c", script], { cwd: repo, env, encoding: "utf8", timeout: 60_000 });
   assert.equal(result.status, 0, result.error?.message ?? result.stderr + result.stdout);
   const { evals } = loadCatalog(path.join(root, "catalog.json"));
+  // The runner names the fixture an answer task because it has tests/answer.py.
+  assert.equal(evals[0].answer, true);
   const rows = parseRows(readFileSync(path.join(root, "rows.jsonl"), "utf8"), "rows.jsonl", evals);
   assert.deepEqual(rows.map((row) => [row.task_id, row.schema_version, row.status, row.paid_by, row.model_cost_usd]),
     [["question", 8, "passed", "free", 0]]);
