@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from .checks import read_details
-from .task_hashes import digest, task_slug
+from .task_hashes import canonical_mode, current_names, digest, task_slug
 
 _downloads = Lock()
 
@@ -95,8 +95,9 @@ def ci_trial(row: dict, cache: Path) -> Path:
         raise SavedWorkGone("No saved work is published")
 
     def matches(item):
-        return task_slug(item["task_id"]) == task_slug(row["task_id"]) and all(
-            item.get(key) == row.get(key) for key in ("task_hash", "agent", "model", "effort", "mode", "trial", "retry"))
+        item, saved = current_names(item), current_names(row)
+        return task_slug(item["task_id"]) == task_slug(saved["task_id"]) and all(
+            item.get(key) == saved.get(key) for key in ("task_hash", "harness", "model", "effort", "mode", "trial", "retry"))
 
     repo, run_id = match.groups()
     root = cache / f"ci-{run_id}"
@@ -142,7 +143,7 @@ def ci_trial(row: dict, cache: Path) -> Path:
 
 def fetch_work(row: dict, kind: str, cache: Path) -> dict:
     key = digest([row.get("trajectory_url"), row.get("verifier_url"), row.get("task_hash"),
-                  row.get("model"), row.get("mode"), row.get("trial"), row.get("retry")]).removeprefix("sha256:")
+                  row.get("model"), canonical_mode(row.get("mode")), row.get("trial"), row.get("retry")]).removeprefix("sha256:")
     directory = cache / key
     directory.mkdir(parents=True, exist_ok=True)
     if kind in {"contract", "workspace"}:

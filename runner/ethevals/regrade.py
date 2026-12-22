@@ -14,7 +14,7 @@ from harbor.models.task.config import VerifierEnvironmentMode
 from harbor.models.task.verifier_mode import resolve_task_verifier_mode, resolve_verifier_environment_definition
 
 from .checks import JUDGE_KINDS, read_details, recorded_errors
-from .harbor_tasks import judge_prompt, task_judges
+from .harbor_tasks import is_answer_task, judge_prompt, task_judges
 from .regrade_checks import judge_keys
 from .saved_work import FETCH_ERRORS, SavedWorkGone, fetch_work, is_gone
 from .secret_check import check_output, remember_secrets
@@ -50,12 +50,13 @@ def read_carry(path: Path) -> dict[str, dict[str, str]]:
 
 def regrade_options(path: Path) -> dict:
     task = Task(path)
-    kind = "concepts" if path.parent.name == "concepts" else None
-    if (path.parent.name == "build" and resolve_task_verifier_mode(task.config) == VerifierEnvironmentMode.SEPARATE
+    build = task.config.metadata.get("pillar") == "build"
+    kind = "concepts" if is_answer_task(path) else None
+    if (kind is None and build and resolve_task_verifier_mode(task.config) == VerifierEnvironmentMode.SEPARATE
             and not list((path / "environment").glob("*compose.y*ml"))
             and (path / "environment/foundry.toml").is_file()):
         kind = "contract"
-    if kind is None and path.parent.name == "build" and any(
+    if kind is None and build and any(
             entry.source.rstrip("/") == "/workspace" and entry.service in {None, "main"}
             and set(entry.exclude) <= {"node_modules", "dist", ".git", "chain_context.json"}
             for entry in normalize_artifact_entries(task.config.artifacts)):

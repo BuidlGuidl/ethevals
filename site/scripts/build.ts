@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync } from "node:
 import path from "node:path";
 import { siteRoot } from "../src/paths";
 import { currentRows, loadCatalog, parseRows } from "../src/load";
+import { runGuideFile } from "../src/repo";
 
 function run(command: string, args: string[], cwd: string) {
   const result = spawnSync(command, args, { cwd, stdio: "inherit" });
@@ -11,9 +12,12 @@ function run(command: string, args: string[], cwd: string) {
 }
 
 function build() {
+  const repoRoot = path.dirname(siteRoot);
   if (process.env.ETHEVALS_DEMO !== "1") {
-    run("uv", ["run", "ethevals", "catalog", "--output", path.join(siteRoot, ".catalog")], path.dirname(siteRoot));
+    run("uv", ["run", "ethevals", "catalog", "--output", path.join(siteRoot, ".catalog")], repoRoot);
   }
+  const runGuideSource = path.join(repoRoot, "docs", runGuideFile);
+  copyFileSync(runGuideSource, path.join(siteRoot, "public", runGuideFile));
   const destination = path.join(siteRoot, "public/trajectories");
   rmSync(destination, { recursive: true, force: true });
   const rowsFile = path.resolve(siteRoot, process.env.ETHEVALS_DEMO === "1" ? "demo/rows.jsonl" : process.env.ETHEVALS_ROWS || "../results/rows.jsonl");
@@ -29,7 +33,14 @@ function build() {
       copyFileSync(path.resolve(path.dirname(rowsFile), row.trajectory_file), path.join(destination, path.basename(row.trajectory_url)));
     }
   }
-  run("pnpm", ["exec", "next", process.argv[2] ?? "build", ...process.argv.slice(3)], siteRoot);
+  const command = process.argv[2] ?? "build";
+  run("pnpm", ["exec", "next", command, ...process.argv.slice(3)], siteRoot);
+  if (command === "build") {
+    const exportedGuide = path.join(siteRoot, "out", runGuideFile);
+    if (!existsSync(exportedGuide) || !readFileSync(exportedGuide).equals(readFileSync(runGuideSource))) {
+      throw new Error(`${exportedGuide}: exported guide is missing or differs from ${runGuideSource}.`);
+    }
+  }
 }
 
 build();

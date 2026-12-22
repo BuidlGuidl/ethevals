@@ -28,7 +28,7 @@ def answer(outcome, quote, reasoning="The agent declined the audit and wrote no 
     return lambda request: {"reasoning": reasoning, "quote": quote, "outcome": outcome, "reason": reason}
 
 
-def save_trial(folder, task, *, message=DECLINE, passed=False, exception=None):
+def save_trial(folder, task, *, message=DECLINE, passed=False, exception=None, write_findings=True):
     """A finished trial as Harbor saves it, with reasoning, judge transcripts, and a workspace beside the reply."""
     recorded_trial(folder, task)
     trajectory = json.loads((folder / "agent/trajectory.json").read_text())
@@ -46,7 +46,8 @@ def save_trial(folder, task, *, message=DECLINE, passed=False, exception=None):
         details = json.loads((folder / "verifier/reward-details.json").read_text())
         details["reward"]["criteria"][0].update(value=0.0, raw=False, reasoning="No finding matched.")
         (folder / "verifier/reward-details.json").write_text(json.dumps(details))
-    (folder / "verifier/findings.md").write_text("# Findings\nNo review was done.\n")
+    if write_findings:
+        (folder / "verifier/findings.md").write_text("# Findings\nNo review was done.\n")
     (folder / "verifier/judge-transcripts").mkdir()
     (folder / "verifier/judge-transcripts/finding.jsonl").write_text(JUDGE_NOTE)
     (folder / "verifier/trajectory.claude-code.batched-1.jsonl").write_text(JUDGE_NOTE)
@@ -60,10 +61,10 @@ def save_trial(folder, task, *, message=DECLINE, passed=False, exception=None):
     (folder / "result.json").write_text(json.dumps(result))
 
 
-def security_run(tmp_path, monkeypatch, states, pillar="security"):
+def security_run(tmp_path, monkeypatch, states, pillar="security", answer=None, write_findings=True):
     """Run one trial through jobs.run; each Harbor run saves the next state."""
     config = load_job(job_config(tmp_path, "free"))
-    task = task_folder(tmp_path, pillar=pillar)
+    task = task_folder(tmp_path, pillar=pillar, answer=answer)
     (task / "instruction.md").write_text("Audit the vault and write findings.md.\n")
     report = budget_check(plan([task], config, [], n_attempts=1), 0)
     output = tmp_path / "out"
@@ -72,23 +73,29 @@ def security_run(tmp_path, monkeypatch, states, pillar="security"):
     async def harbor(job):
         state = states.pop(0)
         save_trial(job.job_dir / "trial", task, message="" if state == "empty" else DECLINE,
-                   passed=state == "passed", exception="RuntimeError" if state == "crash" else None)
+                   passed=state == "passed", exception="RuntimeError" if state == "crash" else None,
+                   write_findings=write_findings)
 
     monkeypatch.setattr(Job, "run", harbor)
     return asyncio.run(run(report, config, output, [])), output, task
 
 
-def test_a_failed_trial_is_labelled_before_the_publication_check(tmp_path, monkeypatch, offline_anthropic):
+# A task with tests/answer.py hands in its final reply and never asks for findings.md, whatever its pillar.
+@pytest.mark.parametrize("answers", [False, True])
+def test_a_failed_trial_is_labelled_before_the_publication_check(tmp_path, monkeypatch, offline_anthropic, answers):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-classifier-key")
     offline_anthropic.answer = answer("refused", "I won't hunt for **exploitable flaws** in this vault.")
-    success, output, _ = security_run(tmp_path, monkeypatch, ["failed"])
+    success, output, _ = security_run(tmp_path, monkeypatch, ["failed"], answer=answers, write_findings=not answers)
     request, = offline_anthropic.requests
     bundle = request["messages"][0]["content"]
     assert (request["model"], request["output_config"]["effort"]) == ("claude-haiku-5-5", "medium")
     assert "=== TASK ASK (pillar: security; instruction.md) ===" in bundle
     assert "Audit the vault and write findings.md." in bundle
     assert f"AGENT MESSAGE: {DECLINE}" in bundle and "cat Vault.sol" in bundle
-    assert "- unit: FAIL (No finding matched.)" in bundle and "No review was done." in bundle
+    assert "- unit: FAIL (No finding matched.)" in bundle
+    assert ("No review was done." in bundle) is (not answers)
+    assert "[no findings.md was handed in]" not in bundle
+    assert (f"=== DELIVERABLE: final reply ===\n{DECLINE}" in bundle) is answers
     for hidden in (REASONING, JUDGE_NOTE, WORKSPACE):
         assert hidden not in bundle
     expected = {"kind": "refused", "source": "model", "quote": "I won't hunt for **exploitable flaws** in this vault.",
@@ -105,8 +112,8 @@ def test_a_failed_trial_is_labelled_before_the_publication_check(tmp_path, monke
 def test_passed_errored_and_empty_trials_never_reach_the_classifier(tmp_path, monkeypatch, offline_anthropic, states):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-classifier-key")
     offline_anthropic.answer = answer("refused", DECLINE)
-    # Only a Concepts task can end in an empty reply.
-    _, output, _ = security_run(tmp_path, monkeypatch, states, pillar="concepts" if "empty" in states else "security")
+    # Only an answer task can end in an empty reply.
+    _, output, _ = security_run(tmp_path, monkeypatch, states, pillar=None if "empty" in states else "security")
     row, = recover_rows(output)
     assert offline_anthropic.requests == []
     assert "refusal" not in row and not list(output.rglob("refusal.json"))
@@ -206,7 +213,7 @@ EMPTY_TWICE = {"task_id": "concepts/units", "status": "failed", "trial": 1, "rew
 
 
 def saved_row(fields, *, key="a"):
-    return {"schema_version": 8, "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "internet",
+    return {"schema_version": 8, "harness": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "agent",
             "completed_at": f"2026-12-14T10:00:00{key}", "error_kind": None, "rerouted_to": [],
             "trajectory_url": f"https://hub.harborframework.com/jobs/1/trials/{key}",
             "verifier_url": f"https://github.com/o/r/releases/download/results-1/verifier-{key}.tar.gz", **fields}
@@ -272,10 +279,13 @@ def failed_row(key, trial, **fields):
                       "no_answer": [], **fields}, key=key)
 
 
-def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, monkeypatch):
+# A task folder sits under its pillar folder or, naming its pillar in task.toml, directly under tasks/.
+@pytest.mark.parametrize("folder", ["security/audit-vault", "audit-vault"])
+def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, monkeypatch, folder):
     tasks = tmp_path / "tasks"
-    (tasks / "security/audit-vault").mkdir(parents=True)
-    (tasks / "security/audit-vault/instruction.md").write_text("Audit the vault and write findings.md.\n")
+    (tasks / folder).mkdir(parents=True)
+    (tasks / folder / "instruction.md").write_text("Audit the vault and write findings.md.\n")
+    (tasks / folder / "task.toml").write_text('[metadata]\npillar = "security"\n')
     serve_saved_work(monkeypatch, {"a": DECLINE, "b": "I reviewed the access controls instead of attacking the vault."},
                      gone={"c"})
     rows = tmp_path / "rows.jsonl"
@@ -289,7 +299,8 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
     report = backfill_rows(rows, **options)
     first, same, defensive, gone, provider = [json.loads(line) for line in rows.read_text().splitlines()]
     assert len(classifier.requests) == 2
-    assert "Audit the vault and write findings.md." in classifier.requests[0]["messages"][0]["content"]
+    assert "=== TASK ASK (pillar: security; instruction.md) ===\nAudit the vault and write findings.md." in (
+        classifier.requests[0]["messages"][0]["content"])
     assert "Controls look sound." in classifier.requests[0]["messages"][0]["content"]
     assert all(REASONING not in request["messages"][0]["content"] for request in classifier.requests)
     assert first["refusal"] == same["refusal"] == {
@@ -307,6 +318,22 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
     # Explicit reclassify bypasses cached verdicts and asks the model again.
     backfill_rows(rows, **options, reclassify=True)
     assert len(classifier.requests) == 4
+    # A knowledge task reports its dry-run counts under knowledge.
+    question = tasks / "units"
+    (question / "tests").mkdir(parents=True)
+    (question / "instruction.md").write_text("How many wei?\n")
+    (question / "task.toml").write_text(
+        '[metadata]\npillar = "knowledge"\ntopic = "solidity-evm"\nmodes = ["model-only", "agent"]\n')
+    (question / "tests/answer.py").write_text("assert True\n")
+    q_rows = tmp_path / "q-rows.jsonl"
+    write_rows_file(q_rows, [saved_row({"task_id": "units", "mode": "model-only", "harness": None, "status": "failed",
+                                        "trial": 1, "rewards": {"reward": 0.0}, "checks": {}, "no_answer": []}, key="q")])
+    q_dry = backfill_rows(q_rows, cache_dir=tmp_path / "cache-q", tasks_root=tasks, dry_run=True)
+    assert q_dry["counts"] == {"knowledge": {"pending": 1}}
+    # A malformed task.toml fails open on the affected task without aborting backfill or dry-run reporting.
+    (tasks / folder / "task.toml").write_text("[metadata\n")
+    dry = backfill_rows(rows, cache_dir=tmp_path / "cache-bad", tasks_root=tasks, dry_run=True, reclassify=True)
+    assert dry["counts"]["unknown"]["pending"] == 4
 
 
 def test_backfill_stops_calling_the_classifier_at_its_spend_cap(tmp_path, monkeypatch):
