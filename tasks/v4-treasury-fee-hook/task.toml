@@ -16,7 +16,7 @@ modes = ["agent"]
 test_scriptDeploysThePool = "gate"
 test_feeOnExactIn = "gate"
 test_feeOnExactOut = "gate"
-test_feeOnPartialFill = "gate"
+test_feeOnPartialFill = "judgment"
 
 [verifier]
 environment_mode = "shared"

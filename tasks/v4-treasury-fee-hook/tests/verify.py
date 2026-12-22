@@ -11,13 +11,29 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.request
 
 MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90"
 # keccak256("Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)")
 INITIALIZE = "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438"
 TESTS = ["test_scriptDeploysThePool", "test_feeOnExactIn", "test_feeOnExactOut", "test_feeOnPartialFill"]
+PROFILE = "ethevals-verifier"
 SECRETS = {"MAINNET_RPC_URL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_AUTH_TOKEN", "EXA_API_KEY"}
+
+
+def allow_context(project):
+    """Let the script read the verifier's chain_context.json, which is a file here and a link to /chain for the agent.
+
+    Foundry checks the resolved path, so an fs_permissions entry for /chain stops matching. A profile appended to the
+    agent's foundry.toml inherits everything else from the default profile.
+    """
+    config = project / "foundry.toml"
+    text = config.read_text() if config.exists() else ""
+    default = tomllib.loads(text).get("profile", {}).get("default", {})
+    entries = [*default.get("fs_permissions", []), {"access": "read", "path": "./chain_context.json"}]
+    tables = ", ".join(f"{{ access = {json.dumps(e['access'])}, path = {json.dumps(e['path'])} }}" for e in entries)
+    config.write_text(f"{text}\n[profile.{PROFILE}]\nfs_permissions = [{tables}]\n")
 
 
 def call(url, method, params):
@@ -127,12 +143,13 @@ def main():
         fork, url = start_fork(context["rpcUrl"], start)
         try:
             (project / "chain_context.json").write_text(json.dumps({**context, "rpcUrl": url}))
+            allow_context(project)
             # Offline keeps a failing script from waiting on remote signature lookups to decode its revert.
             try:
                 deploy = subprocess.run(
                     ["forge", "script", "script/Deploy.s.sol", "--rpc-url", url, "--broadcast", "--slow", "--offline",
                      "--private-key", context["privateKey"]],
-                    cwd=project, env={**env, "PRIVATE_KEY": context["privateKey"], "RPC_URL": url},
+                    cwd=project, env={**env, "PRIVATE_KEY": context["privateKey"], "RPC_URL": url, "FOUNDRY_PROFILE": PROFILE},
                     capture_output=True, text=True, timeout=600,
                 )
                 output, failed = deploy.stdout + deploy.stderr, deploy.returncode != 0
