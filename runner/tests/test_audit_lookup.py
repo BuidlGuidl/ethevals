@@ -17,7 +17,7 @@ from test_jobs import job_config
 from test_regrade import saved_trial
 
 ROOT = Path(__file__).resolve().parents[2]
-TASK = ROOT / "tasks/security/audit-the-compact"
+TASK = ROOT / "tasks/audit-the-compact"
 OLD_INSTRUCTION = "sha256:" + "1" * 64
 OLD_CHECKS = "sha256:c5f002184baf5c069e3b87597a793d34aabf573e653240c99fb2fd7dd23ed244"
 
@@ -43,7 +43,7 @@ def old_audit_row(tmp_path):
 
 def carried_task(tmp_path, config, **carry):
     """A scratch copy of the-compact whose carry.json carries the old audit row's instruction and checks to the current ones."""
-    task = tmp_path / "tasks/security/audit-the-compact"
+    task = tmp_path / "tasks/audit-the-compact"
     if not task.exists():
         shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__", "carry.json"))
     current = task_entry(task, config)
@@ -129,7 +129,7 @@ def test_a_local_recheck_decides_saved_passes_and_fails_again_with_the_current_c
 BROWSER = '\n[[judge.mcp_servers]]\nname = "playwright"\ntransport = "stdio"\ncommand = "node"\n'
 
 
-@pytest.mark.parametrize("task", ["tasks/build/voting-page", "tasks/build/token-governor", "browser judge"])
+@pytest.mark.parametrize("task", ["tasks/voting-page", "tasks/token-governor", "browser judge"])
 def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_path, task):
     config = load_job(job_config(tmp_path, "free"))
     config.judge = JudgeSettings()
@@ -140,7 +140,7 @@ def test_a_local_recheck_refuses_tasks_that_need_saved_work_or_a_live_judge(tmp_
 
 def edited_task(tmp_path, name, line):
     """A scratch copy of the-compact with one more line in one file."""
-    task = tmp_path / "tasks/security/audit-the-compact"
+    task = tmp_path / "tasks/audit-the-compact"
     if not task.exists():
         shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__", "carry.json"))
     (task / name).write_text((task / name).read_text() + line)
@@ -254,7 +254,7 @@ def test_a_redo_entry_on_a_carried_environment_row_plans_one_fresh_trial_that_re
 
 
 def redo_entry(row, **changes):
-    return {**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")},
+    return {**{key: row[key] for key in ("task_id", "harness", "model", "effort", "mode", "trial", "completed_at")},
             "reason": "Looked up the published report.", **changes}
 
 
@@ -262,7 +262,10 @@ def test_a_redo_entry_plans_one_fresh_trial_until_a_newer_row_lands(tmp_path):
     task, config, row = saved_trial(tmp_path)
     row = {**row, "retry": 1}
     path = tmp_path / "redo.json"
-    path.write_text(json.dumps([redo_entry(row, task_id="build/question")]))
+    # An entry written before ADR 0056 names the harness agent and may keep the pillar folder in its task ID.
+    legacy = redo_entry(row, task_id="build/question")
+    legacy["agent"] = legacy.pop("harness")
+    path.write_text(json.dumps([legacy]))
     report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2, redo=read_redo(path))
     redo, = report["missing"]
     assert (redo["trial"], redo["retry"], redo["rerun_reason"]) == (1, 0, "On the redo list: Looked up the published report.")

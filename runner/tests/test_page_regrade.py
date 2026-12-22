@@ -47,11 +47,11 @@ def test_page_changes_regrade_passes_and_fails_while_missing_work_reruns(tmp_pat
         (3, "Saved work is gone: No saved work is published")]
 
 
-@pytest.mark.parametrize("task_name", ["build/keeper-deposits", "act/treasury-eth-sale"])
+@pytest.mark.parametrize("task_name", ["keeper-deposits", "treasury-eth-sale"])
 def test_partial_workspaces_and_act_tasks_keep_their_reruns(tmp_path, monkeypatch, task_name):
     from ethevals.harbor_tasks import task_host_variables
     source = Path(__file__).resolve().parents[2] / "tasks" / task_name
-    task = tmp_path / "tasks" / source.parent.name / source.name
+    task = tmp_path / "tasks" / source.name
     shutil.copytree(source, task)
     for name in task_host_variables(task):
         monkeypatch.setenv(name, "offline-rpc")

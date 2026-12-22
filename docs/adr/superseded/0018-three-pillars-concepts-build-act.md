@@ -2,7 +2,7 @@
 status: superseded by ADR-0046
 ---
 
-[ADR 0046](../0046-four-pillars-concepts-build-act-security.md) adds Security as the fourth pillar.
+[ADR 0046](0046-four-pillars-concepts-build-act-security.md) adds Security as the fourth pillar.
 
 # Three pillars: Concepts, Build, and Act
 

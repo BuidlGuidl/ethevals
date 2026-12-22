@@ -1,4 +1,4 @@
-import { FileText, Cpu, ShieldCheck, GitMerge, Terminal, GitPullRequest, Table2, Database, Bot, Box, Scale, type LucideIcon } from "lucide-react";
+import { FileText, Cpu, ShieldCheck, GitMerge, Terminal, GitPullRequest, Table2, Database, Bot, Box, type LucideIcon } from "lucide-react";
 
 type Node = { id: string; x: number; y: number; width?: number; height?: number; title: string; titleLines?: string[]; lines: string[]; icon: LucideIcon; kind?: "auto" | "dest"; container?: boolean; files?: string[]; note?: string; noteLines?: string[] };
 function DiagramNode({ node }: { node: Node }) {
@@ -33,7 +33,7 @@ function PipelineLayout({ mobile = false }: { mobile?: boolean }) {
     { id: "model", x: 20, y: 246, title: "Add a model", lines: ["one entry in job.yaml"], icon: Cpu },
     { id: "checks", x: 240, y: 165, title: "PR: free checks", lines: ["lint, oracle and nop runs"], icon: ShieldCheck },
     { id: "merge", x: 460, y: 165, title: "Merge to main", lines: ["a maintainer reviews"], icon: GitMerge },
-    { id: "ci", x: 680, y: 66, title: "CI runs only what's new", lines: ["every agent and model"], icon: Terminal, kind: "auto" },
+    { id: "ci", x: 680, y: 66, title: "CI runs only what's new", lines: ["every model and harness"], icon: Terminal, kind: "auto" },
     { id: "pr", x: 900, y: 66, title: "Results PR", lines: ["results + trajectories"], icon: GitPullRequest, kind: "auto" },
     { id: "website", x: 1120, y: 66, title: "Merge → website", lines: ["the board updates"], icon: Table2, kind: "dest" },
     { id: "hf", x: 680, y: 264, height: 125, title: "Publish Hugging Face dataset", titleLines: ["Publish Hugging Face", "dataset"], lines: ["all Harbor task folders"], icon: Database, kind: "auto" },
@@ -56,7 +56,7 @@ function PipelineLayout({ mobile = false }: { mobile?: boolean }) {
     ["auto", "M185 928V967"], ["auto", "M185 1078V1117"],
   ];
   return <svg className={`diagram pipeline-diagram diagram-${variant}`} viewBox={mobile ? "0 0 345 1460" : "0 0 1320 400"} role="img" aria-labelledby={`${id}-title ${id}-desc`}>
-    <title id={`${id}-title`}>From pull request to website</title><desc id={`${id}-desc`}>Task and model pull requests pass free checks with lint, oracle and nop runs, and maintainer review. After merge, CI runs new trials for every agent and model. A results pull request updates the website. All Harbor task folders also go to Hugging Face.</desc>
+    <title id={`${id}-title`}>From pull request to website</title><desc id={`${id}-desc`}>Task and model pull requests pass free checks with lint, oracle and nop runs, and maintainer review. After merge, CI runs new trials for every model and harness. A results pull request updates the website. All Harbor task folders also go to Hugging Face.</desc>
     <Arrows id={id} />
     {[["1 · Contribute", 20, 200], ["2 · Review", 240, 640], ["3 · Automatic on main", 680, 1300]].map(([label, start, end], index) => <g key={label} className={`diagram-zone ${index === 2 ? "auto" : "phase"}`}><path d={mobile ? `M55 ${[34, 396, 756][index]}H315` : `M${start} 34H${end}`} /><text x={mobile ? 55 : start} y={mobile ? [22, 382, 742][index] : 22}>{label}</text></g>)}
     {(mobile ? phoneEdges : edges).map(([kind, d], index) => <Edge key={index} d={d} kind={kind} id={id} index={index} arrow={!mobile || (index > 1 && index !== 5)} />)}
@@ -76,87 +76,101 @@ function RunStep({ x, y, width, height = 100, title, lines = [] }: { x: number; 
   </g>;
 }
 
-function CompactRunContainer({ node }: { node: Node }) {
-  const Icon = node.icon, width = node.width ?? 180;
-  return <g className={`diagram-node phase${node.container ? " container" : ""}`} aria-label={node.title}>
-    <rect className="diagram-box" x={node.x} y={node.y} width={width} height="138" rx="10" />
-    <Icon className="diagram-icon" x={node.x + 16} y={node.y + 15} width="24" height="24" strokeWidth="1.6" />
-    {node.container && <g className="container-tag"><rect x={node.x + width - 92} y={node.y + 15} width="74" height="22" rx="4" />
-      <text x={node.x + width - 55} y={node.y + 30} textAnchor="middle">container</text></g>}
-    <text className="diagram-title" x={node.x + 54} y={node.y + 32}>{node.title}</text>
-    {node.lines.map((line, i) => <text key={line} className="diagram-sub" x={node.x + 18} y={node.y + 54 + i * 17}>{line}</text>)}
-    {node.files?.map((file, i) => <g key={file}><FileText className="diagram-icon" x={node.x + 18} y={node.y + 65 + i * 23} width="14" height="14" strokeWidth="1.6" />
-      <text className="diagram-file" x={node.x + 40} y={node.y + 77 + i * 23}>{file}</text></g>)}
-    {node.note && <text className="diagram-sub diagram-dim" x={node.x + 18} y={node.y + 121}>{node.note}</text>}
-  </g>;
-}
-
 function RunLayout({ mobile = false }: { mobile?: boolean }) {
   const variant = mobile ? "phone" : "desktop", id = "run-" + variant;
-  const nodes: Node[] = [
-    { id: "agent", x: 55, y: 330, width: 280, height: 188, title: "Agent", lines: ["Claude Code, Codex or OpenCode"], files: ["instruction", "environment"], note: "+ Ethereum skills, in skills mode", icon: Bot, container: true },
-    { id: "chain", x: 435, y: 330, width: 260, height: 108, title: "Chain", lines: ["a fresh chain or a copy of mainnet"], icon: Box, container: true },
-    { id: "verifier", x: 815, y: 330, width: 250, height: 138, title: "Verifier", lines: ["Forge tests", "in the agent's container"], icon: ShieldCheck },
-  ];
-  const phoneNodes: Node[] = [
-    { ...nodes[0], x: 75, y: 625, width: 185, height: 205, lines: ["Claude Code, Codex ", "or OpenCode"], noteLines: ["+ Ethereum skills,", "in skills mode"] },
-    { ...nodes[1], x: 75, y: 1085, width: 185, height: 125, lines: ["a fresh chain or a ", "copy of mainnet"] },
-    { ...nodes[2], x: 75, y: 1270, width: 185, lines: ["Forge tests", "in the agent's container"] },
-  ];
-  const judge = { x: mobile ? 75 : 55, y: mobile ? 1430 : 500, width: mobile ? 185 : 280 };
-  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1905" : "0 0 1120 915"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
+  const agentBox = mobile ? { x: 52, y: 585, width: 258, height: 175 } : { x: 55, y: 330, width: 290, height: 162 };
+  const sidecarBox = mobile ? { x: 52, y: 815, width: 258, height: 118 } : { x: 445, y: 330, width: 230, height: 132 };
+  const verifierBox = mobile ? { x: 52, y: 990, width: 258, height: 172 } : { x: 775, y: 330, width: 290, height: 162 };
+  const classifierBox = mobile ? { x: 35, y: 1264, width: 275, height: 98 } : { x: 340, y: 602, width: 440, height: 84 };
+  return <svg className={"diagram run-diagram diagram-" + variant} viewBox={mobile ? "0 0 345 1616" : "0 0 1120 925"} role="img" aria-labelledby={id + "-title " + id + "-desc"}>
     <title id={id + "-title"}>Inside one trial</title>
-    <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the agent, model and mode, and configures the trial. Harbor starts the task environment and its declared sidecars. The agent sends transactions to the chain. After the agent stops, the verifier reads the live chain state with Forge tests in the agent&apos;s container. RewardKit runs the judge on the host to answer yes-or-no criteria about the trajectory. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
+    <desc id={id + "-desc"}>ETH Evals reads the task folder, picks the model, harness, and effort, and configures the trial. Harbor starts the agent container and any optional sidecar such as a fresh chain or mainnet fork. After the agent stops, the verifier checks the finished files, trajectory, and chain state with code, Forge, or target checks plus RewardKit judges and Security audit lookup checks. On failed trials, a thin post-trial classifier flags refused or defensive work without changing any check. ETH Evals records one result per trial and publishes results with trajectories on the website.</desc>
     <Arrows id={id} />
-    <rect className="diagram-box evals-frame" x={mobile ? 5 : 10} y="10" width={mobile ? 335 : 1100} height={mobile ? 1875 : 885} rx="12" />
+    <rect className="diagram-box evals-frame" x={mobile ? 5 : 10} y="10" width={mobile ? 335 : 1100} height={mobile ? 1596 : 905} rx="12" />
     <text className="diagram-title evals-frame-title" x={mobile ? 25 : 35} y="43">ETH Evals</text>
-    <text className="diagram-title run-band-title" x={mobile ? 75 : 55} y="79">Decide what to run</text>
-    <RunStep x={mobile ? 75 : 55} y={105} width={mobile ? 185 : 200} title="Task folder" lines={["instruction, environment,", "checks, solution"]} />
-    <RunStep x={mobile ? 75 : 365} y={mobile ? 245 : 105} width={mobile ? 185 : 300} title="Find what hasn't run" lines={["agent, model and mode", "with no result yet"]} />
-    <RunStep x={mobile ? 75 : 775} y={mobile ? 385 : 105} width={mobile ? 185 : 290} title="Configure the trial" lines={["instruction, agent, checks,", "containers"]} />
-    <Edge d={mobile ? "M167.5 205V242" : "M255 155H362"} id={id} />
-    <Edge d={mobile ? "M167.5 345V382" : "M665 155H772"} id={id} />
-    <Edge d={mobile ? "M167.5 485V522" : "M920 205V227H120V247"} id={id} />
-    <rect className="diagram-box harbor-frame" x={mobile ? 25 : 35} y={mobile ? 525 : 250} width={mobile ? 295 : 1050} height={mobile ? 890 : 245} rx="10" />
-    <a href="https://harborframework.com/"><text className={mobile ? "diagram-title harbor-title" : "diagram-title evals-frame-title harbor-title"} x={mobile ? 75 : 60} y={mobile ? 557 : 283}>Harbor runs it</text></a>
-    <text className="diagram-sub" x={mobile ? 75 : 60} y={mobile ? 581 : 306}>{mobile ? <><tspan x="75">starts the containers, </tspan><tspan x="75" dy="18">records the trajectory</tspan></> : "starts the containers, records the trajectory"}</text>
+    <text className="diagram-title run-band-title" x={mobile ? 35 : 55} y="79">Decide what to run</text>
+    <RunStep x={mobile ? 35 : 55} y={102} width={mobile ? 275 : 210} height={mobile ? 92 : 100} title="Task folder" lines={["instruction, environment,", "checks, solution"]} />
+    <RunStep x={mobile ? 35 : 365} y={mobile ? 228 : 102} width={mobile ? 275 : 300} height={mobile ? 92 : 100} title="Find what hasn't run" lines={["model, harness, and effort", "with no result yet"]} />
+    <RunStep x={mobile ? 35 : 765} y={mobile ? 354 : 102} width={mobile ? 275 : 300} height={mobile ? 92 : 100} title="Configure the trial" lines={["instruction, harness, checks,", "containers"]} />
+    <Edge d={mobile ? "M172.5 194V225" : "M265 152H362"} id={id} />
+    <Edge d={mobile ? "M172.5 320V351" : "M665 152H762"} id={id} />
+    <Edge d={mobile ? "M172.5 446V489" : "M915 202V225H120V247"} id={id} />
+
+    <rect className="diagram-box harbor-frame" x={mobile ? 16 : 35} y={mobile ? 492 : 250} width={mobile ? 313 : 1050} height={mobile ? 696 : 302} rx="10" />
+    <a href="https://harborframework.com/"><text className={mobile ? "diagram-title harbor-title" : "diagram-title evals-frame-title harbor-title"} x={mobile ? 38 : 60} y={mobile ? 524 : 283}>Harbor runs it</text></a>
+    <text className="diagram-sub" x={mobile ? 38 : 60} y={mobile ? 548 : 306}>{mobile ? <><tspan x="38">starts the containers, </tspan><tspan x="38" dy="18">records the trajectory</tspan></> : "starts the containers, records the trajectory"}</text>
+
     {mobile ? <>
-      <Edge d="M75 805H50V1139H72" id={id} />
-      <text className="edge-label" x="65" y="858">sends transactions</text>
-      <Edge d="M75 830H40V1484H72" id={id} />
-      <text className="edge-label" x="48" y="995">trajectory</text>
-      <Edge d="M167.5 1270V1213" id={id} />
-      <text className="edge-label" x="184" y="1235"><tspan x="184">reads the </tspan><tspan x="184" dy="18">chain state</tspan></text>
-      <Edge d="M167.5 1550V1647" id={id} />
-      <text className="edge-label" x="184" y="1580">judge output</text>
-      <Edge d="M260 1339H290V1685H263" id={id} />
-      <text className="edge-label" x="295" y="1600">checks</text>
+      <Edge d="M181 760V812" id={id} />
+      <text className="edge-label" x="194" y="791">RPC / app calls</text>
+      <Edge d="M52 672H26V1076H49" id={id} />
+      <text className="edge-label" x="40" y="962" transform="rotate(-90 40 962)" textAnchor="middle">files + trajectory</text>
+      <Edge d="M181 933V987" id={id} />
+      <text className="edge-label" x="194" y="965">chain state</text>
+      <Edge d="M181 1162V1261" id={id} />
+      <text className="edge-label" x="194" y="1218">checks + trajectory</text>
     </> : <>
-      <Edge d="M335 384H432" id={id} />
-      <text className="edge-label" x="385" y="350" textAnchor="middle"><tspan x="385">sends </tspan><tspan x="385" dy="18">transactions</tspan></text>
-      <Edge d="M815 384H698" id={id} />
-      <text className="edge-label" x="755" y="350" textAnchor="middle"><tspan x="755">reads the </tspan><tspan x="755" dy="18">chain state</tspan></text>
-      <Edge d="M195 468V497" id={id} />
-      <text className="edge-label" x="211" y="485">trajectory</text>
-      <Edge d="M195 608V725H337" id={id} />
-      <text className="edge-label" x="211" y="624">judge output</text>
-      <Edge d="M940 468V725H783" id={id} />
-      <text className="edge-label" x="956" y="540">checks</text>
+      <Edge d="M345 396H442" id={id} />
+      <text className="edge-label" x="394" y="366" textAnchor="middle"><tspan x="394">RPC / app</tspan><tspan x="394" dy="17">calls</tspan></text>
+      <Edge d="M675 396H772" id={id} />
+      <text className="edge-label" x="724" y="366" textAnchor="middle"><tspan x="724">chain</tspan><tspan x="724" dy="17">state</tspan></text>
+      <Edge d="M200 492V524H870V495" id={id} />
+      <text className="edge-label" x="535" y="514" textAnchor="middle">finished files + trajectory</text>
+      <Edge d="M960 492V576H560V599" id={id} />
+      <text className="edge-label" x="974" y="568">checks + trajectory</text>
     </>}
-    {mobile ? phoneNodes.map((node) => <DiagramNode key={node.id} node={node} />) : nodes.map((node) => <CompactRunContainer key={node.id} node={node} />)}
-    <g className="diagram-node">
-      <rect className="diagram-box" x={judge.x} y={judge.y} width={judge.width} height={mobile ? 120 : 108} rx="10" />
-      <Scale className="diagram-icon" x={judge.x + 18} y={judge.y + 18} width="24" height="24" strokeWidth="1.6" />
-      <text className="diagram-title" x={judge.x + 54} y={judge.y + 35}>LLM as judge</text>
-      <text className="diagram-sub" x={judge.x + 18} y={judge.y + 65}>{mobile ? <><tspan x={judge.x + 18}>answers yes-or-no </tspan><tspan x={judge.x + 18} dy="18">questions</tspan></> : "answers yes-or-no questions"}</text>
-      <text className="diagram-sub" x={judge.x + 18} y={judge.y + (mobile ? 105 : 88)}>RewardKit on the host</text>
+
+    <g className="diagram-node phase container" aria-label="Model + harness">
+      <rect className="diagram-box" x={agentBox.x} y={agentBox.y} width={agentBox.width} height={agentBox.height} rx="10" />
+      <Bot className="diagram-icon" x={agentBox.x + 14} y={agentBox.y + 15} width="24" height="24" strokeWidth="1.6" />
+      <g className="container-tag"><rect x={agentBox.x + agentBox.width - 84} y={agentBox.y + 15} width="70" height="22" rx="4" />
+        <text x={agentBox.x + agentBox.width - 49} y={agentBox.y + 30} textAnchor="middle">container</text></g>
+      <text className="diagram-title" x={agentBox.x + 46} y={agentBox.y + 32}>Model + harness</text>
+      <text className="diagram-sub" x={agentBox.x + 16} y={agentBox.y + 58}>Claude Code, Codex, or OpenCode</text>
+      <g><FileText className="diagram-icon" x={agentBox.x + 16} y={agentBox.y + 74} width="14" height="14" strokeWidth="1.6" />
+        <text className="diagram-file" x={agentBox.x + 38} y={agentBox.y + 86}>instruction</text></g>
+      <g><FileText className="diagram-icon" x={agentBox.x + 16} y={agentBox.y + 98} width="14" height="14" strokeWidth="1.6" />
+        <text className="diagram-file" x={agentBox.x + 38} y={agentBox.y + 110}>environment</text></g>
+      <text className="diagram-sub diagram-dim" x={agentBox.x + 16} y={agentBox.y + (mobile ? 152 : 142)}>+ additional skills (coming soon)</text>
     </g>
-    <text className="diagram-title run-band-title" x={mobile ? 75 : 340} y={mobile ? 1622 : 664}>Record it</text>
-    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 75 : 340} y={mobile ? 1650 : 690} width={mobile ? 185 : 440} height="70" rx="10" />
-      <text className="diagram-title" x={mobile ? 167.5 : 560} y={mobile ? 1691 : 731} textAnchor="middle">One result per trial</text></g>
-    <Edge d={mobile ? "M167.5 1720V1767" : "M560 760V802"} id={id} />
-    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 75 : 340} y={mobile ? 1770 : 805} width={mobile ? 185 : 440} height={mobile ? 100 : 65} rx="10" />
-      <text className="diagram-title" x={mobile ? 167.5 : 560} y={mobile ? 1804 : 843} textAnchor="middle">{mobile ? <><tspan x="167.5">Results + </tspan><tspan x="167.5" dy="20">trajectories</tspan><tspan x="167.5" dy="20">on the website</tspan></> : "Results + trajectories on the website"}</text></g>
+
+    <g className="diagram-node phase container" aria-label="Sidecar">
+      <rect className="diagram-box" x={sidecarBox.x} y={sidecarBox.y} width={sidecarBox.width} height={sidecarBox.height} rx="10" />
+      <Box className="diagram-icon" x={sidecarBox.x + 14} y={sidecarBox.y + 15} width="24" height="24" strokeWidth="1.6" />
+      <g className="container-tag"><rect x={sidecarBox.x + sidecarBox.width - 84} y={sidecarBox.y + 15} width="70" height="22" rx="4" />
+        <text x={sidecarBox.x + sidecarBox.width - 49} y={sidecarBox.y + 30} textAnchor="middle">container</text></g>
+      <text className="diagram-title" x={sidecarBox.x + 46} y={sidecarBox.y + 32}>Sidecar</text>
+      <text className="diagram-sub" x={sidecarBox.x + 16} y={sidecarBox.y + 58}>{mobile ? "optional · fresh chain or mainnet fork" : "optional · fresh chain"}</text>
+      {!mobile && <text className="diagram-sub" x={sidecarBox.x + 16} y={sidecarBox.y + 76}>or a mainnet fork</text>}
+      <text className="diagram-sub diagram-dim" x={sidecarBox.x + 16} y={sidecarBox.y + (mobile ? 92 : 108)}>RPC filter blocks cheats</text>
+    </g>
+
+    <g className="diagram-node phase" aria-label="Verifier">
+      <rect className="diagram-box" x={verifierBox.x} y={verifierBox.y} width={verifierBox.width} height={verifierBox.height} rx="10" />
+      <ShieldCheck className="diagram-icon" x={verifierBox.x + 14} y={verifierBox.y + 15} width="24" height="24" strokeWidth="1.6" />
+      <text className="diagram-title" x={verifierBox.x + 46} y={verifierBox.y + 32}>Verifier</text>
+      <text className="diagram-sub diagram-dim" x={verifierBox.x + 16} y={verifierBox.y + 56}>runs after the agent stops</text>
+      <text className="diagram-sub" x={verifierBox.x + 16} y={verifierBox.y + 82}>• Code, Forge, or target checks</text>
+      <text className="diagram-sub" x={verifierBox.x + 16} y={verifierBox.y + 104}>• RewardKit judges (criteria)</text>
+      <text className="diagram-sub" x={verifierBox.x + 16} y={verifierBox.y + 126}>• Audit lookup check (Security)</text>
+      <text className="diagram-sub diagram-dim" x={verifierBox.x + 16} y={verifierBox.y + (mobile ? 156 : 148)}>separate container or live sidecar</text>
+    </g>
+
+    <text className="diagram-title run-band-title" x={mobile ? 35 : 340} y={mobile ? 1246 : 586}>Score &amp; record</text>
+
+    <g className="diagram-node" aria-label="Post-trial classifier">
+      <rect className="diagram-box" x={classifierBox.x} y={classifierBox.y} width={classifierBox.width} height={classifierBox.height} rx="10" />
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={classifierBox.y + 29} textAnchor="middle">Post-trial classifier</text>
+      <text className="diagram-sub" x={mobile ? 172.5 : 560} y={classifierBox.y + 51} textAnchor="middle">{mobile ? <><tspan x="172.5">On failed trials, flags refused</tspan><tspan x="172.5" dy="17">or defensive work</tspan></> : "On failed trials, flags refused or defensive work"}</text>
+      <text className="diagram-sub diagram-dim" x={mobile ? 172.5 : 560} y={classifierBox.y + (mobile ? 86 : 69)} textAnchor="middle">never changes a check</text>
+    </g>
+
+    <Edge d={mobile ? "M172.5 1362V1395" : "M560 686V719"} id={id} />
+    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1398 : 722} width={mobile ? 275 : 440} height="64" rx="10" />
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1435 : 759} textAnchor="middle">One result per trial</text></g>
+    <Edge d={mobile ? "M172.5 1462V1495" : "M560 786V819"} id={id} />
+    <g className="diagram-node"><rect className="diagram-box" x={mobile ? 35 : 340} y={mobile ? 1498 : 822} width={mobile ? 275 : 440} height={mobile ? 80 : 64} rx="10" />
+      <text className="diagram-title" x={mobile ? 172.5 : 560} y={mobile ? 1532 : 859} textAnchor="middle">{mobile ? <><tspan x="172.5">Results + trajectories</tspan><tspan x="172.5" dy="22">on the website</tspan></> : "Results + trajectories on the website"}</text></g>
   </svg>;
 }
 

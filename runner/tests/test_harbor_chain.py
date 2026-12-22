@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.docker
 def test_sidecar_controls_and_context_access_before_verification(tmp_path):
-    source = ROOT / "runner/tests/fixtures/harbor/act/send-six-decimal-token"
+    source = ROOT / "runner/tests/fixtures/harbor/send-six-decimal-token"
     task = tmp_path / source.parent.name / "transfer"
     shutil.copytree(source, task)
     judge = task / "tests/transfer.toml"
