@@ -182,7 +182,7 @@ contract Setup is ChainSetup {
         start(trader);
         for (uint256 i; i < rounds; i++) {
             swap(trader, WETH, USDC, 300 ether);
-            swap(trader, USDC, WETH, 900_000e6);
+            swap(trader, USDC, WETH, 470_000e6);
         }
         stop(trader);
     }

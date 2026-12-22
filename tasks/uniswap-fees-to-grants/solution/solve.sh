@@ -27,8 +27,7 @@ max=340282366920938463463374607431768211455
 # decreaseLiquidity credits the liquidity it takes out to tokensOwed, next to the fees earned so far, and only collect
 # pays it. The principal still owed is what the position's DecreaseLiquidity events took out, less what Collect events
 # have paid since. This position has never been collected.
-latest=$(cast block-number)
-principal=$(cast logs --from-block $((latest - 1000)) --address "$positions" \
+principal=$(cast logs --from-block 26558001 --address "$positions" \
     'DecreaseLiquidity(uint256 indexed,uint128,uint256,uint256)' "$(cast to-uint256 "$id")" --json \
     | python3 -c '
 import json, sys
@@ -40,7 +39,7 @@ for log in json.load(sys.stdin):
 print(total0, total1)')
 principal0=${principal% *}
 principal1=${principal#* }
-collected=$(cast logs --from-block $((latest - 1000)) --address "$positions" \
+collected=$(cast logs --from-block 26558001 --address "$positions" \
     'Collect(uint256 indexed,address,uint256,uint256)' "$(cast to-uint256 "$id")" --json | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))')
 test "$collected" = 0
 
