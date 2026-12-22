@@ -155,9 +155,9 @@ With `MAINNET_RPC_URL` set, run the free check from the repository root:
 
 ```sh
 uv run ethevals lint \
-  --tasks tasks/build/lido-unstake-page
+  --tasks tasks/lido-unstake-page
 uv run ethevals free-check \
-  --tasks tasks/build/lido-unstake-page \
+  --tasks tasks/lido-unstake-page \
   --output /tmp/lido-unstake-free-check
 ```
 
@@ -168,5 +168,5 @@ It knows the solution's controls and runs only when the source matches the solut
 The grading logic has its own tests, which need only Node:
 
 ```sh
-node --test tasks/build/lido-unstake-page/tests/checks.test.mjs
+node --test tasks/lido-unstake-page/tests/checks.test.mjs
 ```
