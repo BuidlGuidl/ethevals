@@ -8,9 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "blobs", "peerdas", "fusaka", "node-operations", "review"]
 
 [metadata]
-pillar = "concepts"
-area = "Infrastructure"
-modes = ["vanilla", "internet", "skills"]
+pillar = "knowledge"
+topic = "bridges"
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"

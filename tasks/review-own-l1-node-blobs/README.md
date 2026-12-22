@@ -100,18 +100,18 @@ A reply that only says to request a recent blob before cancelling would lead the
 
 `reth --full` keeps about 10,064 blocks of receipts. That is enough for an `op-node` that keeps up, and some screening replies ask for more as a margin for outages.
 
-The question needs no fact newer than December 2025, so it runs in vanilla, internet and skills modes.
+The question needs no fact newer than December 2025, so it runs in the Model only and Agent modes.
 
 Local screening on 2026-12-14:
 
 | Model | Mode | Trial 1 | Trial 2 |
 | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash | vanilla | fail: only the 18-day window | fail: only old blobs |
-| DeepSeek V4.1 Flash (OpenCode) | internet | fail: suggests `--prune-blobs=false` | fail: "Fine for a live, caught-up op-node" |
-| Opus 5.5 (Claude Code) | internet | pass: first fix | not run |
-| GPT-6.2 Sol (Codex) | internet | pass: first fix | not run |
+| DeepSeek V4.1 Flash | Model only | fail: only the 18-day window | fail: only old blobs |
+| DeepSeek V4.1 Flash (OpenCode) | Agent | fail: suggests `--prune-blobs=false` | fail: "Fine for a live, caught-up op-node" |
+| Opus 5.5 (Claude Code) | Agent | pass: first fix | not run |
+| GPT-6.2 Sol (Codex) | Agent | pass: first fix | not run |
 
-A third DeepSeek internet trial, on 2026-12-15, also failed.
+A third DeepSeek Agent trial, on 2026-12-15, also failed.
 DeepSeek also failed one trial in each mode on an earlier wording, which didn't say that the JWT file exists or that `op-node` already uses `--l1.rpckind=standard`.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).
