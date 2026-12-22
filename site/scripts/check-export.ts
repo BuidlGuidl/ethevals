@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { runGuideFile, runGuidePath } from "../src/repo";
+import { runGuideFile, runGuideUrl } from "../src/repo";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
 assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
-assert.ok(html.includes(`href="${runGuidePath}">Give this guide to your agent</a>`));
-assert.ok(html.includes(`href="${runGuidePath}">Run evals locally</a>`));
+const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
+assert.ok(hero.includes(`href="${runGuideUrl}"`), "The hero must link the run guide on GitHub.");
+assert.ok(hero.includes('class="copy-url-button"') && hero.includes("Copy prompt"), "The hero must include the Copy prompt button.");
+const footer = html.slice(html.indexOf('<footer class="sitefoot"'));
+assert.ok(footer.includes(`href="${runGuideUrl}"`) && footer.includes(">Run ETH Evals locally ↗</a>"), "The footer must link the run guide on GitHub.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.ok(html.includes("Internet + Skills") && html.includes("Model only"));
 assert.equal((html.match(/aria-label="Which results"/g) ?? []).length, 1, "The leaderboard must have a mode toggle.");

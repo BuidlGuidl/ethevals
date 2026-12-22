@@ -8,6 +8,7 @@ import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/bo
 import { currentRows, loadBoard, parseRows } from "../src/load";
 import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
 import { Configuration } from "../components/configuration";
+import { localRunPrompt } from "../components/copy-prompt";
 import { money, peers } from "../components/scores";
 import { taskHint } from "../components/trial-display";
 
@@ -694,12 +695,13 @@ test("tile colors and drawer chips compare each score with the best in its colum
   assert.equal(vaultChip(third), '<span class="heat-chip" data-empty="false" data-tone="zero"><span>0%</span><small class="heat-best">best 75%</small></span>');
 });
 
-test("the hero links to the self-serve agent guide with an accessible copy-URL control", () => {
-  // Protects the landing-page raw guide link and status region against accidental removal or broken path wiring.
+test("the hero links the run guide on GitHub with an accessible Copy prompt control", () => {
+  // Protects the landing-page guide link, the prompt that points agents at the raw guide, and the status region.
   const data = buildBoard([evaluation], [row()]);
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
   const hero = html.slice(html.indexOf('<header class="hero">'), html.indexOf("</header>"));
-  assert.ok(hero.includes('href="/run-evals-locally.md">Give this guide to your agent</a>'));
-  assert.match(hero, /<button type="button" class="copy-url-button">.*Copy URL<\/button>/);
+  assert.ok(hero.includes('href="https://github.com/BuidlGuidl/ethevals/blob/main/docs/run-evals-locally.md" target="_blank" rel="noreferrer">this guide</a>'));
+  assert.match(hero, /<button type="button" class="copy-url-button">.*Copy prompt<\/button>/);
   assert.match(hero, /role="status" aria-live="polite"/);
+  assert.equal(localRunPrompt("https://ethevals.com"), "Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.");
 });
