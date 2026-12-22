@@ -430,8 +430,8 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
       <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
-      <p className="hero-desc">Measuring how well models understand and operate on Ethereum, in the harnesses builders use.</p>
-      <p className="hero-desc hero-run-guide"><span>Give your agent <a className="text-link underline underline-offset-4" href={runGuidePath}>this guide</a> to run ETH Evals locally on your own models or tasks.</span><CopyPromptButton /></p>
+      <p className="hero-desc">Measuring how well models understand and operate on Ethereum, in practical environments with the harnesses builders use.</p>
+      <p className="hero-desc hero-run-guide"><span>Run ETH Evals locally on your own agents or tasks using <a className="text-link underline underline-offset-4" href={runGuidePath}>this guide</a>.</span><CopyPromptButton /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
       <div className="toolbar">

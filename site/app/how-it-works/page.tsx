@@ -31,7 +31,6 @@ export default function Page() {
     <header className="how-hero">
       <h1>How ETH Evals tests models on Ethereum</h1>
       <p className="lead">We test how models understand and operate on Ethereum in the harnesses builders actually use, inside practical environments rather than lab-grown toy tasks. Every task, check, and trajectory is open to inspect, and you can run the whole suite locally with your own agent.</p>
-      <p className="hero-desc hero-run-guide"><span>Give your agent <a className="text-link underline underline-offset-4" href={runGuidePath}>this guide</a> to run ETH Evals locally on your own models or tasks.</span><CopyPromptButton /></p>
     </header>
     <section id="hw-pillars" className="how-section"><div className="how-head"><p className="eyebrow">What we measure</p><h2>Four pillars</h2>
       <p>The four pillars reflect what people actually ask agents to do on Ethereum: answer questions, build smart contracts and apps, transact onchain, and catch security issues.</p></div>
@@ -94,7 +93,7 @@ export default function Page() {
       <figure className="diagram-figure"><PipelineDiagram /></figure>
     </section>
     <section id="hw-add" className="how-add">
-      <div><p>Want to test your own models locally with your agent, or contribute a new Ethereum task to the benchmark?</p></div>
+      <div><p>Want to test your own agents locally, or contribute a new Ethereum task to the benchmark?</p></div>
       <div className="how-add-actions">
         <a className="button" href={runGuidePath}>Run ETH Evals locally</a>
         <CopyPromptButton className="button" />

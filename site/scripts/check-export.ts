@@ -51,7 +51,7 @@ assert.ok(tasksLink?.includes('aria-current="page"'));
 const how = readFileSync("out/how-it-works/index.html", "utf8");
 assert.ok(how.includes("<h1>How ETH Evals tests models on Ethereum</h1>"));
 const howHero = how.slice(how.indexOf('<header class="how-hero"'), how.indexOf("</header>"));
-assert.ok(howHero.includes(`href="${runGuidePath}"`) && howHero.includes("Copy prompt"), "How it works hero must link the run guide with Copy prompt.");
+assert.ok(!howHero.includes("Copy prompt"), "How it works hero must not duplicate the run-guide CTA.");
 const sections = [...how.matchAll(/<section id="(hw-[^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(sections, ["hw-pillars", "hw-scoring", "hw-run", "hw-eval", "hw-pipe", "hw-add"]);
 const modes = how.slice(how.indexOf('<section id="hw-pillars"'), how.indexOf('<section id="hw-scoring"'));
