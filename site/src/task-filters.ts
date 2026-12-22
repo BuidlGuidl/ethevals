@@ -1,12 +1,48 @@
-import { layers, pillars, type DisplayEval, type Pillar } from "./board";
+import { canonicalPillar, pillars, stacks, topics, type DisplayEval, type Pillar, type Stack, type Topic } from "./board";
 
-export function taskFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams, matrixPillars?: readonly Pillar[]) {
-  const pillar = (matrixPillars ?? pillars).find((value) => value === query.get("pillar"));
-  const layer = !matrixPillars && pillar === "build" ? layers.find((value) => value === query.get("layer")) : undefined;
-  const areas = [...new Set(tasks.flatMap((task) => task.area ? [task.area] : []))].sort((a, b) => a.localeCompare(b));
-  const area = areas.find((value) => value === query.get("area"));
-  const inArea = tasks.filter((task) => !area || task.area === area);
-  const inPillar = tasks.filter((task) => (!pillar || task.pillar === pillar) && (!layer || task.layer === layer));
-  const filtered = inPillar.filter((task) => !area || task.area === area);
-  return { areas, area, pillar, layer, inArea, inPillar, filtered };
+export interface TopicFilterState<T extends DisplayEval = DisplayEval> {
+  topics: readonly Topic[];
+  topic: Topic | undefined;
+  forTopics: T[];
+}
+
+function presentTopics<T extends DisplayEval>(tasks: T[], query: URLSearchParams) {
+  const present = new Set(tasks.map((task) => task.topic));
+  const topicList = topics.filter((value) => present.has(value));
+  return { topics: topicList, topic: topicList.find((value) => value === query.get("topic")) };
+}
+
+// Filters for the Tasks catalog (`/evals/`): pillar, stack, and topic.
+// Older `?mode=` links are ignored so the catalog stays free of internal mode controls.
+// Each count list leaves out its own filter so counts show what selecting another option will match.
+export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams) {
+  const pillar = pillars.find((value) => value === canonicalPillar(query.get("pillar")));
+  const inPillar = (task: T) => !pillar || task.pillar === pillar;
+  const hasStacks = tasks.some((task) => task.stack?.length);
+  const stack = hasStacks ? stacks.find((value) => value === query.get("stack")) : undefined;
+  const stackList: readonly Stack[] = stack || tasks.some((task) => inPillar(task) && task.stack?.length) ? stacks : [];
+  const inStack = (task: T) => !stack || (task.stack?.includes(stack) ?? false);
+  const { topics: topicList, topic } = presentTopics(tasks, query);
+  const inTopic = (task: T) => !topic || task.topic === topic;
+  return {
+    pillars, stacks: stackList, topics: topicList, pillar, stack, topic,
+    forPillars: tasks.filter((task) => inStack(task) && inTopic(task)),
+    forStacks: tasks.filter((task) => inPillar(task) && inTopic(task)),
+    forTopics: tasks.filter((task) => inPillar(task) && inStack(task)),
+    filtered: tasks.filter((task) => inPillar(task) && inStack(task) && inTopic(task)),
+  };
+}
+
+// Filters for the board's task matrix (`/`): pillar and topic.
+export function matrixFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams, matrixPillars: readonly Pillar[]) {
+  const pillar = matrixPillars.find((value) => value === canonicalPillar(query.get("pillar")));
+  const inPillar = (task: T) => !pillar || task.pillar === pillar;
+  const { topics: topicList, topic } = presentTopics(tasks, query);
+  const inTopic = (task: T) => !topic || task.topic === topic;
+  return {
+    topics: topicList, pillar, topic,
+    forPillars: tasks.filter(inTopic),
+    forTopics: tasks.filter(inPillar),
+    filtered: tasks.filter((task) => inPillar(task) && inTopic(task)),
+  };
 }

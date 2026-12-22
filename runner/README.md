@@ -6,26 +6,28 @@ The root `pyproject.toml` installs `ethevals` from this directory.
 
 ## Task folders
 
-Write tasks directly in Harbor's format under `tasks/PILLAR/NAME/`.
-The four pillars are Concepts, Build, Act and Security. Security tasks ask the agent to review existing code.
-Use a unique folder name across all pillars. Lint checks the name and the pillar in `task.toml`.
+Write tasks directly in Harbor's format under `tasks/NAME/`. Lint rejects a task under a pillar folder.
+Every task sits in one of four pillars: Build, Act, Security or Knowledge. Build, Act and Security tasks run in the Agent mode. Security tasks ask the agent to review existing code. A Knowledge task is a question, and it runs in the Model only and Agent modes.
+Use a unique folder name. Lint checks the name, the pillar, the topic, the stack, and the modes in `task.toml`.
 Each folder has `task.toml`, `instruction.md`, `environment/`, `tests/`, and `solution/`.
 Copy a task with similar needs, then run the [free check](../docs/harbor.md#free-checks).
 
 `ethevals lint` requires a `[metadata.checks]` table on Build, Act and Security tasks.
 The table maps each check name to `gate` for a gate check or `judgment` for a judgment check.
-Lint rejects tags for entry checks and rejects the table on Concepts tasks.
+Lint rejects tags for entry checks and rejects the table on questions.
 Lint reads names from judge criteria and Forge tests and requires a tag for each of them.
 When those files supply all the check names, lint also rejects unknown names.
 Custom verifiers can report names that lint cannot read. The free check requires tags for the names those verifiers report.
 It also rejects a tag that matches no reported check and no criterion.
 The nop run must fail a gate check or an entry check.
-Lint rejects any `[metadata]` key other than `pillar`, `area`, `layer`, `modes`, and `checks`. Any other key would change the environment hash.
+Lint rejects any `[metadata]` key other than `pillar`, `topic`, `stack`, `modes`, and `checks`. Any other key would change the environment hash.
+`topic` is required and comes from a fixed list in `harbor_tasks.py`. `stack` is an optional list of `contracts`, `frontend`, `backend`, and `scripts` on Build, Act, and Security tasks.
+`modes` lists `agent`, `model-only`, or the parked `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
 
 ## Verifiers
 
 Each task's `tests/test.sh` runs RewardKit, which writes the reward and named check details.
-The [Harbor guide](../docs/harbor.md#free-checks) covers Concepts task targets, Forge, criteria, and sidecars.
+The [Harbor guide](../docs/harbor.md#free-checks) covers question targets, Forge, criteria, and sidecars.
 A new test tool writes the same check records.
 Judge tools install from `tests/` after the agent finishes, without changing the task's environment image.
 List shared image build inputs in [images/tag.py](ethevals/images/tag.py).
@@ -37,6 +39,8 @@ Browser judges get source, the built page, a wallet, chain reads, and task fixtu
 The judge starts one folder above submitted code with fresh user settings.
 Build commands and submitted child processes receive no judge token.
 A judge crash or timeout removes the reward and records a trial error.
+When `reward.json` is missing (`RewardFileNotFoundError`), the row records any criterion or guard `error` in `reward-details.json`, else `judge-error.txt`, instead of Harbor's path message; only a judge error changes the row's error kind ([ADR 0053](../docs/adr/0053-regrade-verifier-errors-when-checks-change.md)).
+Lint forbids double-encoded JSON inside RewardKit's plain-string `reasoning` field.
 A browser verifier may start its own unfiltered fork, so no agent process runs beside it.
 Build scripts and type checks run as the agent user, and the verifier stops that user's processes before and after them.
 The browser, verifier-only tools, and tests stay in root-only folders, and the page reaches only the fork through the verifier's routing.
@@ -46,7 +50,7 @@ Five shared images keep the agent away from the checks ([ADR 0050](../docs/adr/0
 
 | Image | Used by | Holds |
 |---|---|---|
-| `ethevals-agent` | Concepts agents | Python, git, jq; user `dev` in `/app` |
+| `ethevals-agent` | question agents | Python, git, jq; user `dev` in `/app` |
 | `ethevals-agent-foundry` | Security and Build agents without a chain | Node 22, Foundry, cached Solidity 0.8.30, forge-std in `/usr/local/share/forge-std`; user `dev` in `/workspace` |
 | `ethevals-agent-shared` | Act and Build agents with a chain | `ethevals-agent-foundry`, plus RewardKit, `forge_checks.py`, `check_records.py` and `verify-foundry.toml` in root-only `/root/verifier` |
 | `ethevals-chain` | the `chain` sidecar only | Anvil, the RPC filter, `start_chain.py`, `ChainSetup.sol` |
@@ -59,14 +63,15 @@ Its `main` service mounts the private chain context at `/root/chain-state`, whic
 ## Plan and run
 
 Run paid trials only with explicit spending intent and a reviewed budget.
-[Job settings](ethevals/job.yaml) select agents, models, CLI versions, and modes.
+[Job settings](ethevals/job.yaml) list the models, the modes, and the agents: each one a harness, its version, and a model.
+A Model only entry names no harness, only the one-call agent's `import_path`.
 Use `--config` for a separate job configuration.
 Use `--tasks`, `--agents`, `--models`, and `--modes` to select trials.
 Use `--n-attempts N` for repeats or `--trial N` for one numbered trial.
 
 ```sh
-uv run ethevals plan --modes internet --n-attempts 1 --budget 100
-uv run ethevals run --modes internet --n-attempts 1 --budget 100 --output results/local
+uv run ethevals plan --modes agent --n-attempts 1 --budget 100
+uv run ethevals run --modes agent --n-attempts 1 --budget 100 --output results/local
 ```
 
 Every execution requires an explicit budget.
@@ -87,12 +92,16 @@ Pass the same `--config` when the run used separate job settings.
 The task ID is the folder name, such as `audit-cap-labs`.
 The runner reads older IDs like `build/audit-cap-labs` by folder name in results, redo entries and saved trials.
 Published rows keep their original IDs. New rows use the folder name alone.
-Changing only the pillar, area or layer leaves the instruction, environment and checks hashes unchanged.
+Changing only the pillar, topic or stack leaves the instruction, environment and checks hashes unchanged.
+The hashes also skip the retired `area` and `layer` keys, so stamping an older commit gives the same hashes.
 
-A trial's identity includes its task ID, instruction hash, environment hash, agent, model, effort, mode, and trial number.
+A trial's identity includes its task ID, instruction hash, environment hash, harness, model, effort, mode, and trial number.
 Skills-mode identities also include the skills hash.
 A row keeps Harbor's whole-folder `task_hash` and the `checks_hash` that decided its checks.
 Rows keep schema version 8. The hash fields mark stamped rows.
+A row names its harness, such as `claude-code`, in `harness` and the version that ran in `harness_version`. A Model only row has `harness: null`, and its `harness_version` is the one-call agent's.
+Harbor calls a harness an agent, so the runner translates only where it builds Harbor's `AgentConfig` and reads Harbor's `agent_info` ([ADR 0056](../docs/adr/0056-model-harness-and-agent.md)).
+Rows, redo entries and CI artifacts saved before that name the harness `agent` and its version `agent_version`; the runner reads them under the new names.
 
 `instruction.md` supplies the instruction hash.
 Environment files and agent settings supply the environment hash.
@@ -114,7 +123,7 @@ It preserves each row's status and fields, and adds the hashes.
 It leaves stamped rows unchanged on repeat runs.
 If a matching folder is unavailable, it stops before writing rows.
 
-An empty final reply to a Concepts task counts as no answer.
+An empty final reply to a question counts as no answer.
 A reply with words goes to the checks.
 No answer gets one immediate retry in the same CI job, for agents and bare models.
 The retry adds no scored trial, consumes no normal retry, and reserves no extra budget.
@@ -159,7 +168,7 @@ The bare-model runner also saves the provider stop reason beside its trajectory.
 ## Regrade saved work
 
 The planner lists regrades under `regrades` and agent trials under `missing`.
-Concepts regrades run the task's real tests through RewardKit in its verifier image.
+Question regrades run the task's real tests through RewardKit in its verifier image.
 Rows for one task share a container.
 Unchanged judge criteria and inputs keep their saved results.
 A criteria or prompt template change, judge program, model, or effort change, or changed file input asks the judge again.
@@ -211,9 +220,12 @@ Saved work with no address, an HTTP 404 or 410, or expired CI artifacts plans a 
 The plan lists each rerun and its reason.
 Other fetch errors defer the regrade until the next CI run and reserve nothing.
 A failed regrade leaves the saved row unchanged and fails its CI job.
+Verifier and judge errors (`judge`, `verification`, `RewardFileNotFoundError`, `RewardFileEmptyError`, `VerifierOutputParseError`, `VerifierTimeoutError`) on an older `checks_hash` take the route a passed or failed row takes, and ask their judges again.
+When their saved check output is incomplete, they fall back to the task's own regrade kind; with no usable saved work, or a route that needs a rerun, they stay `exhausted` rather than rerunning the agent ([ADR 0053](../docs/adr/0053-regrade-verifier-errors-when-checks-change.md)).
+Saved-output regrades never reuse a cached judge detail whose criteria or guard recorded an error.
 
 [redo.json](redo.json) is the redo list: saved trials to run again, each with a reason.
-An entry names `task_id`, `agent`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.
+An entry names `task_id`, `harness`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.
 Copy the first seven values from the trial's row.
 While the current row keeps that `completed_at`, the plan lists one fresh trial for it under `missing`, with the reason.
 The fresh trial replaces the row, and the entry is then satisfied, so later CI runs plan nothing for it.
@@ -230,7 +242,7 @@ Pass a rows file with only the rows to screen. CI never runs it.
 To inspect a check fix locally, run:
 
 ```sh
-uv run ethevals regrade --tasks tasks/concepts/compiler-legacy-init-order --modes internet vanilla --budget 0 --output results/check-fix
+uv run ethevals regrade --tasks tasks/compiler-legacy-init-order --modes model-only --budget 0 --output results/check-fix
 ```
 
 The command writes new rows and prints status changes after successful regrades.
@@ -259,7 +271,7 @@ Recorded trials and workspace regrades use Harbor's built-in Docker provider.
 When you resume an older job, the runner keeps its original provider because Harbor checks the saved config.
 
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
-It plans the internet and vanilla modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
+It plans the `agent` and `model-only` modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
 A zero budget saves the plan and schedules no CI jobs, including free regrades and subscription-paid trials.
 A positive budget must cover all missing trials' remaining API executions and all planned judge regrades.
@@ -278,8 +290,8 @@ The workflow needs these GitHub secrets:
 
   Sign in with the subscription's ChatGPT account. The separate folder gives CI its own sign-in, so no other Codex use spends its refresh token.
   `gh secret list --repo BuidlGuidl/ethevals` shows when the secret was last set.
-- `ANTHROPIC_API_KEY`: Anthropic vanilla trials.
-- `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: vanilla trials for those providers; OpenCode also uses OpenRouter.
+- `ANTHROPIC_API_KEY`: Anthropic Model only trials.
+- `OPENAI_API_KEY` and `OPENROUTER_API_KEY`: Model only trials for those providers; OpenCode also uses OpenRouter.
   OpenCode runs as [`ethevals.opencode`](ethevals/opencode.py), whose `shell.env` plugin blanks its keys in the agent's shell commands.
   Installing the harness also installs the plugin's npm package, so OpenCode's start installs nothing ([ADR 0040](../docs/adr/0040-install-opencode-plugin-package-with-the-harness.md)).
 - `EXA_API_KEY`, `MAINNET_RPC_URL`, and `BASE_RPC_URL`: optional search and task-declared fork credentials.
@@ -340,7 +352,7 @@ A plan made outside the workflow needs no CI job, so it does not stop.
 API-paid trials execute at most 18 at once. GitHub Free executes 20 CI jobs at once, so API-paid trials alone leave 2 CI machines for pull-request checks.
 No limit counts another matrix, regrade CI jobs, or the other workflows a push to `main` starts, which all use the same 20 CI machines; a CI job that finds no idle CI machine waits.
 A judge call uses the Claude subscription whoever pays for the agent, and no matrix's limit counts judge calls.
-One CI job executes all of a model's vanilla trials, since each is one API call and shorter than the CI job's setup.
+One CI job executes all of a model's Model only trials, since each is one API call and shorter than the CI job's setup.
 
 `scripts/ci.py run-trial` executes one saved plan item with its reserved budget.
 It checks task, instruction, environment, checks, and skills hashes before Harbor starts.
@@ -430,12 +442,12 @@ Adding `--publish` uploads it through `gh` and saves a receipt under `DIR/publis
 
 `ethevals export-hf --output DIR` copies every Harbor task folder to an empty directory.
 It writes `registry.json`, Harbor metadata in `eval.yaml`, and the dataset card.
-Task files remain unchanged. Published folders use `tasks/<pillar>--<slug>/`, such as `tasks/security--audit-cap-labs/`.
+Task files remain unchanged. Published folders use `tasks/<slug>/`, such as `tasks/audit-cap-labs/`.
 Registry entries use each task's `[task].name`.
 `--hf-repo` and `--license` set dataset card values.
 `scripts/ci.py release` previews the HF upload; `--publish` performs it.
-The upload removes obsolete task files and the old Concepts task `data/` exports in the same HF commit.
-[release.yml](../.github/workflows/release.yml) pushes shared images to GHCR before uploading every task to `buidlguidl/ethevals-test`.
+The upload removes obsolete task files and any old `data/` exports in the same HF commit.
+[release.yml](../.github/workflows/release.yml) pushes shared images to GHCR before uploading every task to `buidlguidl/ethevals`.
 It runs on pushes to `main`, except results-only changes, with `HF_TOKEN` and the workflow's GHCR token.
 It tags dataset changes `gh-<short sha>` and can be started again by hand without inputs.
 `scripts/ci.py images` builds shared images locally with the same pinned GHCR tags used by the source tasks.
