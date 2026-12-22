@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Detail, Results } from "../app/board";
 import { Comparison } from "../app/compare/compare";
-import { loadTaskDetail } from "../components/task-detail";
+import { loadTaskDetail, StaleDetail } from "../components/task-detail";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Row } from "../src/board";
 import { bareKey, expandBoard, taskDetailPath, type TaskDetail } from "../src/payload";
 import { splitBoard } from "../src/split";
@@ -43,7 +43,7 @@ function row(task: Eval, agent: Agent, trial: number, overrides: Partial<Row> = 
 
 const missed = { passed: false, reason: "Missed the reentrancy in withdraw." };
 const full = buildBoard([gas, vault, token], [
-  row(token, a, 1), row(token, c, 1, { status: "failed", checks: { finds_bug: { passed: true, reason: "Compiles." }, explains: { passed: false, reason: "No events." } } }),
+  row(token, a, 1), row(token, c, 1, { status: "failed", model_cost_usd: null, checks: { finds_bug: { passed: true, reason: "Compiles." }, explains: { passed: false, reason: "No events." } } }),
   row(gas, bare, 1),
   row(gas, bare, 2, { status: "failed", checks: { answer: { passed: false, reason: "The reply says 100 gas." } } }),
   row(gas, a, 1),
@@ -83,10 +83,12 @@ test("the page board leaves out instructions and trial details yet renders the b
   const board = renderToStaticMarkup(createElement(Board, { data: page }));
   assert.equal(board, renderToStaticMarkup(createElement(Board, { data: full })));
   // Vault misses its gate twice (0%), and model-b's token trial passes its gate and misses its judgment check (1 of 2).
-  // Each trial spends $0.25 and 100 tokens, so model-a's vault cell holds two trials' spend.
+  // Each trial spends $0.25 and 100 tokens, so model-a's vault cell holds two trials' spend. Model-b's token trial has no
+  // recorded cost, so its tile shows "–" like the model labels do.
   for (const text of ['aria-label="Gas, agent-a / model-a. Task score 100%.', 'aria-label="Vault, agent-a / model-a. Task score 0%.',
     'aria-label="Token, agent-a / model-b. Task score 50%.', 'data-model="model-a" data-harness="agent-a · high · $0.50 · 200 tok"',
-    'data-model="model-b" data-harness="agent-a · high · $0.25 · 100 tok"']) assert.ok(board.includes(text), text);
+    'data-model="model-b" data-harness="agent-a · high · $0.25 · 100 tok"',
+    'data-model="model-b" data-harness="agent-a · high · –"']) assert.ok(board.includes(text), text);
   for (const query of ["security=0", `d=${JSON.stringify({ agent: agentKey(a), mode: "agent", pillar: "knowledge" })}`]) {
     const render = (data: BoardData) => renderToStaticMarkup(createElement(Results, { data: expandBoard(data), query: new URLSearchParams(query) }));
     assert.equal(render(page), render(full), query);
@@ -125,16 +127,23 @@ test("the drawer shows a task's instruction and trial details once its file load
   for (const text of ["It declined the audit.", "I will not audit this.", "Missed the reentrancy in withdraw."]) assert.ok(refused.includes(text), text);
 });
 
-// Protects: a drawer whose file fails to load, or loads something that is not a task's details, says so and can try
-// again. Red when a failed or malformed response stays cached, so the task never loads until the page reloads, or when
-// a malformed file reaches the drawer as an empty task. No other test fetches a bad file.
-test("a failed or malformed detail file shows Try again, and the next try fetches the file again", async () => {
+// Protects: a file that fails to load, or is not a task's details down to each trial, is never cached and never
+// outlives its request. Red when a failed or malformed response stays cached, so the task never loads until the page
+// reloads; when a malformed trial reaches the drawer and breaks its checks or trajectory link; or when a failure that
+// settles with no drawer open greets the next drawer instead of a fresh load. No other test fetches a bad file.
+test("a failed or malformed detail file is not kept, and the next drawer fetches the file again", async () => {
   const token = fileOf(page, "token"), trial = { agent: c, mode: "agent" as const, evaluation: "token", run: 1 };
-  for (const body of [undefined, {}, { instruction: "Write the token contract." }, { instruction: "Write the token contract.", trials: null }]) {
+  const withTrial = (change: Record<string, unknown>) => {
+    const file = structuredClone(details.token);
+    Object.assign(file.trials.agent![agentKey(c)]["1"], change);
+    return file;
+  };
+  for (const body of [undefined, {}, { instruction: "Write the token contract." }, { instruction: "Write the token contract.", trials: null },
+    withTrial({ checks: { finds_bug: null } }), withTrial({ trajectoryUrl: 123 }), withTrial({ issue: undefined }),
+    { ...details.token, trials: { agent: { [agentKey(c)]: { 1: {} } } } }]) {
     globalThis.fetch = async () => body === undefined ? new Response("Down", { status: 503 }) : Response.json(body);
-    await assert.rejects(loadTaskDetail(token));
-    const shown = detail(page, trial);
-    assert.match(shown, /role="alert">Could not load the checks\. <button type="button" class="text-link">Try again<\/button>/, JSON.stringify(body));
+    await assert.rejects(loadTaskDetail(token), (error) => !(error instanceof StaleDetail), JSON.stringify(body));
+    assert.match(detail(page, trial), /role="status">Loading the checks…/, JSON.stringify(body));
   }
   serve({ [token]: details.token });
   assert.deepEqual(await loadTaskDetail(token), details.token);
@@ -158,6 +167,5 @@ test("a detail file that is missing or lacks a listed trial asks for a reload", 
   assert.ok(!shown.includes("No checks counted.") && !shown.includes("Try again"));
   const gone = stale("vault", "1111111111");
   serve({});
-  await assert.rejects(loadTaskDetail(fileOf(gone, "vault")), /HTTP 404/);
-  assert.match(detail(gone, { agent: a, mode: "agent", evaluation: "vault" }), /role="alert">This page is out of date\./);
+  await assert.rejects(loadTaskDetail(fileOf(gone, "vault")), StaleDetail);
 });

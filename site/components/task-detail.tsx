@@ -4,40 +4,33 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { BoardData } from "../src/board";
 import { isTaskDetail, taskDetailPath, withTaskDetail, type TaskDetail } from "../src/payload";
 
-// Each detail file's state, shared by every drawer. "stale" means the file is gone or disagrees with the page,
-// which happens when the page comes from an older build. Only a reload helps then.
-type Entry = { state: "loading" } | { state: "ready"; detail: TaskDetail } | { state: "failed" | "stale" };
-
-const entries = new Map<string, Entry>();
-const requests = new Map<string, Promise<TaskDetail>>();
+// The detail files every drawer shares: each one loaded, and each request in flight. A failure is not shared. Only the
+// drawer that asked shows it, so a request that fails after its drawer closes leaves nothing behind for the next one.
+const loaded = new Map<string, TaskDetail>();
+const pending = new Map<string, Promise<TaskDetail>>();
 const listeners = new Set<() => void>();
-const publish = (path: string, entry: Entry | undefined) => {
-  if (entry) entries.set(path, entry); else entries.delete(path);
-  for (const listener of listeners) listener();
-};
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
-class StaleDetail extends Error {}
+// The file is gone, which happens when the page comes from an older build. Only a reload helps then.
+export class StaleDetail extends Error {}
 
-// One request per file. A failed request is forgotten, so the next try fetches again. A file that is not a task's
-// details counts as failed and is never cached.
+// One request per file. Only a task's details are cached, so after a failure or a file that is not one, the next
+// try fetches again.
 export function loadTaskDetail(path: string): Promise<TaskDetail> {
-  let request = requests.get(path);
+  const done = loaded.get(path);
+  if (done) return Promise.resolve(done);
+  let request = pending.get(path);
   if (!request) {
-    publish(path, { state: "loading" });
     request = fetch(path).then(async (response) => {
       if (response.status === 404) throw new StaleDetail(`${path}: HTTP 404`);
       if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
       const detail: unknown = await response.json();
       if (!isTaskDetail(detail)) throw new Error(`${path}: not a task's details`);
-      publish(path, { state: "ready", detail });
+      loaded.set(path, detail);
+      for (const listener of listeners) listener();
       return detail;
-    }).catch((error: unknown) => {
-      requests.delete(path);
-      publish(path, { state: error instanceof StaleDetail ? "stale" : "failed" });
-      throw error;
-    });
-    requests.set(path, request);
+    }).finally(() => { pending.delete(path); });
+    pending.set(path, request);
   }
   return request;
 }
@@ -48,21 +41,25 @@ export type DetailState = "ready" | "loading" | "failed" | "stale";
 export function useTaskDetail(data: BoardData, id: string | undefined): { data: BoardData; state: DetailState; retry: () => void } {
   const hash = id === undefined || !data.lazyDetails ? undefined : data.evaluations[id]?.detailHash;
   const path = id !== undefined && hash !== undefined ? taskDetailPath(id, hash) : undefined;
-  const read = () => path === undefined ? undefined : entries.get(path);
-  const entry = useSyncExternalStore(subscribe, read, read);
+  const read = () => path === undefined ? undefined : loaded.get(path);
+  const detail = useSyncExternalStore(subscribe, read, read);
   const [attempt, setAttempt] = useState(0);
+  // The failure of this drawer's latest request, kept only while the same file and attempt are open.
+  const [failure, setFailure] = useState<{ request: string; state: "failed" | "stale" }>();
+  const request = `${path}#${attempt}`;
   useEffect(() => {
     if (path === undefined) return;
-    loadTaskDetail(path).catch(() => {});
-    // A failure is shown only while its drawer stays open, so reopening the task or trying again starts at "Loading".
-    return () => { if (entries.get(path)?.state === "failed") publish(path, undefined); };
-  }, [path, attempt]);
-  const detail = entry?.state === "ready" ? entry.detail : undefined;
+    let cancelled = false;
+    loadTaskDetail(path).catch((error: unknown) => {
+      if (!cancelled) setFailure({ request, state: error instanceof StaleDetail ? "stale" : "failed" });
+    });
+    return () => { cancelled = true; };
+  }, [path, request]);
   const merged = useMemo(() => path !== undefined && detail ? withTaskDetail(data, id!, detail) : data, [path, data, id, detail]);
   const retry = () => setAttempt((value) => value + 1);
   if (path === undefined) return { data, state: data.lazyDetails && id !== undefined ? "stale" : "ready", retry };
   if (detail) return merged ? { data: merged, state: "ready", retry } : { data, state: "stale", retry };
-  return { data, state: entry?.state === "failed" || entry?.state === "stale" ? entry.state : "loading", retry };
+  return { data, state: failure?.request === request ? failure.state : "loading", retry };
 }
 
 export function DetailStatus({ state, what, onRetry }: { state: Exclude<DetailState, "ready">; what: string; onRetry: () => void }) {

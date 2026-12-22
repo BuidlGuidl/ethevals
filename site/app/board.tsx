@@ -510,9 +510,9 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
               {matrixAgents.map((agent) => { const aKey = agentKey(agent), cell = entry.cells[aKey];
                 const moCell = pillar === "knowledge" ? moKnowledgeByTask.get(entry.id)?.[aKey] : undefined;
                 // Phones stack the cells as tiles, so CSS names each tile's model row, and what it spent, from these attributes.
-                const spend = cell.cost === null || cell.tokens === null ? "" : ` · ${money(cell.cost)} · ${tokens(cell.tokens)} tok`;
+                const spend = cell.cost === null || cell.tokens === null ? "–" : `${money(cell.cost)} · ${tokens(cell.tokens)} tok`;
                 return <td key={aKey} role="cell" data-model={modelLabel(agent.model)}
-                  data-harness={`${agent.harness ? harnessLabel(agent.harness) : "Model only"} · ${agent.effort ?? "provider default"}${spend}`}>
+                  data-harness={`${agent.harness ? harnessLabel(agent.harness) : "Model only"} · ${agent.effort ?? "provider default"} · ${spend}`}>
                   {(() => {
                     const split = cellRefusalSplit(cell), refusal = refusalBullets(split), defensive = defensiveBullets(split);
                     if (cell.state === "na" || cell.score === null) return <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span>;

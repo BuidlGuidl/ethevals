@@ -21,9 +21,26 @@ export const taskDetailPath = (id: string, hash: string) => `/data/tasks/${encod
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 
-// What the drawer checks before it trusts a fetched file.
-export const isTaskDetail = (value: unknown): value is TaskDetail =>
-  isPlainObject(value) && typeof value.instruction === "string" && isPlainObject(value.trials);
+const isString = (value: unknown): value is string => typeof value === "string";
+const orNull = (test: (value: unknown) => boolean) => (value: unknown) => value === null || test(value);
+const optional = (value: unknown, test: (value: unknown) => boolean) => value === undefined || test(value);
+const valuesAre = (value: unknown, test: (value: unknown) => boolean) => isPlainObject(value) && Object.values(value).every(test);
+
+const isCheck = (value: unknown) => isPlainObject(value) && typeof value.passed === "boolean" && optional(value.reason, isString);
+const isLimit = orNull((value) => isPlainObject(value) && isString(value.type) && typeof value.limit === "number"
+  && orNull(isString)(value.reason));
+const isNoAnswer = (value: unknown) => Array.isArray(value) && value.every((entry) => isPlainObject(entry)
+  && (entry.kind === "refused" || entry.kind === "empty") && orNull(isString)(entry.stop_reason));
+const isRefusal = (value: unknown) => isPlainObject(value) && (value.kind === "refused" || value.kind === "defensive")
+  && ["source", "stop_reason", "classifier", "reason", "quote"].every((key) => optional(value[key], isString))
+  && optional(value.quote_verified, (verified) => verified === false);
+const isTrialDetail = (value: unknown) => isPlainObject(value) && valuesAre(value.checks, isCheck) && isString(value.issue)
+  && orNull(isString)(value.trajectoryUrl) && optional(value.error_kind, orNull(isString)) && optional(value.limit, isLimit)
+  && optional(value.no_answer, isNoAnswer) && optional(value.cost_source, isString) && optional(value.refusal, isRefusal);
+
+// What the drawer checks, down to each trial, before it trusts a fetched file.
+export const isTaskDetail = (value: unknown): value is TaskDetail => isPlainObject(value) && isString(value.instruction)
+  && valuesAre(value.trials, (byAgent) => valuesAre(byAgent, (byTrial) => valuesAre(byTrial, isTrialDetail)));
 
 // A Model only Knowledge baseline cell sits under the harness row's key, and its trials under the bare row's key.
 export const bareKey = (key: string) => {
