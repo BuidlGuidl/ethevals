@@ -2,12 +2,12 @@
 
 Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals-test). Pick the path that fits what you are doing:
 
-- **Use Harbor directly (`harbor run`)** to run one task or a small subset with Claude Code, Codex, OpenCode, or any other built-in Harbor harness. No repo clone or `ethevals` install required; plain Harbor runs both code checks and agent judges.
-- **Use the `ethevals` runner (`uv run ethevals`)** to run every task, evaluate a bare model in **Model only** mode, test a local or remote `/v1` server, or compare your results side-by-side with published ETH Evals trials on the local board.
+- **Use Harbor directly (`harbor run`)** to run one task or a small subset with Claude Code, Codex, OpenCode, or any other built-in Harbor harness. No repo clone required; plain Harbor runs both code checks and agent judges.
+- **Use the `ethevals` runner (`uv run ethevals`)** to run every task (or any subset) in **Model only** mode or with your chosen harness (Claude Code, Codex, OpenCode, a local or remote `/v1` server, or any other Harbor harness), and compare your results side-by-side with published ETH Evals trials on the local board.
 
 **What tasks need on your machine:**
 
-- **Docker with Compose** (give Docker at least 7 GiB of RAM for tasks that run an Ethereum chain sidecar).
+- **Docker with Compose** (give Docker at least 7 GiB of RAM for tasks that run an Ethereum chain container).
 - **Code-checked non-fork tasks** need no RPC URL and no judge key.
 - **Fork tasks** need `MAINNET_RPC_URL` (an archive RPC serving historical state at each task's pinned block).
 - **Judged tasks** run a Claude Code Opus 5.5 judge and need `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
@@ -16,7 +16,7 @@ Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder 
 
 ## 1. Run a single task (or subset) directly with Harbor
 
-No repo clone or `ethevals` install required. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker, start Docker, then install Harbor:
+No repo clone required. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker, start Docker, then install Harbor:
 
 ```sh
 uv tool install --python 3.13 harbor==0.28.0
@@ -25,7 +25,7 @@ uv tool install --python 3.13 harbor==0.28.0
 Browse the [task folders on Hugging Face](https://huggingface.co/datasets/buidlguidl/ethevals-test/tree/main/tasks) and pass any folder name to `--include-task-name <pillar>--<slug>` (repeat the flag for multiple tasks).
 
 - **Start with a zero-key task:** `concepts--agent-registries` is code-checked and needs no RPC URL or judge credential.
-- **Tasks with a fork or judge:** export `MAINNET_RPC_URL` and/or `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) before running (for example, `act--treasury-eth-sale` needs both).
+- **Tasks with a fork or judge:** to check what a task requires before running, look for `MAINNET_RPC_URL` in its `environment/docker-compose.yaml` (or the RPC list on the [Hugging Face dataset page](https://huggingface.co/datasets/buidlguidl/ethevals-test)) for fork tasks, and check `[verifier.env]` in its `task.toml` for `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` for judged tasks (for example, `act--treasury-eth-sale` needs both).
 
 Open the harness you want to run:
 
@@ -154,7 +154,9 @@ export EXA_API_KEY="..."               # Optional: OpenCode web search
 
 **Three things to know about the `ethevals` runner:**
 
-- **Modes:** `vanilla` (**Model only**) sends one plain API call via LiteLLM from your host with no harness, tools, or web; `internet` runs an agent inside a Docker container.
+- **Modes (`vanilla` vs `internet`):**
+  - `vanilla` (**Model only**): tests what a bare model knows on its own. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no shell, and no web access.
+  - `internet`: tests an agent end-to-end. Runs your chosen harness inside a Docker container with a shell, tools, the task's environment (and chain container, when needed), and web access.
 - **Plan first & isolate `--rows`:** Run `ethevals plan` before `ethevals run` to inspect `missing`, `deferred`, and `worst_case_usd`, and confirm spend before any paid call (OpenCode and bare-model calls have no runtime spend cap). Always pass `--rows results/<run-name>/rows.jsonl --output results/<run-name>` so your local trials stay separate from `results/rows.jsonl` (re-running skips trials already saved).
 - **Zero-spend local runs:** Unset `ANTHROPIC_API_KEY` during free local runs so failed trials skip the paid post-trial refusal classifier. Pass real API keys via `env:` and `{env:VAR}`, never literal strings in YAML.
 
