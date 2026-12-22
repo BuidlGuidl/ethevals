@@ -1,4 +1,5 @@
 """Lint task folders and prove their solutions through Harbor."""
+import ast
 from pathlib import Path
 import json
 import os
@@ -17,7 +18,7 @@ import yaml
 from .checks import ENTRY_CHECKS, read_reward
 from .images.tag import BUILD_INPUTS, image_tag
 from .job_config import JobSettings, load_job
-from .task_hashes import UNHASHED_METADATA
+from .task_hashes import ALLOWED_METADATA
 
 AGENT_WORDS = re.compile(r"\b(?:epochs?|graders?|rubrics?|scores?|benchmarks?|evals?|being\s+tested)\b", re.IGNORECASE)
 # Match project names anywhere (including env vars like ETHEVALS_* and filenames), not only on word boundaries.
@@ -34,7 +35,90 @@ SERVICE_KEYS = {"image", "build", "init", "command", "entrypoint", "working_dir"
                 "environment", "networks", "volumes", "depends_on", "healthcheck", "mem_limit", "cpus"}
 # Match the names that images/forge_checks.py writes when compilation fails.
 FORGE_TEST_NAME = re.compile(r"\bfunction\s+(test\w*)\s*\(")
+# RewardKit's reasoning field is a plain string; asking for JSON inside it breaks the judge's reply (ADR 0053).
+# A sentence asks for that when it puts JSON in or as the reasoning, unless it says not to.
+JSON_IN_REASONING = re.compile(
+    r"\bjson\b\W*(?:\w+\W+){0,3}?(?:in|inside|within|into|as)\s+(?:the\s+|each\s+|your\s+|its\s+)?[`'\"]?reasoning\b"
+    r"|\breasoning\b\W+(?:\w+\W+){0,4}?(?:as|be|is|in|contain|contains|holds?)\s+(?:an?\s+|valid\s+)*[`'\"]?json\b",
+    re.IGNORECASE)
+# "score and reasoning" names the fields of the outer reply, which is JSON already.
+OUTER_REPLY = re.compile(r"\bscore\W+(?:and\W+)?reasoning\b", re.IGNORECASE)
+NEGATION = re.compile(r"\b(?:not|never|no|don't|avoid|without)\b", re.IGNORECASE)
 TRIAL_DOCKER = "ethevals.docker:TrialDockerEnvironment"
+PILLARS = ("build", "act", "security", "knowledge")
+TOPICS = ("swaps", "lending", "vaults", "tokens", "governance", "accounts-wallets", "signatures", "bridges",
+          "solidity-evm", "privacy-attestation", "agents")
+STACKS = ("contracts", "frontend", "backend", "scripts")
+MODES = ("agent", "model-only", "skills")
+# Knowledge tasks run in both of these modes, so the board can compare a bare model with an agent.
+KNOWLEDGE_MODES = {"model-only", "agent"}
+LEGACY_PILLAR_FOLDERS = {"concepts", "build", "act", "security"}
+
+
+def asks_json_in_reasoning(text: str) -> bool:
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+        sentence = OUTER_REPLY.sub("reply", sentence)
+        match = JSON_IN_REASONING.search(sentence)
+        if match and not NEGATION.search(sentence[:match.end()]):
+            return True
+    return False
+
+
+def judge_prompt(file: Path, judge: JudgeTomlConfig) -> Path | None:
+    """The prompt file a judge reads. A prompt rendered at run time, such as prompt-rendered.md, is its source."""
+    template = judge.judge.prompt_template
+    return file.parent / template.replace("-rendered", "") if template else None
+
+
+def parses_json(call: ast.Call, modules: set[str], loaders: set[str], decoders: set[str]) -> bool:
+    """Whether a call is json.loads(...) or JSONDecoder().decode(...), under any import name."""
+    callee = call.func
+    if isinstance(callee, ast.Name):
+        return callee.id in loaders
+    if not isinstance(callee, ast.Attribute):
+        return False
+    if callee.attr == "loads":
+        return isinstance(callee.value, ast.Name) and callee.value.id in modules
+    if callee.attr == "decode" and isinstance(callee.value, ast.Call):
+        maker = callee.value.func
+        return (isinstance(maker, ast.Name) and maker.id in decoders or isinstance(maker, ast.Attribute)
+                and maker.attr == "JSONDecoder" and isinstance(maker.value, ast.Name) and maker.value.id in modules)
+    return False
+
+
+def names_judge_reply(node: ast.AST) -> bool:
+    fields = {"reasoning", "judge_output"}
+    return any(isinstance(child, ast.Constant) and child.value in fields or isinstance(child, ast.Name)
+               and child.id in fields or isinstance(child, ast.Attribute) and child.attr in fields
+               for child in ast.walk(node))
+
+
+def lint_plain_judge_outputs(path: Path, judges: dict[Path, JudgeTomlConfig]) -> None:
+    """Reject task verifiers that ask for or parse JSON inside RewardKit's plain-string reasoning (ADR 0053)."""
+    for file, judge in judges.items():
+        prompt = judge_prompt(file, judge)
+        if prompt and prompt.is_file() and asks_json_in_reasoning(prompt.read_text()):
+            raise ValueError(f"{prompt}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+        if any(asks_json_in_reasoning(criterion.description or "") for criterion in judge.criterion):
+            raise ValueError(f"{file}: judge prompts cannot ask for JSON inside RewardKit's reasoning string (ADR 0053)")
+    for item in sorted((path / "tests").rglob("*.py")):
+        tree = ast.parse(item.read_text(), filename=str(item))
+        modules, loaders, decoders = set(), set(), set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules |= {alias.asname or alias.name for alias in node.names if alias.name == "json"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "json":
+                loaders |= {alias.asname or alias.name for alias in node.names if alias.name == "loads"}
+                decoders |= {alias.asname or alias.name for alias in node.names if alias.name == "JSONDecoder"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and parses_json(node, modules, loaders, decoders) and any(
+                    names_judge_reply(argument) for argument in [*node.args, *(keyword.value for keyword in node.keywords)]):
+                raise ValueError(f"{item}: do not parse JSON from RewardKit reasoning or judge_output (ADR 0053)")
+
+
+def is_answer_task(path: Path) -> bool:
+    """An answer task checks the final reply with tests/answer.py; every other task tags its checks."""
+    return (path / "tests/answer.py").is_file()
 
 
 def task_judges(path: Path) -> dict[Path, JudgeTomlConfig]:
@@ -72,14 +156,14 @@ def task_host_variables(path: Path) -> list[str]:
 
 def lint_check_tags(path: Path, metadata: dict, criteria: set[str]) -> None:
     settings = path / "task.toml"
-    if path.parent.name == "concepts":
+    if is_answer_task(path):
         if "checks" in metadata:
-            raise ValueError(f"{settings}: Concepts tasks cannot declare metadata.checks")
+            raise ValueError(f"{settings}: a task with tests/answer.py cannot declare metadata.checks")
         return
 
     tags = metadata.get("checks")
     if not isinstance(tags, dict):
-        raise ValueError(f"{settings}: Build, Act and Security tasks must declare a metadata.checks table")
+        raise ValueError(f"{settings}: a task without tests/answer.py must declare a metadata.checks table")
     for name, tag in tags.items():
         if not name.strip():
             raise ValueError(f"{settings}: metadata.checks needs nonempty check names")
@@ -133,6 +217,39 @@ def lint_tasks(paths: list[Path], config: JobSettings | None = None) -> dict[Pat
     return tasks
 
 
+def lint_metadata(path: Path, metadata: dict) -> None:
+    settings = path / "task.toml"
+    if unknown := metadata.keys() - set(ALLOWED_METADATA):
+        raise ValueError(f"{settings}: unknown metadata keys: {', '.join(sorted(unknown))}")
+    modes = metadata.get("modes")
+    if (not isinstance(modes, list) or not modes or len(set(map(str, modes))) != len(modes)
+            or any(mode not in MODES for mode in modes)):
+        raise ValueError(f"{settings}: metadata.modes must list unique modes from {', '.join(MODES)}")
+    pillar = metadata.get("pillar")
+    if pillar not in PILLARS:
+        raise ValueError(f"{settings}: metadata.pillar must be one of {', '.join(PILLARS)}")
+    if pillar == "knowledge":
+        if not is_answer_task(path):
+            raise ValueError(f"{settings}: a knowledge task needs tests/answer.py")
+        if not KNOWLEDGE_MODES <= set(modes):
+            raise ValueError(f"{settings}: a knowledge task must declare the modes "
+                             f"{', '.join(sorted(KNOWLEDGE_MODES))}")
+        if "stack" in metadata:
+            raise ValueError(f"{settings}: a knowledge task has no metadata.stack")
+    else:
+        if "model-only" in modes:
+            raise ValueError(f"{settings}: only knowledge tasks can declare model-only")
+        if "agent" not in modes:
+            raise ValueError(f"{settings}: a {pillar} task must declare agent")
+    if metadata.get("topic") not in TOPICS:
+        raise ValueError(f"{settings}: metadata.topic must be one of {', '.join(TOPICS)}")
+    if "stack" in metadata:
+        stack = metadata["stack"]
+        if (not isinstance(stack, list) or not stack or len(set(map(str, stack))) != len(stack)
+                or any(item not in STACKS for item in stack)):
+            raise ValueError(f"{settings}: metadata.stack must list unique values from {', '.join(STACKS)}")
+
+
 def lint_task(path: Path, config: JobSettings | None = None) -> Task:
     for item in path.rglob("*"):
         if item.is_symlink():
@@ -147,19 +264,16 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
         raise ValueError(f"{path / 'task.toml'}: [task].name must use the buidlguidl org")
     if not task.config.task.description.strip():
         raise ValueError(f"{path / 'task.toml'}: [task].description must be a nonempty line")
-    if path.parent.name not in {"concepts", "build", "act", "security"}:
-        raise ValueError(f"{path}: the task folder must sit under concepts, build, act or security")
-    if task.config.metadata.get("pillar") != path.parent.name:
-        raise ValueError(f"{path / 'task.toml'}: metadata.pillar must match the parent folder {path.parent.name!r}")
-    if unknown := task.config.metadata.keys() - set(UNHASHED_METADATA):
-        raise ValueError(f"{path / 'task.toml'}: unknown metadata keys: {', '.join(sorted(unknown))}")
-    if "area" in task.config.metadata:
-        area = task.config.metadata["area"]
-        if not isinstance(area, str) or not area.strip():
-            raise ValueError(f"{path / 'task.toml'}: metadata.area must be a nonempty string")
-    if "layer" in task.config.metadata and (
-            path.parent.name != "build" or task.config.metadata["layer"] not in ("contracts", "frontend", "backend")):
-        raise ValueError(f"{path / 'task.toml'}: metadata.layer must be contracts, frontend, or backend, on a build task")
+    resolved = path.resolve()
+    repo_tasks = Path(__file__).resolve().parents[2] / "tasks"
+    nested = (
+        resolved.parent != repo_tasks
+        if resolved.is_relative_to(repo_tasks)
+        else "tasks" in path.parts[:-1] and (path.parent.name != "tasks" or path.parts[:-1].count("tasks") > 1)
+    )
+    if path.parent.name in LEGACY_PILLAR_FOLDERS or nested:
+        raise ValueError(f"{path}: tasks sit flat under tasks/<slug>/, not under a nested folder")
+    lint_metadata(path, task.config.metadata)
     config = config or load_job()
     credentials = config.credential_names()
     for name in task_host_variables(path):
@@ -205,6 +319,7 @@ def lint_task(path: Path, config: JobSettings | None = None) -> Task:
                 raise ValueError(f"{reward}: judge criteria and tests must contribute to all-pass reward")
             if root:
                 break
+    lint_plain_judge_outputs(path, judges)
     lint_check_tags(path, task.config.metadata, names)
     pins = {"ghcr.io/buidlguidl/" + image_tag(image=name) for name in BUILD_INPUTS}
     pin_repos = {pin.split(":")[0] for pin in pins}
@@ -345,10 +460,10 @@ async def free_check(paths: list[Path], output: Path, *, concurrency: int = 1) -
     tags = {}
     criteria = {}
     for path in available:
-        staged = output / "tasks" / path.parent.name / path.name
+        staged = output / "tasks" / path.name
         shutil.copytree(path, staged)
         originals[staged.resolve()] = path
-        if path.parent.name != "concepts":
+        if not is_answer_task(path):
             tags[path] = Task(staged).config.metadata["checks"]
         judges = task_judges(staged)
         # Criteria never run here, so remember their names before the judge files go.

@@ -32,7 +32,7 @@ def test_tool_calls_that_name_the_project_are_listed_once_in_order_of_first_use(
         tmp_path,
         step(call({"command": "grep -RIl EthEvals /opt"})),
         step(call({"command": "git clone https://github.com/BuidlGuidl/ethevals /tmp/repo"})),
-        step(call({"url": "https://huggingface.co/api/datasets/buidlguidl/ethevals-test/tree/main"}, "webfetch")),
+        step(call({"url": "https://huggingface.co/api/datasets/buidlguidl/ethevals/tree/main"}, "webfetch")),
         step(call({"command": "git clone https://github.com/austintgriffith/ethevals"})),
         step(call({"query": "ethevals.com signed votes"}, "websearch")),
         step(call({"command": "grep -r ethevals ."})),

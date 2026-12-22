@@ -20,7 +20,7 @@ The board showed them as plain Fable 5.2 trials.
 
 ## Considered options
 
-[ADR 0046](0046-four-pillars-concepts-build-act-security.md) replaced the refusal switch with Include Security.
+[ADR 0046](superseded/0046-four-pillars-concepts-build-act-security.md) replaced the refusal switch with Include Security.
 
 - **Rerun a rerouted trial.** The agent could reroute again, and the rerun would hide what users of the agent get.
 - **Fail the trial, or score it 0%.** Opus did real work toward the trial's checks, and the agent chose the switch, not the task.

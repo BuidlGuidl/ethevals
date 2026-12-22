@@ -6,17 +6,17 @@ import { Detail, Results } from "../app/board";
 import Compare from "../app/compare/compare";
 import { taskHint } from "../components/trial-display";
 import { agentKey, buildBoard, type Eval, type Row } from "../src/board";
-import { scoreTrial } from "../src/scoring";
+import { checkKind, scoreTrial } from "../src/scoring";
 
-const agent = { model: "model-a", agent: "agent-a", effort: "high" };
+const agent = { model: "model-a", harness: "agent-a", effort: "high" };
 const governor: Eval = {
-  id: "token-governor", title: "Token governor", pillar: "build", hash: "h",
+  id: "token-governor", title: "Token governor", pillar: "build", answer: false, topic: "governance", hash: "h",
   instruction_hash: "h", environment_hash: "h", checks_hash: "h",
-  description: "Check a governor build.", instruction: "Build a token governor.", modes: ["internet"],
+  description: "Check a governor build.", instruction: "Build a token governor.", modes: ["agent"],
   checks: { test_quorum: "gate", test_delay: "gate", snapshot: "judgment", late_votes: "judgment" },
 };
 const audit: Eval = { ...governor, id: "audit", pillar: "security", checks: { finding_a: "judgment", finding_b: "judgment" } };
-const concepts: Eval = { ...governor, id: "units", pillar: "concepts", checks: undefined };
+const quiz: Eval = { ...governor, id: "units", pillar: "act", answer: true, checks: undefined };
 const pass = { passed: true, reason: "Matches." }, fail = { passed: false, reason: "Differs." };
 const mixed = { compile: pass, test_quorum: pass, test_delay: pass, snapshot: pass, late_votes: fail };
 const full = { ...mixed, late_votes: pass };
@@ -25,7 +25,7 @@ const gateFailure = { ...full, test_quorum: fail };
 function row(task: Eval, checks: Row["checks"], overrides: Partial<Row> = {}): Row {
   return {
     ...agent, schema_version: 8, task_id: task.id, task_hash: "h", instruction_hash: "h", environment_hash: "h",
-    checks_hash: "h", skills_hash: null, mode: "internet", trial: 1, checks,
+    checks_hash: "h", skills_hash: null, mode: "agent", trial: 1, checks,
     status: Object.values(checks).every((check) => check.passed) ? "passed" : "failed",
     error_kind: null, error_reason: null, total_tokens: 0, model_cost_usd: 1, judge_cost_usd: 0,
     paid_by: "api_key", judge: null, judge_paid_by: null, cost_source: "harbor",
@@ -41,11 +41,21 @@ test("trial scores count gate and judgment checks after passing the entry and ga
     assert.equal(scoreTrial(governor, row(governor, { ...full, [name]: fail })).value, 0);
   }
   assert.equal(scoreTrial(audit, row(audit, { report_written: pass, finding_a: pass, finding_b: fail })).value, 0.5);
-  assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: pass })).value, 1);
-  assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: fail })).value, 0);
-  assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: pass, second: fail })).value, 0);
-  assert.equal(scoreTrial(concepts, row(concepts, { answered: pass, answer: pass, second: pass })).value, 1);
+  assert.equal(scoreTrial(quiz, row(quiz, { answered: pass, answer: pass })).value, 1);
+  assert.equal(scoreTrial(quiz, row(quiz, { answered: pass, answer: fail })).value, 0);
+  assert.equal(scoreTrial(quiz, row(quiz, { answered: pass, answer: pass, second: fail })).value, 0);
+  assert.equal(scoreTrial(quiz, row(quiz, { answered: pass, answer: pass, second: pass })).value, 1);
   assert.equal(scoreTrial(governor, row(governor, full, { status: "error" })).value, null);
+});
+
+test("a task's answer flag, not its pillar, makes its checks all or nothing", () => {
+  const answerAudit: Eval = { ...audit, answer: true, checks: undefined };
+  const taggedQuiz: Eval = { ...quiz, answer: false, checks: { answer: "judgment", second: "judgment" } };
+  const half = { answered: pass, answer: pass, second: fail };
+  assert.equal(checkKind(answerAudit, "second"), "concept");
+  assert.equal(scoreTrial(answerAudit, row(answerAudit, half)).value, 0);
+  assert.equal(checkKind(taggedQuiz, "second"), "judgment");
+  assert.equal(scoreTrial(taggedQuiz, row(taggedQuiz, half)).value, 0.5);
 });
 
 test("the audit lookup check scores like an entry check: a fail scores 0 and a pass adds nothing", () => {
@@ -70,11 +80,11 @@ test("older rows use only tagged checks they carry and fall back to saved status
 test("task and pillar scores average their scored entries, and Overall weights pillars by task count", () => {
   const rows = [row(governor, mixed), row(governor, full, { trial: 2 }),
     row(governor, full, { trial: 3, status: "error" }), row(audit, { finding_a: pass, finding_b: fail }),
-    row(concepts, { answer: fail })];
-  const table = buildBoard([governor, audit, concepts], rows).tables.internet;
+    row(quiz, { answer: fail })];
+  const table = buildBoard([governor, audit, quiz], rows).tables.agent;
   const key = agentKey(agent), summary = table.summaries[key];
   assert.equal(table.pillars.build.evals[0].cells[key].score, 0.875);
-  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, security: 0.5, concepts: 0, act: null });
+  assert.deepEqual(summary.scores, { overall: 1.375 / 3, build: 0.875, act: 0, security: 0.5, knowledge: null });
 });
 
 test("leaderboard, Compare and matrix use percentages and the matrix hint lists each trial", () => {
@@ -82,16 +92,20 @@ test("leaderboard, Compare and matrix use percentages and the matrix hint lists 
   const html = renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }));
   assert.match(html, /aria-label="Overall, agent-a \/ model-a\. 75%\./);
   assert.match(html, /class="matrix-cell"[^>]*data-tone="leader"[^>]*>75%<\/button>/);
-  assert.equal(taskHint(data.tables.internet.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
-    "\u221213 pts · best 88%\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
-  const comparison = renderToStaticMarkup(createElement(Compare, { data }));
-  assert.equal((comparison.match(/>75%<\/span>/g) ?? []).length, 2);
+  assert.equal(taskHint(data.tables.agent.pillars.build.evals[0].cells[agentKey(agent)], { top: 88, tied: false }),
+    "13pp behind best (88%)\nTrial 1 · 75% · 3/4 passed\nTrial 2 · Error");
+  const other = { ...agent, model: "model-b" };
+  const compared = buildBoard([governor], [row(governor, mixed), row(governor, full, { trial: 2, status: "error" }),
+    row(governor, gateFailure, other)], false, 2);
+  const comparison = renderToStaticMarkup(createElement(Compare, { data: compared }));
+  assert.deepEqual([...comparison.matchAll(/aria-label="(Overall|Build), (model-[ab])\. ([^."]+)\./g)].map((match) => match.slice(1)),
+    [["Overall", "model-a", "75%"], ["Overall", "model-b", "0%"], ["Build", "model-a", "75%"], ["Build", "model-b", "0%"]]);
 });
 
 const drawerFor = (task: Eval, trials: Row[]) => {
   const data = buildBoard([task], trials);
   return (view: "list" | "task" | number) => renderToStaticMarkup(createElement(Detail, {
-    data, selection: { agent, mode: "internet", evaluation: view === "list" ? undefined : data.evaluations[task.id],
+    data, selection: { agent, mode: "agent", evaluation: view === "list" ? undefined : data.evaluations[task.id],
       run: typeof view === "number" ? view : undefined }, onSelect: () => {},
   }));
 };
@@ -118,8 +132,8 @@ test("drawer uses all four trial dots, a percentage heading, and a dot-only scor
 
 test("check groups name their kinds, list failed checks first, and show the reason for a failed entry", () => {
   const details = drawerFor(governor, [row(governor, mixed)])(1);
-  assert.match(details, /Gate checks <span>2\/2<button[^>]*aria-label="Gate checks: Did the agent do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
-  assert.match(details, /Judgment checks <span>1\/2<button[^>]*aria-label="Judgment checks: Did the agent make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
+  assert.match(details, /Gate checks <span>2\/2<button[^>]*aria-label="Gate checks: Did the model do what the instruction asked for\? Any failure sets the trial score to 0%\."/);
+  assert.match(details, /Judgment checks <span>1\/2<button[^>]*aria-label="Judgment checks: Did the model make sound Ethereum decisions beyond the instruction\? Each check counts toward the trial score\."/);
   assert.match(details, /Judgment checks.*<code>late_votes<\/code><p>Differs\.<\/p>.*<code>snapshot<\/code><p>Matches\.<\/p>/s);
   assert.doesNotMatch(details, /<details|Passed \(/);
   assert.doesNotMatch(details, /<code>compile<\/code>|class="entry-check"/);
@@ -138,7 +152,7 @@ test("check groups name their kinds, list failed checks first, and show the reas
   assert.doesNotMatch(details, /Not counted/);
   const twoGates = drawerFor(governor, [row(governor, { ...full, test_quorum: fail, test_delay: fail })])("task");
   assert.match(twoGates, /Gate check failed: quorum and 1 more/);
-  const answer = drawerFor(concepts, [row(concepts, { answered: pass, answer: fail })])(1);
+  const answer = drawerFor(quiz, [row(quiz, { answered: pass, answer: fail })])(1);
   assert.match(answer, /<h3>Checks <span>0\/1<\/span><\/h3>/);
   assert.doesNotMatch(answer, /info-hint|entry-check/);
 });

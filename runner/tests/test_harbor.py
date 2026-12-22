@@ -9,15 +9,16 @@ from support import cli, in_process, task_folder
 
 @pytest.fixture
 def harbor_task(tmp_path):
-    task = tmp_path / "concepts/question"
+    task = tmp_path / "question"
     (task / "environment").mkdir(parents=True)
     (task / "tests").mkdir()
     (task / "solution").mkdir()
-    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\npillar = "concepts"\n')
+    (task / "task.toml").write_text('schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\ndescription = "Check a reply."\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n')
     (task / "instruction.md").write_text("What is the unit?\n")
     (task / "environment/Dockerfile").write_text("FROM debian:bookworm-slim\n")
     (task / "tests/test.sh").write_text("#!/bin/sh\nexit 0\n")
     (task / "solution/solve.sh").write_text("#!/bin/sh\nexit 0\n")
+    (task / "tests/answer.py").write_text('TARGET = "wei"\n')
     return task
 
 
@@ -32,7 +33,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
         package.pop(field)
     else:
         package[field] = value
-    settings.write_text('schema_version = "1.3"\n[metadata]\npillar = "concepts"\n[task]\n' + "".join(
+    settings.write_text('schema_version = "1.3"\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n[task]\n' + "".join(
         f"{key} = {json.dumps(item)}\n" for key, item in package.items()))
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])
@@ -42,7 +43,7 @@ def test_task_lint_requires_package_name_and_description(harbor_task, field, val
 def test_task_lint_requires_a_package_table(harbor_task):
     from ethevals.cli import main
 
-    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\npillar = "concepts"\n')
+    (harbor_task / "task.toml").write_text('schema_version = "1.3"\n[metadata]\npillar = "knowledge"\ntopic = "tokens"\nmodes = ["model-only", "agent"]\n')
 
     with pytest.raises(SystemExit) as error:
         main(["lint", "--tasks", str(harbor_task)])
@@ -154,7 +155,7 @@ def test_free_check_runs_small_tasks_together_and_leaves_sidecars_and_large_task
         (directory / "instruction.md").write_text("Name a unit.\n")
     resources = task("resources", extra="\n[verifier.environment]\nmemory_mb = 4096\n")
     tasks = [task("small"), chain, verifier, steps, resources, task("large", memory=4096), task("cpu", cpus=2),
-             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/concepts/question"]
+             task("unbounded", cpus=None), Path(__file__).parent / "fixtures/harbor/question"]
     batches = stub_free_check_jobs(monkeypatch)
     if concurrency is None:
         monkeypatch.delenv("ETHEVALS_FREE_CONCURRENCY", raising=False)
@@ -276,7 +277,7 @@ def test_task_lint_accepts_an_external_bridge(harbor_task):
 def test_task_lint_accepts_all_real_tasks(capsys):
     from ethevals.cli import main
 
-    paths = sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/*/task.toml"))
+    paths = sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/task.toml"))
     assert main(["lint", "--tasks", *(str(path.parent) for path in paths)]) == 0
     assert capsys.readouterr().out == "".join(f"{path.parent}: lint passed\n" for path in paths)
 
@@ -285,7 +286,7 @@ def test_every_real_task_readme_quotes_its_instruction_and_names_every_check():
     import re
     from ethevals.harbor_tasks import task_judges
 
-    for path in sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/*/task.toml")):
+    for path in sorted((Path(__file__).resolve().parents[2] / "tasks").glob("*/task.toml")):
         task = path.parent
         readme = (task / "README.md").read_text()
         sections = re.findall(r"^## (.+)$", readme, re.MULTILINE)
@@ -343,19 +344,6 @@ def test_task_cannot_declare_the_default_judge_key(harbor_task, capsys):
         main(["lint", "--tasks", str(harbor_task)])
     assert error.value.code == 2
     assert "ANTHROPIC_API_KEY is a job credential" in capsys.readouterr().err
-
-
-def test_task_lint_requires_the_declared_pillar_to_match_the_folder(tmp_path):
-    from ethevals.cli import main
-
-    task = task_folder(tmp_path)
-    settings = task / "task.toml"
-    settings.write_text(settings.read_text().replace('pillar = "concepts"', 'pillar = "build"'))
-    with pytest.raises(SystemExit) as error:
-        main(["lint", "--tasks", str(task)])
-    assert error.value.code == 2
-    settings.write_text(settings.read_text().replace('pillar = "build"', 'pillar = "concepts"'))
-    assert main(["lint", "--tasks", str(task)]) == 0
 
 
 @pytest.mark.parametrize("build", [
@@ -547,3 +535,50 @@ def test_free_check_rejects_verifier_that_always_passes(harbor_task, tmp_path):
     assert result.returncode == 2, result.stdout + result.stderr
     assert "nop run must give reward 0 with matching checks" in result.stderr
     assert json.loads(next((output / "nop").glob("*/verifier/reward.json")).read_text()) == {"reward": 1.0}
+
+
+PROMPT_ERROR = "judge prompts cannot ask for JSON inside RewardKit's reasoning string"
+PARSE_ERROR = "do not parse JSON from RewardKit reasoning or judge_output"
+
+
+@pytest.mark.parametrize("file,text,expected", [
+    ("tests/prompt.md", "Each reasoning must be a JSON-encoded object.", PROMPT_ERROR),
+    ("tests/prompt.md", "JSON-encode an object in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Put a JSON string in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Format reasoning as JSON.", PROMPT_ERROR),
+    ("tests/prompt.md", "Put a JSON object in `reasoning`.", PROMPT_ERROR),
+    ("tests/judge.toml", "Did the reply explain the unit? Put a JSON object in reasoning.", PROMPT_ERROR),
+    ("tests/prompt.md", "Do not put a JSON object in reasoning.", None),
+    ("tests/prompt.md", "Return a JSON object containing score and plain-text reasoning.", None),
+    ("tests/prompt.md", "Return score and reasoning in JSON.", None),
+    ("tests/check.py", "import json\ndef parse(entry):\n    return json.loads(entry['reasoning'])\n", PARSE_ERROR),
+    ("tests/check.py", "import json as j\ndef parse(detail):\n    return j.loads(s=detail['judge_output'])\n", PARSE_ERROR),
+    ("tests/check.py", "from json import JSONDecoder\ndef parse(reasoning):\n    return JSONDecoder().decode(reasoning)\n",
+     PARSE_ERROR),
+    ("tests/check.py", "def parse(detail):\n    return detail['judge_output']\n", None),
+    ("tests/check.py", "import tomllib\ndef parse(reasoning):\n    return tomllib.loads(reasoning)\n", None),
+])
+def test_task_lint_rejects_json_in_judge_reasoning(tmp_path, file, text, expected):
+    """Behavior: ethevals lint rejects a judge prompt or criterion that asks for JSON inside RewardKit's plain-string
+    reasoning, and verifier code that parses JSON from it, but not a prompt that forbids it, JSON for the outer reply,
+    a plain read of judge_output, or another format's loads (ADR 0053).
+    Bug: a task reintroducing double-encoded judge replies, or lint blocking a task that never parses them."""
+    from ethevals.harbor_tasks import lint_task
+    from support import agent_task
+
+    task, config = agent_task(tmp_path)
+    judge = task / "tests/judge.toml"
+    judge.write_text(judge.read_text().replace('guard = "flag"', 'guard = "flag"\nprompt_template = "prompt.md"'))
+    (task / "tests/prompt.md").write_text("Evaluate the work.\n\n{criteria}\n")
+    assert lint_task(task, config).name == "buidlguidl/question"
+    if file == "tests/judge.toml":
+        judge.write_text(judge.read_text().replace('description = "', f'description = "{text} ', 1))
+    elif file == "tests/prompt.md":
+        (task / file).write_text(f"Evaluate the work.\n\n{{criteria}}\n{text}\n")
+    else:
+        (task / file).write_text(text)
+    if expected is None:
+        assert lint_task(task, config).name == "buidlguidl/question"
+    else:
+        with pytest.raises(ValueError, match=expected):
+            lint_task(task, config)

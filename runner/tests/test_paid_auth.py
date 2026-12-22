@@ -71,7 +71,7 @@ def test_job_config_selects_subscription_and_budget_without_shell_force_flags(tm
         config.agents["selected"].env = {}
         config.agents["selected"].required_env = []
         monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
-    report = budget_check(plan([task], config, [], modes=["internet"], n_attempts=1), 20, required=True)
+    report = budget_check(plan([task], config, [], modes=["agent"], n_attempts=1), 20, required=True)
     with pytest.raises(Captured):
         asyncio.run(run(report, config, tmp_path / "out", []))
     if key == "claude-code-opus-5.5":
@@ -110,7 +110,7 @@ def test_missing_subscription_credential_refuses_before_harbor(tmp_path, monkeyp
 
     monkeypatch.setattr(Job, "create", refuse)
     config.agents = {"selected": config.agents[key]}
-    report = budget_check(plan([task], config, [], modes=["internet"], n_attempts=1), 0, required=True)
+    report = budget_check(plan([task], config, [], modes=["agent"], n_attempts=1), 0, required=True)
     with pytest.raises(ValueError, match="selected: missing"):
         asyncio.run(run(report, config, tmp_path / "out", []))
     assert not (tmp_path / "out/jobs").exists()
@@ -211,7 +211,7 @@ def test_api_key_only_auth_file_is_refused_for_a_codex_subscription(tmp_path, mo
     monkeypatch.delenv("CODEX_AUTH_JSON", raising=False)
     if through_ci == "json":
         monkeypatch.setenv("CODEX_AUTH_JSON", auth.read_text())
-    item = plan([task], config, [], modes=["internet"], n_attempts=1)["missing"][0]
+    item = plan([task], config, [], modes=["agent"], n_attempts=1)["missing"][0]
     assert (item["paid_by"], item["worst_case_usd"]) == ("plan", 0)
 
     async def refuse(*args, **kwargs):
@@ -228,7 +228,7 @@ def test_api_key_only_auth_file_is_refused_for_a_codex_subscription(tmp_path, mo
             (saved / "config.json").write_text(config.model_dump_json())
             ci.run_trial(argparse.Namespace(plan=saved, index=0, output=output))
         else:
-            asyncio.run(run(budget_check(plan([task], config, [], modes=["internet"], n_attempts=1), 0),
+            asyncio.run(run(budget_check(plan([task], config, [], modes=["agent"], n_attempts=1), 0),
                             config, output, []))
     assert not (output / "jobs").exists()
 
@@ -262,7 +262,7 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
         await agent.run("Name a unit.", Container(), AgentContext())
 
     monkeypatch.setattr(Job, "create", capture)
-    report = budget_check(plan([task], config, [], modes=["internet"], n_attempts=1), 0)
+    report = budget_check(plan([task], config, [], modes=["agent"], n_attempts=1), 0)
     assert report["worst_case_usd"] == 0
     with pytest.raises(Captured if agent_has_subscription else ValueError, match=None if agent_has_subscription else "subscription tokens"):
         asyncio.run(run(report, config, tmp_path / "out", []))
@@ -272,14 +272,30 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
         assert not (tmp_path / "out/jobs").exists()
 
 
-@pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget"])
-def test_job_load_rejects_missing_subscription_credentials_and_duplicate_budget_settings(tmp_path, field):
+@pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget", "agent_mode_without_harness",
+                                   "model_only_without_import_path", "subscription_without_harness"])
+def test_job_load_rejects_invalid_agent_entries_and_duplicate_budget_settings(tmp_path, field):
 
     path = job_config(tmp_path, "api_key")
     data = json.loads(path.read_text())
     if field == "missing_credential":
         data["agents"]["local"]["paid_by"] = "plan"
         message = "subscription-paid.*credential requirement"
+    elif field == "agent_mode_without_harness":
+        # An Agent row with no harness could not be shown on the board (ADR 0056).
+        data["agents"]["local"] = {**data["agents"]["local"], "import_path": "ethevals.model_only:ModelOnlyAgent"}
+        del data["agents"]["local"]["harness"]
+        message = "agent or skills mode must name its harness"
+    elif field == "model_only_without_import_path":
+        del data["agents"]["local"]["harness"]
+        data["agents"]["local"]["modes"] = ["model-only"]
+        message = "Model only entry must set import_path"
+    elif field == "subscription_without_harness":
+        # CI groups subscription-paid trials by harness, so a subscription needs one.
+        data["agents"]["local"].update(paid_by="plan", modes=["model-only"], required_env=["OFFLINE_PLAN_TOKEN"],
+                                       import_path="ethevals.model_only:ModelOnlyAgent")
+        del data["agents"]["local"]["harness"]
+        message = "subscription-paid entry must name its harness"
     else:
         owner = data["agents"]["local"] if field == "agent_budget" else data["models"]["local"]
         owner["kwargs"] = {"max_budget_usd": "999"}

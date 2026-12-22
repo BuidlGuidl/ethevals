@@ -11,8 +11,8 @@ from ethevals.trial_rows import recover_rows, results_row
 from support import job_config, recorded_trial, task_folder
 
 
-def empty_reply(tmp_path, pillar):
-    task = task_folder(tmp_path, pillar=pillar)
+def empty_reply(tmp_path, pillar, answer=None):
+    task = task_folder(tmp_path, pillar=pillar, answer=answer)
     item, = plan([task], load_job(job_config(tmp_path, "free")), [], n_attempts=1)["missing"]
     folder = tmp_path / "saved"
     recorded_trial(folder, task)
@@ -23,8 +23,17 @@ def empty_reply(tmp_path, pillar):
     return folder, item
 
 
-def test_only_an_empty_concepts_reply_counts_as_no_answer(tmp_path):
+@pytest.mark.parametrize(("pillar", "answer", "unanswered"), [
+    ("security", True, True), ("build", False, False)])
+def test_only_an_empty_reply_to_an_answer_task_counts_as_no_answer(tmp_path, pillar, answer, unanswered):
+    # tests/answer.py makes an answer task, whatever its pillar.
+    folder, item = empty_reply(tmp_path, pillar, answer)
+    assert (results_row(folder, item)["error_kind"] == "no_answer") is unanswered
+
+
+def test_an_older_board_json_names_the_answer_task_by_its_pillar_folder(tmp_path):
     folder, item = empty_reply(tmp_path, "security")
+    del item["pillar"], item["answer"]
     assert results_row(folder, item)["no_answer"] == []
     del item["task_path"]
     with pytest.raises(ValueError, match="task_path"):
@@ -34,17 +43,17 @@ def test_only_an_empty_concepts_reply_counts_as_no_answer(tmp_path):
 
 
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])
-@pytest.mark.parametrize("failure", ["agent_version", "judge", "rewards"])
+@pytest.mark.parametrize("failure", ["harness_version", "judge", "rewards"])
 def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure):
-    folder, item = empty_reply(tmp_path, "concepts")
+    folder, item = empty_reply(tmp_path, None)
     item["no_answer"] = [{"kind": unanswered, "stop_reason": None}]
     result_path = folder / "result.json"
     result = json.loads(result_path.read_text())
     if unanswered == "refused":
         result["exception_info"] = {"exception_type": "AgentSafetyRefusalError", "exception_message": "Refused.",
                                     "exception_traceback": "", "occurred_at": result["finished_at"]}
-    if failure == "agent_version":
-        item["agent_version"] = "wrong"
+    if failure == "harness_version":
+        item["harness_version"] = "wrong"
     elif failure == "judge":
         item["judge"] = {"model": "openai/planned", "effort": "high"}
     else:
