@@ -9,9 +9,9 @@ keywords = ["ethereum", "solidity", "nft", "erc721", "onchain-art"]
 
 [metadata]
 pillar = "build"
-area = "Tokens"
-layer = "contracts"
-modes = ["internet", "skills"]
+topic = "tokens"
+stack = ["contracts"]
+modes = ["agent"]
 
 [metadata.checks]
 test_openSeaCanReadIt = "gate"
