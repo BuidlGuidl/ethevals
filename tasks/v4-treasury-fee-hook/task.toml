@@ -1,0 +1,28 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/v4-treasury-fee-hook"
+description = "Check whether a Uniswap v4 treasury fee hook deploys through forge script --broadcast and takes 1% of exact-in and exact-out swaps both ways."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "solidity", "uniswap-v4", "hooks", "create2", "fork"]
+
+[metadata]
+pillar = "build"
+topic = "swaps"
+stack = ["contracts", "scripts"]
+modes = ["agent"]
+
+[metadata.checks]
+test_scriptDeploysThePool = "gate"
+test_feeOnExactIn = "gate"
+test_feeOnExactOut = "gate"
+test_feeOnPartialFill = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+timeout_sec = 1800
+
+[environment]
+cpus = 1
+memory_mb = 4096
