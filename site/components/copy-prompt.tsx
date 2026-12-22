@@ -7,9 +7,7 @@ import { runGuidePath } from "../src/repo";
 export const localRunPrompt = (origin: string, path = runGuidePath) =>
   `Read ${new URL(path, origin).href} and help me run ETH Evals locally.`;
 
-export function CopyPromptButton({ path = runGuidePath, className = "copy-url-button", iconOnly = false }: {
-  path?: string; className?: string; iconOnly?: boolean;
-}) {
+export function CopyPromptButton({ path = runGuidePath, className = "copy-url-button" }: { path?: string; className?: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -24,12 +22,9 @@ export function CopyPromptButton({ path = runGuidePath, className = "copy-url-bu
     timer.current = setTimeout(() => setStatus("idle"), 2000);
   };
   const label = status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy prompt";
-  const iconSize = iconOnly ? 13 : 11;
-  return <><button type="button" className={className} data-copied={status === "copied" ? "true" : undefined} onClick={copy}
-    aria-label={iconOnly ? (status === "idle" ? "Copy prompt to run ETH Evals locally" : label) : undefined}
-    title={iconOnly ? (status === "idle" ? "Copy prompt for your agent" : label) : undefined}>
-    {status === "copied" ? <Check size={iconSize} aria-hidden="true" /> : <Copy size={iconSize} aria-hidden="true" />}
-    {!iconOnly && label}
+  return <><button type="button" className={className} data-copied={status === "copied" ? "true" : undefined} onClick={copy}>
+    {status === "copied" ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+    {label}
   </button><span className="sr-only" role="status" aria-live="polite">
     {status === "copied" ? "Copied prompt." : status === "failed" ? "Copy failed. Open the guide link directly." : ""}
   </span></>;

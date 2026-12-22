@@ -71,8 +71,8 @@ test("tooltips put each formula sentence on its own line and render refusal fact
     '<ul class="tip-bullets"><li>1 refused trial (scored as 0%)</li><li>Without refusals: 100.0%</li></ul>');
   assert.equal(renderToStaticMarkup(createElement(TipBody, { text: "Task score 50%\nTrial 1 · 0%" })),
     '<span class="tip-lines"><span>Task score 50%</span><span>Trial 1 · 0%</span></span>');
-  assert.equal(renderToStaticMarkup(createElement(TipBody, { text: ["Best of selected"], extra: ["Model-only score: 50% (+50pp harness uplift)"] })),
-    '<span class="tip-lines"><span>Best of selected</span></span><span class="tip-lines"><span>Model-only score: 50% (+50pp harness uplift)</span></span>');
+  assert.equal(renderToStaticMarkup(createElement(TipBody, { text: ["Best of selected"], extra: ["Model only: 50% (+50pp harness uplift)"] })),
+    '<span class="tip-lines"><span>Best of selected</span></span><span class="tip-lines"><span>Model only: 50% (+50pp harness uplift)</span></span>');
 });
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {

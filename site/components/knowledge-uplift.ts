@@ -33,7 +33,7 @@ export function knowledgeTooltipLines(modelOnly: number | null, withHarness: num
   const delta = upliftDelta(modelOnly, withHarness);
   if (delta === null || modelOnly === null) return [];
   const note = delta === 0 ? "no harness uplift" : `${formatDelta(delta)} harness uplift`;
-  return [`Model-only score: ${Math.round(modelOnly * 100)}% (${note})`];
+  return [`Model only: ${Math.round(modelOnly * 100)}% (${note})`];
 }
 
 // Compact top-right corner tag for Knowledge task heat-chips (shown only when harness changed the score).

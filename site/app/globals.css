@@ -236,6 +236,7 @@
   .eyebrow { @apply text-[10px] uppercase tracking-[.08em] text-dim; }
   .matrix-filters { @apply flex flex-wrap items-center gap-x-5 gap-y-3; }
   .tasks-page { @apply grid max-w-[960px] gap-8; }
+  .tasks-head { @apply grid gap-2; }
   .task-counts { @apply grid gap-6; }
   .task-totals { @apply grid grid-cols-5 gap-3; }
   .task-totals button { @apply border border-border-strong p-4 text-left transition-colors; }
@@ -462,11 +463,22 @@
   .pillars-grid li:last-child { border-right: 0; }
   .pillars-grid p { @apply text-muted; }
   .how-modes { @apply grid gap-4 pt-2; }
-  .modes-grid { @apply grid grid-cols-3 gap-4; }
+  .modes-grid { @apply grid grid-cols-2 gap-4; }
   .modes-grid article { @apply grid min-w-0 content-start gap-3 border border-border-strong bg-sheet p-5; }
-  .modes-grid article.model-only { border-style: dashed; }
   .modes-grid p:not(.eyebrow) { @apply text-muted; }
   .modes-grid article:last-child .eyebrow { @apply text-accent; }
+  .scoring-checks { @apply grid max-w-[850px] gap-2.5 pl-5 list-disc text-muted; }
+  .scoring-checks b { @apply text-ink font-medium; }
+  .scoring-marks { @apply w-full border-collapse text-left; }
+  .scoring-marks th { @apply border-b border-border-strong bg-tint px-4 py-2.5 text-[10px] font-medium uppercase tracking-[.08em] text-dim; }
+  .scoring-marks td { @apply border-b border-border px-4 py-3 align-top text-muted; }
+  .scoring-marks tbody tr:last-child td { border-bottom: 0; }
+  .scoring-marks td:first-child { @apply whitespace-nowrap font-medium text-ink; }
+  .scoring-mark-name { @apply inline-flex items-center gap-2; }
+  .scoring-mark-name[data-kind="refusal"] svg { color: var(--color-refusal); }
+  .scoring-mark-name[data-kind="defensive"] svg { color: var(--color-defensive); }
+  .scoring-mark-name[data-kind="reroute"] svg { color: var(--color-reroute); }
+  .scoring-mark-name[data-kind="unscored"] svg { color: var(--color-amber); }
   .eval-tree { @apply min-w-0 border border-border bg-sheet p-6 text-[13px]; font-family: var(--font-mono); width: fit-content; max-width: 100%; }
   .eval-tree-root { @apply relative mb-3; overflow-wrap: anywhere; }
   .eval-tree-root::after { content: ""; position: absolute; left: .7ch; top: 100%; height: 12px; border-left: 1px solid var(--color-muted); }

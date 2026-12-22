@@ -6,7 +6,7 @@
   <a href="docs/add-a-task.md">Add a task</a>
 </h4>
 
-ETH Evals is a practical benchmark on how models understand and operate on Ethereum, built on [Harbor](https://harborframework.com). Tasks sit in four pillars. Knowledge asks Ethereum questions, Build tests coding, Act tests onchain work, and Security tests how well models review code for vulnerabilities. All four pillars run each model in its harness, such as Claude Code, Codex, or OpenCode. Knowledge also runs the model alone, with no harness, no tools, and no web, as the baseline for harness uplift.
+ETH Evals is a practical benchmark on how models understand and operate on Ethereum, built on [Harbor](https://harborframework.com). Tasks sit in four pillars. Knowledge asks Ethereum questions, Build tests coding, Act tests onchain work, and Security tests how well models review code for vulnerabilities. All four pillars run each model in its harness, such as Claude Code, Codex, or OpenCode. Knowledge also runs the model alone, with no harness, no tools, and no internet, as the baseline for harness uplift.
 
 - **A task is a Harbor folder**: an instruction, an environment, a verifier, and a solution.
 - **New models on launch day**: adding one is a config change.

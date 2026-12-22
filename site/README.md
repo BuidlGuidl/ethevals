@@ -6,8 +6,8 @@ Knowledge tasks are questions, and they run in both the Agent and Model only mod
 The leaderboard at `/` is one table: Model (`harness · effort`), Overall, Knowledge, Build, Act and Security, with an `Agent` | `Agent + Skills` (coming soon) bar in the toolbar and no `Model only` tab.
 All four pillars show each model's harness-scored (Agent) results, and Knowledge adds a `+pp` sub-line showing harness uplift over the same model's Model only score (no harness, no tools, no internet).
 An info icon in the Knowledge header, and the note under the table, explain that all four pillars run each model with a harness and that the `+pp` line shows harness uplift over the Model only baseline.
-The hero, How it works, and the footer link the guide to running tasks locally, `run-evals-locally.md` on the site (#252). The hero adds a button that copies its URL.
-How it works leads with the four pillars, Knowledge first, then how models run: Model only as the Knowledge baseline, Agent on all four pillars, and Agent + Skills coming soon.
+The hero, How it works, and the footer link the guide to running ETH Evals locally, served at `/run-evals-locally.md` (copied from `../docs/run-evals-locally.md`). The hero and How it works add a `Copy prompt` button that copies a short agent prompt pointing at the guide URL.
+How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
 
 ## Build
@@ -16,7 +16,6 @@ Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 The build writes `out/` for a static file host.
 It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
-The hero and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The hero's `Copy prompt` button copies a prompt that points an agent at the raw `/run-evals-locally.md`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.

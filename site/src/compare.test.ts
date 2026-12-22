@@ -245,8 +245,8 @@ test("Compare shows the four-pillar view with Knowledge uplift, shared summary, 
   const off = render(board), on = render(board, "shared=1");
   assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
   assert.ok(off.includes('aria-label="Knowledge: All four pillars run each model with a harness. The +pp line shows harness uplift over Model only (no harness, no tools, no internet)."'));
-  assert.match(off, /aria-label="Knowledge, model-b\. 100%\. Model-only score: 50% \(\+50pp harness uplift\)\."[^>]*><span>100%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
-  assert.match(off, /aria-label="Knowledge, model-a\. 50%\. Model-only score: 0% \(\+50pp harness uplift\)\."[^>]*><span>50%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
+  assert.match(off, /aria-label="Knowledge, model-b\. 100%\. Model only: 50% \(\+50pp harness uplift\)\."[^>]*><span>100%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
+  assert.match(off, /aria-label="Knowledge, model-a\. 50%\. Model only: 0% \(\+50pp harness uplift\)\."[^>]*><span>50%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
   assert.match(text(off), /Overall weights each pillar by task count, up to 25\. All four pillars run each model with a harness, and Knowledge shows harness uplift over Model only\./);
   assert.match(text(on), /5 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
   assert.match(on, /<th scope="row">Act<small>0 of 1 shared task<\/small><\/th>/);
