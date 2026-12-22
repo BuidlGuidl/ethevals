@@ -43,7 +43,7 @@ def test_an_older_board_json_names_the_answer_task_by_its_pillar_folder(tmp_path
 
 
 @pytest.mark.parametrize("unanswered", ["empty", "refused"])
-@pytest.mark.parametrize("failure", ["agent_version", "judge", "rewards"])
+@pytest.mark.parametrize("failure", ["harness_version", "judge", "rewards"])
 def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure):
     folder, item = empty_reply(tmp_path, None)
     item["no_answer"] = [{"kind": unanswered, "stop_reason": None}]
@@ -52,8 +52,8 @@ def test_no_answer_never_hides_an_integrity_error(tmp_path, unanswered, failure)
     if unanswered == "refused":
         result["exception_info"] = {"exception_type": "AgentSafetyRefusalError", "exception_message": "Refused.",
                                     "exception_traceback": "", "occurred_at": result["finished_at"]}
-    if failure == "agent_version":
-        item["agent_version"] = "wrong"
+    if failure == "harness_version":
+        item["harness_version"] = "wrong"
     elif failure == "judge":
         item["judge"] = {"model": "openai/planned", "effort": "high"}
     else:

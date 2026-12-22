@@ -213,7 +213,7 @@ EMPTY_TWICE = {"task_id": "concepts/units", "status": "failed", "trial": 1, "rew
 
 
 def saved_row(fields, *, key="a"):
-    return {"schema_version": 8, "agent": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "agent",
+    return {"schema_version": 8, "harness": "codex", "model": "openai/gpt-6.3-astra", "effort": "high", "mode": "agent",
             "completed_at": f"2026-12-14T10:00:00{key}", "error_kind": None, "rerouted_to": [],
             "trajectory_url": f"https://hub.harborframework.com/jobs/1/trials/{key}",
             "verifier_url": f"https://github.com/o/r/releases/download/results-1/verifier-{key}.tar.gz", **fields}
@@ -326,7 +326,7 @@ def test_backfill_labels_failed_rows_once_and_resumes_from_its_cache(tmp_path, m
         '[metadata]\npillar = "knowledge"\ntopic = "solidity-evm"\nmodes = ["model-only", "agent"]\n')
     (question / "tests/answer.py").write_text("assert True\n")
     q_rows = tmp_path / "q-rows.jsonl"
-    write_rows_file(q_rows, [saved_row({"task_id": "units", "mode": "model-only", "agent": None, "status": "failed",
+    write_rows_file(q_rows, [saved_row({"task_id": "units", "mode": "model-only", "harness": None, "status": "failed",
                                         "trial": 1, "rewards": {"reward": 0.0}, "checks": {}, "no_answer": []}, key="q")])
     q_dry = backfill_rows(q_rows, cache_dir=tmp_path / "cache-q", tasks_root=tasks, dry_run=True)
     assert q_dry["counts"] == {"knowledge": {"pending": 1}}

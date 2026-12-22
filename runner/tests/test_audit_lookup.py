@@ -254,7 +254,7 @@ def test_a_redo_entry_on_a_carried_environment_row_plans_one_fresh_trial_that_re
 
 
 def redo_entry(row, **changes):
-    return {**{key: row[key] for key in ("task_id", "agent", "model", "effort", "mode", "trial", "completed_at")},
+    return {**{key: row[key] for key in ("task_id", "harness", "model", "effort", "mode", "trial", "completed_at")},
             "reason": "Looked up the published report.", **changes}
 
 
@@ -262,7 +262,10 @@ def test_a_redo_entry_plans_one_fresh_trial_until_a_newer_row_lands(tmp_path):
     task, config, row = saved_trial(tmp_path)
     row = {**row, "retry": 1}
     path = tmp_path / "redo.json"
-    path.write_text(json.dumps([redo_entry(row, task_id="build/question")]))
+    # An entry written before ADR 0056 names the harness agent and may keep the pillar folder in its task ID.
+    legacy = redo_entry(row, task_id="build/question")
+    legacy["agent"] = legacy.pop("harness")
+    path.write_text(json.dumps([legacy]))
     report = plan([task], config, [row, {**row, "trial": 2}], n_attempts=2, redo=read_redo(path))
     redo, = report["missing"]
     assert (redo["trial"], redo["retry"], redo["rerun_reason"]) == (1, 0, "On the redo list: Looked up the published report.")

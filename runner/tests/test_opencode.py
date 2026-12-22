@@ -7,19 +7,15 @@ from pathlib import Path
 import pytest
 
 from harbor.agents.factory import AgentFactory
-from harbor.models.trial.config import AgentConfig
 
 from ethevals.job_config import load_job
+from ethevals.jobs import harbor_agent
 from ethevals.opencode import PLUGIN
 
 
 def build(config, agent, logs_dir):
-    """Build a Harbor agent from job.yaml with its merged model kwargs, agent kwargs, version, and env."""
-    model = config.models[agent.model]
-    harbor = AgentConfig(name=None if agent.import_path else agent.name, import_path=agent.import_path,
-                         model_name=model.name, kwargs={**model.kwargs, **agent.kwargs, "version": agent.version},
-                         env=agent.env)
-    return AgentFactory.create_agent_from_config(harbor, logs_dir=logs_dir)
+    """Build a Harbor agent from a job.yaml entry the way the runner does."""
+    return AgentFactory.create_agent_from_config(harbor_agent(agent, config.models[agent.model]), logs_dir=logs_dir)
 
 
 def agents(tmp_path, monkeypatch):
@@ -27,7 +23,7 @@ def agents(tmp_path, monkeypatch):
     monkeypatch.setenv("EXA_API_KEY", "offline-exa-key")
     config = load_job()
     for key, agent in config.agents.items():
-        if agent.name != "opencode":
+        if agent.harness != "opencode":
             continue
         yield key, agent, build(config, agent, tmp_path / key)
 
@@ -36,7 +32,7 @@ def test_every_opencode_agent_hides_its_keys_from_shell_commands(tmp_path, monke
     found = list(agents(tmp_path, monkeypatch))
     assert found
     for key, agent, built in found:
-        # Results still record the agent as OpenCode at the configured version.
+        # Results still record the harness as OpenCode at the configured version.
         assert (built.name(), built.version()) == ("opencode", agent.version), key
         command = built._build_register_config_command()
         assert f'"./{PLUGIN}"' in command, key
@@ -61,7 +57,7 @@ def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tm
     found = list(agents(tmp_path, monkeypatch))
     config = load_job()
     model_only = {agent.model: build(config, agent, tmp_path / key)
-                  for key, agent in config.agents.items() if agent.name == "ethevals.model_only:ModelOnlyAgent"}
+                  for key, agent in config.agents.items() if agent.import_path == "ethevals.model_only:ModelOnlyAgent"}
     expected_routed = {
         "opencode-glm-5.3": {"order": ["cloudflare", "fireworks/spot/flex"]},
         "opencode-kimi-k3.1-pro": {"order": ["fireworks/spot"]},
@@ -90,7 +86,7 @@ def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tm
 def test_jobs_pass_only_the_import_path_so_harbor_loads_the_subclass():
     config = load_job()
     agent = config.agents["opencode-glm-5.3"]
-    harbor = AgentConfig(name=None if agent.import_path else agent.name, import_path=agent.import_path)
+    harbor = harbor_agent(agent, config.models[agent.model])
     assert AgentFactory.get_agent_class_from_config(harbor).__module__ == "ethevals.opencode"
 
 

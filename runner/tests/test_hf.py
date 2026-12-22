@@ -66,11 +66,11 @@ def test_export_copies_a_complete_task_and_writes_a_harbor_registry(tmp_path, ca
         ("ethevals", "1.0", [("buidlguidl/question", "tasks/question", None)])]
     assert Task(task).name == Task(published).name == "buidlguidl/question"
     assert yaml.safe_load((output / "eval.yaml").read_text()) == {
-        "name": "ETH Evals", "description": "Tasks that measure how well AI agents do Ethereum work and what bare models know about Ethereum.",
+        "name": "ETH Evals", "description": "Tasks that measure how well models handle real Ethereum work.",
         "evaluation_framework": "harbor", "tasks": [{"id": "ethevals", "config": "default", "split": "test"}]}
     dataset = json.loads((output / "registry.json").read_text())[0]
     assert (dataset["description"], dataset["version"]) == (
-        "Tasks that measure how well AI agents do Ethereum work and what bare models know about Ethereum.", "1.0")
+        "Tasks that measure how well models handle real Ethereum work.", "1.0")
     card = yaml.safe_load((output / "README.md").read_text().split("---", 2)[1])
     assert card["tags"] == ["ethereum", "rl-environment", "harbor"]
     assert card["license"] == "mit"

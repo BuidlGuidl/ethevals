@@ -63,7 +63,8 @@ Its `main` service mounts the private chain context at `/root/chain-state`, whic
 ## Plan and run
 
 Run paid trials only with explicit spending intent and a reviewed budget.
-[Job settings](ethevals/job.yaml) select agents, models, CLI versions, and modes.
+[Job settings](ethevals/job.yaml) list the models, the modes, and the agents: each one a harness, its version, and a model.
+A Model only entry names no harness, only the one-call agent's `import_path`.
 Use `--config` for a separate job configuration.
 Use `--tasks`, `--agents`, `--models`, and `--modes` to select trials.
 Use `--n-attempts N` for repeats or `--trial N` for one numbered trial.
@@ -94,10 +95,13 @@ Published rows keep their original IDs. New rows use the folder name alone.
 Changing only the pillar, topic or stack leaves the instruction, environment and checks hashes unchanged.
 The hashes also skip the retired `area` and `layer` keys, so stamping an older commit gives the same hashes.
 
-A trial's identity includes its task ID, instruction hash, environment hash, agent, model, effort, mode, and trial number.
+A trial's identity includes its task ID, instruction hash, environment hash, harness, model, effort, mode, and trial number.
 Skills-mode identities also include the skills hash.
 A row keeps Harbor's whole-folder `task_hash` and the `checks_hash` that decided its checks.
 Rows keep schema version 8. The hash fields mark stamped rows.
+A row names its harness, such as `claude-code`, in `harness` and the version that ran in `harness_version`. A Model only row has `harness: null`, and its `harness_version` is the one-call agent's.
+Harbor calls a harness an agent, so the runner translates only where it builds Harbor's `AgentConfig` and reads Harbor's `agent_info` ([ADR 0056](../docs/adr/0056-model-harness-and-agent.md)).
+Rows, redo entries and CI artifacts saved before that name the harness `agent` and its version `agent_version`; the runner reads them under the new names.
 
 `instruction.md` supplies the instruction hash.
 Environment files and agent settings supply the environment hash.
@@ -221,7 +225,7 @@ When their saved check output is incomplete, they fall back to the task's own re
 Saved-output regrades never reuse a cached judge detail whose criteria or guard recorded an error.
 
 [redo.json](redo.json) is the redo list: saved trials to run again, each with a reason.
-An entry names `task_id`, `agent`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.
+An entry names `task_id`, `harness`, `model`, `effort`, `mode`, `trial`, the row's `completed_at`, and a `reason`.
 Copy the first seven values from the trial's row.
 While the current row keeps that `completed_at`, the plan lists one fresh trial for it under `missing`, with the reason.
 The fresh trial replaces the row, and the entry is then satisfied, so later CI runs plan nothing for it.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { agentKey, buildBoard, type Eval, type Row } from "./board";
 
-const agent = { model: "model-a", agent: "agent-a", effort: null };
+const agent = { model: "model-a", harness: "agent-a", effort: null };
 const key = agentKey(agent);
 const build = (id: string): Eval => ({
   id, title: id, pillar: "build", answer: false, topic: "tokens", hash: "h", instruction_hash: "h", environment_hash: "h", checks_hash: "h",

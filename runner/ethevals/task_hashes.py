@@ -15,11 +15,24 @@ RETIRED_METADATA = ("area", "layer")
 UNHASHED_METADATA = ALLOWED_METADATA + RETIRED_METADATA
 
 LEGACY_MODES = {"internet": "agent", "vanilla": "model-only"}
+# Rows, plans, and CI artifacts saved before ADR 0056 call the harness `agent`.
+LEGACY_KEYS = {"agent": "harness", "agent_version": "harness_version"}
 
 
 def canonical_mode(mode: str | None) -> str | None:
     """Older rows and CI artifacts use the earlier mode names internet and vanilla."""
     return LEGACY_MODES.get(mode, mode)
+
+
+def current_names(row: dict) -> dict:
+    """A saved row, plan item, or board.json with today's mode names and harness keys (ADR 0054, ADR 0056)."""
+    if not LEGACY_KEYS.keys() & row.keys() and canonical_mode(row.get("mode")) == row.get("mode"):
+        return row
+    renamed = {LEGACY_KEYS[key]: value for key, value in row.items() if key in LEGACY_KEYS}
+    renamed.update((key, value) for key, value in row.items() if key not in LEGACY_KEYS)
+    if "mode" in renamed:
+        renamed["mode"] = canonical_mode(renamed["mode"])
+    return renamed
 
 
 def task_slug(task_id: str) -> str:

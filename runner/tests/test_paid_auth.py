@@ -272,14 +272,30 @@ def test_plan_checks_the_auth_file_harbor_uploads(tmp_path, monkeypatch, agent_h
         assert not (tmp_path / "out/jobs").exists()
 
 
-@pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget"])
-def test_job_load_rejects_missing_subscription_credentials_and_duplicate_budget_settings(tmp_path, field):
+@pytest.mark.parametrize("field", ["missing_credential", "agent_budget", "model_budget", "agent_mode_without_harness",
+                                   "model_only_without_import_path", "subscription_without_harness"])
+def test_job_load_rejects_invalid_agent_entries_and_duplicate_budget_settings(tmp_path, field):
 
     path = job_config(tmp_path, "api_key")
     data = json.loads(path.read_text())
     if field == "missing_credential":
         data["agents"]["local"]["paid_by"] = "plan"
         message = "subscription-paid.*credential requirement"
+    elif field == "agent_mode_without_harness":
+        # An Agent row with no harness could not be shown on the board (ADR 0056).
+        data["agents"]["local"] = {**data["agents"]["local"], "import_path": "ethevals.model_only:ModelOnlyAgent"}
+        del data["agents"]["local"]["harness"]
+        message = "agent or skills mode must name its harness"
+    elif field == "model_only_without_import_path":
+        del data["agents"]["local"]["harness"]
+        data["agents"]["local"]["modes"] = ["model-only"]
+        message = "Model only entry must set import_path"
+    elif field == "subscription_without_harness":
+        # CI groups subscription-paid trials by harness, so a subscription needs one.
+        data["agents"]["local"].update(paid_by="plan", modes=["model-only"], required_env=["OFFLINE_PLAN_TOKEN"],
+                                       import_path="ethevals.model_only:ModelOnlyAgent")
+        del data["agents"]["local"]["harness"]
+        message = "subscription-paid entry must name its harness"
     else:
         owner = data["agents"]["local"] if field == "agent_budget" else data["models"]["local"]
         owner["kwargs"] = {"max_budget_usd": "999"}

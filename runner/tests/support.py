@@ -80,7 +80,7 @@ def job_config(tmp_path, paid_by="plan"):
         "judge": {"program": "anthropic/claude-opus-5-5", "paid_by": "api_key", "key_env": "ANTHROPIC_API_KEY"},
         "modes": ["agent"],
         "models": {"local": {"name": "local/model"}},
-        "agents": {"local": {"name": "nop", "version": "1.0.0", "model": "local",
+        "agents": {"local": {"harness": "nop", "version": "1.0.0", "model": "local",
                               "paid_by": paid_by, "cost_limit_usd": 3,
                               **({"required_env": ["OFFLINE_PLAN_TOKEN"],
                                   "env": {"OFFLINE_PLAN_TOKEN": "offline-plan-token"}} if paid_by == "plan" else {})}},

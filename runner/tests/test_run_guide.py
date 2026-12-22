@@ -84,13 +84,13 @@ def test_run_evals_locally_yaml_matches_board_settings(tmp_path):
     assert set(guide_job.modes) <= set(board_job.modes)
     assert guide_job.judge.identity() == board_job.judge.identity()
 
-    board_opencode = [agent for agent in board_job.agents.values() if agent.name == "opencode"]
+    board_opencode = [agent for agent in board_job.agents.values() if agent.harness == "opencode"]
     assert board_opencode
     board_versions = {agent.version for agent in board_opencode}
     board_exa_flags = {agent.env.get("OPENCODE_ENABLE_EXA") for agent in board_opencode}
     board_output_caps = {agent.env.get("OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX") for agent in board_opencode}
 
-    guide_opencode = [agent for agent in guide_job.agents.values() if agent.name == "opencode"]
+    guide_opencode = [agent for agent in guide_job.agents.values() if agent.harness == "opencode"]
     assert guide_opencode, "Guide config must include an OpenCode agent"
     for agent in guide_opencode:
         assert agent.version in board_versions
