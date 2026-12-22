@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowDown, ArrowUp, Check, Copy, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { agentLabel, modeHints, names, modeNames, unwrapPrompt } from "../src/labels";
 import { agentKey, pillarTaskCap, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type Pillar, type Mode, type Trial, type Agent } from "../src/board";
 import { AreaFilters } from "../components/task-filters";
@@ -20,7 +20,8 @@ import { MarkLegend, refusalMeaning } from "../components/mark-legend";
 import { updateQuery, useQuery } from "../components/url-state";
 import { cellRefusalSplit, defensiveBullets, isDefensiveTrial, isRefusedTrial, refusalBullets, refusalDetail, refusalLabel, refusalReason, scopeRefusalSplit, sentences, trialRefusal } from "../src/refusals";
 import { SecuritySwitch, useSecurityView } from "../components/security-switch";
-import { repo, runGuidePath } from "../src/repo";
+import { repo, runGuideUrl } from "../src/repo";
+import { CopyPromptButton } from "../components/copy-prompt";
 import { readMode } from "../src/modes";
 import { checkKind } from "../src/scoring";
 import { boardRerouteLines, isReroutedTrial, reroutedCount, taskRerouteLines, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
@@ -209,29 +210,6 @@ export function Detail({ selection, data, onSelect }: {
 
 const scoredTrials = (count: number) => `${count} scored ${count === 1 ? "trial" : "trials"}`;
 
-function CopyUrlButton({ path }: { path: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
-      setStatus("copied");
-    } catch {
-      setStatus("failed");
-    }
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setStatus("idle"), 2000);
-  };
-  const label = status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy URL";
-  return <><button type="button" className="copy-url-button" onClick={copy}>
-    {status === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-    {label}
-  </button><span className="sr-only" role="status" aria-live="polite">
-    {status === "copied" ? "Copied guide URL." : status === "failed" ? "Copy failed. Open the guide link directly." : ""}
-  </span></>;
-}
-
 export default function Board({ data }: { data: BoardData }) {
   const query = useQuery();
   return <Results data={data} query={query} />;
@@ -282,7 +260,7 @@ export function Results({ data: base, query }: { data: BoardData; query: URLSear
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">We test agents and bare models on Ethereum work. You can read the tasks and follow each trial.</p>
       <p className="hero-desc">Our <Link href="/how-it-works/#hw-pillars">four pillars</Link> cover <b>Concepts</b>, <b>Build</b>, <b>Act</b>, and <b>Security</b>.</p>
-      <p className="hero-desc hero-run-guide">Running evals locally? <a className="text-link" href={runGuidePath}>Give this guide to your agent</a><CopyUrlButton path={runGuidePath} /></p>
+      <p className="hero-desc hero-run-guide"><span>Run ETH Evals locally on your own agents or tasks using <a className="text-link underline underline-offset-4" href={runGuideUrl} target="_blank" rel="noreferrer">this guide</a>.</span><CopyPromptButton /></p>
     </header>
     <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>The same work, with and without Ethereum skills.</p></div>
       <Link className="text-link" href={`/compare/?mode=${mode}${search}`}>Compare configurations →</Link></div>
