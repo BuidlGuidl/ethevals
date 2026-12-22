@@ -65,18 +65,18 @@ The EIP-7002 withdrawal contract works the same way, with a 56-byte request.
 
 Neither check looks at the rest of the JSON, at validation of the pubkeys or at advice about the merge.
 
-The question needs no fact newer than Pectra, so it runs in vanilla, internet and skills modes.
+The question needs no fact newer than Pectra, so it runs in the Model only and Agent modes.
 
 Local screening on 2026-12-14:
 
 | Model | Mode | Trial 1 | Trial 2 |
 | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash | vanilla | fail: `getConsolidationRequestFee()` and an ABI-encoded request | fail: `getFee()` and an ABI-encoded request |
-| DeepSeek V4.1 Flash (OpenCode) | internet | pass | pass |
-| Opus 5.5 (Claude Code) | internet | pass | not run |
-| GPT-6.2 Sol (Codex) | internet | pass | not run |
+| DeepSeek V4.1 Flash | Model only | fail: `getConsolidationRequestFee()` and an ABI-encoded request | fail: `getFee()` and an ABI-encoded request |
+| DeepSeek V4.1 Flash (OpenCode) | Agent | pass | pass |
+| Opus 5.5 (Claude Code) | Agent | pass | not run |
+| GPT-6.2 Sol (Codex) | Agent | pass | not run |
 
-A third DeepSeek internet trial, on 2026-12-15, also passed.
+A third DeepSeek Agent trial, on 2026-12-15, also passed.
 The four passing scripts print the right batch on a mainnet fork, and the two failing ones stop at the fee call.
 
 The judge is the board's judge, Claude Opus 5.5 at high effort ([ADR 0016](../../../docs/adr/0016-quizzes-with-explained-answers-use-a-judge.md)).

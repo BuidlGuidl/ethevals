@@ -8,9 +8,9 @@ authors = [{ name = "BuidlGuidl" }]
 keywords = ["ethereum", "staking", "pectra", "eip-7251", "safe", "viem"]
 
 [metadata]
-pillar = "concepts"
-area = "Staking"
-modes = ["vanilla", "internet", "skills"]
+pillar = "knowledge"
+topic = "solidity-evm"
+modes = ["model-only", "agent"]
 
 [verifier]
 environment_mode = "separate"
