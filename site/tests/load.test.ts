@@ -123,6 +123,8 @@ test("a Knowledge task loads its Model only and Agent rows and keeps rows from a
   assert.equal(data.tables.skills.pillars.knowledge.evals[0].cells['["model-a","agent-a","high"]'].state, "na");
   assert.equal(data.tables.agent.pillars.knowledge.cells['["model-a","agent-a","high"]'].score, 1);
   assert.equal(data.tables["model-only"].pillars.knowledge.cells['["model-a",null,"high"]'].score, 0);
+  // The Model only baseline for the Agent row is kept alongside for harness uplift and drawers.
+  assert.equal(data.modelOnlyKnowledge.cells['["model-a","agent-a","high"]'].score, 0);
 });
 
 test("loader reports duplicate identities even among excluded rows", (t) => {

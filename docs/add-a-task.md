@@ -6,7 +6,7 @@ To decide what to test, whether it is worth keeping, and which mode and pillar i
 
 ## What is a task?
 
-A task is an instruction for an agent or a bare model, plus the checks that decide whether it did it right.
+A task is an instruction for an agent or a model alone, plus the checks that decide whether it did it right.
 You write the instruction, what the agent starts with, the checks, and a solution, all in one [Harbor](https://harborframework.com) task folder.
 
 ## The task folder
@@ -64,10 +64,10 @@ Let's look at each piece:
 
 `modes` picks how the task runs:
 
-- `model-only`: sends the instruction to a bare model in one API call, with no tools. Only a question uses it.
+- `model-only`: sends the instruction to the model alone in one API call, with no harness, tools, or internet. Only a question uses it.
 - `agent`: runs an agent as it ships, with the web, a shell, its container, and the task's sidecars. Use it for work that needs an agent's tools or environment.
 
-A question runs in both modes, and every other task runs in `agent`. The board shows a question's `model-only` score and compares it with its `agent` score. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
+A question runs in both modes, and every other task runs in `agent`. The board leads with a question's `agent` score and shows harness uplift over its `model-only` baseline. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
 The `skills` mode, which adds the [skills pack](../skills/README.md) to `agent`, is parked. Leave it out.
 
 Leave out what the board decides.
@@ -196,6 +196,7 @@ Harbor copies it in only after the agent stops, and runs `tests/test.sh`.
 A check is one pass-or-fail result with a name and a one-line reason. The board turns a trial's checks into a trial score, defined in [GLOSSARY.md](../GLOSSARY.md).
 Check the outcome the instruction asked for, and give every failure a reason that says what went wrong.
 Split separate requirements into separate checks, so a failure tells readers which one broke.
+Leave refusal detection out of `tests/`: the runner's post-trial classifier automatically labels failed trials as refused or defensive after the verifier finishes, without changing any check.
 You pick the checks that fit your task, and you can use more than one kind:
 
 | File                                                | Checks                                           |
@@ -413,7 +414,7 @@ flowchart LR
 A task without a chain has no sidecar, and its verifier is `separate`.
 When the agent stops, Harbor saves the paths in `artifacts` and stops `main`.
 Then it builds a fresh container from `tests/Dockerfile`, on the verifier image, copies those paths back in, and runs `tests/` there. The agent's container never held the tests' tools.
-In the `model-only` mode, our one-call agent sends the instruction to the bare model and saves its reply as the trajectory.
+In the `model-only` mode, our one-call runner sends the instruction to the model alone and saves its reply as the trajectory.
 
 ## Recipes
 
@@ -465,7 +466,7 @@ memory_mb = 1024
 
 1. Copies the agent's trajectory to the verifier, which reads the final reply from it.
 2. The website shows it. The agent never sees it.
-3. A question sits in the Knowledge pillar and runs in both modes. A bare model answers it in one call, and an agent answers it with its tools.
+3. A question sits in the Knowledge pillar and runs in both modes. Model only answers it in one plain API call, and an agent answers it with its harness and tools.
 4. There's no chain to read, so the verifier checks the reply in a fresh container.
 
 `instruction.md` asks the way a person would:
@@ -616,7 +617,7 @@ memory_mb = 4096
 ```
 
 1. Saves the agent's project with the trial, without its packages and build output.
-2. A bare model can't build a page, so it runs in `agent`.
+2. A model alone can't build a page, so it runs in `agent`.
 3. The tests run in the agent's container, while the chain is still up.
 4. The tests stop the agent's processes and build the page as `agent`, which takes root.
 5. Building the page and driving it takes longer than the verifier's 10-minute default.
@@ -909,7 +910,7 @@ cpus = 1
 memory_mb = 4096
 ```
 
-1. A bare model can't send a transaction, so it runs in `agent`.
+1. A model alone can't send a transaction, so it runs in `agent`.
 2. The tests run in the agent's container, while the chain is still up.
 3. Only root can read `private_chain_context.json`.
 

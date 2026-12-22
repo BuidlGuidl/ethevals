@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0056 and ADR-0057
 ---
 
 # Two modes: Agent and Model only
@@ -15,13 +15,13 @@ Issue #233 then put the questions in both modes, as the Knowledge pillar, with t
 ## The decision
 
 - **Two live modes.** `agent` replaces `internet`. A coding agent, at its effort, works in a container with a shell, files, the open web, and the task's sidecars. `model-only` replaces `vanilla`. A bare model at its effort answers in one plain API call, with no harness, no tools, and no container.
-- **Skills stays parked,** as [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) left it. If it returns, it adds the skills pack to `agent`.
+- **Skills stays parked,** as [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) left it. If it returns, it adds additional Ethereum skills to `agent`.
 - **No offline container mode.** Provider-side web search and fetch skip a container's network block, and practical dapp and chain tasks need the network. `agent` always has the open web.
 - **Build, Act, and Security tasks run in `agent`.** They need a container, files, a shell, a compiler, or a chain.
-- **Knowledge tasks run in both modes.** Each one declares `modes = ["model-only", "agent"]`, and only Knowledge tasks may declare `model-only`. The board shows the Model only score as the Knowledge score, because the Agent score mostly adds web search. A drawer compares the Model only and Agent scores on each question, so a reader sees how much search and tools recover.
+- **Knowledge tasks run in both modes.** Each one declares `modes = ["model-only", "agent"]`, and only Knowledge tasks may declare `model-only`. [ADR 0057](0057-agent-first-knowledge-and-harness-uplift.md) amends the board after issues #250 and #251: the board shows the Agent score as the Knowledge score, like the other three pillars, with its harness uplift over the Model only baseline. The Knowledge drawer compares both scores on each question, so a reader sees how much search and tools recover.
 - **One rename everywhere.** `job.yaml`, the runner, CI, `task.toml`, `runner/redo.json`, `results/rows.jsonl`, and the board use `agent` and `model-only`. The one-call agent is `ethevals.model_only:ModelOnlyAgent` and keeps version `0.1.0`.
 - **The rename costs no rerun.** Mode is part of a trial's identity but not of its hashes. Saved rows take the new names in the same change as the runner, so every saved trial still matches its plan item. The runner reads `internet` and `vanilla` in old CI artifacts as the new names.
-- **Old board links still work.** `?mode=internet` opens Agent, and `?mode=vanilla` opens Model only.
+- **Old board links still work.** `?mode=` and `?evals=` links, such as `?mode=internet` or `?mode=vanilla`, open the one board on `/`, and `/evals/` shows the whole catalog. Older `?d=` drawer links still open their task or trial.
 - **Rows keep their history.** Rows from a mode a task no longer declares stay in `results/rows.jsonl`. The board leaves them out, the same way it leaves out rows for retired tasks.
 - **Two tiers of cheating rules in `agent`.** A task where looking up a published answer would ruin the signal, such as an audit or an incident scenario, says "Do not cheat by using online solutions or hints specific to this task." Practical Build and Act tasks leave it out. The lookup judge from [ADR 0039](0039-fail-audit-trials-that-look-up-the-answers.md) runs only on tasks whose answers sit on the public web.
 
@@ -41,5 +41,5 @@ Issue #233 then put the questions in both modes, as the Knowledge pillar, with t
 
 ## Known gaps
 
-- **Only 800 of the 1,578 saved agent rows on the 25 Knowledge tasks count.** Those 800 match the current models, trial numbers, and hashes, so the data loader admits them with no paid rerun, ready for the comparison drawer in the board UI change. The others come from models no longer on the board, extra trials, or older hashes.
+- **Only 800 of the 1,578 saved agent rows on the 25 Knowledge tasks count.** Those 800 match the current models, trial numbers, and hashes, so the data loader admits them with no paid rerun, and the board's Knowledge drawer compares them with the Model only trials. The others come from models no longer on the board, extra trials, or older hashes.
 - **Old CI artifacts and pre-migration row files carry the old mode names.** The runner normalizes `internet` and `vanilla` to `agent` and `model-only` when reading or folding saved rows and when matching saved CI artifacts.

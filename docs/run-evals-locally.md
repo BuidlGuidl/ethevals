@@ -1,5 +1,12 @@
 # Run ETH Evals locally
 
+> [!TIP]
+> **Using an agent?** Paste this prompt:
+>
+> ```text
+> Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.
+> ```
+
 Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals). Pick the path that fits what you are doing:
 
 - **Use Harbor directly (`harbor run`)** to run one task or a small subset with Claude Code, Codex, OpenCode, or any other built-in Harbor harness. No repo clone required; plain Harbor runs both code checks and agent judges.
