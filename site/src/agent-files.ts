@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { formatDelta, upliftDelta } from "../components/knowledge-uplift";
 import { money, percent, tokens } from "../components/scores";
 import { agentKey, pillars, pillarTaskCap, withoutSecurity, type BoardData, type DisplayEval, type Pillar } from "./board";
-import { rankAll, shortLabel } from "./compare";
+import { isOpenWeight, quickPresets, rankAll, shortLabel } from "./compare";
 import { agentModeCopy, averagingCopy, checkCopy, howLead, howTitle, markCopy, pillarScope, ruleCopy } from "./how-copy";
 import { harnessLabel, modelLabel, names, stackNames, topicNames } from "./labels";
 import { description } from "./metadata";
@@ -33,6 +33,7 @@ const links = {
 };
 
 const demoNote = (data: BoardData) => data.demo && "**Demo data:** invented results for a board preview.";
+const weights = (model: string) => isOpenWeight(model) ? "Open-weight" : "Closed";
 const noTrials = "No trials yet. No published results match the current tasks.";
 
 function resultsPage(data: BoardData): string {
@@ -49,7 +50,7 @@ function resultsPage(data: BoardData): string {
     const pillarScore = (pillar: Pillar) => score(board.pillars[pillar].cells[key].score, board.pillars[pillar].cells[key].missing);
     const security = board.pillars.security.cells[key];
     return [
-      String(index + 1), modelLabel(agent.model), agent.harness ? harnessLabel(agent.harness) : "Model only", agent.effort ?? "provider default",
+      String(index + 1), modelLabel(agent.model), agent.harness ? harnessLabel(agent.harness) : "Model only", agent.effort ?? "provider default", weights(agent.model),
       score(summary.scores.overall, summary.missing), pillarScore("knowledge"),
       formatDelta(upliftDelta(data.modelOnlyKnowledge.cells[key].score, board.pillars.knowledge.cells[key].score)),
       pillarScore("build"), pillarScore("act"),
@@ -63,9 +64,10 @@ function resultsPage(data: BoardData): string {
     demoNote(data),
     `${count(data.counts.evals, "task")} · ${count(data.counts.agents, "model")} · ${count(data.counts.runs, "trial")}`,
     "## Results",
-    rows.length ? table(["Rank", "Model", "Harness", "Effort", "Overall", "Knowledge", "Harness uplift", "Build", "Act", "Security", "Cost", "Tokens"], rows) : noTrials,
+    rows.length ? table(["Rank", "Model", "Harness", "Effort", "Weights", "Overall", "Knowledge", "Harness uplift", "Build", "Act", "Security", "Cost", "Tokens"], rows) : noTrials,
     rows.length > 0 && [
       `- Overall weights each pillar by task count, up to ${pillarTaskCap}. All four pillars run each model with a harness.`,
+      `- Weights says whether the model's weights are public. Open-weight rows match the Open-weight group on ${links.compare}.`,
       "- Harness uplift is the Knowledge score's change over Model only (no harness, no tools, no internet), in percentage points.",
       "- A refused trial scores 0% and stays in the average.",
       "- Cost and tokens cover every Agent trial in the row (excluding the judge). Cost is at API prices, even when a subscription paid.",
@@ -75,7 +77,7 @@ function resultsPage(data: BoardData): string {
     table(["Pillar", "Tasks", "What it tests"], pillars.map((pillar) => [names[pillar], String(board.pillars[pillar].evals.length), pillarScope[pillar]])),
     "## More",
     [
-      `- ${links.compare}: every model's score on every task`,
+      `- ${links.compare}: model groups, Overall and cost without Security, and every model's score on every task`,
       `- ${links.tasks}: the task catalog`,
       `- ${links.how}: pillars, checks, and scoring`,
       `- ${links.skill}: test your own model or agent`,
@@ -90,15 +92,20 @@ function comparePage(data: BoardData): string {
   const agents = new Map(board.agents.map((agent) => [agentKey(agent), agent]));
   const ranked = rankAll(boardStandings(data), board.visible);
   const label = (key: string) => shortLabel(agents.get(key)!, board.agents);
+  // The page's group buttons. Top 5 is left out because the table already shows it.
+  const groups = quickPresets(board, ranked).filter(({ name }) => name !== "Top 5");
   return page(
     "# Compare models",
-    `Every model's score on every task, best Overall first. ${links.results} has each model's harness, effort, and cost.`,
+    `Every model's score on every task, best Overall first. ${links.results} has each model's harness, effort, pillar scores, and tokens.`,
     demoNote(data),
     ...(ranked.length ? [
       "## Overall with and without Security",
-      "Some providers refuse Security audits, and a refused trial scores 0%.",
-      table(["Model", "Overall", "Overall without Security"], ranked.map((key) =>
-        [label(key), percent(board.summaries[key].scores.overall), percent(rest.summaries[key].scores.overall)])),
+      "Some providers refuse Security audits, and a refused trial scores 0%. Cost covers every Agent trial in the row (excluding the judge), at API prices.",
+      table(["Model", "Weights", "Overall", "Cost", "Overall without Security", "Cost without Security"], ranked.map((key) => {
+        const all = board.summaries[key], without = rest.summaries[key];
+        return [label(key), weights(agents.get(key)!.model), percent(all.scores.overall), money(all.cost), percent(without.scores.overall), money(without.cost)];
+      })),
+      ...(groups.length ? ["## Groups", groups.map(({ name, keys }) => `- **${name}:** ${keys.map(label).join(", ")}`).join("\n")] : []),
       "## Results by task",
       "Task scores average trial scores. Knowledge rows show harness scores. A – means no scored trial.",
       ...pillars.filter((pillar) => board.pillars[pillar].evals.length).flatMap((pillar) => [
@@ -146,8 +153,8 @@ function llmsText(): string {
     "Each page also returns Markdown at its normal URL for requests that send `Accept: text/markdown`.",
     "## Results",
     [
-      `- ${links.results}: the leaderboard, with each model's harness, effort, pillar scores, and cost`,
-      `- ${links.compare}: every model's score on every task, and Overall without Security`,
+      `- ${links.results}: the leaderboard, with each model's harness, effort, open or closed weights, Overall and pillar scores, cost, and tokens`,
+      `- ${links.compare}: model groups (Anthropic, OpenAI, Open-weight), Overall and cost with and without Security, and every model's score on every task`,
       `- ${links.tasks}: the task catalog by pillar, and where to read each instruction`,
     ].join("\n"),
     "## Docs",

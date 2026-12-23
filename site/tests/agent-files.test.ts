@@ -16,8 +16,10 @@ const token: Eval = { ...gas, id: "token", title: "Token", pillar: "build", answ
 const nft: Eval = { ...token, id: "nft", title: "Nft", description: "Build an NFT." };
 const vault: Eval = { ...token, id: "vault", title: "Vault", pillar: "security", topic: "vaults", description: "Audit a vault." };
 const tasks = [gas, token, nft, vault];
-const a = { model: "model-a", harness: "codex", effort: "high" };
-const b = { model: "model-b", harness: "claude-code", effort: null };
+const a = { model: "openrouter/z-ai/glm-5.3", harness: "codex", effort: "high" };
+// A closed model on the same provider as the open ones.
+const b = { model: "openrouter/google/gemini-4-neon", harness: "claude-code", effort: null };
+const c = { model: "openrouter/deepseek/deepseek-v4.1-flash-1214", harness: "opencode", effort: "high" };
 
 function row(task: Eval, agent: Agent, checks: Record<string, boolean>, overrides: Partial<Row> = {}): Row {
   return {
@@ -29,10 +31,10 @@ function row(task: Eval, agent: Agent, checks: Record<string, boolean>, override
     judge: null, judge_paid_by: null, cost_source: "harbor", total_seconds: 1, working_seconds: 1, trajectory_url: null, limit: null, ...overrides,
   };
 }
-const good = { works: true, events: true }, half = { works: true, events: false };
+const good = { works: true, events: true }, half = { works: true, events: false }, gated = { works: false, events: true };
 
-// Protects the scores an agent reads in place of the page. A column swap, a wrong sort, uplift against the wrong mode, or a
-// dropped refusal or unscored note turns it red. The page tests read rendered HTML, so none of them sees this file.
+// Protects the scores an agent reads in place of the page. A column swap, a wrong sort, uplift against the wrong mode, a
+// closed model listed as open-weight, a cost that keeps Security in, or a dropped refusal or unscored note turns it red. The page tests read rendered HTML, so none of them sees this file.
 test("the Markdown pages give agents the board's scores", () => {
   const board = buildBoard(tasks, [
     // Knowledge 100%, Build 50%, Security 0%: Overall weights 1, 2, and 1 tasks, so 50%.
@@ -41,21 +43,40 @@ test("the Markdown pages give agents the board's scores", () => {
     row(vault, a, { works: false, events: false }, { refusal: { kind: "refused", source: "provider", stop_reason: "safety" } }),
     // Knowledge 0%, Build 100% on one of two tasks, Security 100%: Overall 75%, with a trial still to run.
     row(gas, b, { answer: false }), row(token, b, good), row(vault, b, good),
+    // Knowledge 100%, Build 0%, Security 50%: Overall (100 + 0 + 50) / 4. The audit costs $2.00 of its $3.50.
+    row(gas, c, { answer: true }), row(token, c, gated), row(nft, c, gated), row(vault, c, half, { model_cost_usd: 2 }),
   ], false, 1);
   const files = agentFiles(board, tasks, "---\nname: skill\ndescription: A skill.\n---\n");
 
   const results = files["/index.md"].split("\n").filter((line) => /^\| (Rank|\d)/.test(line));
   assert.deepEqual(results, [
-    "| Rank | Model | Harness | Effort | Overall | Knowledge | Harness uplift | Build | Act | Security | Cost | Tokens |",
-    "| 1 | model-b | Claude Code | provider default | 75%* | 0% | – | 100%* | – | 100% | $1.50 | 3K |",
-    "| 2 | model-a | Codex | high | 50% | 100% | +100pp | 50% | – | 0% (1 of 1 refused) | $2.00 | 4K |",
+    "| Rank | Model | Harness | Effort | Weights | Overall | Knowledge | Harness uplift | Build | Act | Security | Cost | Tokens |",
+    "| 1 | Gemini 4 Neon | Claude Code | provider default | Closed | 75%* | 0% | – | 100%* | – | 100% | $1.50 | 3K |",
+    "| 2 | GLM 5.3 | Codex | high | Open-weight | 50% | 100% | +100pp | 50% | – | 0% (1 of 1 refused) | $2.00 | 4K |",
+    "| 3 | DeepSeek V4.1 Flash 1214 | OpenCode | high | Open-weight | 38% | 100% | – | 0% | – | 50% | $3.50 | 4K |",
   ]);
   assert.ok(files["/index.md"].includes("Some planned trials have no score yet."));
 
   const compare = files["/compare/index.md"].split("\n");
-  // Without Security: model-a (100 + 2×50) / 3, model-b (0 + 2×100) / 3.
-  assert.ok(compare.includes("| model-a | 50% | 67% |") && compare.includes("| model-b | 75% | 67% |"));
-  assert.ok(compare.includes("| Task | model-b | model-a |") && compare.includes("| nft | – | 50% |"));
+  // Without Security: Gemini (0 + 2×100) / 3, GLM (100 + 2×50) / 3, DeepSeek (100 + 0) / 3.
+  assert.deepEqual(compare.slice(compare.findIndex((line) => line.startsWith("| Model |")), compare.indexOf("## Results by task")), [
+    "| Model | Weights | Overall | Cost | Overall without Security | Cost without Security |",
+    "| --- | --- | --- | --- | --- | --- |",
+    "| Gemini 4 Neon | Closed | 75% | $1.50 | 67% | $1.00 |",
+    "| GLM 5.3 | Open-weight | 50% | $2.00 | 67% | $1.50 |",
+    "| DeepSeek V4.1 Flash 1214 | Open-weight | 38% | $3.50 | 33% | $1.50 |",
+    "",
+    "## Groups",
+    "",
+    "- **Open-weight:** GLM 5.3, DeepSeek V4.1 Flash 1214",
+    "",
+  ]);
+  assert.ok(compare.includes("| Task | Gemini 4 Neon | GLM 5.3 | DeepSeek V4.1 Flash 1214 |") && compare.includes("| nft | – | 50% | 0% |"));
+
+  // An agent that starts at llms.txt picks a page from these lines alone.
+  const pointer = (file: string) => files["/llms.txt"].split("\n").find((line) => line.includes(`(https://ethevals.com${file})`)) ?? "";
+  for (const topic of [/open or closed weights/i, /pillar scores/i, /cost/i, /tokens/i]) assert.match(pointer("/index.md"), topic);
+  for (const topic of [/groups/i, /open-weight/i, /overall and cost with and without security/i, /every task/i]) assert.match(pointer("/compare/index.md"), topic);
 
   // A pipe in a description would break the table's columns.
   assert.ok(files["/evals/index.md"].includes("| gas | Solidity & EVM | Know gas \\| storage costs. |"));

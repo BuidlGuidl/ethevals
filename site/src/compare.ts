@@ -208,11 +208,12 @@ export const rankAll = (standings: Standings, activePillars: readonly Pillar[]) 
 const presetNames = ["Top 5", "Anthropic", "OpenAI", "Open-weight"] as const;
 // Open-weight models reach the board through OpenRouter, beside closed ones, so the vendor decides.
 const openWeight = ["openrouter/amazon/", "openrouter/deepseek/", "openrouter/meta/", "openrouter/moonshotai/", "openrouter/z-ai/"];
+export const isOpenWeight = (model: string): boolean => openWeight.some((prefix) => model.startsWith(prefix));
 const groups: Record<(typeof presetNames)[number], ((model: string) => boolean) | null> = {
   "Top 5": null,
   Anthropic: (model) => model.startsWith("anthropic/"),
   OpenAI: (model) => model.startsWith("openai/"),
-  "Open-weight": (model) => openWeight.some((prefix) => model.startsWith(prefix)),
+  "Open-weight": isOpenWeight,
 };
 
 // Top 5 picks the five highest-ranked models; each group preset picks every model in its group. Groups with fewer than two models are left out.
