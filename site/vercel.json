@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "^/(?:(?:compare|evals|how-it-works)/?)?$",
+      "headers": {
+        "Vary": "Accept",
+        "Link": "</llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/ai-catalog.json>; rel=\"ai-catalog\"; type=\"application/ai-catalog+json\""
+      },
+      "continue": true
+    },
+    {
+      "src": "^/$",
+      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "dest": "/index.md"
+    },
+    {
+      "src": "^/(compare|evals|how-it-works)/?$",
+      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "dest": "/$1/index.md"
+    },
+    {
+      "src": "^/\\.well-known/ai-catalog\\.json$",
+      "headers": { "Content-Type": "application/ai-catalog+json" },
+      "continue": true
+    }
+  ]
+}

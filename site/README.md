@@ -30,7 +30,7 @@ Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 Before editing Next.js code, read the docs for the installed version in `site/node_modules/next/dist/docs/`.
 The build writes `out/` for a static file host.
-It also serves `public/robots.txt`, which allows every crawler.
+It also serves `public/robots.txt`, which allows every crawler, sets the Content Signals for search, AI input, and AI training to `yes`, and names `/sitemap.xml`.
 It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
@@ -68,6 +68,24 @@ A missing tag fails the build with the task, check name, and row location.
 It also drops trials numbered past the job's `n_attempts`.
 It shows only models listed in the job settings.
 The 160 Inspect rows have been removed.
+
+## Files for agents
+
+Each build writes these from the data and text the pages use ([`src/agent-files.ts`](src/agent-files.ts)). They are gitignored.
+
+| Path | What it holds |
+| --- | --- |
+| `/index.md`, `/compare/index.md`, `/evals/index.md`, `/how-it-works/index.md` | A Markdown version of each page |
+| `/llms.txt` | A short index of the site for agents |
+| `/.well-known/agent-skills/index.json` | The Agent Skills index, with the skill's SHA-256 digest |
+| `/.well-known/agent-skills/run-evals-locally/SKILL.md` | `../docs/run-evals-locally.md` with skill frontmatter |
+| `/.well-known/ai-catalog.json` | The Agentic Resource Discovery catalog, which lists that skill |
+
+[`vercel.json`](vercel.json) serves a page's Markdown version when a request's `Accept` header names `text/markdown`, and sends `Vary: Accept` and the `Link` headers.
+It uses `routes` because Vercel checks for a static file before it applies `rewrites`, so a rewrite on `/` would always serve `index.html`.
+These routes run only on Vercel. `pnpm dev` and other static hosts serve the Markdown files at their own paths.
+When you add a page, add it to `pagePaths` in [`src/repo.ts`](src/repo.ts), to `src/agent-files.ts`, and to `vercel.json`.
+The How it works page and its Markdown version share their text in [`src/how-copy.ts`](src/how-copy.ts).
 
 ## Scores and trajectories
 
