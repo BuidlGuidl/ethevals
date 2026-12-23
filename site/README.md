@@ -82,6 +82,7 @@ Each build writes these from the data and text the pages use ([`src/agent-files.
 | `/.well-known/ai-catalog.json` | The Agentic Resource Discovery catalog, which lists that skill |
 
 [`vercel.json`](vercel.json) serves a page's Markdown version when a request's `Accept` header names `text/markdown`, and sends `Vary: Accept` and the `Link` headers.
+The match ignores case, and `text/markdown;q=0` keeps HTML. Both routes carry the same pattern, without lookarounds, so change them together.
 It uses `routes` because Vercel checks for a static file before it applies `rewrites`, so a rewrite on `/` would always serve `index.html`.
 These routes run only on Vercel. `pnpm dev` and other static hosts serve the Markdown files at their own paths.
 When you add a page, add it to `pagePaths` in [`src/repo.ts`](src/repo.ts), to `src/agent-files.ts`, and to `vercel.json`.

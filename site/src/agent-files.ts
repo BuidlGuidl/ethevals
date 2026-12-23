@@ -55,7 +55,7 @@ function resultsPage(data: BoardData): string {
       score(summary.scores.overall, summary.missing), pillarScore("knowledge"),
       formatDelta(upliftDelta(data.modelOnlyKnowledge.cells[key].score, board.pillars.knowledge.cells[key].score)),
       pillarScore("build"), pillarScore("act"),
-      pillarScore("security") + (security.refused ? ` (${security.refused} of ${security.total} trials refused)` : ""),
+      pillarScore("security") + (security.refused ? ` (${security.refused} of ${security.total} refused)` : ""),
       money(summary.cost), tokens(summary.tokens),
     ];
   });
@@ -70,7 +70,7 @@ function resultsPage(data: BoardData): string {
       `- Overall weights each pillar by task count, up to ${pillarTaskCap}. All four pillars run each model with a harness.`,
       "- Harness uplift is the Knowledge score's change over Model only (no harness, no tools, no internet), in percentage points.",
       "- A refused trial scores 0% and stays in the average.",
-      "- Cost and tokens cover every trial in the row. Cost is at API prices, even when a subscription paid.",
+      "- Cost and tokens cover every Agent trial in the row (excluding the judge). Cost is at API prices, even when a subscription paid.",
       unscored && "- \\* Some planned trials have no score yet.",
     ].filter(Boolean).join("\n"),
     "## Pillars",

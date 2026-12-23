@@ -48,7 +48,7 @@ test("the Markdown pages give agents the board's scores", () => {
   assert.deepEqual(results, [
     "| Rank | Model | Harness | Effort | Overall | Knowledge | Harness uplift | Build | Act | Security | Cost | Tokens |",
     "| 1 | model-b | Claude Code | provider default | 75%* | 0% | – | 100%* | – | 100% | $1.50 | 3K |",
-    "| 2 | model-a | Codex | high | 50% | 100% | +100pp | 50% | – | 0% (1 of 1 trials refused) | $2.00 | 4K |",
+    "| 2 | model-a | Codex | high | 50% | 100% | +100pp | 50% | – | 0% (1 of 1 refused) | $2.00 | 4K |",
   ]);
   assert.ok(files["/index.md"].includes("Some planned trials have no score yet."));
 
@@ -62,7 +62,7 @@ test("the Markdown pages give agents the board's scores", () => {
   assert.ok(files["/evals/index.md"].includes("| token | Tokens | Contracts | Build a token. |"));
 });
 
-interface Route { src: string; has?: { key: string; value: string }[]; dest?: string; headers?: Record<string, string>; continue?: boolean }
+interface Route { src: string; has?: { type: string; key: string; value: string }[]; dest?: string; headers?: Record<string, string>; continue?: boolean }
 
 // Vercel's order: each matching route adds its headers, and the first one with a destination and no `continue` ends the search.
 function request(pathname: string, accept: string) {
@@ -70,23 +70,27 @@ function request(pathname: string, accept: string) {
   const headers: Record<string, string> = {};
   for (const route of routes) {
     const match = pathname.match(new RegExp(route.src));
-    if (!match || !(route.has ?? []).every(({ key, value }) => key === "accept" && new RegExp(`^${value}$`).test(accept))) continue;
+    if (!match || !(route.has ?? []).every(({ type, key, value }) => type === "header" && key === "accept" && new RegExp(`^${value}$`).test(accept))) continue;
     Object.assign(headers, route.headers);
     if (!route.continue) return { file: route.dest!.replace("$1", match[1]), headers };
   }
   return { file: pathname, headers };
 }
 
-// Protects which file a request gets. A route that sends browsers Markdown, or agents HTML, or drops Vary so a cache mixes
-// the two, turns it red. Only a deployment runs these routes, so no build check catches that.
+// Protects which file a request gets. A route that sends browsers Markdown, or agents HTML, ignores a refused q=0, or drops Vary so a
+// cache mixes the two, turns it red. Only a deployment runs these routes, so no build check catches that.
 test("agents that ask for Markdown get it, and browsers keep HTML", () => {
   const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+  const wantsMarkdown = ["text/markdown", "Text/Markdown", "text/markdown; charset=utf-8", "text/markdown, text/html;q=0.9",
+    "text/html;q=0.9, text/markdown;q=1.0", "text/html,text/markdown;q=0.001,*/*;q=0.1", "text/markdown;variant=GFM;q=0.5"];
+  // A zero q refuses Markdown outright (RFC 9110, section 12.4.2), and a longer type name is another type.
+  const wantsHtml = [browser, "*/*", "", "text/html, text/markdown;q=0", "text/markdown;q=0.000, text/html", "text/markdown; Q=0.0",
+    "text/markdown;charset=utf-8;q=0", "text/markdowntest", "text/markdown-extra, text/html", "x-text/markdown"];
   const files = { "/": "/index.md", "/compare/": "/compare/index.md", "/compare": "/compare/index.md",
     "/evals/": "/evals/index.md", "/how-it-works/": "/how-it-works/index.md" };
   for (const [page, markdown] of Object.entries(files)) {
-    for (const accept of ["text/markdown", "text/markdown, text/html;q=0.9, */*;q=0.1"]) assert.equal(request(page, accept).file, markdown);
-    assert.equal(request(page, browser).file, page);
-    assert.equal(request(page, "*/*").file, page);
+    for (const accept of wantsMarkdown) assert.equal(request(page, accept).file, markdown, accept);
+    for (const accept of wantsHtml) assert.equal(request(page, accept).file, page, accept);
     for (const accept of ["text/markdown", browser]) {
       const { headers } = request(page, accept);
       assert.equal(headers.Vary, "Accept");

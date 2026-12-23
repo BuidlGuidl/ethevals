@@ -11,12 +11,12 @@
     },
     {
       "src": "^/$",
-      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "has": [{ "type": "header", "key": "accept", "value": "(?:.*,)?[ \\t]*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn](?:[ \\t]*;[ \\t]*(?:(?:[^ \\t;,=Qq][^ \\t;,=]*|[Qq][^ \\t;,=]+)=(?:\"[^\"]*\"|[^ \\t;,\"]*)|[Qq]=(?:1(?:\\.0*)?|0?\\.[0-9]*[1-9][0-9]*))?)*[ \\t]*(?:,.*)?" }],
       "dest": "/index.md"
     },
     {
       "src": "^/(compare|evals|how-it-works)/?$",
-      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "has": [{ "type": "header", "key": "accept", "value": "(?:.*,)?[ \\t]*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn](?:[ \\t]*;[ \\t]*(?:(?:[^ \\t;,=Qq][^ \\t;,=]*|[Qq][^ \\t;,=]+)=(?:\"[^\"]*\"|[^ \\t;,\"]*)|[Qq]=(?:1(?:\\.0*)?|0?\\.[0-9]*[1-9][0-9]*))?)*[ \\t]*(?:,.*)?" }],
       "dest": "/$1/index.md"
     },
     {
