@@ -632,7 +632,7 @@ test("older mode links land on the one board, whose Knowledge column shows the A
   assert.ok(hero.includes('>this guide</a>'));
   assert.match(hero, /<button type="button" class="copy-url-button">.*Copy prompt<\/button>/);
   assert.match(hero, /role="status" aria-live="polite"/);
-  assert.equal(localRunPrompt("https://ethevals.com"), "Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.");
+  assert.equal(localRunPrompt("https://ethevals.com"), "Read https://ethevals.com/.well-known/agent-skills/run-evals-locally/SKILL.md and help me run ETH Evals locally.");
   const top = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('id="evals"'));
   const bottom = html.slice(html.indexOf('id="evals"'));
   assert.ok(top.includes('class="row-label">Model<small>harness · effort</small>'));

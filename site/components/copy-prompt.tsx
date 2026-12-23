@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { runGuidePath } from "../src/repo";
+import { runSkillPath } from "../src/repo";
 
-export const localRunPrompt = (origin: string, path = runGuidePath) =>
+export const localRunPrompt = (origin: string, path = runSkillPath) =>
   `Read ${new URL(path, origin).href} and help me run ETH Evals locally.`;
 
-export function CopyPromptButton({ path = runGuidePath, className = "copy-url-button", iconOnly = false }: {
+export function CopyPromptButton({ path = runSkillPath, className = "copy-url-button", iconOnly = false }: {
   path?: string; className?: string; iconOnly?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");

@@ -4,14 +4,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board from "../app/board";
-import { runGuideFile, runGuideUrl } from "../src/repo";
+import { runGuideUrl } from "../src/repo";
 import { checkDataFiles } from "./check-files";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty" || expected === "results", "Pass demo, empty, or results.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
-assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
 const robots = readFileSync("out/robots.txt", "utf8");
 assert.ok(robots.includes("Allow: /"), "The export must publish robots.txt.");
 assert.ok(robots.includes("Content-Signal: ai-train=no, search=yes, ai-input=yes\n"), "robots.txt must allow search and AI input, and refuse AI training.");
@@ -35,7 +34,11 @@ for (const page of ["/", "/compare/", "/evals/", "/how-it-works/"]) {
 const [skill] = JSON.parse(readFileSync("out/.well-known/agent-skills/index.json", "utf8")).skills;
 const skillText = readFileSync(exported(skill.url));
 assert.equal(skill.digest, `sha256:${createHash("sha256").update(skillText).digest("hex")}`, "The skill's digest must match its file.");
-assert.ok(skillText.toString().startsWith("---\nname: run-evals-locally\n") && skillText.toString().endsWith(readFileSync(`out/${runGuideFile}`, "utf8")), "The skill must be the run guide.");
+assert.ok(skillText.equals(readFileSync("../docs/run-evals-locally/SKILL.md")), "The export must publish the skill as it is in docs/.");
+// A client also rejects a skill whose name is not its folder's, or whose description is over 1,024 characters.
+assert.equal(skill.url, `/.well-known/agent-skills/${skill.name}/SKILL.md`, "The skill's name must match its folder.");
+assert.ok(skill.description.length <= 1024, "The skill's description must fit the Agent Skills limit.");
+assert.ok(!existsSync("out/run-evals-locally.md"), "The guide's old address redirects to the skill, so the export must not hold a second copy.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
 const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));

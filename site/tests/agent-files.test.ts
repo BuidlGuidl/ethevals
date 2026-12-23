@@ -42,7 +42,7 @@ test("the Markdown pages give agents the board's scores", () => {
     // Knowledge 0%, Build 100% on one of two tasks, Security 100%: Overall 75%, with a trial still to run.
     row(gas, b, { answer: false }), row(token, b, good), row(vault, b, good),
   ], false, 1);
-  const files = agentFiles(board, tasks, "# Guide\n");
+  const files = agentFiles(board, tasks, "---\nname: skill\ndescription: A skill.\n---\n");
 
   const results = files["/index.md"].split("\n").filter((line) => /^\| (Rank|\d)/.test(line));
   assert.deepEqual(results, [
@@ -62,9 +62,10 @@ test("the Markdown pages give agents the board's scores", () => {
   assert.ok(files["/evals/index.md"].includes("| token | Tokens | Contracts | Build a token. |"));
 });
 
-interface Route { src: string; has?: { type: string; key: string; value: string }[]; dest?: string; headers?: Record<string, string>; continue?: boolean }
+interface Route { src: string; has?: { type: string; key: string; value: string }[]; dest?: string; status?: number; headers?: Record<string, string>; continue?: boolean }
 
-// Vercel's order: each matching route adds its headers, and the first one with a destination and no `continue` ends the search.
+// Vercel's order: each matching route adds its headers, and the first one without `continue` ends the search,
+// with a file or a redirect.
 function request(pathname: string, accept: string) {
   const { routes } = JSON.parse(readFileSync(path.join(siteRoot, "vercel.json"), "utf8")) as { routes: Route[] };
   const headers: Record<string, string> = {};
@@ -72,6 +73,7 @@ function request(pathname: string, accept: string) {
     const match = pathname.match(new RegExp(route.src));
     if (!match || !(route.has ?? []).every(({ type, key, value }) => type === "header" && key === "accept" && new RegExp(`^${value}$`).test(accept))) continue;
     Object.assign(headers, route.headers);
+    if (route.status) return { status: route.status, headers };
     if (!route.continue) return { file: route.dest!.replace("$1", match[1]), headers };
   }
   return { file: pathname, headers };
@@ -97,7 +99,15 @@ test("agents that ask for Markdown get it, and browsers keep HTML", () => {
       assert.match(headers.Link, /<\/llms\.txt>; rel="describedby"/);
     }
   }
-  for (const other of ["/data/tasks/gas.0123456789.json", "/run-evals-locally.md", "/robots.txt"]) {
+  for (const other of ["/data/tasks/gas.0123456789.json", "/.well-known/agent-skills/run-evals-locally/SKILL.md", "/robots.txt"]) {
     assert.deepEqual(request(other, "text/markdown"), { file: other, headers: {} });
+  }
+});
+
+// Protects prompts people copied while the site served the guide at this address. Without the redirect they reach a 404.
+test("the guide's old address redirects to the skill for good", () => {
+  for (const accept of ["*/*", "text/markdown"]) {
+    assert.deepEqual(request("/run-evals-locally.md", accept),
+      { status: 308, headers: { Location: "/.well-known/agent-skills/run-evals-locally/SKILL.md" } });
   }
 });

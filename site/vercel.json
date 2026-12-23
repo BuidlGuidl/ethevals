@@ -20,6 +20,11 @@
       "dest": "/$1/index.md"
     },
     {
+      "src": "^/run-evals-locally\\.md$",
+      "status": 308,
+      "headers": { "Location": "/.well-known/agent-skills/run-evals-locally/SKILL.md" }
+    },
+    {
       "src": "^/\\.well-known/ai-catalog\\.json$",
       "headers": { "Content-Type": "application/ai-catalog+json" },
       "continue": true

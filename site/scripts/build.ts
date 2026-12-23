@@ -6,7 +6,6 @@ import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
 import type { BoardData } from "../src/board";
 import { readMatrix, readTaskDetail } from "../src/payload";
 import { splitBoard } from "../src/split";
-import { runGuideFile } from "../src/repo";
 import { agentFiles } from "../src/agent-files";
 
 // The board pages carry each model's totals and no tasks or trials, so they stay small. One over this budget has task
@@ -47,8 +46,8 @@ function build() {
   if (process.env.ETHEVALS_DEMO !== "1") {
     run("uv", ["run", "ethevals", "catalog", "--output", path.join(siteRoot, ".catalog")], repoRoot);
   }
-  const runGuideSource = path.join(repoRoot, "docs", runGuideFile);
-  copyFileSync(runGuideSource, path.join(siteRoot, "public", runGuideFile));
+  // Earlier builds copied the run guide here, and Git ignores it, so an old checkout would still export it.
+  rmSync(path.join(siteRoot, "public/run-evals-locally.md"), { force: true });
   const destination = path.join(siteRoot, "public/trajectories");
   rmSync(destination, { recursive: true, force: true });
   const rowsFile = path.resolve(siteRoot, process.env.ETHEVALS_DEMO === "1" ? "demo/rows.jsonl" : process.env.ETHEVALS_ROWS || "../results/rows.jsonl");
@@ -66,15 +65,11 @@ function build() {
   }
   const board = loadBoard();
   writeDataFiles(board);
-  const forAgents = agentFiles(board, catalog.evals, readFileSync(runGuideSource, "utf8"));
+  const forAgents = agentFiles(board, catalog.evals, readFileSync(path.join(repoRoot, "docs/run-evals-locally/SKILL.md"), "utf8"));
   writeAgentFiles(forAgents);
   const command = process.argv[2] ?? "build";
   run("pnpm", ["exec", "next", command, ...process.argv.slice(3)], siteRoot);
   if (command === "build") {
-    const exportedGuide = path.join(siteRoot, "out", runGuideFile);
-    if (!existsSync(exportedGuide) || !readFileSync(exportedGuide).equals(readFileSync(runGuideSource))) {
-      throw new Error(`${exportedGuide}: exported guide is missing or differs from ${runGuideSource}.`);
-    }
     for (const file of ["robots.txt", "sitemap.xml", "data/trials"]) {
       if (!existsSync(path.join(siteRoot, "out", file))) throw new Error(`out/${file}: missing from the export.`);
     }

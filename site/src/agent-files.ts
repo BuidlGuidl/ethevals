@@ -6,14 +6,10 @@ import { rankAll, shortLabel } from "./compare";
 import { agentModeCopy, averagingCopy, checkCopy, howLead, howTitle, markCopy, pillarScope, ruleCopy } from "./how-copy";
 import { harnessLabel, modelLabel, names, stackNames, topicNames } from "./labels";
 import { description } from "./metadata";
-import { addTaskUrl, datasetUrl, markdownPath, rawRepo, repo, runGuidePath, siteOrigin } from "./repo";
+import { addTaskUrl, datasetUrl, markdownPath, rawRepo, repo, runGuideUrl, runSkillPath, siteOrigin } from "./repo";
 
-// The files the static export publishes for agents: a Markdown version of each page, llms.txt, and the run guide as an
-// Agent Skill with the two indexes that list it. scripts/build.ts writes them to public/ from the data the pages use.
-
-const skillName = "run-evals-locally";
-const skillPath = `/.well-known/agent-skills/${skillName}/SKILL.md`;
-const skillDescription = "Run ETH Evals, the open benchmark for AI on Ethereum, on your own machine. Use when someone wants to test a model or agent on Ethereum tasks, run one task with Harbor, run the full suite with the ethevals runner, or compare local results with the published board.";
+// The files the static export publishes for agents: a Markdown version of each page, llms.txt, and the Agent Skill
+// for running ETH Evals locally with the two indexes that list it. scripts/build.ts writes them to public/.
 
 const url = (path: string) => siteOrigin + path;
 const link = (label: string, href: string) => `[${label}](${href})`;
@@ -28,7 +24,8 @@ const links = {
   compare: link("Compare models", url(markdownPath("/compare/"))),
   tasks: link("Tasks", url(markdownPath("/evals/"))),
   how: link("How it works", url(markdownPath("/how-it-works/"))),
-  guide: link("Run ETH Evals locally", url(runGuidePath)),
+  skill: link("Run ETH Evals locally", url(runSkillPath)),
+  guide: link("Full guide to running locally", runGuideUrl),
   addTask: link("Add a task", addTaskUrl),
   dataset: link("Hugging Face dataset", datasetUrl),
   source: link("GitHub repository", repo),
@@ -80,7 +77,7 @@ function resultsPage(data: BoardData): string {
       `- ${links.compare}: every model's score on every task`,
       `- ${links.tasks}: the task catalog`,
       `- ${links.how}: pillars, checks, and scoring`,
-      `- ${links.guide}: test your own model or agent`,
+      `- ${links.skill}: test your own model or agent`,
       `- ${links.dataset}: every task as a Harbor task folder`,
       `- ${links.source}: tasks, runner, and saved results`,
     ].join("\n"),
@@ -137,7 +134,7 @@ function howPage(): string {
     "## Checks and scoring", bullets(checkCopy), averagingCopy,
     table(["Mark", "What happened", "How it scores"], Object.values(markCopy).map(({ name, what, scores }) => [name, what, scores])),
     "## Rules every trial follows", bullets(ruleCopy),
-    "## Go further", `- ${links.guide}\n- ${links.addTask}`,
+    "## Go further", `- ${links.skill}\n- ${links.addTask}`,
   );
 }
 
@@ -155,7 +152,8 @@ function llmsText(): string {
     "## Docs",
     [
       `- ${links.how}: pillars, harnesses, checks, and scoring`,
-      `- ${links.guide}: run one task or the full suite with your own model or agent`,
+      `- ${links.skill}: the skill for running one task or the full suite with your own model or agent`,
+      `- ${links.guide}: custom \`/v1\` endpoints, other harnesses, the judge, and submitting results`,
       `- ${links.addTask}: write a new task`,
     ].join("\n"),
     "## Data",
@@ -168,19 +166,21 @@ function llmsText(): string {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-// Every file by its path on the site. `guide` is docs/run-evals-locally.md, so the skill always matches the guide.
-export function agentFiles(data: BoardData, tasks: DisplayEval[], guide: string): Record<string, string> {
-  const skill = `---\nname: ${skillName}\ndescription: ${skillDescription}\n---\n\n${guide}`;
+// Every file by its path on the site. `skill` is the text of docs/run-evals-locally/SKILL.md, published as it is. The indexes
+// take its name and description from its frontmatter.
+export function agentFiles(data: BoardData, tasks: DisplayEval[], skill: string): Record<string, string> {
+  const [, skillName, skillDescription] = skill.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/) ?? [];
+  if (!skillName || !skillDescription) throw new Error("SKILL.md must start with frontmatter: name, then description, each on one line.");
   return {
     [markdownPath("/")]: resultsPage(data),
     [markdownPath("/compare/")]: comparePage(data),
     [markdownPath("/evals/")]: tasksPage(tasks),
     [markdownPath("/how-it-works/")]: howPage(),
     "/llms.txt": llmsText(),
-    [skillPath]: skill,
+    [runSkillPath]: skill,
     "/.well-known/agent-skills/index.json": json({
       $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
-      skills: [{ name: skillName, type: "skill-md", description: skillDescription, url: skillPath,
+      skills: [{ name: skillName, type: "skill-md", description: skillDescription, url: runSkillPath,
         digest: `sha256:${createHash("sha256").update(skill).digest("hex")}` }],
     }),
     "/.well-known/ai-catalog.json": json({
@@ -188,7 +188,7 @@ export function agentFiles(data: BoardData, tasks: DisplayEval[], guide: string)
       host: { displayName: "ETH Evals", identifier: "ethevals.com", documentationUrl: url("/llms.txt") },
       entries: [{
         identifier: `urn:air:ethevals.com:${skillName}:skill`, displayName: "Run ETH Evals locally",
-        type: "application/agent-skills+md", url: url(skillPath), description: skillDescription,
+        type: "application/agent-skills+md", url: url(runSkillPath), description: skillDescription,
         representativeQueries: [
           "test my model on Ethereum tasks",
           "run ETH Evals on my own machine",
