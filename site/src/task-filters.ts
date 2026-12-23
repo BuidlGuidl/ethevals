@@ -1,13 +1,14 @@
 import { canonicalPillar, pillars, stacks, topics, type DisplayEval, type Pillar, type Stack, type Topic } from "./board";
 import { matchesSearch } from "./search";
 
-export interface TopicFilterState<T extends DisplayEval = DisplayEval> {
+type Labeled = Pick<DisplayEval, "pillar" | "topic">;
+export interface TopicFilterState<T extends Labeled = Labeled> {
   topics: readonly Topic[];
   topic: Topic | undefined;
   forTopics: T[];
 }
 
-function presentTopics<T extends DisplayEval>(tasks: T[], query: URLSearchParams) {
+function presentTopics<T extends Labeled>(tasks: T[], query: URLSearchParams) {
   const present = new Set(tasks.map((task) => task.topic));
   const topicList = topics.filter((value) => present.has(value));
   return { topics: topicList, topic: topicList.find((value) => value === query.get("topic")) };
@@ -37,7 +38,7 @@ export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSear
 }
 
 // Filters for the board's task matrix (`/`): pillar and topic.
-export function matrixFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams, matrixPillars: readonly Pillar[]) {
+export function matrixFilters<T extends Labeled>(tasks: T[], query: URLSearchParams, matrixPillars: readonly Pillar[]) {
   const pillar = matrixPillars.find((value) => value === canonicalPillar(query.get("pillar")));
   const inPillar = (task: T) => !pillar || task.pillar === pillar;
   const { topics: topicList, topic } = presentTopics(tasks, query);

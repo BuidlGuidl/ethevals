@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Board from "../app/board";
 import { runGuideFile, runGuideUrl } from "../src/repo";
+import { checkDataFiles } from "./check-files";
 
 const expected = process.argv[2];
-assert.ok(expected === "demo" || expected === "empty", "Pass demo or empty.");
+assert.ok(expected === "demo" || expected === "empty" || expected === "results", "Pass demo, empty, or results.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
 assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
@@ -21,7 +25,7 @@ assert.match(html, /class="skills-tabs"[^>]*>.*?aria-pressed="true">Agent<\/butt
 assert.doesNotMatch(html, /class="skills-tab[^"]*"[^>]*>Model only</, "Model only must not be a board tab.");
 const knowledgeNote = "All four pillars run each model with a harness.";
 // The empty export has no leaderboard table, only its note.
-if (expected === "demo") {
+if (expected !== "empty") {
   assert.ok(html.includes('<button class="sort-button">Knowledge</button>'), "The leaderboard must have a Knowledge column.");
   assert.ok(html.indexOf('<button class="sort-button">Knowledge</button>') < html.indexOf('<button class="sort-button">Build</button>'), "Knowledge must come first.");
   assert.ok(html.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both."`),
@@ -30,12 +34,13 @@ if (expected === "demo") {
 assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledge, the +pp line shows harness uplift over Model only (no harness, no tools, no internet).`),
   "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
+const board = checkDataFiles(expected, html, comparison);
 if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
 else assert.match(html, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
 assert.doesNotMatch(comparison, /Include Security|aria-label="Which (task )?results"/, "Compare must omit Include Security and mode toggles.");
 const compareLink = comparison.match(/<a\b[^>]*href="\/compare\/"[^>]*>Compare<\/a>/)?.[0];
 assert.ok(compareLink?.includes('aria-current="page"'), "Compare must be active in the top navigation.");
-if (expected === "demo") {
+if (expected !== "empty") {
   assert.match(comparison, /role="switch" aria-checked="false"[^>]*>.*?Shared non-refused tasks<\/button>/);
   assert.ok(comparison.includes(`aria-label="Knowledge: ${knowledgeNote} The +pp line shows harness uplift over Model only (no harness, no tools, no internet)."`),
     "Compare must show the Knowledge info hint.");
@@ -88,24 +93,17 @@ if (expected === "demo") {
   assert.ok(tasks.includes("Implement the token described in the environment."));
   assert.ok(html.includes("<strong>Demo data</strong>"), "The demo banner must be visible.");
   assert.ok(html.includes("Demo model A"));
-  assert.ok(html.includes("Task score 67%. Open details."));
   assert.ok(html.includes('aria-label="Build, Demo agent A / Demo model A. 67%.'), "The build pillar must show the rounded mean of 2/3.");
   assert.ok(!html.includes("$ / pass"));
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
-  assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
-  // The board page leaves check reasons to each task's file, which the drawer fetches.
-  // Its file is named by a hash of its content, which the page carries, so an old page never reads a newer file.
-  const files = readdirSync("out/data/tasks").filter((file) => /^token-contract\.[0-9a-f]{10}\.json$/.test(file));
-  assert.equal(files.length, 1, "The export must hold one file for each task.");
-  assert.ok(html.includes(files[0].split(".")[1]), "The page must name the task's file by its hash.");
-  const detail = JSON.parse(readFileSync(`out/data/tasks/${files[0]}`, "utf8"));
-  assert.ok(Object.keys(detail.trials.agent ?? {}).length > 0, "The task file must hold its trial details.");
-  // The drawer shows the instruction at once, so the board page carries it. Compare opens no drawer.
-  assert.ok(html.includes("Implement the token described in the environment."));
-  assert.ok(!comparison.includes("Implement the token described in the environment."));
-} else {
-  assert.ok(html.includes("<h3>No trials yet</h3>") && html.includes('class="matrix"'));
+  // The board page leaves every task to the matrix file, which fills the matrix and the drawer.
+  const filled = renderToStaticMarkup(createElement(Board, { data: board }));
+  assert.ok(filled.includes('<span class="eval-title">Token contract</span>') && filled.includes("Task score 67%. Open details."));
+  assert.equal(board.evaluations["token-contract"].instruction.trim(), "Implement the token described in the environment. Run the tests and explain your changes.");
+  for (const page of [html, comparison]) assert.ok(!page.includes("Implement the token described in the environment."));
+} else if (expected === "empty") {
+  assert.ok(html.includes("<h3>No trials yet</h3>"));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
   assert.ok(!html.includes("mockllm/model"));
 }
-console.log(`PASS: ${expected} static export, leaderboard, matrix, How it works, and Compare.`);
+console.log(`PASS: ${expected} static export, leaderboard, data files, How it works, and Compare.`);

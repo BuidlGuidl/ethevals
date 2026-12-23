@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Comparison } from "../app/compare/compare";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
 import { availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
+import { boardStandings } from "./standings";
 
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
 const task = (id: string, pillar: Pillar, modes: Mode[] = pillar === "knowledge" ? ["model-only", "agent"] : ["agent"]): Eval => ({
@@ -56,7 +57,7 @@ const board = buildBoard([t1, t2, a1, s1, s2, s3, k1, k2], [
   row(k1, B, "full", 65536), row(k2, B, "full", 131072), row(k1, modelOnlyB, "full", 999999), row(k2, modelOnlyB, "zero", 999999),
 ]);
 const table = board.tables.agent;
-const all = availablePillars(table);
+const all = availablePillars(boardStandings(board));
 const run = (shared: boolean, activePillars: readonly Pillar[] = all) =>
   compare({ table, activePillars, selectedKeys: [agentKey(A), agentKey(B)], shared });
 
@@ -175,7 +176,7 @@ test("Quick presets pick Top 5 and every model in each group, including Amazon E
     return row(quiz, modelRow(model), "full", 1, { status: "failed", checks: scored });
   });
   const data = buildBoard([quiz], rows);
-  const ranked = rankAll(data.tables.agent, availablePillars(data.tables.agent));
+  const ranked = rankAll(boardStandings(data), availablePillars(boardStandings(data)));
   const presets = quickPresets(data.tables.agent, ranked).map(({ name, keys }) => [name, keys.map((key) => (JSON.parse(key) as [string, string | null, null])[0])]);
   assert.deepEqual(presets, [
     ["Top 5", ["openai/gpt-6-astra", "anthropic/claude-fable-5-2", "openrouter/google/gemini-4-neon", "openai/gpt-6.1-sol", "openrouter/x-ai/grok-4.7"]],
@@ -234,7 +235,7 @@ test("Compare needs two models, ranks cards by Overall with tie-break, and flips
 test("tasks that do not apply to the table are excluded from availablePillars and shared coverage", () => {
   const b = task("b", "build", ["agent"]), onlySkills = task("only-skills", "security", ["skills"]);
   const data = buildBoard([b, onlySkills], [row(b, A, "full"), row(b, B, "half")]);
-  const avail = availablePillars(data.tables.agent);
+  const avail = availablePillars(boardStandings(data));
   assert.deepEqual(avail, ["build"]);
   const res = compare({ table: data.tables.agent, activePillars: avail, selectedKeys: [agentKey(A), agentKey(B)], shared: true });
   assert.equal(res.tasks, 1);

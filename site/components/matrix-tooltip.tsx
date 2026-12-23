@@ -49,7 +49,7 @@ type Shown = { id: number; element: Element; tip: MatrixTip; box: { left: number
 // The matrix's scroll area. `tipFor` gives a target's text from its row id and its column among the models.
 export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
   label: string; tipFor: (row: string, column: number, target: MatrixTarget) => MatrixTip | undefined;
-  onRest: (row: string | undefined) => void; onPress: (row: string, event: PointerEvent) => void; children: ReactNode;
+  onRest: (place?: { row: string; column: number }) => void; onPress: (place: { row: string; column: number }, event: PointerEvent) => void; children: ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const over = useRef<Element | null>(null);
@@ -61,10 +61,10 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
   const tooltipId = useId();
 
   const find = (event: { target: EventTarget }) => (event.target as Element).closest(targets);
-  const rowOf = (element: Element) => element.closest("tr")!.id;
+  const placeOf = (element: Element) => ({ row: element.closest("tr")!.id, column: element.closest("td")!.cellIndex - 1 });
   const show = (element: Element) => {
     clearTimeout(timer.current);
-    const tip = tipFor(rowOf(element), element.closest("td")!.cellIndex - 1, targetOf(element));
+    const { row, column } = placeOf(element), tip = tipFor(row, column, targetOf(element));
     if (!tip || !scroll.current) return;
     const frame = scroll.current.getBoundingClientRect(), { left, top, width, height } = element.getBoundingClientRect();
     const { clientLeft, clientTop, scrollLeft, scrollTop } = scroll.current;
@@ -82,7 +82,7 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
     if (over.current === element) return;
     const next = shown !== null || performance.now() - closedAt.current < skipDelay;
     over.current = element;
-    onRest(element ? rowOf(element) : undefined);
+    onRest(element ? placeOf(element) : undefined);
     if (!element) hide();
     else if (next) show(element);
     else { clearTimeout(timer.current); timer.current = setTimeout(() => show(element), hoverDelay); }
@@ -106,12 +106,12 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
 
   return <div ref={scroll} className="table-scroll matrix-scroll" role="region" tabIndex={0} aria-label={label}
     onPointerMove={(event) => { if (event.pointerType !== "touch") enter(find(event)); }}
-    onPointerLeave={() => { enter(null); onRest(undefined); }}
-    onPointerDown={(event) => { const element = find(event); hide(); if (element) onPress(rowOf(element), event); }}
+    onPointerLeave={() => { enter(null); onRest(); }}
+    onPointerDown={(event) => { const element = find(event); hide(); if (element) onPress(placeOf(element), event); }}
     onFocus={(event: FocusEvent) => {
       const element = find(event);
       if (!element) return;
-      onRest(rowOf(element));
+      onRest(placeOf(element));
       // A mouse click focuses the score too, and opens its details instead.
       if (!element.matches(":focus-visible")) return;
       cancelAnimationFrame(settling.current);

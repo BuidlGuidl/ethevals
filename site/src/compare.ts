@@ -1,7 +1,8 @@
-import { agentKey, pillarTaskCap, pillars, type Agent, type EvalCell, type Pillar, type PillarRow, type Table, type Trial } from "./board";
+import { agentKey, knownTotal, pillars, weightedOverall, type Agent, type EvalCell, type Pillar, type PillarRow, type Table, type Trial } from "./board";
 import { harnessLabel, modelLabel } from "./labels";
 import { cellRefusalSplit, isRefusedTrial, type RefusalSplit } from "./refusals";
 import { boardRerouteLines } from "./reroutes";
+import { overallStanding, standingRerouteLines, type Standings } from "./standings";
 
 // Compare's own math: pillar toggles, the shared non-refused view, ADR 0035 weighted Overall, presets and ranking.
 
@@ -51,7 +52,7 @@ export interface CompareResult {
 // Tasks that actually apply to the table (excluding `state === "na"` placeholders).
 const modeEvals = (row: PillarRow) => row.evals.filter((entry) => Object.values(entry.cells).some((cell) => cell.state !== "na"));
 
-export const availablePillars = (table: Table) => pillars.filter((pillar) => modeEvals(table.pillars[pillar]).length > 0);
+export const availablePillars = (standings: Standings) => pillars.filter((pillar) => standings.pillars[pillar].tasks > 0);
 
 const pillarOff = (query: URLSearchParams, pillar: Pillar) =>
   query.get(pillar) === "0" || (pillar === "knowledge" && (query.get("concepts") === "0" || query.get("questions") === "0"));
@@ -82,17 +83,6 @@ const mean = (values: (number | null)[]) => {
   const known = values.filter((value): value is number => value !== null);
   return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
 };
-const knownTotal = (values: (number | null)[]) => {
-  const known = values.filter((value): value is number => value !== null);
-  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
-};
-
-// Overall weights each scored pillar by its tasks in view, capped at 25 (ADR 0035).
-function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
-  const scored = parts.filter((part): part is { score: number; tasks: number } => part.score !== null);
-  const weight = scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap), 0);
-  return weight ? scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap) * part.score, 0) / weight : null;
-}
 
 // Trials that count in the shared view: scored and not refused. Defensive trials keep their credit.
 const survivors = (cell: EvalCell): Trial[] => cell.trials.filter((trial) => trial.score.value !== null && !isRefusedTrial(trial));
@@ -124,11 +114,24 @@ const byScore = (scoreOf: (key: string) => number | null) => (a: string, b: stri
   return a.localeCompare(b, "en");
 };
 
-function baseOverallScore(table: Table, key: string, active: readonly Pillar[]): number | null {
-  return weightedOverall(active.map((pillar) => {
-    const evals = modeEvals(table.pillars[pillar]);
-    return { score: mean(evals.map((entry) => entry.cells[key].score)), tasks: evals.length };
-  }));
+// Compare without the shared view, from each model's totals alone. It gives what `compare` gives with `shared` off, except
+// for the coverage, which needs every task.
+export function compareStandings(standings: Standings, active: readonly Pillar[], selectedKeys: readonly string[]): CompareResult {
+  const rows = new Map(standings.agents.map((agent, index) => [agentKey(agent), index]));
+  const measure = (key: string, scope: Scope): Measure => {
+    const index = rows.get(key)!;
+    const standing = scope === "overall" ? overallStanding(standings, index, active) : standings.pillars[scope].models[index];
+    const { score, cost, tokens, subscription, scored, provider, model, defensive } = standing;
+    return { score, cost, tokens, subscription, scored, split: { provider, model, defensive }, refused: provider + model,
+      reroute: standingRerouteLines(standings, standing, scope, active) };
+  };
+  const scopes: Scope[] = ["overall", ...active];
+  const measures = Object.fromEntries(selectedKeys.map((key) =>
+    [key, Object.fromEntries(scopes.map((scope) => [scope, measure(key, scope)])) as ModelMeasures]));
+  return {
+    scopes, measures, ranked: [...selectedKeys].sort(byScore((key) => measures[key].overall.score)), coverage: [], shared: false,
+    tasks: active.reduce((sum, pillar) => sum + standings.pillars[pillar].tasks, 0),
+  };
 }
 
 export function compare({ table, activePillars: active, selectedKeys, shared: wanted }: CompareInput): CompareResult {
@@ -196,13 +199,8 @@ export function modelOnlyKnowledgeScores(row: PillarRow, result: CompareResult):
 }
 
 // Every model by Overall over the active pillars, without the shared view: the rail order, the default pick and the presets.
-export function rankAll(table: Table, activePillars: readonly Pillar[]): string[] {
-  const scores = new Map(table.agents.map((agent) => {
-    const key = agentKey(agent);
-    return [key, baseOverallScore(table, key, activePillars)] as const;
-  }));
-  return [...scores.keys()].sort(byScore((key) => scores.get(key) ?? null));
-}
+export const rankAll = (standings: Standings, activePillars: readonly Pillar[]) =>
+  compareStandings(standings, activePillars, standings.agents.map(agentKey)).ranked;
 
 const presetNames = ["Top 5", "Anthropic", "OpenAI", "Open-weight"] as const;
 // Open-weight models reach the board through OpenRouter, beside closed ones, so the vendor decides.
@@ -215,7 +213,7 @@ const groups: Record<(typeof presetNames)[number], ((model: string) => boolean) 
 };
 
 // Top 5 picks the five highest-ranked models; each group preset picks every model in its group. Groups with fewer than two models are left out.
-export function quickPresets(table: Table, ranked: readonly string[]): { name: (typeof presetNames)[number]; keys: string[] }[] {
+export function quickPresets(table: Pick<Table, "agents">, ranked: readonly string[]): { name: (typeof presetNames)[number]; keys: string[] }[] {
   const models = new Map(table.agents.map((agent) => [agentKey(agent), agent.model]));
   return presetNames.map((name) => {
     const fits = groups[name];

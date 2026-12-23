@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowDown, Check, ChevronDown } from "lucide-react";
-import { agentKey, pillarTaskCap, type Agent, type BoardData, type PillarRow } from "../../src/board";
+import { agentKey, pillarTaskCap, type Agent, type BoardData } from "../../src/board";
 import { costNote, harnessLabel, names, pillarClass } from "../../src/labels";
 import { matchesSearch } from "../../src/search";
 import { ModelLabel } from "../../components/model-label";
-import { expandBoard } from "../../src/payload";
+import type { BoardShell, Standings } from "../../src/standings";
+import { useBoard } from "../../components/board-file";
+import { FileStatus } from "../../components/file-status";
 import { CornerMarks, Hint, InfoHint, RefusalRatio, Spend, UpliftSubline, formulas, percent, peers, pp, standing, tile } from "../../components/scores";
 import { MarkLegend } from "../../components/mark-legend";
 import { defensiveBullets, refusalBullets, sentences } from "../../src/refusals";
@@ -15,13 +17,12 @@ import { TooltipProvider } from "../../components/ui/tooltip";
 import { updateQuery, useQuery } from "../../components/url-state";
 import { knowledgeSubline, knowledgeTooltipLines } from "../../components/knowledge-uplift";
 import {
-  availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
+  availablePillars, compare, compareStandings, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
   type CompareResult, type Measure, type Scope,
 } from "../../src/compare";
 
-export default function Compare({ data }: { data: BoardData }) {
-  const board = useMemo(() => expandBoard(data), [data]);
-  return <Comparison data={board} query={useQuery()} />;
+export default function Compare({ data }: { data: BoardData | BoardShell }) {
+  return <Comparison data={data} query={useQuery()} />;
 }
 
 const knowledgeHeaderTooltip = [
@@ -39,17 +40,22 @@ const sharedWhy = [
 const tasks = (count: number, shared = false) => `${count} ${shared ? "shared " : ""}${count === 1 ? "task" : "tasks"}`;
 
 // Compare shows one four-pillar table (Knowledge, Build, Act, Security). Older links carrying `?mode=` open the same view.
-export function Comparison({ data, query }: { data: BoardData; query: URLSearchParams }) {
-  const table = data.tables.agent;
-  const available = availablePillars(table);
+// The page carries each model's totals, so it compares them at once. Shared tasks, and the list of them, wait for the board's file.
+export function Comparison({ data: source, query }: { data: BoardData | BoardShell; query: URLSearchParams }) {
+  const { shell: { demo, standings }, board, state, retry } = useBoard(source);
+  const available = availablePillars(standings);
   const active = readActivePillars(query, available);
-  const ranked = rankAll(table, active);
-  const agents = new Map(table.agents.map((agent) => [agentKey(agent), agent]));
+  const ranked = rankAll(standings, active);
+  const agents = new Map(standings.agents.map((agent) => [agentKey(agent), agent]));
   const chosen = query.has("pick") ? readPick(query.get("pick"), ranked) : ranked.slice(0, 3);
-  const result = compare({ table, activePillars: active, selectedKeys: chosen, shared: query.get("shared") === "1" });
+  const shared = query.get("shared") === "1";
+  const result = board ? compare({ table: board.tables.agent, activePillars: active, selectedKeys: chosen, shared })
+    : compareStandings(standings, active, chosen);
+  const modelOnly = board ? modelOnlyKnowledgeScores(board.modelOnlyKnowledge, result)
+    : Object.fromEntries(standings.agents.map((agent, index) => [agentKey(agent), standings.baseline[index]]));
   const selected = result.ranked.map((key) => agents.get(key)!);
-  const presets = quickPresets(table, ranked);
-  const ready = selected.length >= 2;
+  const presets = quickPresets(standings, ranked);
+  const enough = selected.length >= 2, ready = enough && (board !== undefined || !shared);
   const marks = ready && selected.some((agent) => {
     const { split, reroute } = result.measures[agentKey(agent)].overall;
     return split.provider + split.model + split.defensive > 0 || reroute !== undefined;
@@ -63,7 +69,7 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
   };
 
   return <TooltipProvider delayDuration={200}><main id="main" className="page compare-page">
-    {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
+    {demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <div className="section-head"><h1>Compare models</h1><div className="compare-head-end">
       {ready && <span className="muted">{tasks(result.tasks, result.shared)}</span>}
       <Link className="text-link" href={securityOff ? "/?security=0" : "/"}>← Back to results</Link></div></div>
@@ -72,7 +78,7 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
         {presets.map((preset) => <button type="button" key={preset.name} className="compare-chip" aria-pressed={sameSet(preset.keys, chosen)}
           onClick={() => updateQuery({ pick: JSON.stringify(preset.keys) })}>{preset.name}</button>)}</div>}
       {marks && <div className="toolbar-end"><MarkLegend trigger="toolbar" /></div>}</div>}
-    {table.agents.length ? <div className="compare-workspace">
+    {standings.agents.length ? <div className="compare-workspace">
       <aside className="compare-rail">
         <div className="compare-options">
           <p className="eyebrow">Pillars in Overall</p>
@@ -82,20 +88,22 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
               onClick={() => updateQuery({ ...pinPick, ...togglePillar(pillar, active, available) })}>{names[pillar]}{on && <Check aria-hidden="true" />}</button>;
           })}</div>
           <div className="compare-shared-control">
-            <Hint text={sharedWhy}><button type="button" role="switch" aria-checked={query.get("shared") === "1"} className="security-switch"
-              onClick={() => updateQuery({ ...pinPick, shared: query.get("shared") === "1" ? null : "1" })}>
+            <Hint text={sharedWhy}><button type="button" role="switch" aria-checked={shared} className="security-switch"
+              onClick={() => updateQuery({ ...pinPick, shared: shared ? null : "1" })}>
               <span className="security-switch-track" aria-hidden="true"><span /></span>Shared non-refused tasks</button></Hint>
             <InfoHint label="Shared non-refused tasks" text={sharedWhy} />
           </div>
         </div>
         <div className="compare-railhead"><b>Models</b><small role="status">{chosen.length} selected</small></div>
-        <ModelPicker models={ranked.map((key) => ({ key, agent: agents.get(key)!, label: shortLabel(agents.get(key)!, table.agents) }))} chosen={chosen} onPick={pick} />
+        <ModelPicker models={ranked.map((key) => ({ key, agent: agents.get(key)!, label: shortLabel(agents.get(key)!, standings.agents) }))} chosen={chosen} onPick={pick} />
       </aside>
       <section className="compare-canvas" aria-label="Comparison">{ready
         ? <><Cards result={result} selected={selected} />
           {result.shared && <p className="compare-summary"><strong>{tasks(result.tasks, true)}</strong> · Scores omit refused trials. {result.coverage.some((entry) => !entry.kept.length) ? "Overall skips pillars with no shared tasks." : "Defensive trials keep their credit."}</p>}
-          <Scores modelOnlyKnowledge={data.modelOnlyKnowledge} result={result} selected={selected} />
-          <Breakdown data={data} result={result} selected={selected} /></>
+          <Scores pools={standings.pillars} modelOnly={modelOnly} result={result} selected={selected} />
+          {board ? <Breakdown data={board} result={result} selected={selected} />
+            : <div className="compare-wait"><FileStatus state={state} what="the shared tasks" onRetry={retry} /></div>}</>
+        : enough ? <div className="compare-wait compare-wait-all"><FileStatus state={state} what="the shared tasks" onRetry={retry} /></div>
         : <p className="compare-note">Select at least two models to compare.</p>}</section>
     </div> : <div className="empty"><h3>No models yet</h3><p>Scores will appear when results are published.</p></div>}
   </main></TooltipProvider>;
@@ -133,12 +141,11 @@ function Cards({ result, selected }: { result: CompareResult; selected: Agent[] 
   })}</ol>;
 }
 
-function Scores({ modelOnlyKnowledge, result, selected }: {
-  modelOnlyKnowledge: PillarRow; result: CompareResult; selected: Agent[];
+function Scores({ pools, modelOnly, result, selected }: {
+  pools: Standings["pillars"]; modelOnly: Record<string, number | null>; result: CompareResult; selected: Agent[];
 }) {
-  const counts = new Map(result.coverage.map((entry) => [entry.pillar, entry]));
+  const kept = new Map(result.coverage.map((entry) => [entry.pillar, entry.kept.length]));
   const hasKnowledge = result.scopes.includes("knowledge");
-  const modelOnly = hasKnowledge ? modelOnlyKnowledgeScores(modelOnlyKnowledge, result) : {};
   // A row's name sorts the models by that row. The cards above stay ranked by Overall.
   const [chosenSort, setSort] = useState<Scope>("overall");
   const sort = result.scopes.includes(chosenSort) ? chosenSort : "overall";
@@ -153,13 +160,11 @@ function Scores({ modelOnlyKnowledge, result, selected }: {
         })}</tr></thead>
       <tbody>{result.scopes.map((scope) => {
         const label = scope === "overall" ? "Overall" : names[scope];
-        const coverage = scope === "overall" ? undefined : counts.get(scope);
-        const pool = scope === "overall" ? 0 : coverage?.pool.length ?? 0;
         const rowPeers = peers(selected.map((agent) => result.measures[agentKey(agent)][scope]!.score));
         return <tr key={scope} className={scope === "overall" ? undefined : pillarClass(scope)}><th scope="row" aria-sort={sort === scope ? "descending" : "none"}>
           <span className="col-head"><button type="button" className="sort-button" title={`Sort models by ${label}`} onClick={() => setSort(scope)}>{label}{sort === scope && <ArrowDown size={12} aria-hidden="true" />}</button>
             {scope === "knowledge" && <InfoHint label="Knowledge" text={knowledgeHeaderTooltip} align="start" />}</span>
-          {scope !== "overall" && coverage && <small>{result.shared ? `${coverage.kept.length} of ${tasks(pool, true)}` : tasks(pool)}</small>}</th>
+          {scope !== "overall" && <small>{result.shared ? `${kept.get(scope)} of ${tasks(pools[scope].tasks, true)}` : tasks(pools[scope].tasks)}</small>}</th>
           {columns.map((agent) => {
             const key = agentKey(agent);
             const measure = result.measures[key][scope]!;

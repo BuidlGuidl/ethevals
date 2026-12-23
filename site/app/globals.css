@@ -212,6 +212,8 @@
   .read-note { @apply max-w-[960px] text-muted; }
   .read-note b { @apply text-ink; }
   .matrix-scroll { max-height: clamp(160px, calc(100svh - 240px), 72vh); overflow: auto; }
+  /* Holds the matrix's place while its file loads: its header and rows, up to the height where it scrolls. */
+  .matrix-wait { @apply grid place-items-center; height: calc(100px + var(--rows) * 43px); }
   /* Lies over the score or icon that the matrix's one tooltip explains. */
   .matrix-tip-anchor { @apply pointer-events-none absolute; }
   .matrix thead th { position: sticky; top: 0; z-index: 20; }
@@ -461,6 +463,8 @@
   .score-cell-static { cursor: default; }
   .score-cell-static:hover { box-shadow: inset 0 0 0 2px var(--color-accent); }
   .compare-breakdown { @apply border border-border bg-sheet text-xs; }
+  .compare-wait { @apply border border-border bg-sheet px-4; }
+  .compare-wait-all { @apply grid min-h-[420px] place-items-center; }
   .compare-breakdown summary { @apply flex cursor-pointer items-center gap-2.5 px-4 py-3.5; list-style: none; }
   .compare-breakdown summary::-webkit-details-marker { display: none; }
   .compare-breakdown summary:hover, .compare-breakdown[open] > summary { @apply bg-tint; }
@@ -601,6 +605,7 @@
 }
 @media (max-width: 950px) {
   .matrix, .matrix tbody { display: block; width: 100%; }
+  .matrix-wait { height: 100vh; }
   .matrix thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .matrix tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr)); }
   .matrix .row-label, .matrix .pillar-band th { position: static; min-width: 0; max-width: none; grid-column: 1 / -1; }

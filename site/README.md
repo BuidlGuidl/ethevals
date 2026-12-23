@@ -9,16 +9,26 @@ An info icon in the Knowledge header, and the note under the table, explain that
 The hero, How it works, and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The static export also serves the raw markdown at `/run-evals-locally.md` (copied from `../docs/run-evals-locally.md`) for the `Copy prompt` buttons on the hero and How it works so agents can fetch it cleanly.
 How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
-The pages at `/` and `/compare/` carry scores, marks, costs, and trial labels, but not check reasons. `/` also carries each task's instruction, so the drawer shows it at once.
-The build writes each task's trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.<hash>.json`, named by a hash of its content that the page carries, and the drawer fetches that file when it opens the task.
-Resting the pointer or keyboard focus on a task fetches its file early. While it loads, a trial shows its score, labels and payment source, with a placeholder row for each check.
-A page from an older build finds its file gone, or missing a trial, and asks the reader to reload.
-`pnpm build` fails if `out/index.html` or `out/compare/index.html` reaches 1.8 MB, since X skips link previews for pages over 2 MB.
+
+## What the browser loads
+
+The board reaches the browser in three parts, so a page stays small as tasks and models are added.
+
+1. **The HTML of `/` and `/compare/`** carries the leaderboard's scores, costs, tokens, and marks, with and without Security, plus the filter counts. The leaderboard, and Compare's cards and table, work from this alone.
+2. **`/data/matrix.<hash>.json`** carries every task with its instruction, and every trial's score, labels, and cost. The page preloads it. The task matrix, the drawer, and Compare's shared tasks wait for it.
+3. **`/data/trials/<task>.<agent>.<hash>.json`** carries one model's trials on one task: checks, issues, limits, refusal reasons and quotes, and trajectory links. The drawer fetches it when it opens a trial, and resting the pointer or keyboard focus on a cell fetches it early.
+
+`src/standings.ts` builds the first part, `src/split.ts` writes the other two, and `src/payload.ts` defines their format and checks each file before the page uses it.
+The browser rebuilds the board from the matrix file with the same `assembleBoard` the build uses, so both reach the same scores.
+Each file is named by a hash of its content, and the page or file that needs it carries that name. A page from an older build finds its file gone, or in disagreement with the page, and asks the reader to reload. A failed request offers "Try again".
+`pnpm build` writes the files to `public/data/`. `pnpm dev` writes them once, at the start, so restart it after changing tasks or results.
+`pnpm build` fails if `out/index.html` or `out/compare/index.html` goes over 250 KB. Put new per-task or per-trial data in the second or third part. X also skips link previews for pages over 2 MB.
 
 ## Build
 
 Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
+Before editing Next.js code, read the docs for the installed version in `site/node_modules/next/dist/docs/`.
 The build writes `out/` for a static file host.
 It also serves `public/robots.txt`, which allows every crawler.
 It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
@@ -160,4 +170,5 @@ pnpm build
 
 The runner integration reads a recorded real Harbor oracle trial without Docker or provider keys.
 After a demo build, run `pnpm exec tsx scripts/check-export.ts demo`.
-After a build with no results, use `empty` instead.
+After a build with no results, use `empty` instead. After a build with the published results, use `results`.
+It reads the exported pages and data files as the browser does, and compares every task, model, and trial with the source board.

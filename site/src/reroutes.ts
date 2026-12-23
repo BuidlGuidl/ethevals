@@ -9,7 +9,9 @@ export function isReroutedTrial({ score, rerouted_to }: RerouteTrial): boolean {
   return score.value !== null && (rerouted_to?.length ?? 0) > 0;
 }
 
-function reroutedScope(table: Table, key: string, scope: Pillar | "overall") {
+export type RerouteScope = { trials: number; tasks: number; total: number };
+
+export function reroutedScope(table: Table, key: string, scope: Pillar | "overall"): RerouteScope {
   let trials = 0, tasks = 0, total = 0;
   for (const pillar of table.visible) {
     if (scope !== "overall" && scope !== pillar) continue;
@@ -29,8 +31,9 @@ export const reroutedCount = (table: Table, key: string, scope: Pillar | "overal
 const counted = "Rerouted trials are counted in the score";
 
 // Short lines for a leaderboard or Compare tooltip: what it touched, then the rule. Undefined when none were rerouted.
-export function boardRerouteLines(table: Table, key: string, scope: Pillar | "overall"): string[] | undefined {
-  const { trials, tasks, total } = reroutedScope(table, key, scope);
+export const boardRerouteLines = (table: Table, key: string, scope: Pillar | "overall") => rerouteLines(reroutedScope(table, key, scope), scope);
+
+export function rerouteLines({ trials, tasks, total }: RerouteScope, scope: Pillar | "overall"): string[] | undefined {
   if (!trials) return undefined;
   const label = scope === "overall" ? "" : `${names[scope]} `;
   const had = tasks === 1 && trials > 1 ? `${trials} rerouted trials` : "a rerouted trial";

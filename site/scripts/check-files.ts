@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Board from "../app/board";
+import Compare from "../app/compare/compare";
+import { elapsed } from "../components/scores";
+import { buildBoard, modes, pillars, type BoardData, type PillarRow } from "../src/board";
+import { loadBoard, loadTaskCatalog } from "../src/load";
+import { isTaskDetail, readMatrix, withTaskDetail } from "../src/payload";
+
+function sourceBoard(expected: "demo" | "empty" | "results"): BoardData {
+  if (expected === "demo") return loadBoard({ ETHEVALS_DEMO: "1" });
+  if (expected === "results") return loadBoard();
+  const catalog = loadTaskCatalog();
+  return buildBoard(catalog.evals, [], false, catalog.n_attempts);
+}
+
+const read = (path: string): unknown => JSON.parse(readFileSync(`out${decodeURIComponent(path)}`, "utf8"));
+
+// Boards as readers see them. A time shows one decimal, which is all the matrix file keeps.
+const seen = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, item: unknown) =>
+  key === "detailPath" ? undefined : key === "total_seconds" ? elapsed(item as number | null) : item));
+
+// The board with only the numbers of its trials. Their contents are compared file by file.
+function scores({ tables, modelOnlyKnowledge, ...rest }: BoardData): unknown {
+  const bare = (row: PillarRow) => ({ ...row, evals: row.evals.map(({ id, cells }) => ({ id, cells: Object.fromEntries(Object.entries(cells)
+    .map(([key, cell]) => [key, { ...cell, trials: cell.trials.map((trial) => trial.trial) }])) })) });
+  return seen({ ...rest, modelOnlyKnowledge: bare(modelOnlyKnowledge), tables: modes.map((mode) =>
+    ({ ...tables[mode], pillars: pillars.map((pillar) => bare(tables[mode].pillars[pillar])) })) });
+}
+
+const scoreLabels = (html: string) => [...html.matchAll(/class="score-cell[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+
+// Reads the exported files the way the browser does, and compares every task, model, and trial with the board that the
+// results rows give. Returns the board in the matrix file.
+export function checkDataFiles(expected: "demo" | "empty" | "results", html: string, comparison: string): BoardData {
+  const full = sourceBoard(expected);
+  const [matrix, ...others] = readdirSync("out/data").filter((name) => name !== "trials").map((name) => `/data/${name}`);
+  assert.match(matrix, /^\/data\/matrix\.[0-9a-f]{10}\.json$/);
+  assert.deepEqual(others, [], "The export must hold one matrix file.");
+  for (const [page, text] of [["/", html], ["/compare/", comparison]]) {
+    const preload = [...text.matchAll(/<link [^>]*>/g)].map((match) => match[0]).filter((link) => link.includes(matrix));
+    assert.equal(preload.length, 1, `${page} must preload its matrix file once.`);
+    for (const part of [/ rel="preload"/, / as="fetch"/, / crossorigin="(anonymous)?"/i]) assert.match(preload[0], part);
+  }
+  const board = readMatrix(read(matrix));
+  assert.ok(board, "The browser must accept the matrix file.");
+  assert.deepEqual(scores(board), scores(full), "The matrix file must give the same scores as the results rows.");
+
+  const named = new Set<string>();
+  let trials = 0;
+  for (const mode of modes) for (const pillar of pillars) for (const [index, { id, cells }] of full.tables[mode].pillars[pillar].evals.entries()) {
+    for (const [key, { trials: saved }] of Object.entries(cells)) {
+      const path: string | undefined = board.tables[mode].pillars[pillar].evals[index].cells[key].detailPath;
+      const baseline = mode === "agent" && pillar === "knowledge" ? full.modelOnlyKnowledge.evals[index].cells[key].trials : [];
+      assert.equal(path !== undefined, saved.length + baseline.length > 0, `${id}, ${key}, ${mode}: only a model with trials has a file.`);
+      if (path === undefined) continue;
+      named.add(decodeURIComponent(path).split("/").at(-1)!);
+      const detail = read(path);
+      assert.ok(isTaskDetail(detail), `${path}: the browser must accept the file.`);
+      const merged = withTaskDetail(board, { mode, id, key }, detail);
+      assert.ok(merged, `${path}: the file must hold every listed trial.`);
+      assert.deepEqual(seen(merged.tables[mode].pillars[pillar].evals[index].cells[key].trials), seen(saved), path);
+      assert.deepEqual(seen(baseline.length ? merged.modelOnlyKnowledge.evals[index].cells[key].trials : []), seen(baseline), path);
+      trials += saved.length;
+    }
+  }
+  assert.equal(trials, full.counts.runs, "The trial files must hold every trial.");
+  assert.deepEqual(readdirSync("out/data/trials").sort(), [...named].sort(), "The export must hold no trial file without a score that opens it.");
+
+  // The pages show every total before any file loads: Overall and four pillars for each model, and for Compare's first
+  // three. Compare leaves out a pillar without tasks, and the demo catalog has none in Security.
+  const models = full.tables.agent.agents.length;
+  for (const [page, text, component, count] of [
+    ["/", html, Board, models * 5], ["/compare/", comparison, Compare, Math.min(3, models) * (expected === "demo" ? 4 : 5)],
+  ] as const) {
+    const labels = scoreLabels(text);
+    assert.equal(labels.length, count, `${page}: a score for each model and pillar.`);
+    assert.deepEqual(labels, scoreLabels(renderToStaticMarkup(createElement(component, { data: full }))), `${page}: the same scores as the results rows.`);
+  }
+  console.log(`${matrix}: ${full.counts.evals} tasks, ${models} models. ${named.size} trial files: ${trials} trials.`);
+  return board;
+}
