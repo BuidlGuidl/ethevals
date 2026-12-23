@@ -8,7 +8,8 @@ import { localRunPrompt } from "../components/copy-prompt";
 import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/board";
 import { currentRows, loadBoard, parseRows } from "../src/load";
-import { decodeSelection, encodeSelection, type Selection } from "../src/selection";
+import { boardShell } from "../src/standings";
+import { decodeSelection, encodeSelection, linkMayOpen, type Selection } from "../src/selection";
 import { ModelLabel } from "../components/model-label";
 import { money, peers } from "../components/scores";
 import { taskHint } from "../components/trial-display";
@@ -410,6 +411,22 @@ test("selection decoding accepts known ids and closes unknown or prototype-named
   for (const value of [null, [], { ...input, agent: "missing" }, { ...input, mode: "missing" }, { ...input, pillar: "constructor" }]) assert.equal(decode(value), null);
   assert.equal(decodeSelection(new URLSearchParams({ d: "{" }), data), null);
   assert.equal(decodeSelection(new URLSearchParams({ eval: "constructor" }), data), null);
+});
+
+// Protects: a shared link opens a waiting drawer only when it can lead somewhere. Red when a link to a removed model or a
+// hidden pillar opens an empty drawer that closes by itself, or when a good one, Model only rows and older mode names
+// included, waits closed. The decoding tests above need the board, which has not loaded yet here.
+test("before the board loads, a drawer link opens only for a mode, model, and pillar that the page has", () => {
+  const bare = { ...agent, harness: null };
+  const shell = boardShell(buildBoard([evaluation], [row(), row({ harness: null, mode: "model-only" })]));
+  const opens = (value: unknown, security = true) => linkMayOpen(new URLSearchParams({ d: JSON.stringify(value) }), shell, security);
+  const link = { agent: agentKey(agent), mode: "agent", pillar: "security" };
+  for (const value of [link, { ...link, eval: "not-loaded-yet", run: 1 }, { ...link, mode: "internet" },
+    { agent: agentKey(bare), mode: "model-only", pillar: "knowledge" }]) assert.equal(opens(value), true, JSON.stringify(value));
+  for (const value of [null, [], { ...link, agent: "removed" }, { ...link, agent: agentKey(bare) }, { ...link, mode: "removed" }, { ...link, pillar: "removed" },
+    { agent: agentKey(bare), mode: "model-only", pillar: "build" }]) assert.equal(opens(value), false, JSON.stringify(value));
+  assert.equal(opens(link, false), false);
+  assert.equal(linkMayOpen(new URLSearchParams({ d: "{" }), shell, true), false);
 });
 
 test("list rows have one task button and Overall groups them under pillar headings", () => {

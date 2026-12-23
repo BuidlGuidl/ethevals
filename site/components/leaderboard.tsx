@@ -3,12 +3,11 @@
 import { memo, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { agentKey, pillarTaskCap, type BoardData, type Pillar } from "../src/board";
+import { agentKey, pillarTaskCap, pillars, type Pillar } from "../src/board";
 import { agentLabel, names } from "../src/labels";
-import { tableHasMarks } from "../src/marks";
-import { defensiveBullets, refusalBullets, scopeRefusalSplit } from "../src/refusals";
-import { boardRerouteLines } from "../src/reroutes";
+import { defensiveBullets, refusalBullets } from "../src/refusals";
 import type { Selection } from "../src/selection";
+import { overallStanding, standingRerouteLines, type Standing, type Standings } from "../src/standings";
 import { knowledgeSubline, knowledgeTooltipLines } from "./knowledge-uplift";
 import { MarkLegend } from "./mark-legend";
 import { ModelLabel } from "./model-label";
@@ -23,25 +22,25 @@ const knowledgeHeaderTooltip = [
   "The +pp line shows harness uplift over Model only (no harness, no tools, no internet). Open any score to compare both.",
 ];
 
-export const LeaderboardSection = memo(function LeaderboardSection({ data, included, onSelect }: {
-  data: BoardData; included: boolean; onSelect: (selection: Selection) => void;
+export const LeaderboardSection = memo(function LeaderboardSection({ standings, included, onSelect }: {
+  standings: Standings; included: boolean; onSelect: (selection: Selection) => void;
 }) {
   const [chosenSort, setSort] = useState<{ key: Sort; ascending: boolean }>({ key: "overall", ascending: false });
-  const table = data.tables.agent;
-  const rows = useMemo(() => table.agents.map((agent) => {
-    const key = agentKey(agent);
-    return { agent, key, label: agentLabel(agent), summary: table.summaries[key] };
-  }), [table]);
-  const marks = useMemo(() => tableHasMarks(table), [table]);
-  const sort = chosenSort.key !== "overall" && !table.visible.includes(chosenSort.key)
+  const visible = useMemo(() => pillars.filter((pillar) => included || pillar !== "security"), [included]);
+  const rows = useMemo(() => standings.agents.map((agent, index) => {
+    const totals = Object.fromEntries(visible.map((pillar) => [pillar, standings.pillars[pillar].models[index]])) as Record<Pillar, Standing>;
+    return { agent, key: agentKey(agent), label: agentLabel(agent), totals: { ...totals, overall: overallStanding(standings, index, visible) }, modelOnly: standings.baseline[index] };
+  }), [standings, visible]);
+  const marks = rows.some(({ totals: { overall } }) => overall.provider + overall.model + overall.defensive + overall.missing + overall.reroutedTrials > 0);
+  const sort = chosenSort.key !== "overall" && !visible.includes(chosenSort.key)
     ? { key: "overall" as const, ascending: false } : chosenSort;
-  const hasSecurity = table.pillars.security.evals.length > 0;
+  const hasSecurity = standings.pillars.security.tasks > 0;
   const sorted = [...rows].sort((a, b) => {
-    const x = a.summary.scores[sort.key], y = b.summary.scores[sort.key];
+    const x = a.totals[sort.key].score, y = b.totals[sort.key].score;
     return x === null ? y === null ? a.key.localeCompare(b.key) : 1 : y === null ? -1 : (sort.ascending ? 1 : -1) * (x - y) || a.key.localeCompare(b.key);
   });
-  const columns: [Sort, string][] = [["overall", "Overall"], ...table.visible.map((pillar): [Sort, string] => [pillar, names[pillar]])];
-  const columnPeers = Object.fromEntries(columns.map(([column]) => [column, peers(rows.map(({ summary }) => summary.scores[column]))]));
+  const columns: [Sort, string][] = [["overall", "Overall"], ...visible.map((pillar): [Sort, string] => [pillar, names[pillar]])];
+  const columnPeers = Object.fromEntries(columns.map(([column]) => [column, peers(rows.map(({ totals }) => totals[column].score))]));
 
   return <section id="leaderboard" className="results-section" tabIndex={-1} aria-label="Results"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
     <div className="toolbar">
@@ -57,23 +56,20 @@ export const LeaderboardSection = memo(function LeaderboardSection({ data, inclu
             return <th key={column} scope="col" aria-sort={sort.key === column ? sort.ascending ? "ascending" : "descending" : "none"}>
               {column === "knowledge" ? <span className="col-head">{sorter}<InfoHint label="Knowledge" text={knowledgeHeaderTooltip} align="start" /></span> : sorter}
             </th>;
-          })}</tr></thead><tbody>{sorted.map(({ agent, key, label, summary: overall }) => <tr key={key}><th scope="row" className="row-label"><ModelLabel agent={agent} cost={overall.cost} tokens={overall.tokens} subscription={overall.subscription} /></th>
+          })}</tr></thead><tbody>{sorted.map(({ agent, key, label, totals, modelOnly }) => <tr key={key}><th scope="row" className="row-label"><ModelLabel agent={agent} cost={totals.overall.cost} tokens={totals.overall.tokens} subscription={totals.overall.subscription} /></th>
             {columns.map(([column, name]) => {
-              const summary = column === "overall" ? overall : table.pillars[column].cells[key];
-              const split = scopeRefusalSplit(table, key, column);
-              const ratio = column === "security" && summary.refused ? `${summary.refused}/${summary.total}` : undefined;
-              const score = overall.scores[column];
-              const modelOnly = column === "knowledge" ? data.modelOnlyKnowledge.cells[key]?.score ?? null : null;
+              const standing = totals[column], { score } = standing, refused = standing.provider + standing.model;
+              const ratio = column === "security" && refused ? `${refused}/${standing.scored}` : undefined;
               const subline = column === "knowledge" ? knowledgeSubline(modelOnly, score) : undefined;
               const extraHint = column === "knowledge" ? knowledgeTooltipLines(modelOnly, score) : undefined;
               return <td key={column}>
                 <Score score={score}
                   peers={columnPeers[column]} best={column === "overall" ? "Best overall" : `Best in ${name}`}
                   label={`${name}, ${label}`}
-                  empty={column !== "overall" && table.pillars[column].cells[key].state === "empty" ? "No tasks yet" : summary.errors ? "No scored trials" : "No trials yet"}
-                  missing={summary.missing}
-                  onOpen={() => onSelect({ agent, mode: "agent", pillar: column === "overall" ? undefined : column })} refusal={refusalBullets(split, ratio ? summary.total : undefined)} defensive={defensiveBullets(split)} ratio={ratio}
-                  reroute={boardRerouteLines(table, key, column)}
+                  empty={column !== "overall" && !standings.pillars[column].tasks ? "No tasks yet" : standing.errors ? "No scored trials" : "No trials yet"}
+                  missing={standing.missing}
+                  onOpen={() => onSelect({ agent, mode: "agent", pillar: column === "overall" ? undefined : column })} refusal={refusalBullets(standing, ratio ? standing.scored : undefined)} defensive={defensiveBullets(standing)} ratio={ratio}
+                  reroute={standingRerouteLines(standings, standing, column, visible)}
                   subline={subline} extraHint={extraHint} /></td>;
             })}
           </tr>)}</tbody></table></div></div> :

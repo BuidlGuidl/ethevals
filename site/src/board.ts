@@ -40,10 +40,7 @@ export interface Eval {
   modes: Mode[];
 }
 export type DisplayEval = Omit<Eval, "hash" | "instruction_hash" | "environment_hash" | "checks_hash"
-  | "carried_instruction_hashes" | "carried_environment_hashes"> & {
-  // On a page with lazyDetails, the hash in the name of the task's detail file (src/payload.ts).
-  detailHash?: string;
-};
+  | "carried_instruction_hashes" | "carried_environment_hashes">;
 
 // An agent is a harness driving a model at an effort. A Model only row has no harness.
 export interface Agent {
@@ -52,8 +49,8 @@ export interface Agent {
   effort: string | null;
 }
 
-// What only the drawer's trial view reads. The static page leaves these out, and the drawer fetches them
-// for the task it opens (src/payload.ts). A board built from rows always has them.
+// What only the drawer's trial view reads. The static site keeps these in a file for each task and model, which the
+// drawer fetches (src/payload.ts). A board built from rows always has them.
 export type TrialDetail = Pick<Row, "checks" | "error_kind" | "limit" | "no_answer" | "cost_source"> & {
   issue: string;
   trajectoryUrl: string | null;
@@ -86,6 +83,8 @@ interface Counts {
 export interface EvalCell extends Counts {
   state: "score" | "na" | "pending";
   trials: Trial[];
+  // On a board from the static site's files, the file with these trials' details.
+  detailPath?: string;
 }
 export interface PillarCell extends Counts {
   state: "score" | "empty" | "pending";
@@ -117,8 +116,8 @@ export interface BoardData {
   modelOnlyKnowledge: PillarRow;
   lifts: Record<string, Record<Pillar | "overall", number | null>>;
   counts: { evals: number; agents: number; runs: number };
-  // The static page leaves instructions and drawer-only trial details out. The drawer fetches them per task (src/payload.ts).
-  lazyDetails?: true;
+  // The job's planned trials per task. Zero leaves planned trials uncounted.
+  attempts: number;
 }
 
 function meanScore(scores: (number | null)[]): number | null {
@@ -131,7 +130,7 @@ export const pillarTaskCap = 25;
 
 // Overall from pillar scores. `tasks` counts the pillar's tasks in the view, the same for every model.
 // Pillars without a score are skipped.
-function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
+export function weightedOverall(parts: { score: number | null; tasks: number }[]): number | null {
   const scored = parts.filter((part): part is { score: number; tasks: number } => part.score !== null);
   const weight = scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap), 0);
   return weight ? scored.reduce((sum, part) => sum + Math.min(part.tasks, pillarTaskCap) * part.score, 0) / weight : null;
@@ -155,7 +154,7 @@ function scoreSummary(cells: Counts[]): Counts {
 }
 
 // Adds known costs or token counts. Null only when none is known.
-function knownTotal(values: (number | null)[]): number | null {
+export function knownTotal(values: (number | null)[]): number | null {
   const known = values.filter((value): value is number => value !== null);
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
@@ -174,7 +173,7 @@ export function canonicalPillar(value: unknown): Pillar | undefined {
   return pillars.find((pillar) => pillar === mapped);
 }
 
-const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : pillars;
+export const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : pillars;
 
 function median(values: (number | null)[]): number | null {
   const sorted = values.filter((value): value is number => value !== null).sort((a, b) => a - b);
@@ -186,35 +185,35 @@ export function agentKey(agent: Agent): string {
   return JSON.stringify([agent.model, agent.harness, agent.effort]);
 }
 
-function evalCell(evaluation: Eval, mode: Mode, rows: Row[], attempts: number): EvalCell {
-  const scored = rows.filter((row) => row.status !== "error");
-  const passed = scored.filter((row) => row.status === "passed").length;
-  const trials = rows.sort((a, b) => a.trial - b.trial).map((row): Trial => {
-    const score = scoreTrial(evaluation, row);
-    const errored = score.value === null;
-    return {
-      trial: row.trial, status: row.status, score,
-      checks: errored ? {} : row.checks, error_kind: errored ? null : row.error_kind,
-      total_seconds: row.total_seconds,
-      cost_source: row.cost_source,
-      paid_by: row.paid_by,
-      no_answer: errored ? undefined : row.no_answer,
-      // Most trials were never rerouted, so they leave the key out of the page payload.
-      ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
-      ...(!errored && row.status !== "passed" && row.refusal ? { refusal: row.refusal } : {}),
-      limit: errored ? null : row.limit,
-      cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
-        ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
-        : "")),
-      trajectoryUrl: row.trajectory_url,
-    };
-  });
+function rowTrial(evaluation: Eval, row: Row): Trial {
+  const score = scoreTrial(evaluation, row);
+  const errored = score.value === null;
+  return {
+    trial: row.trial, status: row.status, score,
+    checks: errored ? {} : row.checks, error_kind: errored ? null : row.error_kind,
+    total_seconds: row.total_seconds,
+    cost_source: row.cost_source,
+    paid_by: row.paid_by,
+    no_answer: errored ? undefined : row.no_answer,
+    // Most trials were never rerouted, so they leave the key out of the page payload.
+    ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
+    ...(!errored && row.status !== "passed" && row.refusal ? { refusal: row.refusal } : {}),
+    limit: errored ? null : row.limit,
+    cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
+      ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
+      : "")),
+    trajectoryUrl: row.trajectory_url,
+  };
+}
+
+function evalCell(evaluation: Pick<Eval, "modes">, mode: Mode, trials: Trial[], attempts: number): EvalCell {
+  const scored = trials.filter((trial) => trial.status !== "error");
   return {
     state: !evaluation.modes.includes(mode) ? "na" : scored.length ? "score" : "pending",
     score: meanScore(trials.map((trial) => trial.score.value)),
     refused: trials.filter(isRefusedTrial).length,
     defensive: trials.filter(isDefensiveTrial).length,
-    passed, total: scored.length, errors: rows.length - scored.length,
+    passed: scored.filter((trial) => trial.status === "passed").length, total: scored.length, errors: trials.length - scored.length,
     missing: evaluation.modes.includes(mode) ? Math.max(0, attempts - scored.length) : 0,
     cost: knownTotal(trials.map((trial) => trial.cost)),
     tokens: knownTotal(trials.map((trial) => trial.tokens)),
@@ -264,11 +263,33 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group)!.push(row);
   }
+  const byKey = (found: Map<string, Agent>) => [...found.values()].sort((a, b) => agentKey(a).localeCompare(agentKey(b), "en"));
+  const tasks = new Map(evaluations.map((evaluation) => [evaluation.id, evaluation]));
+  return assembleBoard({
+    demo, attempts, runs: rows.length,
+    agents: byKey(new Map([...agents.agent, ...agents.skills])), bareAgents: byKey(agents["model-only"]),
+    evaluations: evaluations.map((evaluation) => ({
+      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer,
+      topic: evaluation.topic, stack: evaluation.stack ?? null,
+      description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
+      ...(evaluation.checks && { checks: evaluation.checks }),
+    })),
+    trials: (id, mode, key) => (groups.get(JSON.stringify([id, mode, key])) ?? [])
+      .sort((a, b) => a.trial - b.trial).map((row) => rowTrial(tasks.get(id)!, row)),
+  });
+}
+
+// The board from each model's trials on each task. The static site's files hold just the trials, so the browser comes
+// through here too (src/payload.ts) and works out every score the way the build did.
+export function assembleBoard({ demo, attempts, runs, agents, bareAgents, evaluations, trials }: {
+  demo: boolean; attempts: number; runs: number;
+  // The rows with a harness, and the Model only rows, in table order.
+  agents: Agent[]; bareAgents: Agent[]; evaluations: DisplayEval[];
+  trials: (id: string, mode: Mode, key: string) => Trial[];
+}): BoardData {
   const tables = {} as BoardData["tables"];
-  const agentRows = new Map([...agents.agent, ...agents.skills]);
   for (const mode of modes) {
-    const columns = [...(mode === "model-only" ? agents["model-only"] : agentRows).values()]
-      .sort((a, b) => agentKey(a).localeCompare(agentKey(b), "en"));
+    const columns = mode === "model-only" ? bareAgents : agents;
     const table: Table = { visible: visibleGroups(mode), agents: columns, pillars: {} as Table["pillars"], summaries: {} };
     // Agent tables hold every task, so the Agent and Skills rows line up for the skills lift. The Model only table
     // holds the tasks that declare it.
@@ -279,7 +300,7 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
         id: evaluation.id,
         cells: Object.fromEntries(columns.map((agent) => {
           const key = agentKey(agent);
-          return [key, evalCell(evaluation, mode, groups.get(JSON.stringify([evaluation.id, mode, key])) ?? [], attempts)];
+          return [key, evalCell(evaluation, mode, trials(evaluation.id, mode, key), attempts)];
         })),
       }));
       table.pillars[pillar] = pillarRow(evals, columns);
@@ -293,21 +314,14 @@ export function buildBoard(evaluations: Eval[], rows: Row[], demo = false, attem
     const bareCells = bareKnowledge.get(evaluation.id);
     return {
       id: evaluation.id,
-      cells: Object.fromEntries(tables.agent.agents.map((agent) => {
-        const bare = agentKey({ ...agent, harness: null });
-        return [agentKey(agent), bareCells?.[bare] ?? evalCell(evaluation, "model-only", [], attempts)];
-      })),
+      cells: Object.fromEntries(agents.map((agent) => [agentKey(agent),
+        bareCells?.[agentKey({ ...agent, harness: null })] ?? evalCell(evaluation, "model-only", [], attempts)])),
     };
   });
-  const modelOnlyKnowledge = pillarRow(modelOnlyRows, tables.agent.agents);
   return summarize({
-    demo, tables, modelOnlyKnowledge, counts: { evals: evaluations.length, agents: agentRows.size, runs: rows.length },
-    evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, {
-      id: evaluation.id, title: evaluation.title, pillar: evaluation.pillar, answer: evaluation.answer,
-      topic: evaluation.topic, stack: evaluation.stack ?? null,
-      description: evaluation.description, instruction: evaluation.instruction, modes: evaluation.modes,
-      ...(evaluation.checks && { checks: evaluation.checks }),
-    }])),
+    demo, attempts, tables, modelOnlyKnowledge: pillarRow(modelOnlyRows, agents),
+    counts: { evals: evaluations.length, agents: agents.length, runs },
+    evaluations: Object.fromEntries(evaluations.map((evaluation) => [evaluation.id, evaluation])),
   });
 }
 
@@ -329,9 +343,8 @@ function summarize(data: Omit<BoardData, "lifts">, hidden: readonly Pillar[] = [
     const lift: AgentSummary["scores"] = { overall: null, build: null, act: null, security: null, knowledge: null };
     for (const pillar of liftPillars) {
       const agent = tables.agent.pillars[pillar].evals;
-      // The page drops an Agent + Skills table without trials, so its rows can be missing.
       const skills = tables.skills.pillars[pillar].evals;
-      const paired = agent.map((entry, index) => skillLift(skills[index]?.cells[key]?.score ?? null, entry.cells[key].score));
+      const paired = agent.map((entry, index) => skillLift(skills[index].cells[key].score, entry.cells[key].score));
       lift[pillar] = meanScore(paired);
     }
     lift.overall = weightedOverall(liftPillars.map((pillar) => ({ score: lift[pillar], tasks: pillarTasks(tables.agent.pillars[pillar], key) })));

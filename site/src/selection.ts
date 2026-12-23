@@ -1,5 +1,6 @@
-import { agentKey, canonicalPillar, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar, type Trial } from "./board";
+import { agentKey, canonicalPillar, visibleGroups, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar, type Table, type Trial } from "./board";
 import { canonicalMode } from "./modes";
+import type { BoardShell } from "./standings";
 import { taskSlug } from "./task-id";
 
 // A Knowledge task in the Agent table has trials in two modes. `trialMode` says which mode's trial `run` names.
@@ -34,18 +35,33 @@ export function trialForKey(event: KeyPress, trials: readonly Pick<Trial, "trial
   return index < 0 ? undefined : trials[index + step]?.trial;
 }
 
+// The part of a drawer link that needs no tasks: its mode, model row, and pillar. `tableOf` gives a mode's rows and pillars.
+function readLink(query: URLSearchParams, tableOf: (mode: Mode) => Pick<Table, "agents" | "visible">) {
+  const value = JSON.parse(query.get("d") ?? "null");
+  // Older links name the modes internet and vanilla, and the knowledge pillar concepts or questions.
+  const mode = canonicalMode(value?.mode);
+  if (!value || !mode) return null;
+  const named = value.pillar === undefined ? undefined : canonicalPillar(value.pillar);
+  if (value.pillar !== undefined && !named) return null;
+  const { agents, visible } = tableOf(mode), agent = agents.find((item) => agentKey(item) === value.agent);
+  if (!agent || (named !== undefined && !visible.includes(named))) return null;
+  if (value.eval !== undefined && typeof value.eval !== "string") return null;
+  return { value, mode, named, agent, visible };
+}
+
+// Whether a drawer link names a mode, model row, and pillar that the page has. Its task and trial wait for the board.
+export function linkMayOpen(query: URLSearchParams, { standings, bareAgents }: Pick<BoardShell, "standings" | "bareAgents">, security: boolean): boolean {
+  try {
+    return readLink(query, (mode) => ({ agents: mode === "model-only" ? bareAgents : standings.agents,
+      visible: visibleGroups(mode).filter((pillar) => security || pillar !== "security") })) !== null;
+  } catch { return false; }
+}
+
 export function decodeSelection(query: URLSearchParams, data: BoardData): Selection | null {
   try {
-    const value = JSON.parse(query.get("d") ?? "null");
-    // Older links name the modes internet and vanilla, and the knowledge pillar concepts or questions.
-    const mode = canonicalMode(value?.mode);
-    if (!value || !mode) return null;
-    const named = value.pillar === undefined ? undefined : canonicalPillar(value.pillar);
-    if (value.pillar !== undefined && !named) return null;
-    const agent = data.tables[mode].agents.find((item) => agentKey(item) === value.agent);
-    const visible = data.tables[mode].visible;
-    if (!agent || (named !== undefined && !visible.includes(named))) return null;
-    if (value.eval !== undefined && typeof value.eval !== "string") return null;
+    const link = readLink(query, (mode) => data.tables[mode]);
+    if (!link) return null;
+    const { value, mode, named, agent, visible } = link;
     const id = value.eval === undefined ? undefined : taskSlug(value.eval);
     if (id !== undefined && !Object.hasOwn(data.evaluations, id)) return null;
     const evaluation = id === undefined ? undefined : data.evaluations[id];

@@ -1,72 +1,58 @@
 import { createHash } from "node:crypto";
-import { modes, pillars, type BoardData, type PillarRow, type Table, type Trial, type TrialDetail } from "./board";
-import { bareKey, bareKnowledge, type StoredTrialDetail, type TaskDetail } from "./payload";
+import { agentKey, modes, type BoardData, type EvalCell, type Mode, type Trial } from "./board";
+import { cellAt, detailKeys, matrixPath, payers, pick, statuses, trialDetailPath, type MatrixFile, type PackedCell, type PackedExtra, type PackedTrial, type StoredTrialDetail, type TaskDetail } from "./payload";
+import { comparesModes } from "./selection";
+import { boardShell, type BoardShell } from "./standings";
 
-// Splits the board at build time into the page and each task's file (src/payload.ts). Runs on the server only.
+// Splits the board at build time into what the pages carry and the files they fetch (src/payload.ts). Runs on the server only.
 
-const detailKeys = ["checks", "error_kind", "limit", "no_answer", "cost_source", "issue", "trajectoryUrl"] as const satisfies readonly (keyof TrialDetail)[];
-
-function pageTrial(trial: Trial): Trial {
-  const page = { ...trial };
-  for (const key of detailKeys) delete page[key];
-  if (trial.refusal) {
-    const refusal = { ...trial.refusal };
-    if (refusal.kind === "defensive" || refusal.source === "model") { delete refusal.reason; delete refusal.quote; }
-    page.refusal = refusal;
-  }
-  return page;
+function packTrial(trial: Trial): PackedTrial {
+  const { score, rerouted_to } = trial, counted = score.value === null ? { passed: 0, total: 0, stop: null } : score;
+  let refusal = trial.refusal;
+  if (refusal && (refusal.kind === "defensive" || refusal.source === "model")) { refusal = { ...refusal }; delete refusal.reason; delete refusal.quote; }
+  const extra: PackedExtra = { ...(counted.stop && { stop: counted.stop }), ...(refusal && { refusal }), ...(rerouted_to && { rerouted_to }) };
+  // Times show one decimal everywhere, and the rest would add an eighth to the file.
+  const seconds = trial.total_seconds === null ? null : Number(trial.total_seconds.toFixed(1));
+  const packed: PackedTrial = [trial.trial, statuses.indexOf(trial.status), payers.indexOf(trial.paid_by), seconds, trial.cost, trial.tokens,
+    score.value, counted.passed, counted.total];
+  if (Object.keys(extra).length) packed.push(extra);
+  return packed;
 }
 
 const trialDetail = (trial: Trial): StoredTrialDetail => ({
-  ...Object.fromEntries(detailKeys.filter((key) => trial[key] !== undefined).map((key) => [key, trial[key]])) as TrialDetail,
-  ...(trial.refusal && { refusal: trial.refusal }),
+  ...pick(trial as StoredTrialDetail, detailKeys), ...(trial.refusal && { refusal: trial.refusal }),
 });
+const cellDetails = (cell: EvalCell) => Object.fromEntries(cell.trials.map((trial) => [trial.trial, trialDetail(trial)]));
 
-// An Agent + Skills table without trials costs page weight for nothing.
-const emptyTable = (table: Table): Table => ({
-  visible: table.visible, agents: [], summaries: {},
-  pillars: Object.fromEntries(pillars.map((pillar): [string, PillarRow] => [pillar, { evals: [], cells: {} }])) as Table["pillars"],
-});
-const hasTrials = (table: Table) => pillars.some((pillar) =>
-  table.pillars[pillar].evals.some((entry) => Object.values(entry.cells).some((cell) => cell.trials.length)));
+const hashOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 10);
 
-// The text each task's file holds, and the hash that names it.
-export const serializeDetail = (detail: TaskDetail) => JSON.stringify(detail);
-const detailHash = (detail: TaskDetail) => createHash("sha256").update(serializeDetail(detail)).digest("hex").slice(0, 10);
+// The page's part, and the text of each file by its path.
+export function splitBoard(data: BoardData): { shell: BoardShell; files: Record<string, string> } {
+  const files: Record<string, string> = {};
+  const agents = data.tables.agent.agents, bareAgents = data.tables["model-only"].agents;
+  const baselines = new Map(data.modelOnlyKnowledge.evals.map((entry) => [entry.id, entry.cells]));
 
-export function splitBoard(data: BoardData): { page: BoardData; details: Record<string, TaskDetail> } {
-  const details: Record<string, TaskDetail> = Object.fromEntries(Object.values(data.evaluations)
-    .map((evaluation) => [evaluation.id, { trials: {} }]));
-  const slimRow = (row: PillarRow): PillarRow => ({ ...row, evals: row.evals.map((entry) => ({
-    id: entry.id, cells: Object.fromEntries(Object.entries(entry.cells).map(([key, cell]) => [key, { ...cell, trials: cell.trials.map(pageTrial) }])),
-  })) });
-  const tables = {} as BoardData["tables"];
-  for (const mode of modes) {
-    const table = data.tables[mode];
-    for (const pillar of pillars) for (const entry of table.pillars[pillar].evals) {
-      for (const [key, cell] of Object.entries(entry.cells)) {
-        if (!cell.trials.length) continue;
-        const byAgent = details[entry.id].trials[mode] ??= {};
-        byAgent[key] = Object.fromEntries(cell.trials.map((trial) => [trial.trial, trialDetail(trial)]));
-      }
+  const tasks = Object.values(data.evaluations).map((evaluation) => {
+    const cells: Partial<Record<Mode, (PackedCell | null)[]>> = {};
+    for (const mode of modes) {
+      if (!evaluation.modes.includes(mode)) continue;
+      const row = data.tables[mode].agents.map((agent, index): PackedCell | null => {
+        const key = agentKey(agent), cell = cellAt(data, { mode, id: evaluation.id, key })!;
+        const baseline = comparesModes(mode, evaluation) ? baselines.get(evaluation.id)![key] : undefined;
+        if (!cell.trials.length && !baseline?.trials.length) return null;
+        const detail: TaskDetail = { trials: { [mode]: cellDetails(cell), ...(baseline && { "model-only": cellDetails(baseline) }) } };
+        const text = JSON.stringify(detail), hash = hashOf(text);
+        files[trialDetailPath(evaluation.id, mode === "model-only" ? agents.length + index : index, hash)] = text;
+        return [hash, ...cell.trials.map(packTrial)];
+      });
+      // Agent + Skills has no trials yet.
+      if (row.some((cell) => cell !== null)) cells[mode] = row;
     }
-    tables[mode] = mode === "skills" && !hasTrials(table) ? emptyTable(table)
-      : { ...table, pillars: Object.fromEntries(pillars.map((pillar) => [pillar, slimRow(table.pillars[pillar])])) as Table["pillars"] };
-  }
-  // The baseline repeats the Model only table's Knowledge cells under each harness row. The page sends those once,
-  // in the Model only table, and expandBoard puts them back. Rows without Model only trials keep their own cells.
-  const bare = bareKnowledge(data);
-  const baseline = slimRow(data.modelOnlyKnowledge);
-  baseline.evals = baseline.evals.map((entry, index) => ({ id: entry.id, cells: Object.fromEntries(Object.entries(entry.cells)
-    .filter(([key]) => data.modelOnlyKnowledge.evals[index].cells[key] !== bare.get(entry.id)?.[bareKey(key)])) }));
-  const page: BoardData = {
-    ...data, lazyDetails: true, tables, modelOnlyKnowledge: baseline,
-    evaluations: Object.fromEntries(Object.entries(data.evaluations)
-      .map(([id, evaluation]) => [id, { ...evaluation, detailHash: detailHash(details[id]) }])),
-  };
-  return { page, details };
-}
+    return { ...evaluation, cells };
+  });
 
-// Compare opens no drawer, so its page leaves the instructions out.
-export const withoutInstructions = (page: BoardData): BoardData => ({ ...page, evaluations: Object.fromEntries(
-  Object.entries(page.evaluations).map(([id, evaluation]) => [id, { ...evaluation, instruction: "" }])) });
+  const matrix: MatrixFile = { demo: data.demo, attempts: data.attempts, agents, bareAgents, tasks };
+  const text = JSON.stringify(matrix), path = matrixPath(hashOf(text));
+  files[path] = text;
+  return { shell: { ...boardShell(data), matrix: path }, files };
+}

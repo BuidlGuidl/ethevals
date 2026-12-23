@@ -4,7 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Comparison } from "../app/compare/compare";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
-import { availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
+import { availablePillars, compare, compareStandings, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
+import { money } from "../components/scores";
+import { boardStandings } from "./standings";
 
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
 const task = (id: string, pillar: Pillar, modes: Mode[] = pillar === "knowledge" ? ["model-only", "agent"] : ["agent"]): Eval => ({
@@ -56,7 +58,7 @@ const board = buildBoard([t1, t2, a1, s1, s2, s3, k1, k2], [
   row(k1, B, "full", 65536), row(k2, B, "full", 131072), row(k1, modelOnlyB, "full", 999999), row(k2, modelOnlyB, "zero", 999999),
 ]);
 const table = board.tables.agent;
-const all = availablePillars(table);
+const all = availablePillars(boardStandings(board));
 const run = (shared: boolean, activePillars: readonly Pillar[] = all) =>
   compare({ table, activePillars, selectedKeys: [agentKey(A), agentKey(B)], shared });
 
@@ -74,6 +76,21 @@ test("with shared tasks off, Overall weights all four pillars by task count and 
   // Refused: t1, a1 and s1. Security shows 1 refused of its 2 scored trials.
   assert.deepEqual([a.overall.split, a.security?.refused, a.security?.scored], [{ provider: 3, model: 0, defensive: 1 }, 1, 2]);
   assert.deepEqual([ranked, tasks], [[agentKey(B), agentKey(A)], 8]);
+});
+
+// Protects: Compare shows the page's own totals first and the board's once its file loads, and a reader sees no change.
+// Red when the two add up spend in another order, so it moves by a cent, when the page forgets that a subscription paid,
+// or when it counts rerouted trials as tasks. The other tests here read one of the two only.
+test("Compare gives the same spend, payer, and reroutes from the page's totals as from the board", () => {
+  const spend = buildBoard([k1, t1, t2], [row(k1, A, "full", 0.001), row(t1, A, "full", 0.001, { rerouted_to: ["model-z"] }),
+    row(t1, A, "full", 0, { trial: 2, rerouted_to: ["model-z"] }), row(t2, A, "full", 1.003, { paid_by: "plan" }), row(k1, B, "full", 2)]);
+  const keys = [agentKey(A), agentKey(B)], active: Pillar[] = ["knowledge", "build"];
+  const early = compareStandings(boardStandings(spend), active, keys).measures;
+  assert.deepEqual(early, compare({ table: spend.tables.agent, activePillars: active, selectedKeys: keys, shared: false }).measures);
+  const [a, b] = keys.map((key) => early[key]);
+  assert.equal(money(a.overall.cost), "$1.00");
+  assert.deepEqual([a.overall.subscription, a.build?.subscription, a.knowledge?.subscription, b.overall.subscription], [true, true, false, false]);
+  assert.deepEqual([a.overall.reroute?.[0], a.build?.reroute?.[0]], ["1/3 tasks had 2 rerouted trials", "1/2 Build tasks had 2 rerouted trials"]);
 });
 
 test("Overall caps each pillar's task-count weight at 25 (ADR 0035)", () => {
@@ -175,7 +192,7 @@ test("Quick presets pick Top 5 and every model in each group, including Amazon E
     return row(quiz, modelRow(model), "full", 1, { status: "failed", checks: scored });
   });
   const data = buildBoard([quiz], rows);
-  const ranked = rankAll(data.tables.agent, availablePillars(data.tables.agent));
+  const ranked = rankAll(boardStandings(data), availablePillars(boardStandings(data)));
   const presets = quickPresets(data.tables.agent, ranked).map(({ name, keys }) => [name, keys.map((key) => (JSON.parse(key) as [string, string | null, null])[0])]);
   assert.deepEqual(presets, [
     ["Top 5", ["openai/gpt-6-astra", "anthropic/claude-fable-5-2", "openrouter/google/gemini-4-neon", "openai/gpt-6.1-sol", "openrouter/x-ai/grok-4.7"]],
@@ -234,7 +251,7 @@ test("Compare needs two models, ranks cards by Overall with tie-break, and flips
 test("tasks that do not apply to the table are excluded from availablePillars and shared coverage", () => {
   const b = task("b", "build", ["agent"]), onlySkills = task("only-skills", "security", ["skills"]);
   const data = buildBoard([b, onlySkills], [row(b, A, "full"), row(b, B, "half")]);
-  const avail = availablePillars(data.tables.agent);
+  const avail = availablePillars(boardStandings(data));
   assert.deepEqual(avail, ["build"]);
   const res = compare({ table: data.tables.agent, activePillars: avail, selectedKeys: [agentKey(A), agentKey(B)], shared: true });
   assert.equal(res.tasks, 1);

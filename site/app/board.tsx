@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowLeft, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { names, pillarClass, unwrapPrompt } from "../src/labels";
 import { agentKey, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
-import { comparesModes, decodeSelection, encodeSelection, selectedRow, trialForKey, type Selection, type TrialMode } from "../src/selection";
+import { comparesModes, decodeSelection, encodeSelection, linkMayOpen, selectedRow, trialForKey, type Selection, type TrialMode } from "../src/selection";
 import { ModelLabel } from "../components/model-label";
 import { Logo } from "../components/logo";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
@@ -20,8 +20,11 @@ import { LeaderboardSection } from "../components/leaderboard";
 import { TaskMatrixSection } from "../components/task-matrix";
 import { runGuideUrl } from "../src/repo";
 import { CopyPromptButton } from "../components/copy-prompt";
-import { DetailProblem, detailPath, prefetchHandlers, useTaskDetail, type DetailState } from "../components/task-detail";
-import { expandBoard } from "../src/payload";
+import { useBoard, type LoadedBoard } from "../components/board-file";
+import type { FileState } from "../components/data-file";
+import { FileProblem, FileStatus } from "../components/file-status";
+import { prefetchHandlers, useTaskDetail } from "../components/task-detail";
+import type { BoardShell } from "../src/standings";
 import { checkKind } from "../src/scoring";
 import { isReroutedTrial, reroutedCount, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
 import {
@@ -31,8 +34,8 @@ import {
 
 const harnessUpliftTooltip = "Score change when the model runs in its harness (with shell, tools, internet access, web search, and loop), compared to Model only.";
 
-function UniformEvalRow({ evaluation, cell, row, path, onEval, deltaBadge, extraTitle }: {
-  evaluation: Eval; cell: EvalCell; row: ReturnType<typeof peers>; path: string | undefined;
+function UniformEvalRow({ evaluation, cell, row, onEval, deltaBadge, extraTitle }: {
+  evaluation: Eval; cell: EvalCell; row: ReturnType<typeof peers>;
   onEval: (evaluation: Eval) => void;
   deltaBadge?: { text: string; tone: "up" | "down" };
   extraTitle?: string;
@@ -40,7 +43,7 @@ function UniformEvalRow({ evaluation, cell, row, path, onEval, deltaBadge, extra
   const chip = tile(cell.score, row);
   const rerouted = taskRerouteScope(cell), rerouteText = rerouted && sentences([rerouted]);
   const titleParts = [cell.score === null ? emptyTrialLabel(cell) : undefined, extraTitle, rerouteText].filter(Boolean);
-  return <button className="eval-list-row" {...prefetchHandlers(path)} onClick={() => onEval(evaluation)}>
+  return <button className="eval-list-row" {...prefetchHandlers(cell.detailPath)} onClick={() => onEval(evaluation)}>
     <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
     <span className="eval-list-result">
       <span className="task-cost"><Spend cost={cell.cost} tokens={cell.tokens} /></span>
@@ -88,7 +91,7 @@ function EvalList({ data, table, agent, pillar, filter, onClear, onEval, outcome
             const deltaBadge = value === "knowledge" ? chipDeltaBadge(moCell, cell) : undefined;
             const extraTitle = value === "knowledge" && moCell?.score !== null && moCell !== undefined
               ? knowledgeTooltipLines(moCell.score, cell.score)[0] : undefined;
-            return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} path={detailPath(data, entry.id)} onEval={onEval}
+            return <UniformEvalRow key={entry.id} evaluation={evaluation} cell={cell} row={row} onEval={onEval}
               deltaBadge={deltaBadge} extraTitle={extraTitle} />;
           })}
         {!filter && table.pillars[value].cells[key].state === "empty" && <p className="muted">No tasks yet.</p>}
@@ -100,8 +103,8 @@ function EvalList({ data, table, agent, pillar, filter, onClear, onEval, outcome
 const TrialLabel = ({ trial, children }: { trial: Trial; children: ReactElement }) => isReroutedTrial(trial)
   ? <span className="trial-label-cell">{children}<TrialRerouteIcon trial={trial} /></span> : children;
 
-// The drawer's view of a task's lazily loaded details: each trial's checks.
-type Loading = { state: DetailState; retry: () => void };
+// The drawer's view of the trial details that load on demand: each trial's checks.
+type Loading = { state: FileState; retry: () => void };
 
 function TaskIntro({ evaluation }: { evaluation: Eval }) {
   return <><p>{evaluation.description}</p>
@@ -316,7 +319,7 @@ function RunView({ evaluation, trial, trials, onRun, loading }: { evaluation: Ev
       : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}
-    {loading.state === "failed" || loading.state === "stale" ? <DetailProblem state={loading.state} onRetry={loading.retry} />
+    {loading.state === "failed" || loading.state === "stale" ? <FileProblem state={loading.state} what="the checks" onRetry={loading.retry} />
       : !ready && score.value !== null && <ChecksSkeleton score={score} refused={refusal !== undefined} />}
     {ready && score.value !== null && <div className="verifier-verdict">
       {failedEntries.map(([name, check]) => <p key={name} className="entry-check"><X size={16} className="negative" aria-hidden="true" />
@@ -334,7 +337,7 @@ export function Detail({ selection, data: page, onSelect, open }: {
   selection: Selection; data: BoardData; onSelect: (selection: Selection) => void; open?: boolean;
 }) {
   const { pillar, agent, mode, fromList, trialMode } = selection;
-  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id, { open, view: `${agentKey(agent)}#${trialMode}#${selection.run}` });
+  const { data, ...loading } = useTaskDetail(page, { mode, key: agentKey(agent), id: selection.evaluation?.id }, { open, view: `${trialMode}#${selection.run}` });
   const evaluation = selection.evaluation && data.evaluations[selection.evaluation.id];
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
   const compare = evaluation ? comparesModes(mode, evaluation) : pillar !== undefined && comparesModes(mode, { pillar });
@@ -411,14 +414,13 @@ export function Detail({ selection, data: page, onSelect, open }: {
 
 const scoredTrials = (count: number) => `${count} scored ${count === 1 ? "trial" : "trials"}`;
 
-export default function Board({ data }: { data: BoardData }) {
-  const board = useMemo(() => expandBoard(data), [data]);
+export default function Board({ data }: { data: BoardData | BoardShell }) {
   // The drawer reads its own key, so opening it or moving through it renders nothing else.
-  return <Results data={board} query={useQuerySlice("security", "pillar", "topic")} />;
+  return <Results data={data} query={useQuerySlice("security", "pillar", "topic")} />;
 }
 
-// Opens and closes the drawer through the URL, and remembers what opened it.
-function useDrawer(data: BoardData) {
+// Opens and closes the drawer through the URL, and remembers what opened it. `opens` says whether a link opens it.
+function useDrawer(opens: (query: URLSearchParams) => boolean) {
   const opener = useRef<HTMLElement | null>(null);
   // Set from Close until the browser has gone back, so a second key press cannot go back twice.
   const leaving = useRef(false);
@@ -436,65 +438,76 @@ function useDrawer(data: BoardData) {
   }, []);
   const select = useCallback((value: Selection) => {
     if (leaving.current) return;
-    const opening = decodeSelection(new URLSearchParams(window.location.search), data) === null;
+    const query = new URLSearchParams(window.location.search);
+    const opening = !opens(query);
     if (opening) opener.current = document.activeElement as HTMLElement | null;
     updateQuery({ d: encodeSelection(value) }, opening);
-  }, [data]);
+  }, [opens]);
   const close = useCallback(() => {
     if (leaving.current) return;
     // The board gave the drawer a history entry of its own, so Close goes back instead of leaving it behind.
     if (onDrawerEntry()) { leaving.current = true; window.history.back(); }
     else updateQuery({ d: null });
   }, []);
-  const restoreFocus = useCallback((event: Event) => {
+  // `landed` is false when the drawer closed by itself, before it had anything to show. The reader keeps their place then.
+  const restoreFocus = useCallback((event: Event, landed: boolean) => {
     event.preventDefault();
     // A shared link has no opener, and a filter can remove it.
-    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current : document.getElementById("leaderboard");
+    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current
+      : landed ? document.getElementById("leaderboard") : null;
     opener.current = null;
     target?.focus({ preventScroll: true });
   }, []);
   return { select, close, restoreFocus };
 }
 
-function DetailSheet({ data, onSelect, onClose, onClosed }: {
-  data: BoardData; onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event) => void;
+function DetailSheet({ loaded: { state, retry }, data, opens, onSelect, onClose, onClosed }: {
+  loaded: LoadedBoard; data: BoardData | undefined; opens: (query: URLSearchParams) => boolean;
+  onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event, landed: boolean) => void;
 }) {
   const d = useQueryParam("d");
-  const selection = useMemo(() => d === null ? null : decodeSelection(new URLSearchParams({ d }), data), [d, data]);
+  const selection = useMemo(() => d === null || !data ? null : decodeSelection(new URLSearchParams({ d }), data), [d, data]);
+  // A shared link, or a score opened early, opens the drawer before the board's file is here to fill it.
+  const waiting = d !== null && !data && opens(new URLSearchParams({ d })), open = selection !== null || waiting;
   // The drawer keeps showing its last selection while it slides out.
   const [shown, setShown] = useState(selection);
   if (selection && selection !== shown) setShown(selection);
   const switchTrial = (event: KeyboardEvent) => {
-    if (!selection?.evaluation || selection.run === undefined) return;
+    if (!data || !selection?.evaluation || selection.run === undefined) return;
     const trials = selectedRow(data, selection.mode, selection.evaluation, selection.trialMode)?.cells[agentKey(selection.agent)].trials ?? [];
     const run = trialForKey(event.nativeEvent, trials, selection.run);
     if (run === undefined) return;
     event.preventDefault();
     onSelect({ ...selection, run });
   };
-  return <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-    {shown && <SheetContent inert={!selection} onKeyDown={switchTrial} onCloseAutoFocus={onClosed}>
+  return <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <SheetContent inert={!open} onKeyDown={switchTrial} onCloseAutoFocus={(event) => onClosed(event, shown !== null || d === null)}>
       <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
-      <Detail selection={shown} data={data} onSelect={(value) => { if (selection) onSelect(value); }} open={selection !== null} /></SheetContent>}
+      {shown && data ? <Detail selection={shown} data={data} onSelect={(value) => { if (selection) onSelect(value); }} open={selection !== null} />
+        : <FileStatus state={state} what="the task scores" onRetry={retry} />}</SheetContent>
   </Sheet>;
 }
 
 // The board shows one flat four-pillar table (Knowledge, Build, Act, Security). Older links with ?mode= or ?evals= open it too.
-export function Results({ data: base, query }: { data: BoardData; query: URLSearchParams }) {
-  const { data, included } = useSecurityView(base, query);
-  const { select, close, restoreFocus } = useDrawer(data);
+export function Results({ data: source, query }: { data: BoardData | BoardShell; query: URLSearchParams }) {
+  const loaded = useBoard(source), { demo, counts, standings, topics } = loaded.shell;
+  const { data, included } = useSecurityView(loaded.board, query);
+  // Before the board loads, the page can only rule out a link to a mode, model, or pillar that it lacks.
+  const opens = useCallback((link: URLSearchParams) => data ? decodeSelection(link, data) !== null : linkMayOpen(link, loaded.shell, included),
+    [data, loaded.shell, included]);
+  const { select, close, restoreFocus } = useDrawer(opens);
   return <TooltipProvider delayDuration={200}><main id="main" className="page results-page">
-    {data.demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
+    {demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
-      <p className="hero-plate"><span><b>{data.counts.evals}</b> tasks</span><span><b>{data.counts.agents}</b> models</span><span><b>{data.counts.runs.toLocaleString("en")}</b> trials</span></p></div>
+      <p className="hero-plate"><span><b>{counts.evals}</b> tasks</span><span><b>{counts.agents}</b> models</span><span><b>{counts.runs.toLocaleString("en")}</b> trials</span></p></div>
       <p className="hero-tag">The Open Benchmark for AI on Ethereum</p>
       <p className="hero-desc">Measuring how well models understand and operate on Ethereum, in practical environments with the harnesses builders use.</p>
       <p className="hero-desc hero-run-guide"><span>Run ETH Evals locally on your own agents or tasks using <a className="text-link underline underline-offset-4" href={runGuideUrl} target="_blank" rel="noreferrer">this guide</a>.</span><CopyPromptButton /></p>
     </header>
-    <LeaderboardSection data={data} included={included} onSelect={select} />
-    <TaskMatrixSection data={data} query={query} onSelect={select} />
-    <noscript>Enable JavaScript to sort, filter, and open trial details.</noscript>
+    <LeaderboardSection standings={standings} included={included} onSelect={select} />
+    <TaskMatrixSection topics={topics} included={included} data={data} state={loaded.state} onRetry={loaded.retry} query={query} onSelect={select} />
+    <noscript>Enable JavaScript to sort, filter, and see each task’s scores and trials.</noscript>
   </main>
-    <DetailSheet data={data} onSelect={select} onClose={close} onClosed={restoreFocus} />
+    <DetailSheet loaded={loaded} data={data} opens={opens} onSelect={select} onClose={close} onClosed={restoreFocus} />
   </TooltipProvider>;
 }

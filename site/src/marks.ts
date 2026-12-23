@@ -1,11 +1,5 @@
-import { agentKey, type EvalCell, type Pillar, type Table } from "./board";
-import { isReroutedTrial, reroutedCount } from "./reroutes";
-
-// Whether Results shows a mark the Legend explains: refused, defensive, rerouted or unscored.
-export const tableHasMarks = (table: Table) => table.agents.some((agent) => {
-  const key = agentKey(agent), summary = table.summaries[key];
-  return summary.refused > 0 || summary.defensive > 0 || summary.missing > 0 || reroutedCount(table, key, "overall") > 0;
-});
+import type { EvalCell, Pillar, Table } from "./board";
+import { isReroutedTrial } from "./reroutes";
 
 export type StatusKind = "refusal" | "defensive" | "reroute" | "unscored";
 

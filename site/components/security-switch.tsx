@@ -5,10 +5,10 @@ import { withoutSecurity, type BoardData } from "../src/board";
 import { updateQuery } from "./url-state";
 import { Hint } from "./scores";
 
-export function useSecurityView(base: BoardData, query: URLSearchParams) {
+export function useSecurityView(base: BoardData | undefined, query: URLSearchParams) {
   const included = query.get("security") !== "0";
-  const data = useMemo(() => included ? base : withoutSecurity(base), [base, included]);
-  return { data, included, search: included ? "" : "&security=0" };
+  const data = useMemo(() => included || !base ? base : withoutSecurity(base), [base, included]);
+  return { data, included };
 }
 
 const why = [

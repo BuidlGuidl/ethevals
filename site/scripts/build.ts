@@ -3,23 +3,24 @@ import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync, statSync, wr
 import path from "node:path";
 import { siteRoot } from "../src/paths";
 import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
-import { taskDetailPath } from "../src/payload";
-import { serializeDetail, splitBoard } from "../src/split";
+import { readMatrix, readTaskDetail } from "../src/payload";
+import { splitBoard } from "../src/split";
 import { runGuideFile } from "../src/repo";
 
-// X (Twitter) skips link previews for pages over 2 MB. Keep the board pages well under that.
-const htmlBudget = 1_800_000;
+// The board pages carry each model's totals and no tasks or trials, so they stay small. One over this budget has task
+// data in it again. X (Twitter) skips link previews for pages over 2 MB.
+const htmlBudget = 250_000;
 
-// Each task's drawer-only trial details, fetched when the drawer opens the task.
-function writeTaskDetails() {
+// The files that the board pages fetch: every task's scores, and each model's trial details on each task.
+function writeDataFiles() {
   const folder = path.join(siteRoot, "public/data");
   rmSync(folder, { recursive: true, force: true });
-  mkdirSync(path.join(folder, "tasks"), { recursive: true });
-  const { page, details } = splitBoard(loadBoard());
-  for (const [id, detail] of Object.entries(details)) {
-    const file = path.join(siteRoot, "public", decodeURIComponent(taskDetailPath(id, page.evaluations[id].detailHash!)));
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, serializeDetail(detail));
+  mkdirSync(path.join(folder, "trials"), { recursive: true });
+  const { shell, files } = splitBoard(loadBoard());
+  // The browser checks every file it loads. One it would refuse must stop the build here.
+  for (const [url, text] of Object.entries(files)) {
+    if (!(url === shell.matrix ? readMatrix : readTaskDetail)(JSON.parse(text))) throw new Error(`${url}: the page would refuse this file.`);
+    writeFileSync(path.join(siteRoot, "public", decodeURIComponent(url)), text);
   }
 }
 
@@ -51,7 +52,7 @@ function build() {
       copyFileSync(path.resolve(path.dirname(rowsFile), row.trajectory_file), path.join(destination, path.basename(row.trajectory_url)));
     }
   }
-  writeTaskDetails();
+  writeDataFiles();
   const command = process.argv[2] ?? "build";
   run("pnpm", ["exec", "next", command, ...process.argv.slice(3)], siteRoot);
   if (command === "build") {
@@ -59,13 +60,13 @@ function build() {
     if (!existsSync(exportedGuide) || !readFileSync(exportedGuide).equals(readFileSync(runGuideSource))) {
       throw new Error(`${exportedGuide}: exported guide is missing or differs from ${runGuideSource}.`);
     }
-    for (const file of ["robots.txt", "data/tasks"]) {
+    for (const file of ["robots.txt", "data/trials"]) {
       if (!existsSync(path.join(siteRoot, "out", file))) throw new Error(`out/${file}: missing from the export.`);
     }
     for (const page of ["index.html", "compare/index.html"]) {
       const bytes = statSync(path.join(siteRoot, "out", page)).size;
       console.log(`out/${page}: ${bytes.toLocaleString("en")} bytes (budget ${htmlBudget.toLocaleString("en")}).`);
-      if (bytes >= htmlBudget) throw new Error(`out/${page}: ${bytes} bytes is over the ${htmlBudget} byte budget for link previews.`);
+      if (bytes >= htmlBudget) throw new Error(`out/${page}: ${bytes} bytes is over the ${htmlBudget} byte budget.`);
     }
   }
 }
