@@ -2,11 +2,11 @@
 
 import { useMemo, type PointerEvent } from "react";
 import type { BoardData } from "../src/board";
-import { cellAt, isTaskDetail, withTaskDetail, type CellPlace, type TaskDetail } from "../src/payload";
+import { cellAt, readTaskDetail, withTaskDetail, type CellPlace, type TaskDetail } from "../src/payload";
 import { fileStore, useFile, type FileState } from "./data-file";
 
 // One model's trial details on one task, shared by every drawer.
-export const trialDetails = fileStore<TaskDetail>((value) => isTaskDetail(value) ? value : null);
+export const trialDetails = fileStore<TaskDetail>(readTaskDetail);
 
 // Fetches trial details before the reader opens them. A drawer that opens meanwhile shares the request and shows its
 // failure. With no drawer open, a failure stays silent and the next try fetches again.

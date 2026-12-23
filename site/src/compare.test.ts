@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Comparison } from "../app/compare/compare";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
-import { availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
+import { availablePillars, compare, compareStandings, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
+import { money } from "../components/scores";
 import { boardStandings } from "./standings";
 
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
@@ -75,6 +76,21 @@ test("with shared tasks off, Overall weights all four pillars by task count and 
   // Refused: t1, a1 and s1. Security shows 1 refused of its 2 scored trials.
   assert.deepEqual([a.overall.split, a.security?.refused, a.security?.scored], [{ provider: 3, model: 0, defensive: 1 }, 1, 2]);
   assert.deepEqual([ranked, tasks], [[agentKey(B), agentKey(A)], 8]);
+});
+
+// Protects: Compare shows the page's own totals first and the board's once its file loads, and a reader sees no change.
+// Red when the two add up spend in another order, so it moves by a cent, when the page forgets that a subscription paid,
+// or when it counts rerouted trials as tasks. The other tests here read one of the two only.
+test("Compare gives the same spend, payer, and reroutes from the page's totals as from the board", () => {
+  const spend = buildBoard([k1, t1, t2], [row(k1, A, "full", 0.001), row(t1, A, "full", 0.001, { rerouted_to: ["model-z"] }),
+    row(t1, A, "full", 0, { trial: 2, rerouted_to: ["model-z"] }), row(t2, A, "full", 1.003, { paid_by: "plan" }), row(k1, B, "full", 2)]);
+  const keys = [agentKey(A), agentKey(B)], active: Pillar[] = ["knowledge", "build"];
+  const early = compareStandings(boardStandings(spend), active, keys).measures;
+  assert.deepEqual(early, compare({ table: spend.tables.agent, activePillars: active, selectedKeys: keys, shared: false }).measures);
+  const [a, b] = keys.map((key) => early[key]);
+  assert.equal(money(a.overall.cost), "$1.00");
+  assert.deepEqual([a.overall.subscription, a.build?.subscription, a.knowledge?.subscription, b.overall.subscription], [true, true, false, false]);
+  assert.deepEqual([a.overall.reroute?.[0], a.build?.reroute?.[0]], ["1/3 tasks had 2 rerouted trials", "1/2 Build tasks had 2 rerouted trials"]);
 });
 
 test("Overall caps each pillar's task-count weight at 25 (ADR 0035)", () => {

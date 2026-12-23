@@ -1,12 +1,10 @@
 import { createHash } from "node:crypto";
-import { agentKey, modes, type BoardData, type EvalCell, type Mode, type Trial, type TrialDetail } from "./board";
-import { cellAt, matrixPath, payers, statuses, trialDetailPath, type MatrixFile, type PackedCell, type PackedExtra, type PackedTrial, type StoredTrialDetail, type TaskDetail } from "./payload";
+import { agentKey, modes, type BoardData, type EvalCell, type Mode, type Trial } from "./board";
+import { cellAt, detailKeys, matrixPath, payers, pick, statuses, trialDetailPath, type MatrixFile, type PackedCell, type PackedExtra, type PackedTrial, type StoredTrialDetail, type TaskDetail } from "./payload";
 import { comparesModes } from "./selection";
 import { boardShell, type BoardShell } from "./standings";
 
 // Splits the board at build time into what the pages carry and the files they fetch (src/payload.ts). Runs on the server only.
-
-const detailKeys = ["checks", "error_kind", "limit", "no_answer", "cost_source", "issue", "trajectoryUrl"] as const satisfies readonly (keyof TrialDetail)[];
 
 function packTrial(trial: Trial): PackedTrial {
   const { score, rerouted_to } = trial, counted = score.value === null ? { passed: 0, total: 0, stop: null } : score;
@@ -22,8 +20,7 @@ function packTrial(trial: Trial): PackedTrial {
 }
 
 const trialDetail = (trial: Trial): StoredTrialDetail => ({
-  ...Object.fromEntries(detailKeys.filter((key) => trial[key] !== undefined).map((key) => [key, trial[key]])) as TrialDetail,
-  ...(trial.refusal && { refusal: trial.refusal }),
+  ...pick(trial as StoredTrialDetail, detailKeys), ...(trial.refusal && { refusal: trial.refusal }),
 });
 const cellDetails = (cell: EvalCell) => Object.fromEntries(cell.trials.map((trial) => [trial.trial, trialDetail(trial)]));
 

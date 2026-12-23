@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync, statSync, wr
 import path from "node:path";
 import { siteRoot } from "../src/paths";
 import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
+import { readMatrix, readTaskDetail } from "../src/payload";
 import { splitBoard } from "../src/split";
 import { runGuideFile } from "../src/repo";
 
@@ -15,7 +16,10 @@ function writeDataFiles() {
   const folder = path.join(siteRoot, "public/data");
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(path.join(folder, "trials"), { recursive: true });
-  for (const [url, text] of Object.entries(splitBoard(loadBoard()).files)) {
+  const { shell, files } = splitBoard(loadBoard());
+  // The browser checks every file it loads. One it would refuse must stop the build here.
+  for (const [url, text] of Object.entries(files)) {
+    if (!(url === shell.matrix ? readMatrix : readTaskDetail)(JSON.parse(text))) throw new Error(`${url}: the page would refuse this file.`);
     writeFileSync(path.join(siteRoot, "public", decodeURIComponent(url)), text);
   }
 }

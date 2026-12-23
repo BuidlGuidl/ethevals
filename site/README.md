@@ -16,9 +16,9 @@ The board reaches the browser in three parts, so a page stays small as tasks and
 
 1. **The HTML of `/` and `/compare/`** carries the leaderboard's scores, costs, tokens, and marks, with and without Security, plus the filter counts. The leaderboard, and Compare's cards and table, work from this alone.
 2. **`/data/matrix.<hash>.json`** carries every task with its instruction, and every trial's score, labels, and cost. The page preloads it. The task matrix, the drawer, and Compare's shared tasks wait for it.
-3. **`/data/trials/<task>.<agent>.<hash>.json`** carries one model's trials on one task: checks, issues, limits, refusal reasons and quotes, and trajectory links. The drawer fetches it when it opens a trial, and resting the pointer or keyboard focus on a cell fetches it early.
+3. **`/data/trials/<task>.<row>.<hash>.json`** carries one model's trials on one task: checks, issues, limits, refusal reasons and quotes, and trajectory links. `<row>` is the model's place in the matrix file, with the Model only rows after the rest. The drawer fetches the file when it opens the task, and resting the pointer or keyboard focus on a cell fetches it early.
 
-`src/standings.ts` builds the first part, `src/split.ts` writes the other two, and `src/payload.ts` defines their format and checks each file before the page uses it.
+`src/standings.ts` builds the first part, `src/split.ts` writes the other two, and `src/payload.ts` defines their format. Before the page uses a file, it checks that the content matches the hash in the name, checks every value, and copies only the fields it knows.
 The browser rebuilds the board from the matrix file with the same `assembleBoard` the build uses, so both reach the same scores.
 Each file is named by a hash of its content, and the page or file that needs it carries that name. A page from an older build finds its file gone, or in disagreement with the page, and asks the reader to reload. A failed request offers "Try again".
 `pnpm build` writes the files to `public/data/`. `pnpm dev` writes them once, at the start, so restart it after changing tasks or results.

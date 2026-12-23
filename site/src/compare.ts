@@ -154,13 +154,16 @@ export function compare({ table, activePillars: active, selectedKeys, shared: wa
   } as unknown as Table;
 
   const measure = (key: string, scope: Scope, score: number | null): Measure => {
-    const cells = (scope === "overall" ? active : [scope]).flatMap((pillar) => scoped(pillar).map((entry) => entry.cells[key]));
+    const byPillar = (scope === "overall" ? active : [scope]).map((pillar) => scoped(pillar).map((entry) => entry.cells[key]));
+    const cells = byPillar.flat();
+    // Pillar by pillar, in the order the page's own totals add up. Another order can round to another cent.
+    const spent = (value: "cost" | "tokens") => knownTotal(byPillar.map((row) => knownTotal(row.map((cell) => cell[value]))));
     const countedCells = cells.map((cell) => ({ trials: counted(cell) }));
     const trials = countedCells.flatMap((cell) => cell.trials);
     const split = sumSplits(countedCells);
     return {
       score,
-      cost: knownTotal(cells.map((cell) => cell.cost)), tokens: knownTotal(cells.map((cell) => cell.tokens)),
+      cost: spent("cost"), tokens: spent("tokens"),
       subscription: cells.some((cell) => cell.trials.some((trial) => trial.paid_by === "plan")),
       split, refused: split.provider + split.model, scored: trials.filter((trial) => trial.score.value !== null).length,
       reroute: boardRerouteLines(rerouteView, key, scope),

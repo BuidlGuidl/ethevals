@@ -5,9 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Board from "../app/board";
 import Compare from "../app/compare/compare";
 import { elapsed } from "../components/scores";
-import { buildBoard, modes, pillars, type BoardData, type PillarRow } from "../src/board";
+import { agentKey, buildBoard, modes, pillars, withoutSecurity, type BoardData, type PillarRow } from "../src/board";
 import { loadBoard, loadTaskCatalog } from "../src/load";
-import { isTaskDetail, readMatrix, withTaskDetail } from "../src/payload";
+import { readMatrix, readTaskDetail, withTaskDetail } from "../src/payload";
+import { boardStandings, overallStanding, type Standing } from "../src/standings";
 
 function sourceBoard(expected: "demo" | "empty" | "results"): BoardData {
   if (expected === "demo") return loadBoard({ ETHEVALS_DEMO: "1" });
@@ -31,6 +32,26 @@ function scores({ tables, modelOnlyKnowledge, ...rest }: BoardData): unknown {
 }
 
 const scoreLabels = (html: string) => [...html.matchAll(/class="score-cell[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+
+// The totals that the page carries, against the full board's own: Overall with and without Security, and each pillar.
+function checkStandings(full: BoardData) {
+  const standings = boardStandings(full), sent = ({ score, cost, tokens, subscription, scored, errors, missing, provider, model, defensive }: Standing) =>
+    ({ score, cost, tokens, subscription, total: scored, errors, missing, refused: provider + model, defensive });
+  for (const [index, agent] of standings.agents.entries()) {
+    const key = agentKey(agent);
+    for (const { tables: { agent: { summaries, visible } } } of [full, withoutSecurity(full)]) {
+      const { scores: { overall }, cost, tokens, subscription, total, errors, missing, refused, defensive } = summaries[key];
+      assert.deepEqual(sent(overallStanding(standings, index, visible)),
+        { score: overall, cost, tokens, subscription, total, errors, missing, refused, defensive }, `${key}: Overall over ${visible.join(", ")}.`);
+    }
+    for (const pillar of pillars) {
+      const { evals, cells } = full.tables.agent.pillars[pillar], { score, cost, tokens, total, errors, missing, refused, defensive } = cells[key];
+      const subscription = evals.some((entry) => entry.cells[key].trials.some((trial) => trial.paid_by === "plan"));
+      assert.deepEqual(sent(standings.pillars[pillar].models[index]),
+        { score, cost, tokens, subscription, total, errors, missing, refused, defensive }, `${key}: ${pillar}.`);
+    }
+  }
+}
 
 // Reads the exported files the way the browser does, and compares every task, model, and trial with the board that the
 // results rows give. Returns the board in the matrix file.
@@ -57,8 +78,8 @@ export function checkDataFiles(expected: "demo" | "empty" | "results", html: str
       assert.equal(path !== undefined, saved.length + baseline.length > 0, `${id}, ${key}, ${mode}: only a model with trials has a file.`);
       if (path === undefined) continue;
       named.add(decodeURIComponent(path).split("/").at(-1)!);
-      const detail = read(path);
-      assert.ok(isTaskDetail(detail), `${path}: the browser must accept the file.`);
+      const detail = readTaskDetail(read(path));
+      assert.ok(detail, `${path}: the browser must accept the file.`);
       const merged = withTaskDetail(board, { mode, id, key }, detail);
       assert.ok(merged, `${path}: the file must hold every listed trial.`);
       assert.deepEqual(seen(merged.tables[mode].pillars[pillar].evals[index].cells[key].trials), seen(saved), path);
@@ -69,6 +90,7 @@ export function checkDataFiles(expected: "demo" | "empty" | "results", html: str
   assert.equal(trials, full.counts.runs, "The trial files must hold every trial.");
   assert.deepEqual(readdirSync("out/data/trials").sort(), [...named].sort(), "The export must hold no trial file without a score that opens it.");
 
+  checkStandings(full);
   // The pages show every total before any file loads: Overall and four pillars for each model, and for Compare's first
   // three. Compare leaves out a pillar without tasks, and the demo catalog has none in Security.
   const models = full.tables.agent.agents.length;
@@ -77,7 +99,7 @@ export function checkDataFiles(expected: "demo" | "empty" | "results", html: str
   ] as const) {
     const labels = scoreLabels(text);
     assert.equal(labels.length, count, `${page}: a score for each model and pillar.`);
-    assert.deepEqual(labels, scoreLabels(renderToStaticMarkup(createElement(component, { data: full }))), `${page}: the same scores as the results rows.`);
+    assert.deepEqual(labels, scoreLabels(renderToStaticMarkup(createElement(component, { data: full }))), `${page}: the scores and marks that the checked totals give.`);
   }
   console.log(`${matrix}: ${full.counts.evals} tasks, ${models} models. ${named.size} trial files: ${trials} trials.`);
   return board;

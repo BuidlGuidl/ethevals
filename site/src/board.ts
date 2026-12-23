@@ -173,7 +173,7 @@ export function canonicalPillar(value: unknown): Pillar | undefined {
   return pillars.find((pillar) => pillar === mapped);
 }
 
-const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : pillars;
+export const visibleGroups = (mode: Mode): readonly Pillar[] => mode === "model-only" ? ["knowledge"] : pillars;
 
 function median(values: (number | null)[]): number | null {
   const sorted = values.filter((value): value is number => value !== null).sort((a, b) => a - b);

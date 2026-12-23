@@ -5,8 +5,19 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 // Loads the static site's data files (src/payload.ts). Each file is named by a hash of its content, so one that loaded
 // stays good for as long as the page is open.
 
-// The file is gone, which happens when the page comes from an older build. Only a reload helps then.
+// The file is gone, or its content is not what the page was built with, which happens when the page comes from another
+// build. Only a reload helps then.
 export class StaleFile extends Error {}
+
+// Whether the text is what the hash in the file's name was made from. Browsers offer no hashing on a plain http:// page
+// other than localhost, so the check is skipped there.
+async function matchesName(path: string, text: string): Promise<boolean> {
+  const subtle = globalThis.crypto?.subtle as SubtleCrypto | undefined;
+  if (!subtle) return true;
+  const digest = new Uint8Array(await subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  const hash = [...digest.slice(0, 5)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return path.endsWith(`.${hash}.json`);
+}
 
 export interface FileStore<T> {
   load: (path: string) => Promise<T>;
@@ -32,7 +43,9 @@ export function fileStore<T>(parse: (value: unknown) => T | null): FileStore<T> 
         request = fetch(path).then(async (response) => {
           if (response.status === 404) throw new StaleFile(`${path}: HTTP 404`);
           if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-          const file = parse(await response.json());
+          const text = await response.text();
+          if (!await matchesName(path, text)) throw new StaleFile(`${path}: the content does not match the name`);
+          const file = parse(JSON.parse(text));
           if (!file) throw new Error(`${path}: not the expected file`);
           loaded.set(path, file);
           for (const listener of listeners) listener();

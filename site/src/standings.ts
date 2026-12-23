@@ -28,6 +28,8 @@ export interface Standings {
 // What a static page carries inline. The rest of the board comes from the file at `matrix` (src/payload.ts).
 export interface BoardShell extends Pick<BoardData, "demo" | "counts"> {
   standings: Standings;
+  // The Model only rows. The leaderboard has none, but a drawer link can name one.
+  bareAgents: Agent[];
   // Each task's topic by pillar, for the task matrix's filters.
   topics: Record<Pillar, Topic[]>;
   matrix: string;
@@ -57,7 +59,7 @@ export function boardStandings(data: BoardData): Standings {
 }
 
 export const boardShell = (data: BoardData): Omit<BoardShell, "matrix"> => ({
-  demo: data.demo, counts: data.counts, standings: boardStandings(data),
+  demo: data.demo, counts: data.counts, standings: boardStandings(data), bareAgents: data.tables["model-only"].agents,
   topics: byPillar((pillar) => data.tables.agent.pillars[pillar].evals.map((entry) => data.evaluations[entry.id].topic)),
 });
 

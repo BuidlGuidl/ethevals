@@ -1,4 +1,5 @@
 import { agentKey, assembleBoard, modes, pillars, stacks, topics, type Agent, type BoardData, type DisplayEval, type EvalCell, type Mode, type PillarRow, type Trial, type TrialDetail } from "./board";
+import type { RowRefusal } from "./rows";
 import { checkKinds, type TrialScore } from "./scoring";
 import { comparesModes } from "./selection";
 
@@ -10,6 +11,7 @@ import { comparesModes } from "./selection";
 // 3. /data/trials/<task>.<row>.<hash>.json holds one model's trial details on one task: checks, issues, limits, refusal
 //    reasons and quotes, and trajectory links. The drawer fetches it when it opens that task for that model.
 // Each hash names its file by its content, so a page from one build never reads another build's files.
+// Reading a file checks each value and copies only the fields named here, so nothing else in it reaches the board.
 // This file holds what the browser needs. src/split.ts writes the files at build time.
 
 export const matrixPath = (hash: string) => `/data/matrix.${hash}.json`;
@@ -42,6 +44,18 @@ export interface TaskDetail {
   trials: Partial<Record<Mode, Record<string, StoredTrialDetail>>>;
 }
 
+export const detailKeys = ["checks", "error_kind", "limit", "no_answer", "cost_source", "issue", "trajectoryUrl"] as const satisfies readonly (keyof TrialDetail)[];
+const taskKeys = ["id", "title", "pillar", "answer", "topic", "stack", "description", "instruction", "modes", "checks"] as const satisfies readonly (keyof DisplayEval)[];
+
+// Far above any real count. A count sizes a list in the drawer, so a damaged one must not get there.
+const mostTrials = 100, mostChecks = 100;
+
+// A copy with only the named fields, leaving out the ones the object lacks.
+export const pick = <T extends object, K extends keyof T>(value: T, keys: readonly K[]) =>
+  Object.fromEntries(keys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]])) as Pick<T, K>;
+const mapValues = <T, R>(value: Record<string, T>, change: (item: T) => R): Record<string, R> =>
+  Object.fromEntries(Object.entries(value).map(([key, item]) => [key, change(item)]));
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 
@@ -66,13 +80,26 @@ const isModelLabel = (value: Record<string, unknown>) => isText(value.classifier
 const isRefusal = (value: unknown) => isPlainObject(value) && (value.kind === "defensive" ? isModelLabel(value)
   : value.kind === "refused" && (value.source === "provider" ? isText(value.stop_reason)
     : value.source === "model" && isModelLabel(value)));
+const labelKeys = ["classifier", "reason", "quote", "quote_verified"] as const;
+const copyRefusal = (refusal: RowRefusal): RowRefusal => refusal.kind === "defensive" ? pick(refusal, ["kind", ...labelKeys])
+  : refusal.source === "provider" ? pick(refusal, ["kind", "source", "stop_reason"]) : pick(refusal, ["kind", "source", ...labelKeys]);
 const isTrialDetail = (value: unknown) => isPlainObject(value) && valuesAre(value.checks, isCheck) && isString(value.issue)
   && orNull(isString)(value.trajectoryUrl) && optional(value.error_kind, orNull(isString)) && optional(value.limit, isLimit)
   && optional(value.no_answer, isNoAnswer) && optional(value.cost_source, isString) && optional(value.refusal, isRefusal);
 
-// What the drawer checks, down to each trial, before it trusts a fetched file.
-export const isTaskDetail = (value: unknown): value is TaskDetail => isPlainObject(value) && isPlainObject(value.trials)
+const isTaskDetail = (value: unknown): value is TaskDetail => isPlainObject(value) && isPlainObject(value.trials)
   && Object.keys(value.trials).every(oneOf(modes)) && valuesAre(value.trials, (byTrial) => valuesAre(byTrial, isTrialDetail));
+
+function copyTrialDetail(trial: StoredTrialDetail): StoredTrialDetail {
+  const { checks, limit, no_answer, refusal } = trial;
+  return { ...pick(trial, detailKeys), checks: mapValues(checks, (check) => pick(check, ["passed", "reason"])),
+    ...(limit && { limit: pick(limit, ["type", "limit", "reason"]) }),
+    ...(no_answer && { no_answer: no_answer.map((entry) => pick(entry, ["kind", "stop_reason"])) }),
+    ...(refusal && { refusal: copyRefusal(refusal) }) };
+}
+// The trial details in a file, checked down to each trial before the drawer trusts them. Null when it is anything else.
+export const readTaskDetail = (file: unknown): TaskDetail | null => isTaskDetail(file)
+  ? { trials: mapValues(file.trials as Record<string, Record<string, StoredTrialDetail>>, (byTrial) => mapValues(byTrial, copyTrialDetail)) } : null;
 
 const isAgent = (bare: boolean) => (value: unknown) => isPlainObject(value) && isText(value.model)
   && (bare ? value.harness === null : isText(value.harness)) && orNull(isString)(value.effort);
@@ -83,42 +110,47 @@ const isExtra = (value: unknown) => isPlainObject(value) && optional(value.stop,
 function isPackedTrial(value: unknown): value is PackedTrial {
   if (!Array.isArray(value) || value.length < 9 || value.length > 10) return false;
   const [trial, status, payer, seconds, cost, tokens, score, passed, total, extra] = value as unknown[];
-  return isCount(trial) && trial > 0 && isCount(status) && status < statuses.length && isCount(payer) && payer < payers.length
+  return isCount(trial) && trial > 0 && trial <= mostTrials && isCount(status) && status < statuses.length && isCount(payer) && payer < payers.length
     && orNull(isMeasure)(seconds) && orNull(isMeasure)(cost) && orNull(isCount)(tokens) && (cost === null) === (tokens === null)
     && (statuses[status] === "error" ? score === null : isMeasure(score) && (score as number) <= 1)
-    && isCount(passed) && isCount(total) && passed <= total && optional(extra, isExtra);
+    && isCount(passed) && isCount(total) && passed <= total && total <= mostChecks && optional(extra, isExtra);
 }
-const isPackedCell = (value: unknown) => Array.isArray(value) && isString(value[0]) && /^[0-9a-f]{10}$/.test(value[0])
-  && value.slice(1).every((trial, index, trials) => isPackedTrial(trial) && (index === 0 || trials[index - 1][0] < trial[0]));
+// `attempts` is the job's planned trials per task. The loader leaves out any trial past it, and zero means no plan.
+const isPackedCell = (attempts: number) => (value: unknown) => Array.isArray(value) && isString(value[0]) && /^[0-9a-f]{10}$/.test(value[0])
+  && value.slice(1).every((trial, index, trials) => isPackedTrial(trial) && (!attempts || trial[0] <= attempts) && (index === 0 || trials[index - 1][0] < trial[0]));
 
-function isPackedTask(value: unknown, rows: Record<Mode, number>) {
+function isPackedTask(value: unknown, rows: Record<Mode, number>, attempts: number) {
   if (!isPlainObject(value)) return false;
   const { modes: declared, cells } = value;
   return isText(value.id) && isText(value.title) && oneOf(pillars)(value.pillar) && typeof value.answer === "boolean"
     && oneOf(topics)(value.topic) && orNull((list) => listOf(list, oneOf(stacks)))(value.stack) && isText(value.description)
     && isText(value.instruction) && listOf(declared, oneOf(modes)) && optional(value.checks, (tags) => valuesAre(tags, oneOf(checkKinds)))
     && isPlainObject(cells) && Object.entries(cells).every(([mode, list]) => (declared as string[]).includes(mode)
-      && Array.isArray(list) && list.length === rows[mode as Mode] && list.every(orNull(isPackedCell)));
+      && Array.isArray(list) && list.length === rows[mode as Mode] && list.every(orNull(isPackedCell(attempts))));
 }
 function isMatrixFile(value: unknown): value is MatrixFile {
   if (!isPlainObject(value) || !Array.isArray(value.agents) || !Array.isArray(value.bareAgents) || !Array.isArray(value.tasks)) return false;
-  const { agents, bareAgents, tasks } = value;
+  const { attempts, agents, bareAgents, tasks } = value;
   const rows = { agent: agents.length, skills: agents.length, "model-only": bareAgents.length };
-  return typeof value.demo === "boolean" && isCount(value.attempts) && agents.every(isAgent(false)) && bareAgents.every(isAgent(true))
-    && tasks.every((task) => isPackedTask(task, rows)) && new Set(tasks.map((task) => task.id)).size === tasks.length
+  return typeof value.demo === "boolean" && isCount(attempts) && attempts <= mostTrials && agents.every(isAgent(false)) && bareAgents.every(isAgent(true))
+    && tasks.every((task) => isPackedTask(task, rows, attempts)) && new Set(tasks.map((task) => task.id)).size === tasks.length
     && new Set([...agents, ...bareAgents].map(agentKey)).size === agents.length + bareAgents.length;
 }
 
+const copyStop = (stop: NonNullable<PackedExtra["stop"]>) => stop.kind === "gate" ? pick(stop, ["kind", "name", "more"])
+  : stop.kind === "entry" ? pick(stop, ["kind", "name"]) : pick(stop, ["kind"]);
 function unpackTrial([trial, status, payer, seconds, cost, tokens, value, passed, total, extra]: PackedTrial): Trial {
-  const { stop = null, ...marks } = extra ?? {};
-  return { trial, status: statuses[status], paid_by: payers[payer], total_seconds: seconds, cost, tokens, ...marks,
-    score: value === null ? { value } : { value, passed, total, stop } };
+  const { stop, refusal, rerouted_to } = extra ?? {};
+  return { trial, status: statuses[status], paid_by: payers[payer], total_seconds: seconds, cost, tokens,
+    ...(refusal && { refusal: copyRefusal(refusal) }), ...(rerouted_to && { rerouted_to }),
+    score: value === null ? { value } : { value, passed, total, stop: stop ? copyStop(stop) : null } };
 }
 
 // The board in a matrix file, without its trial details. Null when the file is anything else.
 export function readMatrix(file: unknown): BoardData | null {
   if (!isMatrixFile(file)) return null;
-  const { demo, attempts, agents, bareAgents, tasks } = file;
+  const { demo, attempts, tasks } = file;
+  const [agents, bareAgents] = [file.agents, file.bareAgents].map((rows) => rows.map((agent) => pick(agent, ["model", "harness", "effort"])));
   const rowOf = new Map([...agents, ...bareAgents].map((agent, index) => [agentKey(agent), index]));
   const cells = new Map(tasks.map((task) => [task.id, task.cells]));
   const packed = (id: string, mode: Mode, key: string) =>
@@ -126,7 +158,7 @@ export function readMatrix(file: unknown): BoardData | null {
   const board = assembleBoard({
     demo, attempts, agents, bareAgents,
     runs: tasks.flatMap((task) => Object.values(task.cells).flat()).reduce((sum, cell) => sum + (cell ? cell.length - 1 : 0), 0),
-    evaluations: tasks.map((task) => { const evaluation: DisplayEval & { cells?: unknown } = { ...task }; delete evaluation.cells; return evaluation; }),
+    evaluations: tasks.map((task): DisplayEval => pick(task, taskKeys)),
     trials: (id, mode, key) => ((packed(id, mode, key)?.slice(1) ?? []) as PackedTrial[]).map(unpackTrial),
   });
   for (const mode of modes) for (const pillar of pillars) for (const { id, cells: row } of board.tables[mode].pillars[pillar].evals) {

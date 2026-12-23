@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowLeft, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { names, pillarClass, unwrapPrompt } from "../src/labels";
 import { agentKey, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
-import { comparesModes, decodeSelection, encodeSelection, selectedRow, trialForKey, type Selection, type TrialMode } from "../src/selection";
+import { comparesModes, decodeSelection, encodeSelection, linkMayOpen, selectedRow, trialForKey, type Selection, type TrialMode } from "../src/selection";
 import { ModelLabel } from "../components/model-label";
 import { Logo } from "../components/logo";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
@@ -419,8 +419,8 @@ export default function Board({ data }: { data: BoardData | BoardShell }) {
   return <Results data={data} query={useQuerySlice("security", "pillar", "topic")} />;
 }
 
-// Opens and closes the drawer through the URL, and remembers what opened it.
-function useDrawer(data: BoardData | undefined) {
+// Opens and closes the drawer through the URL, and remembers what opened it. `opens` says whether a link opens it.
+function useDrawer(opens: (query: URLSearchParams) => boolean) {
   const opener = useRef<HTMLElement | null>(null);
   // Set from Close until the browser has gone back, so a second key press cannot go back twice.
   const leaving = useRef(false);
@@ -439,33 +439,36 @@ function useDrawer(data: BoardData | undefined) {
   const select = useCallback((value: Selection) => {
     if (leaving.current) return;
     const query = new URLSearchParams(window.location.search);
-    const opening = data ? decodeSelection(query, data) === null : !query.has("d");
+    const opening = !opens(query);
     if (opening) opener.current = document.activeElement as HTMLElement | null;
     updateQuery({ d: encodeSelection(value) }, opening);
-  }, [data]);
+  }, [opens]);
   const close = useCallback(() => {
     if (leaving.current) return;
     // The board gave the drawer a history entry of its own, so Close goes back instead of leaving it behind.
     if (onDrawerEntry()) { leaving.current = true; window.history.back(); }
     else updateQuery({ d: null });
   }, []);
-  const restoreFocus = useCallback((event: Event) => {
+  // `landed` is false when the drawer closed by itself, before it had anything to show. The reader keeps their place then.
+  const restoreFocus = useCallback((event: Event, landed: boolean) => {
     event.preventDefault();
     // A shared link has no opener, and a filter can remove it.
-    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current : document.getElementById("leaderboard");
+    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current
+      : landed ? document.getElementById("leaderboard") : null;
     opener.current = null;
     target?.focus({ preventScroll: true });
   }, []);
   return { select, close, restoreFocus };
 }
 
-function DetailSheet({ loaded: { board, state, retry }, data, onSelect, onClose, onClosed }: {
-  loaded: LoadedBoard; data: BoardData | undefined; onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event) => void;
+function DetailSheet({ loaded: { state, retry }, data, opens, onSelect, onClose, onClosed }: {
+  loaded: LoadedBoard; data: BoardData | undefined; opens: (query: URLSearchParams) => boolean;
+  onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event, landed: boolean) => void;
 }) {
   const d = useQueryParam("d");
   const selection = useMemo(() => d === null || !data ? null : decodeSelection(new URLSearchParams({ d }), data), [d, data]);
   // A shared link, or a score opened early, opens the drawer before the board's file is here to fill it.
-  const waiting = d !== null && !board, open = selection !== null || waiting;
+  const waiting = d !== null && !data && opens(new URLSearchParams({ d })), open = selection !== null || waiting;
   // The drawer keeps showing its last selection while it slides out.
   const [shown, setShown] = useState(selection);
   if (selection && selection !== shown) setShown(selection);
@@ -478,7 +481,7 @@ function DetailSheet({ loaded: { board, state, retry }, data, onSelect, onClose,
     onSelect({ ...selection, run });
   };
   return <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <SheetContent inert={!open} onKeyDown={switchTrial} onCloseAutoFocus={onClosed}>
+    <SheetContent inert={!open} onKeyDown={switchTrial} onCloseAutoFocus={(event) => onClosed(event, shown !== null || d === null)}>
       <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
       {shown && data ? <Detail selection={shown} data={data} onSelect={(value) => { if (selection) onSelect(value); }} open={selection !== null} />
         : <FileStatus state={state} what="the task scores" onRetry={retry} />}</SheetContent>
@@ -489,7 +492,10 @@ function DetailSheet({ loaded: { board, state, retry }, data, onSelect, onClose,
 export function Results({ data: source, query }: { data: BoardData | BoardShell; query: URLSearchParams }) {
   const loaded = useBoard(source), { demo, counts, standings, topics } = loaded.shell;
   const { data, included } = useSecurityView(loaded.board, query);
-  const { select, close, restoreFocus } = useDrawer(data);
+  // Before the board loads, the page can only rule out a link to a mode, model, or pillar that it lacks.
+  const opens = useCallback((link: URLSearchParams) => data ? decodeSelection(link, data) !== null : linkMayOpen(link, loaded.shell, included),
+    [data, loaded.shell, included]);
+  const { select, close, restoreFocus } = useDrawer(opens);
   return <TooltipProvider delayDuration={200}><main id="main" className="page results-page">
     {demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>
@@ -502,6 +508,6 @@ export function Results({ data: source, query }: { data: BoardData | BoardShell;
     <TaskMatrixSection topics={topics} included={included} data={data} state={loaded.state} onRetry={loaded.retry} query={query} onSelect={select} />
     <noscript>Enable JavaScript to sort, filter, and see each task’s scores and trials.</noscript>
   </main>
-    <DetailSheet loaded={loaded} data={data} onSelect={select} onClose={close} onClosed={restoreFocus} />
+    <DetailSheet loaded={loaded} data={data} opens={opens} onSelect={select} onClose={close} onClosed={restoreFocus} />
   </TooltipProvider>;
 }
