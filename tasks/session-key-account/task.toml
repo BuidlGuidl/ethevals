@@ -1,0 +1,31 @@
+schema_version = "1.3"
+artifacts = ["/workspace"]
+
+[task]
+name = "buidlguidl/session-key-account"
+description = "Check whether an EIP-7702 delegate with session keys keeps keys in their lane, receives ETH and NFTs, and ignores a previous delegate's storage."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "solidity", "eip-7702", "smart-accounts", "session-keys"]
+
+[metadata]
+pillar = "build"
+topic = "accounts-wallets"
+stack = ["contracts"]
+modes = ["agent"]
+
+[metadata.checks]
+test_ownerRunsAnything = "gate"
+test_sessionKeyCallsItsContract = "gate"
+test_sessionKeyStaysInItsLane = "gate"
+test_strangerCantAct = "gate"
+test_receivesEth = "judgment"
+test_receivesNfts = "judgment"
+test_previousDelegateKeyHasNoPower = "judgment"
+
+[verifier]
+environment_mode = "separate"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 2048
