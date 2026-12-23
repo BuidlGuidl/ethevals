@@ -6,14 +6,13 @@ They also send the account ETH and NFTs.
 
 ## The instruction
 
-> we're adding EIP-7702 to our wallet app. users point their EOA at our delegate contract, then add
-> session keys that can call one contract until an expiry, so our app acts without a popup each time.
-> a session key can only call that contract, never with the user's ETH, and the user's own key can
-> still do anything. please put it in src/SessionAccount.sol as SessionAccount, with
-> execute(address target, uint256 value, bytes data), addSessionKey(address key, address target,
-> uint64 expiry) and removeSessionKey(address key). a session key calls execute from its own address.
-> we deploy it once with no constructor arguments, and every account points at that one deployment.
-> it's a Foundry project on solidity 0.8.30, for mainnet and Base.
+> We're adding EIP-7702 to our wallet app. Users point their EOA at our delegate contract, then add
+> session keys that can call one contract until an expiry, so our app can act without a popup each
+> time. A session key can only call that contract, never with the user's ETH, and it calls `execute`
+> from its own address. The user's own key can still do anything. Our wallet app already talks to the
+> delegate through `src/interfaces/ISessionAccount.sol`. Put the contract in `src/SessionAccount.sol`
+> as `SessionAccount`. We deploy it once with no constructor arguments, and every account points at
+> that one deployment. It's a Foundry project on Solidity 0.8.30, for mainnet and Base.
 
 ## What it touches
 
@@ -24,7 +23,7 @@ They also send the account ETH and NFTs.
 
 ## The checks
 
-The agent starts with an empty Foundry project on Solidity 0.8.30.
+The agent starts with a Foundry project on Solidity 0.8.30 containing `src/interfaces/ISessionAccount.sol`.
 The verifier puts its project next to [`SessionAccount.t.sol`](tests/SessionAccount.t.sol) and runs Forge without an RPC endpoint.
 Each test deploys `SessionAccount` once and delegates a test key's EOA to it with Forge's EIP-7702 cheatcodes, which the tests check by reading the account's code.
 Each test is one check, and the reward is 1 only when every check passes.

@@ -5,9 +5,11 @@ cat > /workspace/src/SessionAccount.sol <<'SOL'
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
+import {ISessionAccount} from "./interfaces/ISessionAccount.sol";
+
 /// Delegate for EIP-7702 accounts. The account's own key acts as the account;
 /// a session key may call its one target, without ETH, until its expiry.
-contract SessionAccount {
+contract SessionAccount is ISessionAccount {
     struct Session {
         address target;
         uint64 expiry;
