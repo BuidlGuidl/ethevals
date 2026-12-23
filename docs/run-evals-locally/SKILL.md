@@ -40,8 +40,6 @@ Test a variable with `[ -n "$NAME" ]`, which keeps its value out of your output.
 
 Tell the user which agent, tasks, and number of trials you will run and who pays, and get their yes before the first paid call. A full suite can use up a subscription's limit.
 
-Trials can outlast your shell tool's timeout. Run them in the background and wait for them to exit.
-
 ### With Harbor
 
 Prove the setup first. `oracle` runs the task's own solution, with no model and no key:
@@ -135,7 +133,7 @@ A failed trial is a result. An errored trial has no score, so report it separate
 
 Read `https://ethevals.com/compare/index.md`, which has every published agent's score on every task. Compare the same tasks in Agent mode, and say how many trials the user's score covers, since a single trial can pass or fail by chance.
 
-After a runner run, you can show the scores on a local board instead. It needs Node.js 22 or later and pnpm. Start this in the background, and give the user the URL it prints:
+After a runner run, you can show the scores on a local board instead. It needs Node.js 22 or later and pnpm. Start the local board and give the user the URL it prints:
 
 ```sh
 (cd site && pnpm install --frozen-lockfile && ETHEVALS_ROWS=../results/<run-name>/rows.jsonl pnpm dev)
