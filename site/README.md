@@ -21,6 +21,7 @@ The board reaches the browser in three parts, so a page stays small as tasks and
 `src/standings.ts` builds the first part, `src/split.ts` writes the other two, and `src/payload.ts` defines their format. Before the page uses a file, it checks that the content matches the hash in the name, checks every value, and copies only the fields it knows.
 The browser rebuilds the board from the matrix file with the same `assembleBoard` the build uses, so both reach the same scores.
 Each file is named by a hash of its content, and the page or file that needs it carries that name. A page from an older build finds its file gone, or in disagreement with the page, and asks the reader to reload. A failed request offers "Try again".
+On Vercel, browsers keep these files for a year without asking again, since a changed file gets a new name. The rule in [`vercel.json`](vercel.json) covers only names with a hash. It sits after `"handle": "hit"`, which limits it to files that exist, so a browser never keeps a missing one.
 `pnpm build` writes the files to `public/data/`. `pnpm dev` writes them once, at the start, so restart it after changing tasks or results.
 `pnpm build` fails if `out/index.html` or `out/compare/index.html` goes over 250 KB. Put new per-task or per-trial data in the second or third part. X also skips link previews for pages over 2 MB.
 

@@ -62,21 +62,28 @@ test("the Markdown pages give agents the board's scores", () => {
   assert.ok(files["/evals/index.md"].includes("| token | Tokens | Contracts | Build a token. |"));
 });
 
-interface Route { src: string; has?: { type: string; key: string; value: string }[]; dest?: string; status?: number; headers?: Record<string, string>; continue?: boolean }
+interface Route { src: string; handle?: undefined; has?: { type: string; key: string; value: string }[]; dest?: string; status?: number; headers?: Record<string, string>; continue?: boolean }
 
 // Vercel's order: each matching route adds its headers, and the first one without `continue` ends the search,
-// with a file or a redirect.
-function request(pathname: string, accept: string) {
-  const { routes } = JSON.parse(readFileSync(path.join(siteRoot, "vercel.json"), "utf8")) as { routes: Route[] };
+// with a file or a redirect. The routes after "hit" add their headers only once Vercel has found that file.
+function request(pathname: string, accept: string, exported = true) {
+  const { routes } = JSON.parse(readFileSync(path.join(siteRoot, "vercel.json"), "utf8")) as { routes: (Route | { handle: string })[] };
+  const hit = routes.findIndex((route) => route.handle === "hit");
+  const before = routes.slice(0, hit) as Route[], after = routes.slice(hit + 1) as Route[];
   const headers: Record<string, string> = {};
-  for (const route of routes) {
+  let file = pathname;
+  for (const route of before) {
     const match = pathname.match(new RegExp(route.src));
     if (!match || !(route.has ?? []).every(({ type, key, value }) => type === "header" && key === "accept" && new RegExp(`^${value}$`).test(accept))) continue;
     Object.assign(headers, route.headers);
     if (route.status) return { status: route.status, headers };
-    if (!route.continue) return { file: route.dest!.replace("$1", match[1]), headers };
+    if (!route.continue) {
+      file = route.dest!.replace("$1", match[1]);
+      break;
+    }
   }
-  return { file: pathname, headers };
+  for (const route of after) if (exported && new RegExp(route.src).test(file)) Object.assign(headers, route.headers);
+  return { file, headers };
 }
 
 // Protects which file a request gets. A route that sends browsers Markdown, or agents HTML, ignores a refused q=0, or drops Vary so a
@@ -96,10 +103,11 @@ test("agents that ask for Markdown get it, and browsers keep HTML", () => {
     for (const accept of ["text/markdown", browser]) {
       const { headers } = request(page, accept);
       assert.equal(headers.Vary, "Accept");
+      assert.equal(headers["Cache-Control"], undefined);
       assert.match(headers.Link, /<\/llms\.txt>; rel="describedby"/);
     }
   }
-  for (const other of ["/data/tasks/gas.0123456789.json", "/.well-known/agent-skills/run-evals-locally/SKILL.md", "/robots.txt"]) {
+  for (const other of ["/llms.txt", "/.well-known/agent-skills/run-evals-locally/SKILL.md", "/robots.txt"]) {
     assert.deepEqual(request(other, "text/markdown"), { file: other, headers: {} });
   }
 });
@@ -109,5 +117,19 @@ test("the guide's old address redirects to the skill for good", () => {
   for (const accept of ["*/*", "text/markdown"]) {
     assert.deepEqual(request("/run-evals-locally.md", accept),
       { status: 308, headers: { Location: "/.well-known/agent-skills/run-evals-locally/SKILL.md" } });
+  }
+});
+
+// Protects how long browsers keep a data file. Caching a name without a hash, or a missing file, would leave readers with an old
+// or absent file for a year, and dropping the header makes every visit check each file again. Only a deployment sends these headers.
+test("browsers keep the data files named by their content, and nothing else", () => {
+  const cached = { "Cache-Control": "public, max-age=31536000, immutable" };
+  for (const file of ["/data/matrix.0123456789.json", "/data/trials/token-governor.12.abcdef0123.json"]) {
+    assert.deepEqual(request(file, "*/*"), { file, headers: cached });
+    // A page from an older build asks for a file that is gone.
+    assert.deepEqual(request(file, "*/*", false), { file, headers: {} });
+  }
+  for (const file of ["/data/matrix.json", "/data/trials/token-governor.12.json", "/data/matrix.0123456789.json.txt", "/matrix.0123456789.json"]) {
+    assert.deepEqual(request(file, "*/*"), { file, headers: {} });
   }
 });

@@ -28,6 +28,12 @@
       "src": "^/\\.well-known/ai-catalog\\.json$",
       "headers": { "Content-Type": "application/ai-catalog+json" },
       "continue": true
+    },
+    { "handle": "hit" },
+    {
+      "src": "^/data/.+\\.[0-9a-f]{10}\\.json$",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
     }
   ]
 }
