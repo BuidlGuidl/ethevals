@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board, { Results } from "../app/board";
@@ -152,30 +153,22 @@ test("the trial view shows its switcher, labels, and payment at once and holds a
   for (const html of [refused, partial, errored]) assert.doesNotMatch(html, /Trajectory not published|No checks counted/);
 });
 
-// Protects: a task the reader rests on opens with the file already on its way, and a failed prefetch leaves no trace.
-// Red when the drawer asks for the file again instead of sharing the prefetch (the second answer is a failure), when a
-// prefetch's failure goes unhandled (Node fails the run), or when it is remembered so the drawer opens on an error.
-test("a drawer shares the prefetch already under way, and a failed prefetch leaves the next one to load it", async () => {
+// Protects: a task the reader rests on opens from the file already on its way, and a failed prefetch leaves no trace.
+// Red when resting on a task fetches nothing or the drawer asks for the file again (the network is down by then), when a
+// prefetch's failure goes unhandled (Node fails the test), or when it is remembered so the task never loads.
+test("a prefetched file serves the next drawer, and a failed prefetch leaves the next one to load it", async () => {
   const fresh: BoardData = { ...page, evaluations: { ...page.evaluations, vault: { ...page.evaluations.vault, detailHash: "4444444444" } } };
   const file = fileOf(fresh, "vault"), trial = { agent: a, mode: "agent" as const, evaluation: "vault", run: 1 };
-  // Answers the first request when the test says so, and fails any other.
-  const hold = () => {
-    const first = Promise.withResolvers<Response>(), waiting = [first.promise];
-    globalThis.fetch = async () => waiting.pop() ?? new Response("Down", { status: 503 });
-    return first.resolve;
-  };
-  let answer = hold();
+  const down = async () => new Response("Down", { status: 503 });
+  globalThis.fetch = down;
   prefetchTaskDetail(file);
-  const failed = loadTaskDetail(file);
-  answer(new Response("Down", { status: 503 }));
-  await assert.rejects(failed);
+  // Nothing else holds this request. It settles, and Node reports a failure nobody handled, before the next turn.
+  await nextTurn();
   assert.match(detail(fresh, trial), /role="status">Loading the checks…/);
-  answer = hold();
+  serve({ [file]: details.vault });
   prefetchTaskDetail(file);
-  const opened = loadTaskDetail(file);
-  assert.match(detail(fresh, trial), /role="status">Loading the checks…/);
-  answer(Response.json(details.vault));
-  await opened;
+  globalThis.fetch = down;
+  assert.deepEqual(await loadTaskDetail(file), details.vault);
   assert.ok(detail(fresh, trial).includes("Missed the reentrancy in withdraw."));
 });
 

@@ -69,30 +69,28 @@ export const prefetchHandlers = (path: string | undefined) => ({
 export type DetailState = "ready" | "loading" | "failed" | "stale";
 
 // The board with the shown task's details put back. A board built with its details needs no request.
-// `open` is false while the drawer slides out: it keeps what it shows and asks for nothing. `run` is the trial in view.
-export function useTaskDetail(data: BoardData, id: string | undefined, { open = true, run }: { open?: boolean; run?: number } = {}):
+// `open` is false while the drawer slides out: it keeps what it shows and asks for nothing. `view` names the trial it shows.
+export function useTaskDetail(data: BoardData, id: string | undefined, { open = true, view }: { open?: boolean; view?: string } = {}):
   { data: BoardData; state: DetailState; retry: () => void } {
   const path = id === undefined ? undefined : detailPath(data, id);
   const read = () => path === undefined ? undefined : loaded.get(path);
   const detail = useSyncExternalStore(subscribe, read, read);
   const [attempt, setAttempt] = useState(0);
-  // The failure of this drawer's latest request, kept only while the same file, trial, and attempt are open. The task's
-  // own view shows no failure, so opening a trial after one tries again.
-  const [failure, setFailure] = useState<{ request: string; state: "failed" | "stale" }>();
-  // A task that closes and opens again starts a fresh request, even before the drawer has slid out, so it drops the
-  // old failure.
+  const [failure, setFailure] = useState<"failed" | "stale">();
+  // Opening a file, moving to another trial, and trying again each start a fresh request, so each drops the last failure.
+  // That holds for a task that opens again before its drawer has slid out, and for a trial the reader comes back to.
   const opened = open ? path : undefined;
-  const [prevOpened, setPrevOpened] = useState(opened);
-  if (prevOpened !== opened) {
-    setPrevOpened(opened);
-    if (opened !== undefined) setFailure(undefined);
+  const request = opened === undefined ? undefined : `${opened}#${view}#${attempt}`;
+  const [prevRequest, setPrevRequest] = useState(request);
+  if (prevRequest !== request) {
+    setPrevRequest(request);
+    if (request !== undefined) setFailure(undefined);
   }
-  const request = `${path}#${run}#${attempt}`;
   useEffect(() => {
     if (opened === undefined) return;
     let cancelled = false;
     loadTaskDetail(opened).catch((error: unknown) => {
-      if (!cancelled) setFailure({ request, state: error instanceof StaleDetail ? "stale" : "failed" });
+      if (!cancelled) setFailure(error instanceof StaleDetail ? "stale" : "failed");
     });
     return () => { cancelled = true; };
   }, [opened, request]);
@@ -100,7 +98,7 @@ export function useTaskDetail(data: BoardData, id: string | undefined, { open = 
   const retry = () => setAttempt((value) => value + 1);
   if (path === undefined) return { data, state: data.lazyDetails && id !== undefined ? "stale" : "ready", retry };
   if (detail) return merged ? { data: merged, state: "ready", retry } : { data, state: "stale", retry };
-  return { data, state: failure?.request === request ? failure.state : "loading", retry };
+  return { data, state: failure ?? "loading", retry };
 }
 
 export function DetailProblem({ state, onRetry }: { state: "failed" | "stale"; onRetry: () => void }) {

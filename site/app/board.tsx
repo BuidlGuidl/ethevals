@@ -334,7 +334,7 @@ export function Detail({ selection, data: page, onSelect, open }: {
   selection: Selection; data: BoardData; onSelect: (selection: Selection) => void; open?: boolean;
 }) {
   const { pillar, agent, mode, fromList, trialMode } = selection;
-  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id, { open, run: selection.run });
+  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id, { open, view: `${agentKey(agent)}#${trialMode}#${selection.run}` });
   const evaluation = selection.evaluation && data.evaluations[selection.evaluation.id];
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
   const compare = evaluation ? comparesModes(mode, evaluation) : pillar !== undefined && comparesModes(mode, { pillar });

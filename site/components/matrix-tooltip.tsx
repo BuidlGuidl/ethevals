@@ -91,7 +91,7 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
   // A scroll or resize moves the scores under the pointer, so it drops the open tooltip and one about to open.
   useEffect(() => {
     const dismiss = () => { over.current = null; hide(); };
-    const onScroll = (event: Event) => { if (!settling.current && (event.target as Node).contains(scroll.current)) dismiss(); };
+    const onScroll = (event: Event) => { if (!settling.current && event.target instanceof Node && event.target.contains(scroll.current)) dismiss(); };
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     window.addEventListener("resize", dismiss);
     return () => { window.removeEventListener("scroll", onScroll, { capture: true }); window.removeEventListener("resize", dismiss); };
