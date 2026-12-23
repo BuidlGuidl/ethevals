@@ -76,7 +76,9 @@ Each build writes these from the data and text the pages use ([`src/agent-files.
 
 | Path | What it holds |
 | --- | --- |
-| `/index.md`, `/compare/index.md`, `/evals/index.md`, `/how-it-works/index.md` | A Markdown version of each page |
+| `/index.md` | The leaderboard in Markdown, with each model's weights (`Open-weight` or `Closed`), scores, cost, and tokens |
+| `/compare/index.md` | Compare in Markdown: weights, Overall and cost with and without Security, the model groups, and every task score |
+| `/evals/index.md`, `/how-it-works/index.md` | A Markdown version of the other two pages |
 | `/llms.txt` | A short index of the site for agents |
 | `/.well-known/agent-skills/index.json` | The Agent Skills index, with the skill's SHA-256 digest |
 | `/.well-known/agent-skills/run-evals-locally/SKILL.md` | [`../docs/run-evals-locally/SKILL.md`](../docs/run-evals-locally/SKILL.md), unchanged |
@@ -87,6 +89,7 @@ The match ignores case, and `text/markdown;q=0` keeps HTML. Both routes carry th
 It uses `routes` because Vercel checks for a static file before it applies `rewrites`, so a rewrite on `/` would always serve `index.html`.
 These routes run only on Vercel. `pnpm dev` and other static hosts serve the Markdown files at their own paths.
 It also redirects `/run-evals-locally.md`, where the site used to serve the guide, to the skill.
+Weights and model groups come from the list behind Compare's group buttons ([`src/compare.ts`](src/compare.ts)). When you add a model from a new open-weight vendor, add the vendor there.
 When you change how to run ETH Evals locally, change both the guide and the skill. `runner/tests/test_run_guide.py` checks the commands in each.
 When you add a page, add it to `pagePaths` in [`src/repo.ts`](src/repo.ts), to `src/agent-files.ts`, and to `vercel.json`.
 The How it works page and its Markdown version share their text in [`src/how-copy.ts`](src/how-copy.ts).
