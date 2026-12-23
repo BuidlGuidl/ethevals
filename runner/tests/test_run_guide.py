@@ -1,14 +1,19 @@
-"""Guard docs/run-evals-locally.md against Harbor, runner, mode, path, pointer, and OpenCode config drift."""
+"""Guard the run-evals-locally guide and Agent Skill against Harbor, runner, mode, path, pointer, and OpenCode config drift."""
 import json
 import re
 import shlex
 from pathlib import Path
+
+import pytest
+from harbor.cli.main import app as harbor_app
+from typer.main import get_command
 
 from ethevals.cli import parse_args
 from ethevals.job_config import load_job
 from support import ROOT, in_process
 
 GUIDE = ROOT / "docs/run-evals-locally.md"
+SKILL = ROOT / "docs/run-evals-locally/SKILL.md"
 PLACEHOLDERS = {
     "<BUDGET>": "0",
     "<run-name>": "example-run",
@@ -106,13 +111,15 @@ def test_run_evals_locally_yaml_matches_board_settings(tmp_path):
             assert model["limit"]["output"] > 0
 
 
-def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
+@pytest.mark.parametrize("document", [GUIDE, SKILL], ids=["guide", "skill"])
+def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path, document):
     """Documented Harbor/runner commands, repo pointers, isolated --rows flags, and smoke plans must stay valid.
 
-    Catches stale Harbor pins, missing HF task names, removed CLI flags, moved task folders or runner/site files,
+    The guide and the skill repeat the core commands, so each is checked on its own.
+    Catches stale Harbor pins, missing HF task names, removed Harbor or runner CLI flags, moved task folders or runner/site files,
     renamed board agent keys, or omitted --rows isolation (which would duplicate results/rows.jsonl on publish).
     """
-    markdown = GUIDE.read_text()
+    markdown = document.read_text()
     sample_config, guide_job = _load_guide_job(tmp_path)
     board_job = load_job()
 
@@ -124,6 +131,12 @@ def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
     assert hf_tasks, "Guide must include at least one direct Harbor --include-task-name example"
     for slug in hf_tasks:
         assert (ROOT / "tasks" / slug / "task.toml").is_file(), f"Missing HF task in guide: {slug}"
+
+    harbor_flags = {flag for parameter in get_command(harbor_app).commands["run"].params for flag in parameter.opts}
+    harbor_runs = [block for block in re.sub(r"\\\n\s*", " ", "\n".join(_code_blocks(markdown, "sh"))).splitlines() if block.startswith("harbor run ")]
+    assert harbor_runs, "Guide must include a harbor run command"
+    for command in harbor_runs:
+        assert set(re.findall(r"--[a-z-]+", command)) <= harbor_flags, f"Unknown Harbor flag in guide: {command}"
 
     commands = _ethevals_commands(markdown)
     assert commands, "Guide must include uv run ethevals commands"
@@ -153,27 +166,6 @@ def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
         if ref.startswith(POINTER_PREFIXES) and "*" not in ref and "<" not in ref:
             assert (ROOT / ref).exists(), f"Missing repo path referenced in guide: {ref}"
 
-    # Verify Path B (local-model.yaml) smoke plan executes cleanly.
-    local_smoke_plan = next(
-        (argv for argv, args in parsed if args.command == "plan" and args.config and args.tasks and args.n_attempts == 1),
-        None,
-    )
-    local_smoke_run = next(
-        (argv for argv, args in parsed if args.command == "run" and args.config and args.tasks and args.n_attempts == 1),
-        None,
-    )
-    assert local_smoke_plan is not None, "Guide must include a 1-attempt local-model.yaml smoke plan command"
-    assert local_smoke_run is not None, "Guide must include a 1-attempt local-model.yaml smoke run command"
-
-    local_result = in_process(
-        "-m", "ethevals.cli", *_rewrite_plan_command(local_smoke_plan, config=sample_config, workdir=tmp_path / "local-smoke")
-    )
-    assert local_result.returncode == 0, local_result.stderr
-    local_plan = json.loads(local_result.stdout)
-    assert len(local_plan["missing"]) == 2
-    assert local_plan["deferred"] == []
-    assert local_plan["worst_case_usd"] == 0.0
-
     # Verify Path A (subscription / job.yaml) smoke plan executes cleanly.
     sub_smoke_plan = next(
         (argv for argv, args in parsed if args.command == "plan" and not args.config and args.agents and args.tasks and args.n_attempts == 1),
@@ -194,3 +186,27 @@ def test_run_evals_locally_commands_pointers_and_smoke_plans(tmp_path):
     assert len(sub_plan["missing"]) == 1
     assert sub_plan["deferred"] == []
     assert sub_plan["worst_case_usd"] == 0.0
+
+    if document == SKILL:
+        return  # The skill sends local-model.yaml to the guide.
+
+    # Verify Path B (local-model.yaml) smoke plan executes cleanly.
+    local_smoke_plan = next(
+        (argv for argv, args in parsed if args.command == "plan" and args.config and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    local_smoke_run = next(
+        (argv for argv, args in parsed if args.command == "run" and args.config and args.tasks and args.n_attempts == 1),
+        None,
+    )
+    assert local_smoke_plan is not None, "Guide must include a 1-attempt local-model.yaml smoke plan command"
+    assert local_smoke_run is not None, "Guide must include a 1-attempt local-model.yaml smoke run command"
+
+    local_result = in_process(
+        "-m", "ethevals.cli", *_rewrite_plan_command(local_smoke_plan, config=sample_config, workdir=tmp_path / "local-smoke")
+    )
+    assert local_result.returncode == 0, local_result.stderr
+    local_plan = json.loads(local_result.stdout)
+    assert len(local_plan["missing"]) == 2
+    assert local_plan["deferred"] == []
+    assert local_plan["worst_case_usd"] == 0.0

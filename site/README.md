@@ -6,7 +6,7 @@ Knowledge tasks are questions, and they run in both the Agent and Model only mod
 The leaderboard at `/` is one table: Model (`harness · effort`), Overall, Knowledge, Build, Act and Security, with an `Agent` | `Agent + Skills` (coming soon) bar in the toolbar and no `Model only` tab.
 All four pillars show each model's harness-scored (Agent) results, and Knowledge adds a `+pp` sub-line showing harness uplift over the same model's Model only score (no harness, no tools, no internet).
 An info icon in the Knowledge header, and the note under the table, explain that all four pillars run each model with a harness and that the `+pp` line shows harness uplift over the Model only baseline.
-The hero, How it works, and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The static export also serves the raw markdown at `/run-evals-locally.md` (copied from `../docs/run-evals-locally.md`) for the `Copy prompt` buttons on the hero and How it works so agents can fetch it cleanly.
+The hero, How it works, and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The `Copy prompt` buttons on the hero and How it works point agents at the skill instead (`docs/run-evals-locally/SKILL.md`), which the export serves at `/.well-known/agent-skills/run-evals-locally/SKILL.md`.
 How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
 
@@ -21,6 +21,7 @@ The board reaches the browser in three parts, so a page stays small as tasks and
 `src/standings.ts` builds the first part, `src/split.ts` writes the other two, and `src/payload.ts` defines their format. Before the page uses a file, it checks that the content matches the hash in the name, checks every value, and copies only the fields it knows.
 The browser rebuilds the board from the matrix file with the same `assembleBoard` the build uses, so both reach the same scores.
 Each file is named by a hash of its content, and the page or file that needs it carries that name. A page from an older build finds its file gone, or in disagreement with the page, and asks the reader to reload. A failed request offers "Try again".
+On Vercel, browsers keep these files for a year without asking again, since a changed file gets a new name. The rule in [`vercel.json`](vercel.json) covers only names with a hash. It sits after `"handle": "hit"`, which limits it to files that exist, so a browser never keeps a missing one.
 `pnpm build` writes the files to `public/data/`. `pnpm dev` writes them once, at the start, so restart it after changing tasks or results.
 `pnpm build` fails if `out/index.html` or `out/compare/index.html` goes over 250 KB. Put new per-task or per-trial data in the second or third part. X also skips link previews for pages over 2 MB.
 
@@ -30,8 +31,8 @@ Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 Before editing Next.js code, read the docs for the installed version in `site/node_modules/next/dist/docs/`.
 The build writes `out/` for a static file host.
-It also serves `public/robots.txt`, which allows every crawler.
-It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
+It also serves `public/robots.txt`, which allows every crawler, sets the Content Signals for search and AI input to `yes` and for AI training to `no`, and names `/sitemap.xml`.
+It refreshes `.catalog/catalog.json` through `ethevals catalog`.
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.
@@ -68,6 +69,27 @@ A missing tag fails the build with the task, check name, and row location.
 It also drops trials numbered past the job's `n_attempts`.
 It shows only models listed in the job settings.
 The 160 Inspect rows have been removed.
+
+## Files for agents
+
+Each build writes these from the data and text the pages use ([`src/agent-files.ts`](src/agent-files.ts)). They are gitignored.
+
+| Path | What it holds |
+| --- | --- |
+| `/index.md`, `/compare/index.md`, `/evals/index.md`, `/how-it-works/index.md` | A Markdown version of each page |
+| `/llms.txt` | A short index of the site for agents |
+| `/.well-known/agent-skills/index.json` | The Agent Skills index, with the skill's SHA-256 digest |
+| `/.well-known/agent-skills/run-evals-locally/SKILL.md` | [`../docs/run-evals-locally/SKILL.md`](../docs/run-evals-locally/SKILL.md), unchanged |
+| `/.well-known/ai-catalog.json` | The Agentic Resource Discovery catalog, which lists that skill |
+
+[`vercel.json`](vercel.json) serves a page's Markdown version when a request's `Accept` header names `text/markdown`, and sends `Vary: Accept` and the `Link` headers.
+The match ignores case, and `text/markdown;q=0` keeps HTML. Both routes carry the same pattern, without lookarounds, so change them together.
+It uses `routes` because Vercel checks for a static file before it applies `rewrites`, so a rewrite on `/` would always serve `index.html`.
+These routes run only on Vercel. `pnpm dev` and other static hosts serve the Markdown files at their own paths.
+It also redirects `/run-evals-locally.md`, where the site used to serve the guide, to the skill.
+When you change how to run ETH Evals locally, change both the guide and the skill. `runner/tests/test_run_guide.py` checks the commands in each.
+When you add a page, add it to `pagePaths` in [`src/repo.ts`](src/repo.ts), to `src/agent-files.ts`, and to `vercel.json`.
+The How it works page and its Markdown version share their text in [`src/how-copy.ts`](src/how-copy.ts).
 
 ## Scores and trajectories
 

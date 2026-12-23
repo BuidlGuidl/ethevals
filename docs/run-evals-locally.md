@@ -4,7 +4,7 @@
 > **Using an agent?** Paste this prompt:
 >
 > ```text
-> Read https://ethevals.com/run-evals-locally.md and help me run ETH Evals locally.
+> Read https://ethevals.com/.well-known/agent-skills/run-evals-locally/SKILL.md and help me run ETH Evals locally.
 > ```
 
 Every ETH Evals task is a standard [Harbor](https://harborframework.com) folder published in our [Hugging Face dataset](https://huggingface.co/datasets/buidlguidl/ethevals). Pick the path that fits what you are doing:

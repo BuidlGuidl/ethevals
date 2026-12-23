@@ -1,17 +1,44 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board from "../app/board";
-import { runGuideFile, runGuideUrl } from "../src/repo";
+import { runGuideUrl } from "../src/repo";
 import { checkDataFiles } from "./check-files";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty" || expected === "results", "Pass demo, empty, or results.");
 const html = readFileSync("out/index.html", "utf8");
 assert.ok(existsSync("out/_next/static"), "The export must contain static assets.");
-assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
-assert.ok(readFileSync("out/robots.txt", "utf8").includes("Allow: /"), "The export must publish robots.txt.");
+const robots = readFileSync("out/robots.txt", "utf8");
+assert.ok(robots.includes("Allow: /"), "The export must publish robots.txt.");
+assert.ok(robots.includes("Content-Signal: ai-train=no, search=yes, ai-input=yes\n"), "robots.txt must allow search and AI input, and refuse AI training.");
+// Follow the files for agents the way an agent does: every link to this site must reach an exported file.
+const origin = "https://ethevals.com";
+const exported = (url: string) => {
+  const file = `out${new URL(url, origin).pathname}`;
+  return file.endsWith("/") ? `${file}index.html` : file;
+};
+const sitemapUrl = robots.match(/^Sitemap: (.+)$/m)?.[1];
+assert.ok(sitemapUrl && existsSync(exported(sitemapUrl)), "robots.txt must name the exported sitemap.");
+const siteLinks = (file: string) => [...readFileSync(file, "utf8").matchAll(/https:\/\/ethevals\.com[^\s)<"`]*/g)].map((match) => match[0]);
+for (const file of ["out/sitemap.xml", "out/llms.txt", "out/.well-known/ai-catalog.json", "out/index.md", "out/compare/index.md", "out/evals/index.md", "out/how-it-works/index.md"]) {
+  for (const link of siteLinks(file)) assert.ok(existsSync(exported(link)), `${file} links ${link}, which the export lacks.`);
+}
+assert.deepEqual(siteLinks("out/sitemap.xml"), ["/", "/compare/", "/evals/", "/how-it-works/"].map((page) => origin + page));
+for (const page of ["/", "/compare/", "/evals/", "/how-it-works/"]) {
+  assert.ok(readFileSync(`out${page}index.html`, "utf8").includes(`<link rel="alternate" type="text/markdown" href="${origin}${page}index.md"/>`), `${page} must link its Markdown version.`);
+}
+// A client rejects a skill whose bytes do not match the digest in the index.
+const [skill] = JSON.parse(readFileSync("out/.well-known/agent-skills/index.json", "utf8")).skills;
+const skillText = readFileSync(exported(skill.url));
+assert.equal(skill.digest, `sha256:${createHash("sha256").update(skillText).digest("hex")}`, "The skill's digest must match its file.");
+assert.ok(skillText.equals(readFileSync("../docs/run-evals-locally/SKILL.md")), "The export must publish the skill as it is in docs/.");
+// A client also rejects a skill whose name is not its folder's, or whose description is over 1,024 characters.
+assert.equal(skill.url, `/.well-known/agent-skills/${skill.name}/SKILL.md`, "The skill's name must match its folder.");
+assert.ok(skill.description.length <= 1024, "The skill's description must fit the Agent Skills limit.");
+assert.ok(!existsSync("out/run-evals-locally.md"), "The guide's old address redirects to the skill, so the export must not hold a second copy.");
 assert.ok(html.includes('id="leaderboard"') && html.includes('id="evals"'), "The export must contain the leaderboard and task matrix.");
 assert.doesNotMatch(html, /aria-label="Which (task )?results"/, "The board must have no mode toggles.");
 const hero = html.slice(html.indexOf('<header class="hero"'), html.indexOf("</header>"));
@@ -93,6 +120,8 @@ if (expected === "demo") {
   assert.ok(tasks.includes("Implement the token described in the environment."));
   assert.ok(html.includes("<strong>Demo data</strong>"), "The demo banner must be visible.");
   assert.ok(html.includes("Demo model A"));
+  const markdown = readFileSync("out/index.md", "utf8");
+  assert.ok(markdown.includes("**Demo data:**") && markdown.includes("| Demo model A |"), "The Markdown results must show the demo board.");
   assert.ok(html.includes('aria-label="Build, Demo agent A / Demo model A. 67%.'), "The build pillar must show the rounded mean of 2/3.");
   assert.ok(!html.includes("$ / pass"));
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
@@ -105,5 +134,6 @@ if (expected === "demo") {
   assert.ok(html.includes("<h3>No trials yet</h3>"));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
   assert.ok(!html.includes("mockllm/model"));
+  for (const file of ["out/index.md", "out/compare/index.md"]) assert.ok(readFileSync(file, "utf8").includes("No trials yet."));
 }
 console.log(`PASS: ${expected} static export, leaderboard, data files, How it works, and Compare.`);

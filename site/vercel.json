@@ -1,0 +1,39 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "^/(?:(?:compare|evals|how-it-works)/?)?$",
+      "headers": {
+        "Vary": "Accept",
+        "Link": "</llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/ai-catalog.json>; rel=\"ai-catalog\"; type=\"application/ai-catalog+json\""
+      },
+      "continue": true
+    },
+    {
+      "src": "^/$",
+      "has": [{ "type": "header", "key": "accept", "value": "(?:.*,)?[ \\t]*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn](?:[ \\t]*;[ \\t]*(?:(?:[^ \\t;,=Qq][^ \\t;,=]*|[Qq][^ \\t;,=]+)=(?:\"[^\"]*\"|[^ \\t;,\"]*)|[Qq]=(?:1(?:\\.0*)?|0?\\.[0-9]*[1-9][0-9]*))?)*[ \\t]*(?:,.*)?" }],
+      "dest": "/index.md"
+    },
+    {
+      "src": "^/(compare|evals|how-it-works)/?$",
+      "has": [{ "type": "header", "key": "accept", "value": "(?:.*,)?[ \\t]*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn](?:[ \\t]*;[ \\t]*(?:(?:[^ \\t;,=Qq][^ \\t;,=]*|[Qq][^ \\t;,=]+)=(?:\"[^\"]*\"|[^ \\t;,\"]*)|[Qq]=(?:1(?:\\.0*)?|0?\\.[0-9]*[1-9][0-9]*))?)*[ \\t]*(?:,.*)?" }],
+      "dest": "/$1/index.md"
+    },
+    {
+      "src": "^/run-evals-locally\\.md$",
+      "status": 308,
+      "headers": { "Location": "/.well-known/agent-skills/run-evals-locally/SKILL.md" }
+    },
+    {
+      "src": "^/\\.well-known/ai-catalog\\.json$",
+      "headers": { "Content-Type": "application/ai-catalog+json" },
+      "continue": true
+    },
+    { "handle": "hit" },
+    {
+      "src": "^/data/.+\\.[0-9a-f]{10}\\.json$",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
+    }
+  ]
+}
