@@ -22,7 +22,6 @@
   --color-security: #60dfca;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
   --font-terminal: var(--font-vt323), monospace;
-  --font-diagram: var(--font-archivo), sans-serif;
   --radius-default: 0;
 }
 
@@ -80,6 +79,8 @@
   .copy-url-button:hover { @apply text-ink; }
   .copy-url-button[data-copied="true"] { @apply text-accent; }
   .results-section { @apply mb-16 grid gap-5; }
+  /* Takes the focus when a closed drawer has nothing to return it to. */
+  #leaderboard:focus-visible { outline: none; }
   .page.results-page { padding-bottom: 24px; }
   .results-page #evals { margin-bottom: 0; }
   .section-head { @apply flex flex-wrap items-start justify-between gap-5; }
@@ -261,8 +262,9 @@
   .task-areas button:hover:not(:disabled):not([aria-pressed="true"]) { @apply border-accent text-accent; }
   .task-areas button[aria-pressed="true"] { @apply border-accent bg-accent text-sheet; }
   .task-areas button:disabled { @apply opacity-40; }
-  .task-filter-status { @apply flex min-h-9 items-center justify-between gap-4 text-xs text-muted; }
-  .task-tools { @apply flex flex-wrap items-center justify-end gap-x-4 gap-y-2; }
+  .task-filter-status { @apply flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted; }
+  .task-tools { @apply flex flex-wrap items-center gap-x-4 gap-y-2; }
+  .task-tools .text-link { @apply min-h-9; }
   .search-input { @apply min-h-9 min-w-0 border border-border-strong bg-sheet px-2.5 py-1.5 text-xs text-ink; }
   .search-input::placeholder { @apply text-dim; }
   .search-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -1px; }
@@ -445,6 +447,7 @@
   .comparison tbody th { @apply px-3 py-2 text-[13px]; color: var(--pillar, var(--color-ink)); }
   .comparison tbody th .col-head { @apply gap-0.5; }
   .comparison tbody th[aria-sort] { box-shadow: none; }
+  .comparison tbody th[aria-sort="descending"] { background: color-mix(in srgb, var(--pillar, var(--color-accent)) 9%, var(--color-sheet)); }
   .comparison tbody th .info-hint { @apply size-5; }
   .comparison tbody th small { @apply mt-0.5 block text-[10px] font-normal text-muted; }
   .comparison td { @apply h-[59px] p-1 text-center; }
@@ -517,7 +520,7 @@
   .diagram-figure { @apply min-w-0 border border-border bg-sheet p-7; background-image: radial-gradient(rgb(228 231 242 / 9%) 1px, transparent 1px); background-size: 20px 20px; }
   .diagram { @apply block h-auto w-full; overflow: visible; }
   .diagram-phone { display: none; }
-  .diagram text { font-family: var(--font-diagram); }
+  .diagram text { font-family: var(--font-archivo), sans-serif; }
   .diagram-zone path { fill: none; stroke: var(--color-ink); stroke-width: 2; }
   .diagram-zone text { @apply fill-ink text-[11px] uppercase tracking-wider; font-family: var(--font-mono); }
   .diagram-zone.auto path { stroke: var(--color-accent); }
@@ -626,6 +629,8 @@
   .runs-table th:last-child, .runs-table td:last-child { padding-right: 11px; }
   .runs-table :is(th, td):nth-child(n+4):nth-child(-n+6) { display: none; }
   .run-mobile-meta { display: flex; flex-wrap: wrap; column-gap: .5ch; }
+  .task-tools { width: 100%; }
+  .task-tools .search-input { flex: 1 1 100%; }
   .page { padding: 28px 18px; }
   .page.results-page { padding-bottom: 24px; }
   .results-page #evals { margin-bottom: 0; }

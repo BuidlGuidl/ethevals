@@ -78,7 +78,7 @@ test("tooltips put each formula sentence on its own line and render refusal fact
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row"[^>]*><span class="col-head"><button [^>]*>Security<\/button><\/span><small>1 task<\/small><\/th>.*aria-label="Security, careful\. 0%\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
+  assert.match(compare(""), /<th scope="row"[^>]*><span class="col-head"><button [^>]*>Security<\/button><\/span><small>1 task<\/small><\/th>.*aria-label="Security, careful\. 0%\. 100pp behind best \(100%\)\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   const off = compare("security=0");
   assert.doesNotMatch(off, /Sort models by Security|refusal-info/);
   assert.match(off, /href="\/\?security=0"/);

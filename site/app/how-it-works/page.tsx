@@ -8,7 +8,7 @@ import { repo, runGuideUrl } from "../../src/repo";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 import { CopyPromptButton } from "../../components/copy-prompt";
 
-// Only the diagrams on this page use it.
+// Only the diagrams on this page use it. `.diagram text` reads the variable.
 const diagram = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");

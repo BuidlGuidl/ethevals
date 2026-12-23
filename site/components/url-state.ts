@@ -29,11 +29,16 @@ export function useQuerySlice(...keys: string[]): URLSearchParams {
   const search = useSyncExternalStore(subscribe, () => pickQuery(window.location.search, keys), () => "");
   return useMemo(() => new URLSearchParams(search), [search]);
 }
-export function updateQuery(values: Record<string, string | null>, push = false) {
+// The history entry that the board added to open its drawer. The mark lives on the entry itself, so it is still there
+// after Back and Forward, or a reload.
+export const onDrawerEntry = () => window.history.state?.ethevalsDrawer === true;
+// Changes the URL in place, or on a new history entry for a drawer that opens.
+export function updateQuery(values: Record<string, string | null>, openDrawer = false) {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(values)) {
     if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
   }
-  window.history[push ? "pushState" : "replaceState"](null, "", url);
+  const state = openDrawer || onDrawerEntry() ? { ethevalsDrawer: true } : null;
+  window.history[openDrawer ? "pushState" : "replaceState"](state, "", url);
   window.dispatchEvent(new Event("board-url"));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { ArrowLeft, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { names, pillarClass, unwrapPrompt } from "../src/labels";
 import { agentKey, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
@@ -13,14 +13,14 @@ import { InfoHint, peers, tile, percent, money, tokens, elapsed, Spend } from ".
 import { DrawerStatusBar, checkOutcome, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { filterDrawerTasks, type StatusKind } from "../src/marks";
 import { refusalMeaning } from "../components/mark-legend";
-import { updateQuery, useQueryParam, useQuerySlice } from "../components/url-state";
+import { onDrawerEntry, updateQuery, useQueryParam, useQuerySlice } from "../components/url-state";
 import { isDefensiveTrial, isRefusedTrial, refusalDetail, refusalLabel, refusalReason, sentences, trialRefusal } from "../src/refusals";
 import { useSecurityView } from "../components/security-switch";
 import { LeaderboardSection } from "../components/leaderboard";
 import { TaskMatrixSection } from "../components/task-matrix";
 import { runGuideUrl } from "../src/repo";
 import { CopyPromptButton } from "../components/copy-prompt";
-import { DetailStatus, detailPath, prefetchHandlers, useTaskDetail, type DetailState } from "../components/task-detail";
+import { DetailProblem, detailPath, prefetchHandlers, useTaskDetail, type DetailState } from "../components/task-detail";
 import { expandBoard } from "../src/payload";
 import { checkKind } from "../src/scoring";
 import { isReroutedTrial, reroutedCount, taskRerouteScope, trialRerouteSentence } from "../src/reroutes";
@@ -100,20 +100,18 @@ function EvalList({ data, table, agent, pillar, filter, onClear, onEval, outcome
 const TrialLabel = ({ trial, children }: { trial: Trial; children: ReactElement }) => isReroutedTrial(trial)
   ? <span className="trial-label-cell">{children}<TrialRerouteIcon trial={trial} /></span> : children;
 
-// The drawer's view of a task's lazily loaded details: the instruction and each trial's checks.
+// The drawer's view of a task's lazily loaded details: each trial's checks.
 type Loading = { state: DetailState; retry: () => void };
 
-// The instruction loads after the drawer opens, so it sits below the trials and never moves them.
-function Instruction({ evaluation, loading }: { evaluation: Eval; loading: Loading }) {
-  return loading.state === "ready" ? <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre>
-  </details> : <DetailStatus state={loading.state} what="the instruction" onRetry={loading.retry} />;
+function TaskIntro({ evaluation }: { evaluation: Eval }) {
+  return <><p>{evaluation.description}</p>
+    <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre></details></>;
 }
 
-function EvalView({ evaluation, trials, notRun, onRun, loading }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void; loading: Loading }) {
+function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void }) {
   return <>
-    <p>{evaluation.description}</p>
+    <TaskIntro evaluation={evaluation} />
     <section className="detail-section"><h3>Trials</h3><TrialsTable trials={trials} notRun={notRun} onRun={onRun} /></section>
-    <Instruction evaluation={evaluation} loading={loading} />
   </>;
 }
 
@@ -171,9 +169,9 @@ function KnowledgeUpliftHeader({ agent, modelOnly, withHarness, moRow, agEvals, 
 }
 
 // A Knowledge task's trials in both modes: With <Harness> first, then Model only.
-function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, loading }: {
+function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
   evaluation: Eval; agent: Agent; cells: { mode: TrialMode; cell: EvalCell | undefined }[];
-  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void; loading: Loading;
+  rowPeers: ReturnType<typeof peers>; onRun: (run: number, mode: TrialMode) => void;
 }) {
   const harness = harnessName(agent);
   const moCell = cells.find((c) => c.mode === "model-only")?.cell;
@@ -181,7 +179,7 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, loading }: {
   const outcome = knowledgeOutcome(moCell, agCell);
   const delta = upliftDelta(moCell?.score ?? null, agCell?.score ?? null);
   return <>
-    <p>{evaluation.description}</p>
+    <TaskIntro evaluation={evaluation} />
     {cells.map(({ mode, cell }) => {
       const isModelOnly = mode === "model-only";
       const heading = isModelOnly ? "Model only" : `With ${harness}`;
@@ -204,7 +202,6 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun, loading }: {
         <TrialsTable trials={cell?.trials ?? []} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onRun(run, mode)} label={`${heading} trials`} />
       </section>;
     })}
-    <Instruction evaluation={evaluation} loading={loading} />
   </>;
 }
 
@@ -319,7 +316,7 @@ function RunView({ evaluation, trial, trials, onRun, loading }: { evaluation: Ev
       : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}
-    {loading.state === "failed" || loading.state === "stale" ? <DetailStatus state={loading.state} what="the checks" onRetry={loading.retry} />
+    {loading.state === "failed" || loading.state === "stale" ? <DetailProblem state={loading.state} onRetry={loading.retry} />
       : !ready && score.value !== null && <ChecksSkeleton score={score} refused={refusal !== undefined} />}
     {ready && score.value !== null && <div className="verifier-verdict">
       {failedEntries.map(([name, check]) => <p key={name} className="entry-check"><X size={16} className="negative" aria-hidden="true" />
@@ -333,11 +330,11 @@ function RunView({ evaluation, trial, trials, onRun, loading }: { evaluation: Ev
   </>;
 }
 
-export function Detail({ selection, data: page, onSelect }: {
-  selection: Selection; data: BoardData; onSelect: (selection: Selection) => void;
+export function Detail({ selection, data: page, onSelect, open }: {
+  selection: Selection; data: BoardData; onSelect: (selection: Selection) => void; open?: boolean;
 }) {
   const { pillar, agent, mode, fromList, trialMode } = selection;
-  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id);
+  const { data, ...loading } = useTaskDetail(page, selection.evaluation?.id, { open, run: selection.run });
   const evaluation = selection.evaluation && data.evaluations[selection.evaluation.id];
   const table = data.tables[mode], key = agentKey(agent), summary = table.summaries[key];
   const compare = evaluation ? comparesModes(mode, evaluation) : pillar !== undefined && comparesModes(mode, { pillar });
@@ -346,8 +343,9 @@ export function Detail({ selection, data: page, onSelect }: {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.closest(".sheet")?.scrollTo({ top: 0 });
-    // A reader going through the trial switcher keeps their place in it.
-    if (!document.activeElement?.closest(".run-switcher")) heading.current?.focus({ preventScroll: true });
+    // A reader going through the trial switcher stays in it, on the trial they moved to.
+    const switcher = document.activeElement?.closest(".run-switcher");
+    (switcher?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? heading.current)?.focus({ preventScroll: true });
   }, [evaluation?.id, selection.run, selection.trialMode]);
   const scope = pillar ? table.pillars[pillar].cells[key] : summary;
   const taskCells = evaluation && compare
@@ -403,8 +401,8 @@ export function Detail({ selection, data: page, onSelect }: {
         <ArrowLeft size={14} />{pillar ? names[pillar] : "All pillars"}</button>}
     {trial && evaluation ? <RunView evaluation={evaluation} trial={trial} trials={trials} onRun={(run) => onSelect({ ...selection, run })} loading={loading} /> :
       evaluation && compare ? <KnowledgeView evaluation={evaluation} agent={agent} cells={taskCells} rowPeers={taskPeers}
-        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} loading={loading} /> :
-      evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} loading={loading} /> :
+        onRun={(run, value) => onSelect({ ...selection, run, trialMode: value })} /> :
+      evaluation ? <EvalView evaluation={evaluation} trials={trials} notRun={cell ? notRunTrials(cell) : []} onRun={(run) => onSelect({ ...selection, run })} /> :
       <EvalList data={data} table={table} agent={agent} pillar={pillar} filter={filter} onClear={clearFilters}
         onEval={(value) => onSelect({ ...selection, evaluation: value, fromList: true })}
         outcomeFilter={outcomeFilter} />}
@@ -421,31 +419,45 @@ export default function Board({ data }: { data: BoardData }) {
 
 // Opens and closes the drawer through the URL, and remembers what opened it.
 function useDrawer(data: BoardData) {
-  // The board opened the drawer with a history entry of its own, so Close goes back instead of leaving it behind.
-  const pushed = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const reset = () => { pushed.current = false; };
-    window.addEventListener("popstate", reset);
-    return () => window.removeEventListener("popstate", reset);
+  // Set from Close until the browser has gone back, so a second key press cannot go back twice.
+  const leaving = useRef(false);
+  // Listeners run in the order they were added. A layout effect adds this one before the drawer's own, which renders the
+  // drawer and takes the focus.
+  useLayoutEffect(() => {
+    const moved = () => {
+      leaving.current = false;
+      // Forward opens the drawer again. Focus is still on the page then, usually on the score that opened it before.
+      const active = document.activeElement;
+      if (!opener.current && active !== document.body && new URLSearchParams(window.location.search).has("d")) opener.current = active as HTMLElement | null;
+    };
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
   }, []);
   const select = useCallback((value: Selection) => {
+    if (leaving.current) return;
     const opening = decodeSelection(new URLSearchParams(window.location.search), data) === null;
-    if (opening) { pushed.current = true; opener.current = document.activeElement as HTMLElement | null; }
+    if (opening) opener.current = document.activeElement as HTMLElement | null;
     updateQuery({ d: encodeSelection(value) }, opening);
   }, [data]);
   const close = useCallback(() => {
-    if (pushed.current) { pushed.current = false; window.history.back(); }
+    if (leaving.current) return;
+    // The board gave the drawer a history entry of its own, so Close goes back instead of leaving it behind.
+    if (onDrawerEntry()) { leaving.current = true; window.history.back(); }
     else updateQuery({ d: null });
   }, []);
-  const restoreFocus = useCallback(() => {
-    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  const restoreFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    // A shared link has no opener, and a filter can remove it.
+    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current : document.getElementById("leaderboard");
+    opener.current = null;
+    target?.focus({ preventScroll: true });
   }, []);
   return { select, close, restoreFocus };
 }
 
 function DetailSheet({ data, onSelect, onClose, onClosed }: {
-  data: BoardData; onSelect: (selection: Selection) => void; onClose: () => void; onClosed: () => void;
+  data: BoardData; onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event) => void;
 }) {
   const d = useQueryParam("d");
   const selection = useMemo(() => d === null ? null : decodeSelection(new URLSearchParams({ d }), data), [d, data]);
@@ -461,9 +473,9 @@ function DetailSheet({ data, onSelect, onClose, onClosed }: {
     onSelect({ ...selection, run });
   };
   return <Sheet open={selection !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-    {shown && <SheetContent onKeyDown={switchTrial} onCloseAutoFocus={onClosed}>
+    {shown && <SheetContent inert={!selection} onKeyDown={switchTrial} onCloseAutoFocus={onClosed}>
       <SheetTitle className="sr-only">Task and trial details</SheetTitle><SheetDescription className="sr-only">Scores, instructions, checks, costs and trajectories.</SheetDescription>
-      <Detail selection={shown} data={data} onSelect={onSelect} /></SheetContent>}
+      <Detail selection={shown} data={data} onSelect={(value) => { if (selection) onSelect(value); }} open={selection !== null} /></SheetContent>}
   </Sheet>;
 }
 

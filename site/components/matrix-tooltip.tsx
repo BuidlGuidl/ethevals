@@ -55,6 +55,8 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
   const over = useRef<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const closedAt = useRef(-Infinity), count = useRef(0);
+  // Set for the frame after a key moves the focus, while the browser scrolls the focused score into view.
+  const settling = useRef(0);
   const [shown, setShown] = useState<Shown | null>(null);
   const tooltipId = useId();
 
@@ -66,6 +68,8 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
     if (!tip || !scroll.current) return;
     const frame = scroll.current.getBoundingClientRect(), { left, top, width, height } = element.getBoundingClientRect();
     const { clientLeft, clientTop, scrollLeft, scrollTop } = scroll.current;
+    // Radix announces a tooltip that opens so any other one closes. It cannot see this one open.
+    document.dispatchEvent(new CustomEvent("tooltip.open"));
     setShown({ id: ++count.current, element, tip,
       box: { left: left - frame.left - clientLeft + scrollLeft, top: top - frame.top - clientTop + scrollTop, width, height } });
   };
@@ -83,7 +87,15 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
     else if (next) show(element);
     else { clearTimeout(timer.current); timer.current = setTimeout(() => show(element), hoverDelay); }
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); cancelAnimationFrame(settling.current); }, []);
+  // A scroll or resize moves the scores under the pointer, so it drops the open tooltip and one about to open.
+  useEffect(() => {
+    const dismiss = () => { over.current = null; hide(); };
+    const onScroll = (event: Event) => { if (!settling.current && (event.target as Node).contains(scroll.current)) dismiss(); };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", dismiss);
+    return () => { window.removeEventListener("scroll", onScroll, { capture: true }); window.removeEventListener("resize", dismiss); };
+  });
   // Screen readers read the open tooltip as the description of the score or icon it explains.
   const described = shown?.element;
   useEffect(() => {
@@ -101,11 +113,14 @@ export function MatrixScroll({ label, tipFor, onRest, onPress, children }: {
       if (!element) return;
       onRest(rowOf(element));
       // A mouse click focuses the score too, and opens its details instead.
-      if (element.matches(":focus-visible")) show(element);
+      if (!element.matches(":focus-visible")) return;
+      cancelAnimationFrame(settling.current);
+      settling.current = requestAnimationFrame(() => { settling.current = 0; });
+      show(element);
     }}
     onBlur={hide}>
     {children}
-    {shown && <Tooltip key={shown.id} open onOpenChange={(open) => { if (!open) hide(); }} disableHoverableContent>
+    {shown && <Tooltip key={shown.id} open onOpenChange={(open) => { if (!open && !settling.current) hide(); }} disableHoverableContent>
       <TooltipTrigger asChild><span aria-hidden="true" className="matrix-tip-anchor" style={shown.box} /></TooltipTrigger>
       <TooltipContent id={tooltipId} className="tip max-w-[min(90vw,480px)]" data-kind={shown.tip.kind}>
         <TipBody text={shown.tip.text} extra={shown.tip.extra} bullets={shown.tip.bullets} /></TooltipContent>

@@ -43,7 +43,7 @@ export const LeaderboardSection = memo(function LeaderboardSection({ data, inclu
   const columns: [Sort, string][] = [["overall", "Overall"], ...table.visible.map((pillar): [Sort, string] => [pillar, names[pillar]])];
   const columnPeers = Object.fromEntries(columns.map(([column]) => [column, peers(rows.map(({ summary }) => summary.scores[column]))]));
 
-  return <section id="leaderboard" className="results-section"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
+  return <section id="leaderboard" className="results-section" tabIndex={-1} aria-label="Results"><div className="section-head"><div><h2>Results</h2><p>How models understand, build, act, and audit on Ethereum.</p></div></div>
     <div className="toolbar">
       <SkillsTabs />
       {(hasSecurity || marks) && <div className="toolbar-end">{hasSecurity && <SecuritySwitch included={included} />}{marks && <MarkLegend trigger="toolbar" />}</div>}

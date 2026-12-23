@@ -13,6 +13,8 @@ type Flight = { x: number; y: number; width: number; height: number; dx: number;
 function LogoFlight({ flight, onEnd }: { flight: Flight; onEnd: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    // Without the Web Animations API the logo just switches places.
+    if (typeof box.current!.animate !== "function") { onEnd(); return; }
     const animation = box.current!.animate([
       { transform: "none" },
       { transform: `translate(${flight.dx}px, ${flight.dy}px) scale(${flight.scale})` },

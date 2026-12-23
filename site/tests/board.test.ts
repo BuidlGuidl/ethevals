@@ -536,8 +536,7 @@ test("task details open the instruction and list one button per trial with compa
   assert.ok(panel.includes('<details class="prompt-disclosure" open=""><summary>Instruction</summary>'));
   assert.ok(panel.includes('<pre>How many wei equal one ether?</pre>'));
   assert.ok(panel.includes('<table class="runs-table">'));
-  // The instruction arrives after the drawer opens, so it stays below the trials a reader may be about to click.
-  assert.ok(panel.indexOf('class="runs-table"') < panel.indexOf('class="prompt-disclosure"'));
+  assert.ok(panel.indexOf('class="prompt-disclosure"') < panel.indexOf('class="runs-table"'));
   for (const label of ["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"]) assert.ok(panel.includes(`<th scope="col">${label}</th>`));
   assert.equal((panel.match(/class="run-open"/g) ?? []).length, 3);
   assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1/2 passed. Open trial."'));

@@ -93,15 +93,16 @@ if (expected === "demo") {
   assert.ok(!html.includes("$ / pass"));
   assert.ok(!comparison.includes("$ / pass") && !comparison.includes("Tokens per run"));
   assert.ok(html.includes('<span class="eval-title">Token contract</span>'));
-  // The board page leaves instructions and check reasons to each task's file, which the drawer fetches.
+  // The board page leaves check reasons to each task's file, which the drawer fetches.
   // Its file is named by a hash of its content, which the page carries, so an old page never reads a newer file.
   const files = readdirSync("out/data/tasks").filter((file) => /^token-contract\.[0-9a-f]{10}\.json$/.test(file));
   assert.equal(files.length, 1, "The export must hold one file for each task.");
   assert.ok(html.includes(files[0].split(".")[1]), "The page must name the task's file by its hash.");
   const detail = JSON.parse(readFileSync(`out/data/tasks/${files[0]}`, "utf8"));
-  assert.ok(detail.instruction.includes("Implement the token described in the environment."));
   assert.ok(Object.keys(detail.trials.agent ?? {}).length > 0, "The task file must hold its trial details.");
-  for (const page of [html, comparison]) assert.ok(!page.includes("Implement the token described in the environment."));
+  // The drawer shows the instruction at once, so the board page carries it. Compare opens no drawer.
+  assert.ok(html.includes("Implement the token described in the environment."));
+  assert.ok(!comparison.includes("Implement the token described in the environment."));
 } else {
   assert.ok(html.includes("<h3>No trials yet</h3>") && html.includes('class="matrix"'));
   assert.ok(!html.includes("Demo model") && !html.includes("<strong>Demo data</strong>"));
