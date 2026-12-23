@@ -30,7 +30,7 @@ Use Node.js 22 or later, pnpm 9.14.2, and uv with Python 3.13.
 From `site/`, run `pnpm install --frozen-lockfile`, then `pnpm build`.
 Before editing Next.js code, read the docs for the installed version in `site/node_modules/next/dist/docs/`.
 The build writes `out/` for a static file host.
-It also serves `public/robots.txt`, which allows every crawler, sets the Content Signals for search, AI input, and AI training to `yes`, and names `/sitemap.xml`.
+It also serves `public/robots.txt`, which allows every crawler, sets the Content Signals for search and AI input to `yes` and for AI training to `no`, and names `/sitemap.xml`.
 It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../docs/run-evals-locally.md` to `public/run-evals-locally.md` so the static export serves it at `/run-evals-locally.md`.
 The catalog lists tasks, their check tags, and the current skills hash.
 

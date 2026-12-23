@@ -14,6 +14,7 @@ assert.ok(existsSync("out/_next/static"), "The export must contain static assets
 assert.ok(existsSync(`out/${runGuideFile}`), "The export must publish the run-evals-locally guide.");
 const robots = readFileSync("out/robots.txt", "utf8");
 assert.ok(robots.includes("Allow: /"), "The export must publish robots.txt.");
+assert.ok(robots.includes("Content-Signal: ai-train=no, search=yes, ai-input=yes\n"), "robots.txt must allow search and AI input, and refuse AI training.");
 // Follow the files for agents the way an agent does: every link to this site must reach an exported file.
 const origin = "https://ethevals.com";
 const exported = (url: string) => {
