@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Board, { Detail, Results } from "../app/board";
+import Board, { Results } from "../app/board";
+import { Detail } from "./drawer";
 import { localRunPrompt } from "../components/copy-prompt";
 import Compare from "../app/compare/compare";
 import { buildBoard, agentKey, type Eval, type Row, type Agent } from "../src/board";
@@ -207,7 +208,7 @@ test("planned trials without a score are counted and marked on the board", () =>
   assert.match(drawer({ agent, mode: "agent", pillar: "build" }), /<p class="drawer-score-line"><b>100%<\/b><\/p><div class="drawer-status-bar".*data-kind="unscored"[^>]*>.*?3 unscored<\/button>/);
   const task = drawer({ agent, mode: "agent", evaluation: token });
   assert.ok(!task.includes("drawer-status-bar"));
-  assert.match(task, /Trial 2<\/button><\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
+  assert.match(task, /Trial 2<\/button>(?:(?!<\/td>).)*<\/td><td><span class="trial-score">.*?<\/span>Not scored<\/span>/);
   assert.ok(!drawer({ agent, mode: "agent", evaluation: token, run: 1 }).includes("drawer-status-bar"));
   // The Page task never ran: both planned trials get a row that cannot be opened.
   const page2 = drawer({ agent, mode: "agent", evaluation: tasks[2] });
@@ -373,6 +374,9 @@ test("only the trial view's label adds the trial's time, in the trials table's f
   const task = detail();
   assert.equal(spend(task), "$0.64 · 1.6M tok");
   assert.match(task, /<td>369\.6s<\/td>.*<td>86\.5s<\/td>.*<td>–<\/td><td>100<\/td>/s);
+  // Phones hide those columns and show the known values under the trial's number.
+  assert.deepEqual([...task.matchAll(/class="run-mobile-meta">(.*?)<\/small>/g)].map((match) => strip(match[1])),
+    ["369.6s· 1.6M tok· $0.44", "86.5s", "100 tok· $0.20"]);
 });
 
 test("costs show whole dollars from $10, cents from $1, and two significant digits below", () => {
@@ -532,6 +536,8 @@ test("task details open the instruction and list one button per trial with compa
   assert.ok(panel.includes('<details class="prompt-disclosure" open=""><summary>Instruction</summary>'));
   assert.ok(panel.includes('<pre>How many wei equal one ether?</pre>'));
   assert.ok(panel.includes('<table class="runs-table">'));
+  // The instruction arrives after the drawer opens, so it stays below the trials a reader may be about to click.
+  assert.ok(panel.indexOf('class="runs-table"') < panel.indexOf('class="prompt-disclosure"'));
   for (const label of ["Trial", "Trial score", "Checks", "Time", "Tokens", "Cost"]) assert.ok(panel.includes(`<th scope="col">${label}</th>`));
   assert.equal((panel.match(/class="run-open"/g) ?? []).length, 3);
   assert.ok(panel.includes('aria-label="Trial 2 · 0% · 1/2 passed. Open trial."'));

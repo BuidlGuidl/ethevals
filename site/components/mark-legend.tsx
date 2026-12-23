@@ -1,9 +1,10 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { AlertTriangle, Info, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import type { StatusKind } from "../src/marks";
 import type { RowRefusal } from "../src/rows";
+import { useTapTooltip } from "./ui/tooltip";
 
 const rows: { kind: StatusKind; icon: ReactNode; label: string; meaning: string }[] = [
   { kind: "refusal", icon: <ShieldBan size={15} aria-hidden="true" />, label: "Refused (provider)", meaning: "Stopped by the provider's safety filter. Scores 0%." },
@@ -20,12 +21,12 @@ export function refusalMeaning(refusal: RowRefusal): string {
 
 // One key for board marks. Opens on hover or tap, and narrows to the given kinds when used in a drawer status bar.
 export function MarkLegend({ trigger, kinds }: { trigger: "toolbar" | "icon"; kinds?: StatusKind[] }) {
-  const [open, setOpen] = useState(false);
+  const tap = useTapTooltip();
   const shown = kinds ? rows.filter((row) => kinds.includes(row.kind)) : rows;
-  return <TooltipPrimitive.Root open={open} onOpenChange={setOpen}>
+  return <TooltipPrimitive.Root {...tap.root}>
     <TooltipPrimitive.Trigger asChild>
       <button type="button" className={trigger === "toolbar" ? "mark-legend-toolbar" : "mark-legend-icon"}
-        aria-label={trigger === "icon" ? "Legend" : undefined} onClick={(event) => { event.preventDefault(); setOpen((was) => !was); }}>
+        aria-label={trigger === "icon" ? "Legend" : undefined} {...tap.trigger}>
         {trigger === "toolbar" ? <><Info size={14} aria-hidden="true" />Legend</> : <Info size={14} aria-hidden="true" />}
       </button>
     </TooltipPrimitive.Trigger>

@@ -1,4 +1,5 @@
 import { canonicalPillar, pillars, stacks, topics, type DisplayEval, type Pillar, type Stack, type Topic } from "./board";
+import { matchesSearch } from "./search";
 
 export interface TopicFilterState<T extends DisplayEval = DisplayEval> {
   topics: readonly Topic[];
@@ -12,10 +13,11 @@ function presentTopics<T extends DisplayEval>(tasks: T[], query: URLSearchParams
   return { topics: topicList, topic: topicList.find((value) => value === query.get("topic")) };
 }
 
-// Filters for the Tasks catalog (`/evals/`): pillar, stack, and topic.
+// Filters for the Tasks catalog (`/evals/`): pillar, stack, topic, and a text search over titles, ids, and descriptions.
 // Older `?mode=` links are ignored so the catalog stays free of internal mode controls.
 // Each count list leaves out its own filter so counts show what selecting another option will match.
-export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams) {
+// The search narrows every count, and never hides a filter button.
+export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSearchParams, search = "") {
   const pillar = pillars.find((value) => value === canonicalPillar(query.get("pillar")));
   const inPillar = (task: T) => !pillar || task.pillar === pillar;
   const hasStacks = tasks.some((task) => task.stack?.length);
@@ -24,12 +26,13 @@ export function catalogFilters<T extends DisplayEval>(tasks: T[], query: URLSear
   const inStack = (task: T) => !stack || (task.stack?.includes(stack) ?? false);
   const { topics: topicList, topic } = presentTopics(tasks, query);
   const inTopic = (task: T) => !topic || task.topic === topic;
+  const found = tasks.filter((task) => matchesSearch(search, [task.title, task.id, task.description]));
   return {
     pillars, stacks: stackList, topics: topicList, pillar, stack, topic,
-    forPillars: tasks.filter((task) => inStack(task) && inTopic(task)),
-    forStacks: tasks.filter((task) => inPillar(task) && inTopic(task)),
-    forTopics: tasks.filter((task) => inPillar(task) && inStack(task)),
-    filtered: tasks.filter((task) => inPillar(task) && inStack(task) && inTopic(task)),
+    forPillars: found.filter((task) => inStack(task) && inTopic(task)),
+    forStacks: found.filter((task) => inPillar(task) && inTopic(task)),
+    forTopics: found.filter((task) => inPillar(task) && inStack(task)),
+    filtered: found.filter((task) => inPillar(task) && inStack(task) && inTopic(task)),
   };
 }
 

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Board, { Detail, Results } from "../app/board";
+import Board, { Results } from "../app/board";
+import { Detail } from "./drawer";
 import { Comparison } from "../app/compare/compare";
-import { loadTaskDetail, StaleDetail } from "../components/task-detail";
+import { loadTaskDetail, prefetchTaskDetail, StaleDetail } from "../components/task-detail";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Row } from "../src/board";
 import { bareKey, expandBoard, taskDetailPath, type TaskDetail } from "../src/payload";
 import { splitBoard } from "../src/split";
@@ -125,6 +126,45 @@ test("the drawer shows a task's instruction and trial details once its file load
   assert.ok(detail(loaded, { agent: b, mode: "agent", evaluation: "vault", run: 1 }).includes("Trial reached time limit 300."));
   const refused = detail(loaded, { ...vaultTrial, run: 2 });
   for (const text of ["It declined the audit.", "I will not audit this.", "Missed the reentrancy in withdraw."]) assert.ok(refused.includes(text), text);
+});
+
+// Protects: a trial view shows what the page already knows while the checks load, and never says something the file may
+// contradict. Red when the whole view waits for the file again, or when it claims a missing trajectory or no checks early.
+// Runs on board copies with their own hashes, so no other test's loaded file answers for them.
+test("the trial view shows its switcher, labels, and payment at once and holds a row for each check", () => {
+  const fresh: BoardData = { ...page, evaluations: { ...page.evaluations, vault: { ...page.evaluations.vault, detailHash: "2222222222" },
+    token: { ...page.evaluations.token, detailHash: "3333333333" } } };
+  const view = (selection: Omit<Selection, "evaluation" | "mode"> & { evaluation: string }) => detail(fresh, { mode: "agent", ...selection });
+  const refused = view({ agent: a, evaluation: "vault", run: 2 });
+  assert.match(refused, /class="run-switcher".*Trial 1.*Trial 2/);
+  assert.match(refused, /class="refusal-note" data-kind="refused">.*Refused \(model\)/);
+  assert.ok(refused.includes("Paid by API key"));
+  // Token has a gate check and a judgment check, and model-b passed one of them.
+  const partial = view({ agent: c, evaluation: "token", run: 1 });
+  assert.equal(partial.split('class="checks"')[1].split("</ul>")[0].match(/<li>/g)?.length, 2);
+  assert.ok(partial.includes("<h3>Checks <span>1/2</span></h3>"));
+  const errored = view({ agent: c, evaluation: "vault", run: 1 });
+  assert.ok(errored.includes("This trial ended in an error, so it is left out of the score.") && !errored.includes('class="checks"'));
+  for (const html of [refused, partial, errored]) assert.doesNotMatch(html, /Trajectory not published|No checks counted/);
+});
+
+// Protects: resting on a task loads its file, so the drawer opens complete, and a failed prefetch leaves no trace.
+// Red when a prefetch's failure goes unhandled (Node fails the run), or is remembered so the drawer opens on an error.
+test("a prefetched task opens complete, and a failed prefetch leaves the next one to load it", async () => {
+  const fresh: BoardData = { ...page, evaluations: { ...page.evaluations, vault: { ...page.evaluations.vault, detailHash: "4444444444" } } };
+  const file = fileOf(fresh, "vault"), task = { agent: a, mode: "agent" as const, evaluation: "vault" };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; return new Response("Down", { status: 503 }); };
+  prefetchTaskDetail(file);
+  prefetchTaskDetail(file);
+  await settled();
+  assert.equal(requests, 1);
+  assert.match(detail(fresh, task), /role="status">Loading the instruction…/);
+  serve({ [file]: details.vault });
+  prefetchTaskDetail(file);
+  await settled();
+  assert.ok(detail(fresh, task).includes("Audit the vault and report each High."));
 });
 
 // Protects: a file that fails to load, or is not a task's details down to each trial, is never cached and never

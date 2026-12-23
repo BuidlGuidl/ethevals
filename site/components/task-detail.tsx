@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { BoardData } from "../src/board";
 import { isTaskDetail, taskDetailPath, withTaskDetail, type TaskDetail } from "../src/payload";
 
@@ -35,12 +35,42 @@ export function loadTaskDetail(path: string): Promise<TaskDetail> {
   return request;
 }
 
+// The file with a task's details. Undefined on a board that carries its details already.
+export function detailPath(data: BoardData, id: string): string | undefined {
+  const hash = data.lazyDetails ? data.evaluations[id]?.detailHash : undefined;
+  return hash === undefined ? undefined : taskDetailPath(id, hash);
+}
+
+// Fetches a task's details before the reader opens it. A drawer that opens meanwhile shares the request and shows its
+// failure. With no drawer open, a failure stays silent and the next try fetches again.
+export function prefetchTaskDetail(path: string | undefined) {
+  if (path !== undefined) loadTaskDetail(path).catch(() => {});
+}
+
+// The task under the pointer or focus. Its file loads after a short rest there, so crossing the table fetches nothing.
+let resting: { path: string; timer: ReturnType<typeof setTimeout> } | undefined;
+export function prefetchAfterRest(path: string | undefined) {
+  if (path === resting?.path) return;
+  clearTimeout(resting?.timer);
+  resting = path === undefined ? undefined : { path, timer: setTimeout(() => prefetchTaskDetail(path), 60) };
+}
+// A mouse press is a click on its way. A touch may be the start of a scroll, so it waits like a hover does, and the
+// browser ends the touch (pointerleave) when the scroll starts.
+export const prefetchOnPress = (path: string | undefined, { pointerType }: Pick<PointerEvent, "pointerType">) =>
+  pointerType === "touch" ? prefetchAfterRest(path) : prefetchTaskDetail(path);
+
+export const prefetchHandlers = (path: string | undefined) => ({
+  onPointerEnter: () => prefetchAfterRest(path),
+  onPointerLeave: () => prefetchAfterRest(undefined),
+  onFocus: () => prefetchAfterRest(path),
+  onPointerDown: (event: PointerEvent) => prefetchOnPress(path, event),
+});
+
 export type DetailState = "ready" | "loading" | "failed" | "stale";
 
 // The board with the open task's details put back. A board built with its details needs no request.
 export function useTaskDetail(data: BoardData, id: string | undefined): { data: BoardData; state: DetailState; retry: () => void } {
-  const hash = id === undefined || !data.lazyDetails ? undefined : data.evaluations[id]?.detailHash;
-  const path = id !== undefined && hash !== undefined ? taskDetailPath(id, hash) : undefined;
+  const path = id === undefined ? undefined : detailPath(data, id);
   const read = () => path === undefined ? undefined : loaded.get(path);
   const detail = useSyncExternalStore(subscribe, read, read);
   const [attempt, setAttempt] = useState(0);

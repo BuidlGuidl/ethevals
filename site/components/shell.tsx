@@ -3,19 +3,33 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { repo, runGuideUrl } from "../src/repo";
 
 type Flight = { x: number; y: number; width: number; height: number; dx: number; dy: number; scale: number };
+
+// The hero logo shrinking into its place in the navigation, once, as the hero scrolls away.
+function LogoFlight({ flight, onEnd }: { flight: Flight; onEnd: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const animation = box.current!.animate([
+      { transform: "none" },
+      { transform: `translate(${flight.dx}px, ${flight.dy}px) scale(${flight.scale})` },
+    ], { duration: 480, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "forwards" });
+    animation.onfinish = onEnd;
+    return () => { animation.onfinish = null; animation.cancel(); };
+  }, [flight, onEnd]);
+  return <div ref={box} aria-hidden="true" className="logo-flight"
+    style={{ left: flight.x, top: flight.y, width: flight.width, height: flight.height }}><Logo id="flight-logo" /></div>;
+}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const brand = useRef<HTMLAnchorElement>(null);
   const [inHero, setInHero] = useState(false);
   const [flight, setFlight] = useState<Flight | null>(null);
-  const reduced = useReducedMotion();
+  const land = useCallback(() => setFlight(null), []);
   useEffect(() => {
     const logo = document.getElementById("hero-logo");
     if (!logo) return;
@@ -23,17 +37,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
     const observer = new IntersectionObserver(([entry]) => {
       const visible = entry.intersectionRatio >= .5;
       setInHero(visible);
-      if (!first && wasVisible && !visible && !reduced && brand.current) {
+      if (!first && wasVisible && !visible && brand.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         const a = logo.getBoundingClientRect(), b = brand.current.getBoundingClientRect();
-        setFlight({ x: a.left, y: a.top, width: a.width, height: a.height,
+        if (a.width > 0) setFlight({ x: a.left, y: a.top, width: a.width, height: a.height,
           dx: b.left - a.left, dy: b.top - a.top, scale: b.width / a.width });
       }
       first = false;
       wasVisible = visible;
     }, { rootMargin: "-60px 0px 0px 0px", threshold: [0, .5, 1] });
     observer.observe(logo);
-    return () => observer.disconnect();
-  }, [pathname, reduced]);
+    // Leaving the page mid-flight takes the flying logo with it.
+    return () => { observer.disconnect(); land(); };
+  }, [pathname, land]);
   const hideBrand = pathname === "/" && inHero;
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -46,9 +61,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <Link href="/how-it-works/" aria-current={pathname === "/how-it-works/" ? "page" : undefined}>How it works</Link>
         <a href={repo} target="_blank" rel="noreferrer">GitHub ↗</a></div>
     </nav>
-    {flight && <motion.div aria-hidden="true" className="logo-flight" style={{ left: flight.x, top: flight.y, width: flight.width, height: flight.height }}
-      initial={{ x: 0, y: 0, scale: 1 }} animate={{ x: flight.dx, y: flight.dy, scale: flight.scale }}
-      transition={{ duration: .48, ease: [.2, .8, .2, 1] }} onAnimationComplete={() => setFlight(null)}><Logo id="flight-logo" /></motion.div>}
+    {flight && <LogoFlight flight={flight} onEnd={land} />}
     {children}
     <footer className="sitefoot"><b>ETH Evals</b><span className="footer-description"><span>Measuring how well models understand and operate on Ethereum</span><span aria-hidden="true">·</span>
       <a className="dataset-link" href="https://huggingface.co/datasets/buidlguidl/ethevals" target="_blank" rel="noreferrer">

@@ -1,7 +1,7 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { updateQuery, useQuery } from "../../components/url-state";
-import { TooltipProvider } from "../../components/ui/tooltip";
 import { TopicFilters } from "../../components/task-filters";
 import { catalogFilters } from "../../src/task-filters";
 import { pillars, type Eval } from "../../src/board";
@@ -13,12 +13,15 @@ export function Tasks({ tasks }: { tasks: Eval[] }) {
 }
 
 export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchParams }) {
-  const filters = catalogFilters(tasks, query);
+  const [search, setSearch] = useState("");
+  const catalog = useRef<HTMLElement>(null);
+  const setAllOpen = (open: boolean) => { for (const row of catalog.current?.querySelectorAll("details") ?? []) row.open = open; };
+  const filters = catalogFilters(tasks, query, search);
   const { topic, pillar, stack, forPillars, forStacks, filtered } = filters;
   const choosePillar = (value: typeof pillar) => updateQuery({ pillar: value ?? null });
   const ordered = pillars.flatMap((pillar) => filtered.filter((task) => task.pillar === pillar)
     .sort((a, b) => a.title.localeCompare(b.title)));
-  return <TooltipProvider delayDuration={200}><main id="main" className="page tasks-page">
+  return <main id="main" className="page tasks-page">
     <header className="tasks-head">
       <h1>Tasks</h1>
       <p className="muted">Every task in ETH Evals, its instruction, and its source on GitHub.</p>
@@ -45,10 +48,15 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
     </section>
     <div className="task-filter-status">
       <p role="status">{filtered.length} {filtered.length === 1 ? "task" : "tasks"}</p>
-      {(pillar || stack || topic) && <button type="button" className="button"
-        onClick={() => updateQuery({ mode: null, pillar: null, stack: null, topic: null })}>Clear filters</button>}
+      <div className="task-tools">
+        {(pillar || stack || topic || search) && <button type="button" className="button"
+          onClick={() => { setSearch(""); updateQuery({ mode: null, pillar: null, stack: null, topic: null }); }}>Clear filters</button>}
+        <input type="search" className="search-input" aria-label="Search tasks" placeholder="Search tasks" value={search} onChange={(event) => setSearch(event.target.value)} />
+        {filtered.length > 0 && <><button type="button" className="text-link" onClick={() => setAllOpen(true)}>Expand all</button>
+          <button type="button" className="text-link" onClick={() => setAllOpen(false)}>Collapse all</button></>}
+      </div>
     </div>
-    <section aria-label="All tasks" className="task-catalog">
+    <section ref={catalog} aria-label="All tasks" className="task-catalog">
       {ordered.map((task) => <details key={task.id} className="task-row">
         <summary><span className="task-title">{task.title}</span><span className="task-badges">
           <span className={`badge ${pillarClass(task.pillar)}`}>{names[task.pillar]}</span>
@@ -63,5 +71,5 @@ export function TaskList({ tasks, query }: { tasks: Eval[]; query: URLSearchPara
       {tasks.length === 0 && <p className="empty">No tasks yet.</p>}
       {tasks.length > 0 && filtered.length === 0 && <p className="empty">No tasks match these filters.</p>}
     </section>
-  </main></TooltipProvider>;
+  </main>;
 }

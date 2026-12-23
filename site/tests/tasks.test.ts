@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import test, { type TestContext } from "node:test";
 import { TaskList, Tasks } from "../app/evals/tasks";
 import { loadTaskCatalog } from "../src/load";
+import { catalogFilters } from "../src/task-filters";
 
 function taskCatalog(t: TestContext) {
   const root = mkdtempSync(path.join(os.tmpdir(), "ethevals-tasks-"));
@@ -204,6 +205,22 @@ test("stack filters cover every Agent pillar, and each filter counts with the ot
   }
   // Knowledge has no stack, so a plain Knowledge view hides the stack filter.
   assert.doesNotMatch(render("pillar=knowledge"), /aria-label="Filter by stack"/);
+});
+
+test("the search narrows the list and every count by title, id, and description, and keeps every filter button", (t) => {
+  const tasks = taskCatalog(t).evals;
+  tasks[0].description = "Deposit USDC on Aave.";
+  const search = (text: string, query = "") => {
+    const { filtered, forPillars, topics } = catalogFilters(tasks, new URLSearchParams(query), text);
+    return [filtered.map((task) => task.id), forPillars.length, topics.length];
+  };
+  // Words match in any order and any case.
+  assert.deepEqual(search("VAULT zebra"), [["zebra-vault"], 1, 3]);
+  assert.deepEqual(search("aave"), [["supply-tokens"], 1, 3]);
+  assert.deepEqual(search("token"), [["supply-tokens", "alpha-token"], 2, 3]);
+  assert.deepEqual(search("token", "pillar=build"), [["alpha-token"], 2, 3]);
+  assert.deepEqual(search("  "), [["supply-tokens", "zebra-vault", "units", "alpha-token", "fees"], 5, 3]);
+  assert.deepEqual(search("token fees"), [[], 0, 3]);
 });
 
 test("the catalog loader selects demo tasks and rejects an unknown topic, an unknown stack, a retired pillar, or no pillar", (t) => {

@@ -1,7 +1,7 @@
 "use client";
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { AlertTriangle, Info, ShieldAlert, ShieldBan, Split } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger, useTapTooltip } from "./ui/tooltip";
 import { sentences } from "../src/refusals";
 import { pillarTaskCap } from "../src/board";
 export const percent = (score: number | null) => score === null ? "–" : `${Math.round(score * 100)}%`;
@@ -56,7 +56,7 @@ export const formulas = {
 };
 export const unscored = (count: number) => `${count} ${count === 1 ? "trial has" : "trials have"} no score yet.`;
 // A string splits on newlines; each line shows on its own row.
-type Lines = string | string[];
+export type Lines = string | string[];
 const toLines = (text: Lines) => typeof text === "string" ? text.split("\n") : text;
 // Tooltip body: plain lines, optional secondary lines below a rule, then bullets below a rule.
 export function TipBody({ text, extra, bullets }: { text?: Lines; extra?: Lines; bullets?: string[] }) {
@@ -70,29 +70,39 @@ export function Hint({ text, extra, bullets, children }: { text?: Lines; extra?:
 }
 
 export function InfoHint({ label, text, align }: { label: string; text: Lines; align?: "start" | "center" | "end" }) {
-  const [open, setOpen] = useState(false);
-  return <Tooltip open={open} onOpenChange={setOpen} disableHoverableContent><TooltipTrigger asChild>
+  const tap = useTapTooltip();
+  return <Tooltip {...tap.root} disableHoverableContent><TooltipTrigger asChild>
     <button type="button" className="info-hint" aria-label={`${label}: ${toLines(text).join(" ")}`}
-      onClick={(event) => { event.preventDefault(); setOpen(true); }}><Info size={14} aria-hidden="true" /></button>
+      {...tap.trigger}><Info size={14} aria-hidden="true" /></button>
   </TooltipTrigger><TooltipContent align={align} className="tip max-w-[min(90vw,480px)]"><TipBody text={text} /></TooltipContent></Tooltip>;
 }
 // Sits in the corner of a score that still has planned trials without a score.
+const UnscoredIcon = ({ count, ...props }: { count: number } & React.ComponentProps<"span">) =>
+  <span {...props} className="unscored-info" role="img" aria-label={unscored(count)}><AlertTriangle aria-hidden="true" /></span>;
 export function Unscored({ count }: { count: number }) {
-  return <Hint text={unscored(count)}><span className="unscored-info" role="img" aria-label={unscored(count)}><AlertTriangle aria-hidden="true" /></span></Hint>;
+  return <Hint text={unscored(count)}><UnscoredIcon count={count} /></Hint>;
 }
 // Marks a score that includes refused (purple), defensive (slate) or rerouted trials, apart from the amber unscored icon.
 // The tooltip bullets take the mark's color.
 const markIcons = { refusal: ShieldBan, defensive: ShieldAlert, reroute: Split };
-function Mark({ kind, lines }: { kind: keyof typeof markIcons; lines: string[] }) {
+type MarkProps = { kind: keyof typeof markIcons; lines: string[] };
+function MarkIcon({ kind, lines, ...props }: MarkProps & React.ComponentProps<"span">) {
   const Icon = markIcons[kind];
-  return <Tooltip disableHoverableContent><TooltipTrigger asChild>
-    <span className={`${kind}-info`} role="img" aria-label={sentences(lines)} tabIndex={0}><Icon aria-hidden="true" /></span>
-  </TooltipTrigger><TooltipContent className="tip max-w-[min(90vw,480px)]" data-kind={kind}><TipBody bullets={lines} /></TooltipContent></Tooltip>;
+  return <span {...props} className={`${kind}-info`} role="img" aria-label={sentences(lines)} tabIndex={0}><Icon aria-hidden="true" /></span>;
+}
+function Mark({ kind, lines }: MarkProps) {
+  return <Tooltip disableHoverableContent><TooltipTrigger asChild><MarkIcon kind={kind} lines={lines} /></TooltipTrigger>
+    <TooltipContent className="tip max-w-[min(90vw,480px)]" data-kind={kind}><TipBody bullets={lines} /></TooltipContent></Tooltip>;
 }
 // Corner icons for one score, side by side: refused, defensive, reroute, then unscored.
-export function CornerMarks({ missing = 0, refusal, defensive, reroute }: { missing?: number; refusal?: string[]; defensive?: string[]; reroute?: string[] }) {
+// `plain` leaves out each icon's own tooltip, for the task matrix, where one shared tooltip explains them all.
+export function CornerMarks({ missing = 0, refusal, defensive, reroute, plain = false }: {
+  missing?: number; refusal?: string[]; defensive?: string[]; reroute?: string[]; plain?: boolean;
+}) {
   if (!missing && !refusal && !defensive && !reroute) return null;
-  return <span className="corner-marks">{refusal && <Mark kind="refusal" lines={refusal} />}{defensive && <Mark kind="defensive" lines={defensive} />}{reroute && <Mark kind="reroute" lines={reroute} />}{missing > 0 && <Unscored count={missing} />}</span>;
+  const One = plain ? MarkIcon : Mark;
+  return <span className="corner-marks">{refusal && <One kind="refusal" lines={refusal} />}{defensive && <One kind="defensive" lines={defensive} />}{reroute && <One kind="reroute" lines={reroute} />}
+    {missing > 0 && (plain ? <UnscoredIcon count={missing} /> : <Unscored count={missing} />)}</span>;
 }
 export function RefusalRatio({ ratio }: { ratio: string }) {
   return <span className="refusal-ratio" aria-hidden="true"><ShieldBan size={12} />{ratio}</span>;

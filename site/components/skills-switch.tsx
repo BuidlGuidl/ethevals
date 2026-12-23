@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger, useTapTooltip } from "./ui/tooltip";
 
 // Keeps "Agent + Skills" visible beside "Agent" (dropping the old "Model only" tab).
 export function SkillsTabs() {
-  const [open, setOpen] = useState(false);
+  const tap = useTapTooltip();
   return <div className="skills-tabs" role="group" aria-label="Evaluation setup">
     <button type="button" className="skills-tab skills-tab-active" aria-pressed="true">Agent</button>
-    <Tooltip open={open} onOpenChange={setOpen} disableHoverableContent>
+    <Tooltip {...tap.root} disableHoverableContent>
       <TooltipTrigger asChild>
-        <span className="skills-tab-upcoming-wrap" tabIndex={0} onClick={(event) => { event.preventDefault(); setOpen((v) => !v); }}>
+        <span className="skills-tab-upcoming-wrap" tabIndex={0} {...tap.trigger}>
           <button type="button" className="skills-tab skills-tab-upcoming" disabled aria-disabled="true">Agent + Skills</button>
         </span>
       </TooltipTrigger>

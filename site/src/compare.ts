@@ -180,6 +180,12 @@ export function compare({ table, activePillars: active, selectedKeys, shared: wa
   };
 }
 
+// The selected models by one row's score, best first. Ties keep their Overall order.
+export function rankBy(result: CompareResult, scope: Scope): string[] {
+  const score = (key: string) => result.measures[key][scope]?.score ?? -1;
+  return [...result.ranked].sort((a, b) => score(b) - score(a));
+}
+
 // Model only Knowledge baseline over the same task set Compare scores (all Knowledge tasks, or shared ones when shared=1).
 export function modelOnlyKnowledgeScores(row: PillarRow, result: CompareResult): Record<string, number | null> {
   const entry = result.coverage.find((item) => item.pillar === "knowledge");
