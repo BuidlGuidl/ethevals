@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Detail, Results } from "../app/board";
+import { Results } from "../app/board";
+import { Detail } from "./drawer";
 import { Comparison } from "../app/compare/compare";
 import { agentKey, buildBoard, type Eval, type Pillar, type Row } from "../src/board";
 import { filterDrawerTasks, type StatusKind } from "../src/marks";
@@ -77,9 +78,9 @@ test("tooltips put each formula sentence on its own line and render refusal fact
 
 test("Compare shows the refusal ratio and preserves the Security choice in the link back", () => {
   const compare = (search: string) => renderToStaticMarkup(createElement(Comparison, { data, query: new URLSearchParams(search) }));
-  assert.match(compare(""), /<th scope="row">Security<small>1 task<\/small><\/th>.*aria-label="Security, careful\. 0%\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
+  assert.match(compare(""), /<th scope="row"[^>]*><span class="col-head"><button [^>]*>Security<\/button><\/span><small>1 task<\/small><\/th>.*aria-label="Security, careful\. 0%\. 100pp behind best \(100%\)\. 1 of 1 refused \(provider\)\.".*lucide-shield-ban.*1\/1/);
   const off = compare("security=0");
-  assert.doesNotMatch(off, /<th scope="row">Security|refusal-info/);
+  assert.doesNotMatch(off, /Sort models by Security|refusal-info/);
   assert.match(off, /href="\/\?security=0"/);
   assert.match(compare(""), /href="\/"/);
   assert.match(off, /class="compare-chip pillar-security" aria-pressed="false"/);

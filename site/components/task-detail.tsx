@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { BoardData } from "../src/board";
 import { isTaskDetail, taskDetailPath, withTaskDetail, type TaskDetail } from "../src/payload";
 
@@ -35,42 +35,74 @@ export function loadTaskDetail(path: string): Promise<TaskDetail> {
   return request;
 }
 
+// The file with a task's details. Undefined on a board that carries its details already.
+export function detailPath(data: BoardData, id: string): string | undefined {
+  const hash = data.lazyDetails ? data.evaluations[id]?.detailHash : undefined;
+  return hash === undefined ? undefined : taskDetailPath(id, hash);
+}
+
+// Fetches a task's details before the reader opens it. A drawer that opens meanwhile shares the request and shows its
+// failure. With no drawer open, a failure stays silent and the next try fetches again.
+export function prefetchTaskDetail(path: string | undefined) {
+  if (path !== undefined) loadTaskDetail(path).catch(() => {});
+}
+
+// The task under the pointer or focus. Its file loads after a short rest there, so crossing the table fetches nothing.
+let resting: { path: string; timer: ReturnType<typeof setTimeout> } | undefined;
+export function prefetchAfterRest(path: string | undefined) {
+  if (path === resting?.path) return;
+  clearTimeout(resting?.timer);
+  resting = path === undefined ? undefined : { path, timer: setTimeout(() => prefetchTaskDetail(path), 60) };
+}
+// A mouse press is a click on its way. A touch may be the start of a scroll, so it waits like a hover does, and the
+// browser ends the touch (pointerleave) when the scroll starts.
+export const prefetchOnPress = (path: string | undefined, { pointerType }: Pick<PointerEvent, "pointerType">) =>
+  pointerType === "touch" ? prefetchAfterRest(path) : prefetchTaskDetail(path);
+
+export const prefetchHandlers = (path: string | undefined) => ({
+  onPointerEnter: () => prefetchAfterRest(path),
+  onPointerLeave: () => prefetchAfterRest(undefined),
+  onFocus: () => prefetchAfterRest(path),
+  onPointerDown: (event: PointerEvent) => prefetchOnPress(path, event),
+});
+
 export type DetailState = "ready" | "loading" | "failed" | "stale";
 
-// The board with the open task's details put back. A board built with its details needs no request.
-export function useTaskDetail(data: BoardData, id: string | undefined): { data: BoardData; state: DetailState; retry: () => void } {
-  const hash = id === undefined || !data.lazyDetails ? undefined : data.evaluations[id]?.detailHash;
-  const path = id !== undefined && hash !== undefined ? taskDetailPath(id, hash) : undefined;
+// The board with the shown task's details put back. A board built with its details needs no request.
+// `open` is false while the drawer slides out: it keeps what it shows and asks for nothing. `view` names the trial it shows.
+export function useTaskDetail(data: BoardData, id: string | undefined, { open = true, view }: { open?: boolean; view?: string } = {}):
+  { data: BoardData; state: DetailState; retry: () => void } {
+  const path = id === undefined ? undefined : detailPath(data, id);
   const read = () => path === undefined ? undefined : loaded.get(path);
   const detail = useSyncExternalStore(subscribe, read, read);
   const [attempt, setAttempt] = useState(0);
-  // The failure of this drawer's latest request, kept only while the same file and attempt are open.
-  const [failure, setFailure] = useState<{ request: string; state: "failed" | "stale" }>();
-  // A drawer that stays open while its task closes and opens again starts a fresh request, so it drops the old failure.
-  const [prevPath, setPrevPath] = useState(path);
-  if (prevPath !== path) {
-    setPrevPath(path);
-    setFailure(undefined);
+  const [failure, setFailure] = useState<"failed" | "stale">();
+  // Opening a file, moving to another trial, and trying again each start a fresh request, so each drops the last failure.
+  // That holds for a task that opens again before its drawer has slid out, and for a trial the reader comes back to.
+  const opened = open ? path : undefined;
+  const request = opened === undefined ? undefined : `${opened}#${view}#${attempt}`;
+  const [prevRequest, setPrevRequest] = useState(request);
+  if (prevRequest !== request) {
+    setPrevRequest(request);
+    if (request !== undefined) setFailure(undefined);
   }
-  const request = `${path}#${attempt}`;
   useEffect(() => {
-    if (path === undefined) return;
+    if (opened === undefined) return;
     let cancelled = false;
-    loadTaskDetail(path).catch((error: unknown) => {
-      if (!cancelled) setFailure({ request, state: error instanceof StaleDetail ? "stale" : "failed" });
+    loadTaskDetail(opened).catch((error: unknown) => {
+      if (!cancelled) setFailure(error instanceof StaleDetail ? "stale" : "failed");
     });
     return () => { cancelled = true; };
-  }, [path, request]);
+  }, [opened, request]);
   const merged = useMemo(() => path !== undefined && detail ? withTaskDetail(data, id!, detail) : data, [path, data, id, detail]);
   const retry = () => setAttempt((value) => value + 1);
   if (path === undefined) return { data, state: data.lazyDetails && id !== undefined ? "stale" : "ready", retry };
   if (detail) return merged ? { data: merged, state: "ready", retry } : { data, state: "stale", retry };
-  return { data, state: failure?.request === request ? failure.state : "loading", retry };
+  return { data, state: failure ?? "loading", retry };
 }
 
-export function DetailStatus({ state, what, onRetry }: { state: Exclude<DetailState, "ready">; what: string; onRetry: () => void }) {
-  if (state === "loading") return <p className="detail-status muted" role="status">Loading {what}…</p>;
+export function DetailProblem({ state, onRetry }: { state: "failed" | "stale"; onRetry: () => void }) {
   if (state === "stale") return <p className="detail-status" role="alert">This page is out of date.{" "}
     <button type="button" className="text-link" onClick={() => window.location.reload()}>Reload</button></p>;
-  return <p className="detail-status" role="alert">Could not load {what}. <button type="button" className="text-link" onClick={onRetry}>Try again</button></p>;
+  return <p className="detail-status" role="alert">Could not load the checks. <button type="button" className="text-link" onClick={onRetry}>Try again</button></p>;
 }

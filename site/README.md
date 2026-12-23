@@ -9,8 +9,9 @@ An info icon in the Knowledge header, and the note under the table, explain that
 The hero, How it works, and the footer link the GitHub guide to running ETH Evals locally (`docs/run-evals-locally.md`). The static export also serves the raw markdown at `/run-evals-locally.md` (copied from `../docs/run-evals-locally.md`) for the `Copy prompt` buttons on the hero and How it works so agents can fetch it cleanly.
 How it works leads with the four pillars, Knowledge first, then how models run (`Agent` on all four pillars, `Agent + Skills` coming soon, with Model only covered inside Knowledge), followed by plain-language scoring, checks, and board markers (`#hw-scoring`), how one trial runs, the task folder layout, the CI pipeline, and local-run / add-a-task actions.
 The browser receives public instructions and check records, without verifier files or targets.
-The pages at `/` and `/compare/` carry scores, marks, costs, and trial labels, but not instructions or check reasons.
-The build writes each task's instruction and trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.<hash>.json`, named by a hash of its content that the page carries, and the drawer fetches that file when it opens the task.
+The pages at `/` and `/compare/` carry scores, marks, costs, and trial labels, but not check reasons. `/` also carries each task's instruction, so the drawer shows it at once.
+The build writes each task's trial details (checks, issues, limits, refusal reasons and quotes, trajectory links) to `public/data/tasks/<task>.<hash>.json`, named by a hash of its content that the page carries, and the drawer fetches that file when it opens the task.
+Resting the pointer or keyboard focus on a task fetches its file early. While it loads, a trial shows its score, labels and payment source, with a placeholder row for each check.
 A page from an older build finds its file gone, or missing a trial, and asks the reader to reload.
 `pnpm build` fails if `out/index.html` or `out/compare/index.html` reaches 1.8 MB, since X skips link previews for pages over 2 MB.
 
@@ -24,11 +25,11 @@ It refreshes `.catalog/catalog.json` through `ethevals catalog` and copies `../d
 The catalog lists tasks, their check tags, and the current skills hash.
 
 The Tasks page at `/evals/` shows counts from the catalog without loading results.
-It filters by pillar, stack, and topic, and the URL keeps every filter. Old links with `?mode=` still land on the catalog cleanly.
+It filters by pillar, stack, and topic, and the URL keeps these filters. The text search stays out of the URL. Old links with `?mode=` still land on the catalog cleanly.
 The stack filter covers every task that lists a stack, in Build, Act and Security, and hides when viewing Knowledge.
 Each count applies the other filters, so a pillar count matches the tasks opened when you select it.
 Each task sets its topic in `task.toml`, and an Agent mode task can list its stack.
-Each row shows its pillar, topic, and stack badges. Expand a task to read its instruction and open its README on GitHub.
+Each row shows its pillar, topic, and stack badges. Expand a task, or all of them, to read its instruction and open its README on GitHub.
 The task matrix on `/` shows the same four pillars as the leaderboard (Knowledge, Build, Act and Security) and filters by pillar and topic. Its Knowledge rows show Agent scores and compare against the Model only baseline in each cell's tooltip.
 
 The social preview image is `public/og-image.png`, a 1200x630 screenshot of `scripts/share-card.html`. Render it again when the hero text changes.
@@ -71,7 +72,7 @@ A task score averages its trial scores. Errors stay visible in the drawer and st
 A pillar score averages its task scores. Overall averages its pillar scores, each counted by its number of tasks, up to 25 ([ADR 0035](../docs/adr/0035-weight-overall-by-pillar-task-count.md)).
 All four pillars use Agent mode scores in Overall, spend, and marks; Knowledge keeps each model's Model only score alongside for harness uplift and drawer comparison.
 The task count comes from the tasks in view, so every model row gets the same weights.
-The task matrix tooltip lists the trials behind each task score.
+The task matrix tooltip lists the trials behind each task score. Every matrix cell and mark shares one tooltip (`components/matrix-tooltip.tsx`).
 Tile color shows how far a score is from the best score in its leaderboard column or task row. Leaderboard and drawer leaders use a richer green fill with bold white text, and a 0% score is never shown as best.
 A score with planned trials that have no score yet shows an amber warning triangle in its corner.
 The icon's tooltip gives the count, such as "18 trials have no score yet."
@@ -105,12 +106,13 @@ The board keeps `agent` and `model-only` as internal task modes, while `/` shows
 Open a Knowledge score to compare the model's harness score against its Model only baseline in the drawer.
 The Knowledge drawer header shows the harness score, the `Harness uplift` delta with an info icon, and the Model only baseline, followed by outcome filter pills (`All`, `Uplifted`, `Regressed`, `Failed in Model only`, `Missed in both`, and `Passed in both`).
 Each Knowledge row uses the same native row and heat-chip layout as Build, Act and Security, placing a compact `+N` / `−N` corner delta inside the heat-chip only when the harness changed the task score.
-A question opens its instruction and two trials tables, `With <Harness>` first and `Model only` second, with each mode's score and spend in its table header. A trial opens in its own mode, and its switcher stays in that mode.
+A question opens two trials tables, `With <Harness>` first and `Model only` second, with each mode's score and spend in its table header. The instruction comes first, as on every task. A trial opens in its own mode, and its switcher stays in that mode.
 The Overall drawer renders all four pillars with the same uniform native task rows and no stray mode labels.
 Rows from a mode a task no longer declares stay in the results file and stay off the board.
 Each row is a model, its harness, and its effort; a model in two harnesses gets two rows.
 Compare shows ranked cards, a heat-tile table, and a collapsible shared-vs-excluded breakdown for two or more models.
-It toggles any pillar in Overall (`?knowledge=0`, `?build=0`, `?act=0`, `?security=0`; old `?concepts=0` and `?questions=0` turn off Knowledge), offers quick presets, and can limit scores to tasks where every selected model has a scored, non-refused trial (`?shared=1`).
+It toggles any pillar in Overall (`?knowledge=0`, `?build=0`, `?act=0`, `?security=0`; old `?concepts=0` and `?questions=0` turn off Knowledge), offers quick presets and a model filter, and can limit scores to tasks where every selected model has a scored, non-refused trial (`?shared=1`).
+Select Overall or a pillar name in the table to sort the models by that score. The cards stay ranked by Overall.
 Like `/`, Compare scores all four pillars in each model's harness and shows Knowledge harness uplift over the Model only baseline (scoped to shared Knowledge tasks when `?shared=1`).
 Every model label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, and the pillar, task, or trial in the drawer (Knowledge pillar and question headers show each mode's spend in their comparison cards and table headers instead). The drawer task list shows both for each task.
 A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
@@ -118,6 +120,8 @@ Tokens are the agent's input and output tokens, cached input included. The judge
 A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
 
 The drawer task list shows one dot per trial for 100%, some checks missed, 0%, error, refused, or defensive.
+On a phone, the trials table puts each trial's time, tokens and cost under its number.
+In the trial view, the left and right arrow keys switch trials.
 The trials table shows the trial score, followed by the check count or the reason a gate check or entry check stopped the trial score at 0%.
 The trial view groups Gate checks and Judgment checks under headings with counts and info notes. A question has one Checks group.
 Each group lists failed checks first, then passed checks, each with its reason.

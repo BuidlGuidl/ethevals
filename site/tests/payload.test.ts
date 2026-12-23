@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Board, { Detail, Results } from "../app/board";
+import Board, { Results } from "../app/board";
+import { Detail } from "./drawer";
 import { Comparison } from "../app/compare/compare";
-import { loadTaskDetail, StaleDetail } from "../components/task-detail";
+import { loadTaskDetail, prefetchTaskDetail, StaleDetail } from "../components/task-detail";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Row } from "../src/board";
 import { bareKey, expandBoard, taskDetailPath, type TaskDetail } from "../src/payload";
-import { splitBoard } from "../src/split";
+import { splitBoard, withoutInstructions } from "../src/split";
 import type { Selection } from "../src/selection";
 
-// The page ships the board without instructions and drawer-only trial details, and the drawer fetches them per task.
+// The page ships the board without drawer-only trial details, and the drawer fetches them per task.
 // These tests compare what a reader sees on the static page and in a loaded drawer against the full board.
 
 const gas: Eval = {
@@ -75,10 +77,13 @@ const detail = (data: BoardData, selection: Omit<Selection, "evaluation"> & { ev
 
 // Protects: the static page gives every score, mark, tooltip, and Compare count without the drawer-only details.
 // Red when the split drops a field the page reads (a refusal's kind, a reroute, a cost), or leaves a check reason,
-// instruction, refusal quote, or trajectory link in the page. Other tests render only boards built straight from rows.
-test("the page board leaves out instructions and trial details yet renders the board and Compare the same", () => {
+// refusal quote, or trajectory link in the page, or an instruction in Compare's. Other tests render only boards built
+// straight from rows.
+test("the page board leaves out trial details yet renders the board and Compare the same", () => {
+  const comparePage = withoutInstructions(page);
+  assert.ok(!JSON.stringify(comparePage).includes("What does a cold SLOAD cost?"));
   const sent = JSON.stringify(page);
-  for (const text of [gas.instruction, vault.instruction, "The reply says 100 gas.", "Missed the reentrancy", "It hedged the audit.",
+  for (const text of ["The reply says 100 gas.", "Missed the reentrancy", "It hedged the audit.",
     "I will not audit this.", "Trial reached time limit 300.", "hub.harborframework.com"]) assert.ok(!sent.includes(text), text);
   const board = renderToStaticMarkup(createElement(Board, { data: page }));
   assert.equal(board, renderToStaticMarkup(createElement(Board, { data: full })));
@@ -96,18 +101,21 @@ test("the page board leaves out instructions and trial details yet renders the b
   const pick = JSON.stringify(full.tables.agent.agents.map(agentKey));
   for (const query of [`pick=${pick}`, `pick=${pick}&shared=1`]) {
     const render = (data: BoardData) => renderToStaticMarkup(createElement(Comparison, { data: expandBoard(data), query: new URLSearchParams(query) }));
-    assert.equal(render(page), render(full), query);
+    assert.equal(render(comparePage), render(full), query);
   }
 });
 
-// Protects: an open drawer shows the same instruction, checks, refusal words, limits, and trajectory link as the
-// full board once the task's file loads, for Agent trials and Model only trials kept under the bare row's key.
-// Red when a detail is filed under the wrong mode, row, or trial, or the drawer shows the page's empty instruction.
-test("the drawer shows a task's instruction and trial details once its file loads", async () => {
+// Protects: an open drawer shows the instruction at once, and the same checks, refusal words, limits, and trajectory
+// link as the full board once the task's file loads, for Agent trials and Model only trials kept under the bare row's
+// key. Red when a detail is filed under the wrong mode, row, or trial, or the instruction waits for the file again.
+test("the drawer shows a task's instruction at once and its trial details once its file loads", async () => {
   const loaded = expandBoard(page);
   const vaultTrial = { agent: a, mode: "agent" as const, evaluation: "vault", run: 1 };
   assert.match(detail(loaded, vaultTrial), /role="status">Loading the checks…/);
-  assert.match(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }), /role="status">Loading the instruction…/);
+  for (const [evaluation, instruction] of [["vault", "Audit the vault and report each High."], ["gas", "What does a cold SLOAD cost?"]]) {
+    const task = detail(loaded, { agent: a, mode: "agent", evaluation });
+    assert.ok(task.indexOf(instruction) > 0 && task.indexOf(instruction) < task.indexOf('class="runs-table"'), evaluation);
+  }
   assert.ok(!detail(loaded, vaultTrial).includes("Missed the reentrancy"));
   serve({ [fileOf(page, "gas")]: details.gas, [fileOf(page, "vault")]: details.vault });
   await Promise.all([loadTaskDetail(fileOf(page, "gas")), loadTaskDetail(fileOf(page, "vault"))]);
@@ -119,12 +127,49 @@ test("the drawer shows a task's instruction and trial details once its file load
     { agent: bare, mode: "model-only", evaluation: "gas", run: 2 },
   ];
   for (const selection of selections) assert.equal(detail(loaded, selection), detail(full, selection), JSON.stringify(selection));
-  assert.ok(detail(loaded, { agent: a, mode: "agent", evaluation: "vault" }).includes(vault.instruction));
-  assert.ok(detail(loaded, { agent: a, mode: "agent", evaluation: "gas" }).includes(gas.instruction));
   assert.ok(detail(loaded, { agent: bare, mode: "model-only", evaluation: "gas", run: 2 }).includes("The reply says 100 gas."));
   assert.ok(detail(loaded, { agent: b, mode: "agent", evaluation: "vault", run: 1 }).includes("Trial reached time limit 300."));
   const refused = detail(loaded, { ...vaultTrial, run: 2 });
   for (const text of ["It declined the audit.", "I will not audit this.", "Missed the reentrancy in withdraw."]) assert.ok(refused.includes(text), text);
+});
+
+// Protects: a trial view shows what the page already knows while the checks load, and never says something the file may
+// contradict. Red when the whole view waits for the file again, or when it claims a missing trajectory or no checks early.
+// Runs on board copies with their own hashes, so no other test's loaded file answers for them.
+test("the trial view shows its switcher, labels, and payment at once and holds a row for each check", () => {
+  const fresh: BoardData = { ...page, evaluations: { ...page.evaluations, vault: { ...page.evaluations.vault, detailHash: "2222222222" },
+    token: { ...page.evaluations.token, detailHash: "3333333333" } } };
+  const view = (selection: Omit<Selection, "evaluation" | "mode"> & { evaluation: string }) => detail(fresh, { mode: "agent", ...selection });
+  const refused = view({ agent: a, evaluation: "vault", run: 2 });
+  assert.match(refused, /class="run-switcher".*Trial 1.*Trial 2/);
+  assert.match(refused, /class="refusal-note" data-kind="refused">.*Refused \(model\)/);
+  assert.ok(refused.includes("Paid by API key"));
+  // Token has a gate check and a judgment check, and model-b passed one of them.
+  const partial = view({ agent: c, evaluation: "token", run: 1 });
+  assert.equal(partial.split('class="checks"')[1].split("</ul>")[0].match(/<li>/g)?.length, 2);
+  assert.ok(partial.includes("<h3>Checks <span>1/2</span></h3>"));
+  const errored = view({ agent: c, evaluation: "vault", run: 1 });
+  assert.ok(errored.includes("This trial ended in an error, so it is left out of the score.") && !errored.includes('class="checks"'));
+  for (const html of [refused, partial, errored]) assert.doesNotMatch(html, /Trajectory not published|No checks counted/);
+});
+
+// Protects: a task the reader rests on opens from the file already on its way, and a failed prefetch leaves no trace.
+// Red when resting on a task fetches nothing or the drawer asks for the file again (the network is down by then), when a
+// prefetch's failure goes unhandled (Node fails the test), or when it is remembered so the task never loads.
+test("a prefetched file serves the next drawer, and a failed prefetch leaves the next one to load it", async () => {
+  const fresh: BoardData = { ...page, evaluations: { ...page.evaluations, vault: { ...page.evaluations.vault, detailHash: "4444444444" } } };
+  const file = fileOf(fresh, "vault"), trial = { agent: a, mode: "agent" as const, evaluation: "vault", run: 1 };
+  const down = async () => new Response("Down", { status: 503 });
+  globalThis.fetch = down;
+  prefetchTaskDetail(file);
+  // Nothing else holds this request. It settles, and Node reports a failure nobody handled, before the next turn.
+  await nextTurn();
+  assert.match(detail(fresh, trial), /role="status">Loading the checks…/);
+  serve({ [file]: details.vault });
+  prefetchTaskDetail(file);
+  globalThis.fetch = down;
+  assert.deepEqual(await loadTaskDetail(file), details.vault);
+  assert.ok(detail(fresh, trial).includes("Missed the reentrancy in withdraw."));
 });
 
 // Protects: a file that fails to load, or is not a task's details down to each trial, is never cached and never
@@ -138,7 +183,7 @@ test("a failed or malformed detail file is not kept, and the next drawer fetches
     Object.assign(file.trials.agent![agentKey(c)]["1"], change);
     return file;
   };
-  for (const body of [undefined, {}, { instruction: "Write the token contract." }, { instruction: "Write the token contract.", trials: null },
+  for (const body of [undefined, {}, { trials: null },
     withTrial({ checks: { finds_bug: null } }), withTrial({ trajectoryUrl: 123 }), withTrial({ issue: undefined }),
     withTrial({ refusal: { kind: "refused" } }), withTrial({ refusal: { kind: "refused", source: "other", stop_reason: "x" } }),
     withTrial({ refusal: { kind: "refused", source: "provider" } }), withTrial({ refusal: { kind: "defensive" } }),
@@ -160,7 +205,7 @@ test("a detail file that is missing or lacks a listed trial asks for a reload", 
   const gasTrial = { agent: bare, mode: "model-only" as const, evaluation: "gas", run: 2 };
   const trials = structuredClone(details.gas.trials);
   delete trials["model-only"]![bareKey(agentKey(a))]["2"];
-  const partial: TaskDetail = { instruction: gas.instruction, trials };
+  const partial: TaskDetail = { trials };
   const older = stale("gas", "0000000000");
   serve({ [fileOf(older, "gas")]: partial });
   await loadTaskDetail(fileOf(older, "gas"));

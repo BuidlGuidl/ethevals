@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Archivo } from "next/font/google";
 import { AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
 import { pillars, pillarTaskCap } from "../../src/board";
 import { pageMetadata } from "../../src/metadata";
@@ -6,6 +7,9 @@ import { names } from "../../src/labels";
 import { repo, runGuideUrl } from "../../src/repo";
 import { PipelineDiagram, RunDiagram } from "../../components/diagrams";
 import { CopyPromptButton } from "../../components/copy-prompt";
+
+// Only the diagrams on this page use it. `.diagram text` reads the variable.
+const diagram = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
 
 export const metadata = pageMetadata("How it works · ETH Evals", "/how-it-works/");
 const scope = {
@@ -27,7 +31,7 @@ const evalFiles = [
 ];
 
 export default function Page() {
-  return <main id="main" className="page how-page">
+  return <main id="main" className={`page how-page ${diagram.variable}`}>
     <header className="how-hero">
       <h1>How ETH Evals tests models on Ethereum</h1>
       <p className="lead">We test how models understand and operate on Ethereum in the harnesses builders actually use, inside practical environments rather than lab-grown toy tasks. Every task, check, and trajectory is open to inspect, and you can run the whole suite locally with your own agent.</p>

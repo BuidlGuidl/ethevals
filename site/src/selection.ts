@@ -1,4 +1,4 @@
-import { agentKey, canonicalPillar, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar } from "./board";
+import { agentKey, canonicalPillar, type Agent, type BoardData, type DisplayEval, type Mode, type Pillar, type Trial } from "./board";
 import { canonicalMode } from "./modes";
 import { taskSlug } from "./task-id";
 
@@ -20,6 +20,18 @@ export const comparesModes = (mode: Mode, evaluation: Pick<DisplayEval, "pillar"
 export function selectedRow(data: BoardData, mode: Mode, evaluation: DisplayEval, trialMode?: TrialMode) {
   const row = comparesModes(mode, evaluation) && trialMode === "model-only" ? data.modelOnlyKnowledge : data.tables[mode].pillars[evaluation.pillar];
   return row.evals.find((entry) => entry.id === evaluation.id);
+}
+
+type KeyPress = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "defaultPrevented"> & { target: EventTarget | null };
+
+// The trial an arrow key opens from the current one. Undefined past either end, with a modifier held (Alt+Left is the
+// browser's Back), and while the reader types in a field.
+export function trialForKey(event: KeyPress, trials: readonly Pick<Trial, "trial">[], run: number): number | undefined {
+  const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+  if (!step || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined;
+  if ((event.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]")) return undefined;
+  const index = trials.findIndex((trial) => trial.trial === run);
+  return index < 0 ? undefined : trials[index + step]?.trial;
 }
 
 export function decodeSelection(query: URLSearchParams, data: BoardData): Selection | null {

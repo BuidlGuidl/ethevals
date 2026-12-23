@@ -10,7 +10,7 @@ import { runGuideFile } from "../src/repo";
 // X (Twitter) skips link previews for pages over 2 MB. Keep the board pages well under that.
 const htmlBudget = 1_800_000;
 
-// Each task's instruction and drawer-only trial details, fetched when the drawer opens the task.
+// Each task's drawer-only trial details, fetched when the drawer opens the task.
 function writeTaskDetails() {
   const folder = path.join(siteRoot, "public/data");
   rmSync(folder, { recursive: true, force: true });

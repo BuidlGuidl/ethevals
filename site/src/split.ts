@@ -36,7 +36,7 @@ const detailHash = (detail: TaskDetail) => createHash("sha256").update(serialize
 
 export function splitBoard(data: BoardData): { page: BoardData; details: Record<string, TaskDetail> } {
   const details: Record<string, TaskDetail> = Object.fromEntries(Object.values(data.evaluations)
-    .map((evaluation) => [evaluation.id, { instruction: evaluation.instruction, trials: {} }]));
+    .map((evaluation) => [evaluation.id, { trials: {} }]));
   const slimRow = (row: PillarRow): PillarRow => ({ ...row, evals: row.evals.map((entry) => ({
     id: entry.id, cells: Object.fromEntries(Object.entries(entry.cells).map(([key, cell]) => [key, { ...cell, trials: cell.trials.map(pageTrial) }])),
   })) });
@@ -62,7 +62,11 @@ export function splitBoard(data: BoardData): { page: BoardData; details: Record<
   const page: BoardData = {
     ...data, lazyDetails: true, tables, modelOnlyKnowledge: baseline,
     evaluations: Object.fromEntries(Object.entries(data.evaluations)
-      .map(([id, evaluation]) => [id, { ...evaluation, instruction: "", detailHash: detailHash(details[id]) }])),
+      .map(([id, evaluation]) => [id, { ...evaluation, detailHash: detailHash(details[id]) }])),
   };
   return { page, details };
 }
+
+// Compare opens no drawer, so its page leaves the instructions out.
+export const withoutInstructions = (page: BoardData): BoardData => ({ ...page, evaluations: Object.fromEntries(
+  Object.entries(page.evaluations).map(([id, evaluation]) => [id, { ...evaluation, instruction: "" }])) });

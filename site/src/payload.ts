@@ -1,8 +1,9 @@
 import { agentKey, modes, type BoardData, type EvalCell, type Mode, type PillarRow, type Trial, type TrialDetail } from "./board";
 
 // The static export splits the board in two. The page carries everything the leaderboard, matrix, Compare, and their
-// tooltips and marks read. Each task's instruction and its trials' details (checks, issues, limits, refusal reasons and
-// quotes, trajectory links) go to /data/tasks/<id>.<hash>.json, which the drawer fetches when it opens that task.
+// tooltips and marks read, and each task's instruction, which the drawer shows first. The details of each task's trials
+// (checks, issues, limits, refusal reasons and quotes, trajectory links) go to /data/tasks/<id>.<hash>.json, which the
+// drawer fetches when it opens that task.
 // X skips link previews for pages over 2 MB, and the full board is several times that.
 // This file holds what the browser needs. src/split.ts splits the board at build time.
 
@@ -10,7 +11,6 @@ import { agentKey, modes, type BoardData, type EvalCell, type Mode, type PillarR
 // and quote_verified, and its reason and quote move to the task's file.
 export type StoredTrialDetail = TrialDetail & Pick<Trial, "refusal">;
 export interface TaskDetail {
-  instruction: string;
   // Trial details by table mode, then the agentKey of the row that ran it, then the trial number.
   trials: Partial<Record<Mode, Record<string, Record<string, StoredTrialDetail>>>>;
 }
@@ -43,7 +43,7 @@ const isTrialDetail = (value: unknown) => isPlainObject(value) && valuesAre(valu
   && optional(value.no_answer, isNoAnswer) && optional(value.cost_source, isString) && optional(value.refusal, isRefusal);
 
 // What the drawer checks, down to each trial, before it trusts a fetched file.
-export const isTaskDetail = (value: unknown): value is TaskDetail => isPlainObject(value) && isString(value.instruction)
+export const isTaskDetail = (value: unknown): value is TaskDetail => isPlainObject(value)
   && valuesAre(value.trials, (byAgent) => valuesAre(byAgent, (byTrial) => valuesAre(byTrial, isTrialDetail)));
 
 // A Model only Knowledge baseline cell sits under the harness row's key, and its trials under the bare row's key.
@@ -84,7 +84,6 @@ export function withTaskDetail(data: BoardData, id: string, detail: TaskDetail):
   const merged = {
     ...data, tables,
     modelOnlyKnowledge: evaluation.pillar === "knowledge" ? mergeRow(data.modelOnlyKnowledge, "model-only", bareKey) : data.modelOnlyKnowledge,
-    evaluations: { ...data.evaluations, [id]: { ...evaluation, instruction: detail.instruction } },
   };
   return complete ? merged : null;
 }

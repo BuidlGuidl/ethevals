@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Comparison } from "../app/compare/compare";
 import { agentKey, buildBoard, type Agent, type BoardData, type Eval, type Mode, type Pillar, type Row } from "./board";
-import { availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, readActivePillars, togglePillar } from "./compare";
+import { availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, togglePillar } from "./compare";
 
 const pass = { passed: true, reason: "Yes." }, fail = { passed: false, reason: "No." };
 const task = (id: string, pillar: Pillar, modes: Mode[] = pillar === "knowledge" ? ["model-only", "agent"] : ["agent"]): Eval => ({
@@ -241,16 +241,33 @@ test("tasks that do not apply to the table are excluded from availablePillars an
   assert.deepEqual(res.coverage.map((c) => [c.pillar, c.pool, c.kept]), [["build", ["b"], ["b"]]]);
 });
 
+test("a row's name sorts the models by that row, with ties in Overall order and missing scores last", () => {
+  const C = modelRow("model-c"), D = modelRow("model-d");
+  // Build: A 100%, B 50%, C 50%, D none. Act: A 0%, B 100%, C 50%, D 100%.
+  // Overall: B 75%, A 50%, C 50%, and D 100% on Act alone.
+  const data = buildBoard([t1, a1], [row(t1, A, "full"), row(t1, B, "half"), row(t1, C, "half"), row(t1, D, "error"),
+    row(a1, A, "zero"), row(a1, B, "full"), row(a1, C, "half"), row(a1, D, "full")]);
+  const result = compare({ table: data.tables.agent, activePillars: ["build", "act"], selectedKeys: [A, B, C, D].map(agentKey), shared: false });
+  const order = (scope: Parameters<typeof rankBy>[1]) => rankBy(result, scope).map((key) => JSON.parse(key)[0]);
+  assert.deepEqual(order("overall"), ["model-d", "model-b", "model-a", "model-c"]);
+  assert.deepEqual(order("build"), ["model-a", "model-b", "model-c", "model-d"]);
+  assert.deepEqual(order("act"), ["model-d", "model-b", "model-c", "model-a"]);
+});
+
 test("Compare shows the four-pillar view with Knowledge uplift, shared summary, breakdown, and opens legacy mode links cleanly", () => {
   const off = render(board), on = render(board, "shared=1");
   assert.doesNotMatch(off, /compare-summary|aria-label="Which results"/);
   assert.ok(off.includes('aria-label="Knowledge: All four pillars run each model with a harness. The +pp line shows harness uplift over Model only (no harness, no tools, no internet)."'));
-  assert.match(off, /aria-label="Knowledge, model-b\. 100%\. Model only: 50% \(\+50pp harness uplift\)\."[^>]*><span>100%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
-  assert.match(off, /aria-label="Knowledge, model-a\. 50%\. Model only: 0% \(\+50pp harness uplift\)\."[^>]*><span>50%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
+  assert.match(off, /aria-label="Knowledge, model-b\. 100%\. Best of selected\. Model only: 50% \(\+50pp harness uplift\)\."[^>]*><span>100%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
+  assert.match(off, /aria-label="Knowledge, model-a\. 50%\. 50pp behind best \(100%\)\. Model only: 0% \(\+50pp harness uplift\)\."[^>]*><span>50%<\/span><span class="uplift-subline" data-tone="up" aria-hidden="true">\+50pp<\/span>/);
   assert.match(text(off), /Overall weights each pillar by task count, up to 25\. All four pillars run each model with a harness, and Knowledge shows harness uplift over Model only\./);
   assert.match(text(on), /5 shared tasks · Scores omit refused trials\. Overall skips pillars with no shared tasks\./);
-  assert.match(on, /<th scope="row">Act<small>0 of 1 shared task<\/small><\/th>/);
+  assert.match(on, /<th scope="row" aria-sort="none"><span class="col-head"><button [^>]*>Act<\/button><\/span><small>0 of 1 shared task<\/small><\/th>/);
   assert.match(on, /aria-label="Act, model-a\. No shared tasks\."/);
+  // Overall sorts the models until a reader picks another row, and score tiles open nothing, so they take no keyboard stop.
+  assert.match(off, /<th scope="row" aria-sort="descending"><span class="col-head"><button [^>]*>Overall</);
+  assert.match(off, /class="score-cell score-cell-static"/);
+  assert.doesNotMatch(off, /<div class="score-cell[^>]*tabindex/);
   for (const html of [off, on]) {
     const breakdown = html.split('class="compare-breakdown"')[1]?.split("</details>")[0] ?? "";
     assert.match(text(breakdown), /^>Shared vs excluded tasks 5 of 8 shared/);

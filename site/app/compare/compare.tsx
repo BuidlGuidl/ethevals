@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { Check, ChevronDown } from "lucide-react";
+import { ArrowDown, Check, ChevronDown } from "lucide-react";
 import { agentKey, pillarTaskCap, type Agent, type BoardData, type PillarRow } from "../../src/board";
-import { costNote, names, pillarClass } from "../../src/labels";
+import { costNote, harnessLabel, names, pillarClass } from "../../src/labels";
+import { matchesSearch } from "../../src/search";
 import { ModelLabel } from "../../components/model-label";
 import { expandBoard } from "../../src/payload";
 import { CornerMarks, Hint, InfoHint, RefusalRatio, Spend, UpliftSubline, formulas, percent, peers, pp, standing, tile } from "../../components/scores";
@@ -14,7 +15,7 @@ import { TooltipProvider } from "../../components/ui/tooltip";
 import { updateQuery, useQuery } from "../../components/url-state";
 import { knowledgeSubline, knowledgeTooltipLines } from "../../components/knowledge-uplift";
 import {
-  availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
+  availablePillars, compare, modelOnlyKnowledgeScores, quickPresets, rankAll, rankBy, readActivePillars, readPick, sameSet, shortLabel, togglePillar,
   type CompareResult, type Measure, type Scope,
 } from "../../src/compare";
 
@@ -88,11 +89,7 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
           </div>
         </div>
         <div className="compare-railhead"><b>Models</b><small role="status">{chosen.length} selected</small></div>
-        <div className="compare-checks">{ranked.map((key) => {
-          const on = chosen.includes(key);
-          return <label key={key} className="compare-check"><input type="checkbox" checked={on} disabled={on && chosen.length === 1}
-            onChange={() => pick(key)} />{shortLabel(agents.get(key)!, table.agents)}</label>;
-        })}</div>
+        <ModelPicker models={ranked.map((key) => ({ key, agent: agents.get(key)!, label: shortLabel(agents.get(key)!, table.agents) }))} chosen={chosen} onPick={pick} />
       </aside>
       <section className="compare-canvas" aria-label="Comparison">{ready
         ? <><Cards result={result} selected={selected} />
@@ -102,6 +99,23 @@ export function Comparison({ data, query }: { data: BoardData; query: URLSearchP
         : <p className="compare-note">Select at least two models to compare.</p>}</section>
     </div> : <div className="empty"><h3>No models yet</h3><p>Scores will appear when results are published.</p></div>}
   </main></TooltipProvider>;
+}
+
+// The models to compare, best first. The filter only narrows this list: a selected model it hides stays selected.
+function ModelPicker({ models, chosen, onPick }: {
+  models: { key: string; agent: Agent; label: string }[]; chosen: readonly string[]; onPick: (key: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const shown = models.filter(({ agent, label }) => matchesSearch(search, [label, agent.model, agent.harness && harnessLabel(agent.harness)]));
+  return <>
+    <input type="search" className="search-input" aria-label="Filter models" placeholder="Filter models" value={search} onChange={(event) => setSearch(event.target.value)} />
+    <div className="compare-checks">{shown.map(({ key, label }) => {
+      const on = chosen.includes(key);
+      return <label key={key} className="compare-check"><input type="checkbox" checked={on} disabled={on && chosen.length === 1}
+        onChange={() => onPick(key)} />{label}</label>;
+    })}</div>
+    {!shown.length && <p className="compare-empty" role="status">No models match.</p>}
+  </>;
 }
 
 function Cards({ result, selected }: { result: CompareResult; selected: Agent[] }) {
@@ -125,11 +139,15 @@ function Scores({ modelOnlyKnowledge, result, selected }: {
   const counts = new Map(result.coverage.map((entry) => [entry.pillar, entry]));
   const hasKnowledge = result.scopes.includes("knowledge");
   const modelOnly = hasKnowledge ? modelOnlyKnowledgeScores(modelOnlyKnowledge, result) : {};
+  // A row's name sorts the models by that row. The cards above stay ranked by Overall.
+  const [chosenSort, setSort] = useState<Scope>("overall");
+  const sort = result.scopes.includes(chosenSort) ? chosenSort : "overall";
+  const columns = rankBy(result, sort).map((key) => selected.find((agent) => agentKey(agent) === key)!);
   return <div className="table-shell"><div className="table-scroll" role="region" tabIndex={0} aria-label="Model comparison">
     <table className="comparison" style={{ "--n": selected.length } as CSSProperties}>
-      <caption className="sr-only">Compare scores for selected models</caption>
+      <caption className="sr-only">Scores for the selected models, sorted by {sort === "overall" ? "Overall" : names[sort]}</caption>
       <thead><tr><th scope="col">Score<small>{tasks(result.tasks, result.shared)}</small></th>
-        {selected.map((agent) => {
+        {columns.map((agent) => {
           const { cost, tokens, subscription } = result.measures[agentKey(agent)].overall;
           return <th scope="col" key={agentKey(agent)}><ModelLabel agent={agent} cost={cost} tokens={tokens} subscription={subscription} /></th>;
         })}</tr></thead>
@@ -138,10 +156,11 @@ function Scores({ modelOnlyKnowledge, result, selected }: {
         const coverage = scope === "overall" ? undefined : counts.get(scope);
         const pool = scope === "overall" ? 0 : coverage?.pool.length ?? 0;
         const rowPeers = peers(selected.map((agent) => result.measures[agentKey(agent)][scope]!.score));
-        return <tr key={scope} className={scope === "overall" ? undefined : pillarClass(scope)}><th scope="row">
-          {scope === "knowledge" ? <span className="col-head">{label}<InfoHint label="Knowledge" text={knowledgeHeaderTooltip} align="start" /></span> : label}
+        return <tr key={scope} className={scope === "overall" ? undefined : pillarClass(scope)}><th scope="row" aria-sort={sort === scope ? "descending" : "none"}>
+          <span className="col-head"><button type="button" className="sort-button" title={`Sort models by ${label}`} onClick={() => setSort(scope)}>{label}{sort === scope && <ArrowDown size={12} aria-hidden="true" />}</button>
+            {scope === "knowledge" && <InfoHint label="Knowledge" text={knowledgeHeaderTooltip} align="start" />}</span>
           {scope !== "overall" && coverage && <small>{result.shared ? `${coverage.kept.length} of ${tasks(pool, true)}` : tasks(pool)}</small>}</th>
-          {selected.map((agent) => {
+          {columns.map((agent) => {
             const key = agentKey(agent);
             const measure = result.measures[key][scope]!;
             const moKnow = scope === "knowledge" ? modelOnly[key] ?? null : null;
@@ -153,7 +172,7 @@ function Scores({ modelOnlyKnowledge, result, selected }: {
           })}
         </tr>;
       })}</tbody></table></div>
-    <p className="table-note">Overall weights each pillar by task count, up to {pillarTaskCap}.{hasKnowledge ? " All four pillars run each model with a harness, and Knowledge shows harness uplift over Model only." : ""} Spend uses API prices{result.shared ? " for all trials on shared tasks" : ""}. Deltas compare with #1.</p></div>;
+    <p className="table-note">Pillar scores average task scores. Overall weights each pillar by task count, up to {pillarTaskCap}.{hasKnowledge ? " All four pillars run each model with a harness, and Knowledge shows harness uplift over Model only." : ""} Spend uses API prices{result.shared ? " for all trials on shared tasks" : ""}. Deltas compare with #1.</p></div>;
 }
 
 function Tile({ label, name, scope, measure, rule, rowPeers, empty, subline, extraHint }: {
@@ -164,10 +183,12 @@ function Tile({ label, name, scope, measure, rule, rowPeers, empty, subline, ext
   const refusal = refusalBullets(measure.split, ratio ? measure.scored : undefined), defensive = defensiveBullets(measure.split);
   const marks = [refusal, defensive, measure.reroute].filter((lines): lines is string[] => lines !== undefined).map(sentences).join(" ");
   const hint = measure.score === null ? [empty] : [standing(measure.score, rowPeers, "Best of selected"), ...rule];
+  // The tile takes no keyboard focus, so its name says what its tooltip shows. The note under the table has the formulas.
+  const place = measure.score === null ? "" : ` ${standing(measure.score, rowPeers, "Best of selected")}.`;
   const extraLabel = extraHint?.length ? ` ${extraHint.map((line) => /[.!?]$/.test(line) ? line : `${line}.`).join(" ")}` : "";
   return <div className="score-wrap"><Hint text={hint} extra={measure.score === null ? undefined : extraHint} bullets={ratio ? refusal : undefined}>
-    <div className="score-cell score-cell-static" role="img" tabIndex={0} {...tile(measure.score, rowPeers)}
-      aria-label={`${label}, ${name}. ${measure.score === null ? empty : percent(measure.score)}.${extraLabel}${marks && ` ${marks}`}`}>
+    <div className="score-cell score-cell-static" role="img" {...tile(measure.score, rowPeers)}
+      aria-label={`${label}, ${name}. ${measure.score === null ? empty : percent(measure.score)}.${place}${extraLabel}${marks && ` ${marks}`}`}>
       <span>{percent(measure.score)}</span>{ratio && <RefusalRatio ratio={`${measure.refused}/${measure.scored}`} />}
       {subline && <UpliftSubline text={subline.text} tone={subline.tone} />}
     </div></Hint>
