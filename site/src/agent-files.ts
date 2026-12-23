@@ -7,6 +7,7 @@ import { agentModeCopy, averagingCopy, checkCopy, howLead, howTitle, markCopy, p
 import { harnessLabel, modelLabel, names, stackNames, topicNames } from "./labels";
 import { description } from "./metadata";
 import { addTaskUrl, datasetUrl, markdownPath, rawRepo, repo, runGuideUrl, runSkillPath, siteOrigin } from "./repo";
+import { boardStandings } from "./standings";
 
 // The files the static export publishes for agents: a Markdown version of each page, llms.txt, and the Agent Skill
 // for running ETH Evals locally with the two indexes that list it. scripts/build.ts writes them to public/.
@@ -43,7 +44,7 @@ function resultsPage(data: BoardData): string {
     unscored = true;
     return `${percent(value)}*`;
   };
-  const rows = rankAll(board, board.visible).map((key, index) => {
+  const rows = rankAll(boardStandings(data), board.visible).map((key, index) => {
     const agent = agents.get(key)!, summary = board.summaries[key];
     const pillarScore = (pillar: Pillar) => score(board.pillars[pillar].cells[key].score, board.pillars[pillar].cells[key].missing);
     const security = board.pillars.security.cells[key];
@@ -87,7 +88,7 @@ function resultsPage(data: BoardData): string {
 function comparePage(data: BoardData): string {
   const board = data.tables.agent, rest = withoutSecurity(data).tables.agent;
   const agents = new Map(board.agents.map((agent) => [agentKey(agent), agent]));
-  const ranked = rankAll(board, board.visible);
+  const ranked = rankAll(boardStandings(data), board.visible);
   const label = (key: string) => shortLabel(agents.get(key)!, board.agents);
   return page(
     "# Compare models",
