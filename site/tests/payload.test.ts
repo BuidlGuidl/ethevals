@@ -287,6 +287,24 @@ test("a data file whose content does not match its name asks for a reload and is
   assert.deepEqual((await boards.load(path)).counts, { evals: 3, agents: 3, runs: 12 });
 });
 
+// Protects: a page on plain http://, where browsers offer no crypto.subtle, checks names too. Red when the check is skipped
+// there, or when the page's own hash is wrong for some length or for text beyond ASCII and so refuses a good file.
+test("without crypto.subtle, a good file still loads and a changed one still asks for a reload", async () => {
+  const trial = { agent: a, mode: "agent" as const, evaluation: "vault", run: 1 }, real = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
+  Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+  try {
+    // 64 lengths in a row cover every way a file can end inside the hash's 64-byte blocks.
+    for (let length = 0; length < 64; length++) {
+      const body = { ...stored(trial), build: `é→😀${"x".repeat(length)}` }, { file } = boardWith(trial, body);
+      serve({ [file]: { ...body, build: "changed" } });
+      await assert.rejects(trialDetails.load(file), StaleFile);
+      assert.equal(trialDetails.read(file), undefined);
+      serve({ [file]: body });
+      assert.deepEqual(await trialDetails.load(file), stored(trial), `${length}`);
+    }
+  } finally { Object.defineProperty(globalThis, "crypto", real); }
+});
+
 // Protects: files from different builds never pass for one task. Red when the drawer shows a listed trial the file lacks
 // as "No checks counted.", or treats a missing file as a passing glitch that Try again fixes. The two files
 // each match their names here, so the name check does not catch it.

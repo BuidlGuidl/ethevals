@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { sha256 } from "../src/sha256";
 
 // Loads the static site's data files (src/payload.ts). Each file is named by a hash of its content, so one that loaded
 // stays good for as long as the page is open.
@@ -9,12 +10,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 // build. Only a reload helps then.
 export class StaleFile extends Error {}
 
-// Whether the text is what the hash in the file's name was made from. Browsers offer no hashing on a plain http:// page
-// other than localhost, so the check is skipped there.
+// Whether the text is what the hash in the file's name was made from.
 async function matchesName(path: string, text: string): Promise<boolean> {
-  const subtle = globalThis.crypto?.subtle as SubtleCrypto | undefined;
-  if (!subtle) return true;
-  const digest = new Uint8Array(await subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  const subtle = globalThis.crypto?.subtle as SubtleCrypto | undefined, bytes = new TextEncoder().encode(text);
+  const digest = subtle ? new Uint8Array(await subtle.digest("SHA-256", bytes)) : sha256(bytes);
   const hash = [...digest.slice(0, 5)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return path.endsWith(`.${hash}.json`);
 }

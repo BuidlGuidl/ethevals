@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,7 +18,11 @@ function sourceBoard(expected: "demo" | "empty" | "results"): BoardData {
   return buildBoard(catalog.evals, [], false, catalog.n_attempts);
 }
 
-const read = (path: string): unknown => JSON.parse(readFileSync(`out${decodeURIComponent(path)}`, "utf8"));
+function read(path: string): unknown {
+  const bytes = readFileSync(`out${decodeURIComponent(path)}`), hash = createHash("sha256").update(bytes).digest("hex").slice(0, 10);
+  assert.ok(path.endsWith(`.${hash}.json`), `${path}: the content hashes to ${hash}, so the browser would refuse the file.`);
+  return JSON.parse(bytes.toString("utf8"));
+}
 
 // Boards as readers see them. A time shows one decimal, which is all the matrix file keeps.
 const seen = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, item: unknown) =>
