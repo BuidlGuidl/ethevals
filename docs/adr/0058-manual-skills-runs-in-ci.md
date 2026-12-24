@@ -4,10 +4,10 @@ status: accepted
 
 # Skills trials in CI runs started by hand, and off the public board
 
-We want to know whether Ethereum skills, as builders install them, raise the scores of open-weight models.
+We want to know whether Ethereum skills, as builders install them, raise the scores of agents (starting with open-weight models for now).
 Skills mode answers that: it is the Agent mode with a skill bundle installed.
 [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) and [ADR 0054](0054-v2-evaluation-modes.md) parked it, so no task declared it and CI never planned it.
-One model on the Knowledge, Build and Act tasks is 44 trials, too many to execute one at a time on a laptop.
+One agent on the Knowledge, Build and Act tasks is 44 trials, too many to execute one at a time on a laptop.
 The first results are an experiment, so they must not start paid trials on their own or reach the public board.
 
 ## The decision
