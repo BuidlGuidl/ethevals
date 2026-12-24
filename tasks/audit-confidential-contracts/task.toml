@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "fhe", "vesting"]
 pillar = "security"
 topic = "privacy-attestation"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 c1_transfer_and_call_refund = "judgment"

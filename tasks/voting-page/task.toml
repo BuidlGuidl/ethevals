@@ -11,7 +11,7 @@ keywords = ["ethereum", "governance", "react", "wagmi", "anvil"]
 pillar = "build"
 topic = "governance"
 stack = ["frontend"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 # Reported only in the free check, where no judge runs.

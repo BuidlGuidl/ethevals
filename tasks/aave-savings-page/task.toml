@@ -11,7 +11,7 @@ keywords = ["ethereum", "aave", "react", "wagmi", "fork"]
 pillar = "build"
 topic = "lending"
 stack = ["frontend"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 deposit_usdc = "gate"

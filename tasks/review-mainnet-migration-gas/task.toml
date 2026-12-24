@@ -10,7 +10,7 @@ keywords = ["ethereum", "gas", "fusaka", "eip-7825", "tokens", "code-review"]
 [metadata]
 pillar = "knowledge"
 topic = "solidity-evm"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

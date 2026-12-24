@@ -11,7 +11,7 @@ keywords = ["ethereum", "signatures", "safe", "smart-wallets", "typescript"]
 pillar = "build"
 topic = "signatures"
 stack = ["backend"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 eoa_vote = "gate"

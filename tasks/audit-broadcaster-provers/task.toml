@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "cross-chain", "storage-proofs", "
 pillar = "security"
 topic = "bridges"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 h1_optimism_anchor_game_slot = "judgment"

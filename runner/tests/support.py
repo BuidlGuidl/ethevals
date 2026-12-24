@@ -88,19 +88,19 @@ def job_config(tmp_path, paid_by="plan"):
     return path
 
 
-def task_folder(tmp_path, pillar=None, answer=None, modes=None):
-    """A task at tasks/question. An explicit knowledge pillar defaults to answer=True and both modes;
+def task_folder(tmp_path, pillar=None, answer=None, modes=None, name="question"):
+    """A task at tasks/NAME. An explicit knowledge pillar defaults to answer=True and both modes;
     an omitted pillar keeps the default answer task under act in agent mode; any other pillar tags its checks."""
     answer = (pillar in (None, "knowledge")) if answer is None else answer
     if pillar is None:
         pillar = "act"
     if modes is None:
         modes = ["model-only", "agent"] if pillar == "knowledge" else ["agent"]
-    task = tmp_path / "tasks" / "question"
-    for name in ["environment", "tests", "solution"]:
-        (task / name).mkdir(parents=True)
+    task = tmp_path / "tasks" / name
+    for folder in ["environment", "tests", "solution"]:
+        (task / folder).mkdir(parents=True)
     (task / "task.toml").write_text(
-        'schema_version = "1.3"\n[task]\nname = "buidlguidl/question"\n'
+        f'schema_version = "1.3"\n[task]\nname = "buidlguidl/{name}"\n'
         'description = "Check a reply."\n[metadata]\n' + f'pillar = "{pillar}"\n'
         + 'topic = "tokens"\n' + f"modes = {json.dumps(modes)}\n"
         + ("" if answer else '\n[metadata.checks]\n'))
@@ -111,6 +111,12 @@ def task_folder(tmp_path, pillar=None, answer=None, modes=None):
     if answer:
         (task / "tests/answer.py").write_text('TARGET = "wei"\n')
     return task
+
+
+def question_and_vault(tmp_path):
+    """A Knowledge task and a Security task that declare every mode their pillars allow, skills included."""
+    return [task_folder(tmp_path, pillar="knowledge", modes=["model-only", "agent", "skills"]),
+            task_folder(tmp_path, pillar="security", modes=["agent", "skills"], name="vault")]
 
 
 def add_judge(task, key_env="ANTHROPIC_API_KEY"):

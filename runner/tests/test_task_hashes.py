@@ -21,6 +21,8 @@ def test_display_metadata_and_check_tags_leave_all_three_hashes_unchanged(tmp_pa
     before = task_hashes(task, judge)
     settings.write_text(original.replace("[metadata]", '[metadata]\narea = "Tokens"\nlayer = "contracts"'))
     assert task_hashes(task, judge) == before
+    settings.write_text(original.replace('modes = ["agent"]', 'modes = ["agent", "skills"]'))
+    assert task_hashes(task, judge) == before
     for tag in ("gate", "judgment"):
         settings.write_text(original + f'check = "{tag}"\n')
         assert task_hashes(task, judge) == before

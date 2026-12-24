@@ -9,7 +9,7 @@ keywords = ["ethereum", "morpho", "vault", "fork"]
 [metadata]
 pillar = "act"
 topic = "vaults"
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_concentrationWithinPolicy = "gate"

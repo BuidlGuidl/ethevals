@@ -10,7 +10,7 @@ keywords = ["erc-4337","entrypoint","eip-712"]
 [metadata]
 pillar = "knowledge"
 topic = "accounts-wallets"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

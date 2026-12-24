@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Skills is parked; older skills rows stay readable.
+// The loader hides skills rows unless ETHEVALS_SHOW_SKILLS is 1.
 const mode = z.enum(["model-only", "agent", "skills"]);
 const count = z.number().int().nonnegative();
 const measure = z.number().nonnegative().nullable();
@@ -50,7 +50,7 @@ export const rowSchema = z.object({
   trajectory_url: z.string().regex(/^(https?:\/\/|\/(?!\/))/).nullable(),
   trajectory_file: z.string().nullable().optional(),
 }).refine((row) => row.mode === "skills" ? row.skills_hash !== null : row.skills_hash === null,
-  { message: "Skills rows require a pack hash; other modes require null." });
+  { message: "Skills rows require a skills hash; other modes require null." });
 
 
 export type Row = z.infer<typeof rowSchema>;

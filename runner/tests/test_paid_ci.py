@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from support import add_judge, ci_script, cli, in_process, job_config, recorded_trial, task_folder
+from support import add_judge, ci_script, cli, in_process, job_config, question_and_vault, recorded_trial, task_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -337,6 +337,106 @@ def test_ci_plan_runs_each_models_model_only_trials_in_one_job(tmp_path):
     assert [(row["agent_key"], row["trial"]) for row in trials[2]["missing"]] == [("bare", 1), ("bare", 2)]
     assert (trials[2]["missing_trials"], len(trials[2]["selected"])) == (2, 2)
     assert "Deferred" not in result.stderr
+
+
+def workflow_plan(tmp_path, inputs):
+    """Run the plan step of results.yml with a manual CI run's inputs, or with none as a push to main has.
+
+    Expressions are filled in as GitHub does it, in the script too, before Bash reads anything.
+    Bash runs the step's own script, with a stand-in for uv that keeps the arguments. The planner then gets those
+    arguments with this test's tasks and job config. Returns the planner's result and its report.
+    """
+    import os
+    import subprocess
+    import yaml
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/results.yml").read_text())["jobs"]
+    step = next(step for step in jobs["plan"]["steps"] if step.get("id") == "plan")
+
+    def value(expression):
+        # GitHub's `a || b` gives the first value that is not empty. Only inputs and literals have values here.
+        for term in expression.split("||"):
+            term = term.strip()
+            found = inputs.get(term.removeprefix("inputs."), "") if term.startswith("inputs.") else term[1:-1] if term[0] == "'" else ""
+            if found:
+                return found
+        return ""
+
+    def expand(text):
+        return re.sub(r"\$\{\{(.*?)\}\}", lambda match: value(match[1]), text)
+
+    environment = {name: expand(text) for name, text in step["env"].items()}
+    stand_in, seen, scratch = tmp_path / "bin/uv", tmp_path / "arguments", tmp_path / "scratch"
+    stand_in.parent.mkdir()
+    scratch.mkdir()
+    stand_in.write_text(f"#!/bin/sh\nprintf '%s\\0' \"$@\" > '{seen}'\n")
+    stand_in.chmod(0o755)
+    subprocess.run(["bash", "-e", "-c", expand(step["run"])], check=True, cwd=scratch, capture_output=True, env={
+        **environment, "PATH": f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}", "GIT_DIR": str(ROOT / ".git"),
+        "GITHUB_OUTPUT": str(tmp_path / "step-output")})
+    assert list(scratch.iterdir()) == [], "An input ran as a command"
+    arguments = seen.read_text().split("\0")[:-1]
+    assert arguments[:3] == ["run", "python", "scripts/ci.py"]
+    arguments = [argument for argument in arguments[3:] if argument != "--restore-results"]
+    output = tmp_path / "plan"
+    arguments[arguments.index("--output") + 1] = output
+
+    config = job_config(tmp_path, "api_key")
+    data = json.loads(config.read_text())
+    data["modes"] = ["model-only", "agent", "skills"]
+    data["models"]["second"] = {"name": "second/model"}
+    data["agents"]["local"]["modes"] = ["agent", "skills"]
+    data["agents"]["second"] = {**data["agents"]["local"], "model": "second"}
+    data["agents"]["bare"] = {**data["agents"]["local"], "import_path": "ethevals.model_only:ModelOnlyAgent", "modes": ["model-only"]}
+    config.write_text(json.dumps(data))
+    result = in_process(ROOT / "scripts/ci.py", *arguments, "--config", config, "--rows", tmp_path / "none",
+                        "--tasks", *question_and_vault(tmp_path))
+    report = json.loads((output / "plan.json").read_text()) if (output / "plan.json").exists() else None
+    return result, report
+
+
+# Two tasks, two agents and one Model only entry, at two trials each. Only a CI run started by hand can name skills.
+EVERY_AGENT_AND_MODEL_ONLY_TRIAL = {
+    (task, model, mode, trial) for trial in (1, 2) for task, model, mode in [
+        ("question", "local/model", "agent"), ("question", "second/model", "agent"), ("question", "local/model", "model-only"),
+        ("vault", "local/model", "agent"), ("vault", "second/model", "agent")]}
+
+
+@pytest.mark.parametrize(("inputs", "trials"), [
+    ({}, EVERY_AGENT_AND_MODEL_ONLY_TRIAL),
+    ({"budget": "500", "modes": " "}, EVERY_AGENT_AND_MODEL_ONLY_TRIAL),
+    ({"budget": "500", "modes": "agent, model-only skills", "models": "local", "pillars": "knowledge", "n_attempts": "1"},
+     {("question", "local/model", mode, 1) for mode in ("agent", "model-only", "skills")}),
+], ids=["push to main", "started by hand with a blank filter", "every filter"])
+def test_a_ci_run_plans_skills_only_when_started_by_hand_with_that_filter(tmp_path, inputs, trials):
+    result, report = workflow_plan(tmp_path, inputs)
+    # A push has the repository's budget variable, which is unset here, so its plan is saved and not admitted.
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert {(row["task_id"], row["model"], row["mode"], row["trial"]) for row in report["missing"]} == trials
+
+
+HOSTILE = "$(touch planted) `touch planted`"
+
+
+@pytest.mark.parametrize(("inputs", "message"), [
+    (dict.fromkeys(["budget", "modes", "models", "pillars", "n_attempts"], HOSTILE), "$(touch is not a name"),
+    ({"modes": "skills --budget 99999"}, "--budget is not a name"),
+    ({"models": ","}, "The models filter has no names in ','"),
+    ({"n_attempts": "0"}, "The n-attempts filter takes one positive whole number, not '0'"),
+    ({"n_attempts": "1 2"}, "The n-attempts filter takes one positive whole number, not '1 2'"),
+], ids=["shell commands", "another option", "only a comma", "zero trials", "two numbers"])
+def test_a_ci_run_refuses_a_malformed_filter(tmp_path, inputs, message):
+    result, report = workflow_plan(tmp_path, {"budget": "500", **inputs})
+    assert (result.returncode, report) == (2, None)
+    assert message in result.stderr
+
+
+def test_ci_plan_refuses_a_filter_without_an_equals_sign(tmp_path):
+    # The workflow always writes the equals sign, so only a command typed by hand can leave it out.
+    result = in_process(ROOT / "scripts/ci.py", "plan-trials", "--output", tmp_path / "plan", "--filter", "models")
+    assert result.returncode == 2
+    assert "--filter takes NAME=VALUE" in result.stderr
+    assert not (tmp_path / "plan").exists()
 
 
 def test_ci_refuses_an_insufficient_positive_budget(tmp_path):

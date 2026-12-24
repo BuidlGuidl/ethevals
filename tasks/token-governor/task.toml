@@ -11,7 +11,7 @@ keywords = ["ethereum", "solidity", "governance"]
 pillar = "build"
 topic = "governance"
 stack = ["contracts", "scripts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_quorumCountsTheWholeSupply = "gate"

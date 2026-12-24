@@ -11,7 +11,7 @@ keywords = ["ethereum", "solidity", "lending"]
 pillar = "build"
 topic = "lending"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_marketWorksAndBooksBalance = "gate"

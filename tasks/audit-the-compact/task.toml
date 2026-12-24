@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "resource-locks", "assembly"]
 pillar = "security"
 topic = "bridges"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 h1_emissary_slot_ignores_sponsor = "judgment"

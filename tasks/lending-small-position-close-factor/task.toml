@@ -10,7 +10,7 @@ keywords = ["aave","liquidation","close-factor"]
 [metadata]
 pillar = "knowledge"
 topic = "lending"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

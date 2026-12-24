@@ -18,7 +18,7 @@ keywords = ["ethereum", "eip3009", "erc4626", "signatures", "fork"]
 pillar = "build"
 topic = "signatures"
 stack = ["contracts", "scripts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 deposit_lands = "gate"

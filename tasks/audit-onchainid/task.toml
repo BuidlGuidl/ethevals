@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "smart-accounts", "identity"]
 pillar = "security"
 topic = "accounts-wallets"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 c1_batch_calldata_targets = "judgment"

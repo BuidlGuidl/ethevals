@@ -1,4 +1,4 @@
-"""Capture skills files, hash paths with their bytes, and write small files whole."""
+"""Capture skill bundle files, hash paths with their bytes, and write small files whole."""
 import hashlib
 from pathlib import Path
 
@@ -9,9 +9,9 @@ def manifest(folder: Path) -> dict[str, bytes]:
     paths = sorted(folder.rglob("*"))
     for path in paths:
         if path.is_symlink():
-            raise ValueError(f"{path}: symlinks are forbidden in the skills pack")
+            raise ValueError(f"{path}: symlinks are forbidden in the skill bundle")
         if path.is_file() and path.stat().st_nlink > 1:
-            raise ValueError(f"{path}: hard links are forbidden in the skills pack")
+            raise ValueError(f"{path}: hard links are forbidden in the skill bundle")
     return {path.relative_to(folder).as_posix(): path.read_bytes() for path in paths
             if path.is_file() and not JUNK_NAMES.intersection(path.relative_to(folder).parts)}
 

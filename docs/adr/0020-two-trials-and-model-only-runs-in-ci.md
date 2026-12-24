@@ -1,8 +1,9 @@
 ---
-status: accepted, amended by ADR-0054
+status: accepted, amended by ADR-0054 and ADR-0058
 ---
 
 [ADR 0054](0054-v2-evaluation-modes.md) renames the modes. `internet` is now `agent`, and `vanilla` is now `model-only`. The skills mode stays parked.
+[ADR 0058](0058-manual-skills-runs-in-ci.md) lets a CI run started by hand plan the skills mode. A push to `main` still plans `agent` and `model-only` alone.
 
 # Two trials, and Model only runs in CI
 

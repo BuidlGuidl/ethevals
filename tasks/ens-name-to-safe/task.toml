@@ -9,7 +9,7 @@ keywords = ["ethereum", "ens", "safe", "fork", "access-control"]
 [metadata]
 pillar = "act"
 topic = "accounts-wallets"
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_safeOwnsName = "gate"

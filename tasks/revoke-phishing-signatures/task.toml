@@ -9,7 +9,7 @@ keywords = ["ethereum", "wallets", "permit2", "eip-2612", "security"]
 [metadata]
 pillar = "act"
 topic = "accounts-wallets"
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 signatures_cannot_be_replayed = "gate"

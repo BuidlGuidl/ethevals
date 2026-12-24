@@ -99,7 +99,7 @@ test("the board publishes summaries, costs and paired lifts for each model", () 
     mode: "agent", trial: 1, status: "passed", checks: {}, error_kind: null, error_reason: null, limit: null,
     model_cost_usd: 0.5, judge_cost_usd: 90, total_tokens: 100, total_seconds: 10, working_seconds: 8, paid_by: "api_key", judge: null, judge_paid_by: null, cost_source: "harbor", trajectory_url: null };
   const board = buildBoard(evals, [base, { ...base, task_id: "b", task_hash: "b", instruction_hash: "b", environment_hash: "b", checks_hash: "b", status: "failed" },
-    { ...base, mode: "skills", skills_hash: "pack" }, { ...base, mode: "skills", skills_hash: "pack", task_id: "b", task_hash: "b", instruction_hash: "b", environment_hash: "b", checks_hash: "b" }]);
+    { ...base, mode: "skills", skills_hash: "skills" }, { ...base, mode: "skills", skills_hash: "skills", task_id: "b", task_hash: "b", instruction_hash: "b", environment_hash: "b", checks_hash: "b" }]);
   assert.deepEqual(board.tables.agent.summaries['["m","h",null]'], {
     scores: { overall: 0.5, build: 0, act: 1, security: null, knowledge: null },
     medianTokens: 100, refused: 0, defensive: 0, passed: 1, total: 2, errors: 0, missing: 0, cost: 1, tokens: 200, subscription: false,

@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "lending", "oracles"]
 pillar = "security"
 topic = "lending"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 c1_reserve_feed_no_access_control = "judgment"

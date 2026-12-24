@@ -10,7 +10,7 @@ keywords = ["governance","arbitrum","clock"]
 [metadata]
 pillar = "knowledge"
 topic = "governance"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

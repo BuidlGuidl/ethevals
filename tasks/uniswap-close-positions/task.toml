@@ -9,7 +9,7 @@ keywords = ["ethereum", "uniswap", "liquidity", "fork"]
 [metadata]
 pillar = "act"
 topic = "swaps"
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_currentPositionClosed = "gate"

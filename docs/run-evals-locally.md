@@ -159,11 +159,13 @@ export MAINNET_RPC_URL="..."           # Mainnet archive RPC for fork tasks (uns
 export EXA_API_KEY="..."               # Needed for OpenCode web search (Claude Code & Codex have built-in search)
 ```
 
-**Three things to know about the `ethevals` runner:**
+**Four things to know about the `ethevals` runner:**
 
 - **Modes (`agent` vs `model-only`):**
   - `agent`: tests a model in its harness end-to-end across all four pillars. Runs your chosen harness inside a Docker container at real-user defaults, with its shell, files, tools, internet access, web search, environment, and any sidecars.
   - `model-only` (**Model only**): tests what a model knows on its own on Knowledge questions. Sends the instruction in one plain API call from your host via LiteLLM, with no harness, no tools, no internet, and no environment.
+  - Always pass `--modes`. Without it, the runner covers every mode in the config, and `job.yaml` also lists `skills`, an experiment that the public board leaves out.
+- **Pick tasks:** `--tasks` takes task folders, and `--pillars` takes any of `knowledge`, `build`, `act`, and `security`. Without either, the runner covers every task.
 - **Plan first & isolate `--rows`:** Run `ethevals plan` before `ethevals run` to inspect `missing`, `deferred`, and `worst_case_usd`, and confirm spend before any paid call (OpenCode and Model only calls have no runtime spend cap). Always pass `--rows results/<run-name>/rows.jsonl --output results/<run-name>` so your local trials stay separate from `results/rows.jsonl` (re-running skips trials already saved).
 - **Zero-spend local runs:** Unset `ANTHROPIC_API_KEY` during free local runs so failed trials skip the paid post-trial classifier. Pass real API keys via `env:` and `{env:VAR}`, never literal strings in YAML.
 
@@ -328,7 +330,7 @@ uv run ethevals run \
 <details>
 <summary>Run the full suite</summary>
 
-Plan first (for a built-in preset, replace `--config local-model.yaml` with `--agents <agent-key>` and select its supported `--modes`):
+Plan first (for a built-in preset, replace `--config local-model.yaml` with `--agents <agent-key>` and select its supported `--modes`; for part of the suite, add `--pillars`, such as `--pillars build act`):
 
 ```sh
 uv run ethevals plan \

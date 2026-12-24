@@ -11,7 +11,7 @@ keywords = ["ethereum", "uniswap", "react", "wagmi", "fork"]
 pillar = "build"
 topic = "swaps"
 stack = ["frontend"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 swaps_assets = "gate"

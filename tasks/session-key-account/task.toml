@@ -11,7 +11,7 @@ keywords = ["ethereum", "solidity", "eip-7702", "smart-accounts", "session-keys"
 pillar = "build"
 topic = "accounts-wallets"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_ownerRunsAnything = "gate"

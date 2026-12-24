@@ -57,6 +57,7 @@ def parse_args(argv=None):
         command.add_argument("--agents", nargs="+", help="Agent keys from the job config.")
         command.add_argument("--models", nargs="+", help="Model keys from the job config.")
         command.add_argument("--modes", nargs="+", help="Modes from the job config: agent, model-only, or skills.")
+        command.add_argument("--pillars", nargs="+", help="Pillars of the tasks: knowledge, build, act, or security.")
         repeats = command.add_mutually_exclusive_group()
         repeats.add_argument("--n-attempts", type=positive, help="Number of scored trials per task, agent, and mode.")
         repeats.add_argument("--trial", type=positive, help="One numbered trial with one task, agent, and mode.")
@@ -109,11 +110,11 @@ def main(argv=None) -> int:
             if not paths:
                 raise ValueError("No task folders found. Use --tasks or start from the repository root.")
             config = load_job(args.config)
-            skills_pack = jobs.pack_skills() if "skills" in (args.modes or config.modes) else None
+            skill_bundle = jobs.load_skill_bundle() if "skills" in (args.modes or config.modes) else None
             previous = previous_rows(args.output, args.rows)
             report = jobs.budget_check(jobs.plan(
-                paths, config, previous, agents=args.agents, models=args.models, modes=args.modes,
-                n_attempts=args.n_attempts, trial=args.trial, skills_pack=skills_pack,
+                paths, config, previous, agents=args.agents, models=args.models, modes=args.modes, pillars=args.pillars,
+                n_attempts=args.n_attempts, trial=args.trial, skill_bundle=skill_bundle,
                 retry_judge_error=args.retry_judge_error,
                 saved_work=args.output / "saved-work",
                 regrades_only=args.command == "regrade", redo=jobs.read_redo(args.redo),
@@ -134,7 +135,7 @@ def main(argv=None) -> int:
             secrets = secret_values(config, [Path(item["task_path"]) for item in [*report["missing"], *report.get("regrades", [])]])
             hub_key = os.environ.pop(config.hub.key_env, None) if config.hub else None
             try:
-                success = asyncio.run(jobs.run(report, config, args.output, previous, skills_pack=skills_pack,
+                success = asyncio.run(jobs.run(report, config, args.output, previous, skill_bundle=skill_bundle,
                                                publication_secrets=secrets))
             finally:
                 if hub_key is not None:

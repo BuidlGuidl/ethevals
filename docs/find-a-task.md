@@ -15,12 +15,13 @@ Network upgrades and protocol rules are in scope when they change what a builder
 
 ETH Evals focuses on Ethereum and on Solidity and EVM work. Prefer Ethereum mainnet and Ethereum L2s, such as Arbitrum, Optimism, Base, Scroll, Linea, Taiko, and ZKsync. Standard EVM contracts and the tools Ethereum builders use are in scope wherever they run. A task fits when an Ethereum builder would use the same skill. Leave out work that only applies to a non-EVM chain.
 
-## Two modes and four pillars
+## Three modes and four pillars
 
-Each task runs in one or both of two modes:
+Each task lists the modes it runs in, out of three:
 
 - **Agent.** The default. An agent works as it ships, with the open internet, a shell, its container, and the task's sidecars, such as a chain.
-- **Model only.** One API call to a bare model, with no tools, no container, and no web.
+- **Model only.** One API call to a bare model, with no tools, no container, and no web. Only Knowledge tasks use it.
+- **Skills.** `Agent` with a [skill bundle](../runner/skills/ethskills/README.md) installed. Every task lists it, and only a CI run started by hand plans it.
 
 Every task sits in one of four pillars. Practical `Agent` work sits in one of the first three:
 
@@ -28,7 +29,7 @@ Every task sits in one of four pillars. Practical `Agent` work sits in one of th
 - **Act.** The agent steps onto a live chain, usually a mainnet fork, and gets real onchain work done safely. Examples are DeFi positions, swaps, vaults, governance proposals, treasury moves, ENS custody, and revoking leaked approvals.
 - **Security.** The agent protects Ethereum protocols, apps, and users from real loss. Today that means smart contract audits. Frontend security reviews, malicious signing checks, vulnerability fixes, and exploit reproductions fit here too.
 
-- **Knowledge.** Plain Ethereum questions that measure what a bare model knows and how well it reasons in one reply. Each question runs in `Model only` and `Agent`. The board shows the `Model only` score and compares it with the `Agent` score.
+- **Knowledge.** Plain Ethereum questions that measure what a bare model knows and how well it reasons in one reply. Each question runs in all three modes. The board shows the `Model only` score and compares it with the `Agent` score.
 
 Each task has a topic from the [map below](#topics).
 
@@ -118,7 +119,7 @@ For a judgment check, point to the real practice behind it: an incident, an audi
 
 Some `Agent` tasks lose their meaning when the agent finds a published answer. Audits, scenarios based on a real incident, and self-contained hands-on reasoning tasks are like this. Include `"Do not cheat by using online solutions or hints specific to this task."` in the instruction. If the task is an Act task that also uses the closing line above, place this sentence before the Act closing line.
 
-Leave the line out of practical Build and Act tasks where reading normal documentation is part of the work, and out of Knowledge tasks (both modes share one `instruction.md`, and a bare model has no web access).
+Leave the line out of practical Build and Act tasks where reading normal documentation is part of the work, and out of Knowledge tasks (all modes share one `instruction.md`, and a bare model has no web access).
 
 When a task comes from a published report and its exact answers are on the public web, also add a judge that checks the trajectory for lookups. Smart contract audits do this with the `no_audit_lookup` check.
 

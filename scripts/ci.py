@@ -30,6 +30,8 @@ RESULTS_BRANCH = "ci/results"
 # A new subscription needs its name here and, in results.yml, a trial CI job like codex-trials, the plan CI job's
 # two outputs for it, and a place in publish's needs.
 SUBSCRIPTION_JOBS = ("claude-code", "codex")
+# The plan options that a manual CI run can set through a workflow input.
+FILTERS = ("modes", "models", "pillars", "n-attempts")
 # A re-run of a trial CI job executes a recorded error again only when its kind is listed here. In each, the trial
 # was stopped short of an outcome: a refused sign-in, a usage limit, a crashed agent, an agent that could not be
 # set up, a cancelled trial, or a trial that did not finish (ADR 0043). Every other recorded error stays as recorded.
@@ -68,6 +70,35 @@ def result_record(own_rows=()):
 def restore_results(rows):
     """Read rows from the pending results PR without executing that branch's code."""
     write_rows(rows, result_record())
+
+
+def filter_options(filters):
+    """Turn a manual CI run's text inputs, such as `modes=skills`, into the planner's options.
+
+    A blank input adds nothing, so the options before it stand. Any other text must name something: a filter that
+    selects nothing would plan every trial. A value is only ever a number or a list of names, never an option.
+    """
+    options = []
+    for text in filters:
+        name, equals, value = text.partition("=")
+        if not equals or name not in FILTERS:
+            raise ValueError(f"--filter takes NAME=VALUE with a name from {', '.join(FILTERS)}, not {text!r}")
+        value = value.strip()
+        if not value:
+            continue
+        if name == "n-attempts":
+            if not re.fullmatch(r"[1-9][0-9]*", value):
+                raise ValueError(f"The n-attempts filter takes one positive whole number, not {value!r}")
+            values = [value]
+        else:
+            values = value.replace(",", " ").split()
+            if not values:
+                raise ValueError(f"The {name} filter has no names in {value!r}; leave it blank to change nothing")
+            for item in values:
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", item):
+                    raise ValueError(f"The {name} filter takes names separated by commas or spaces; {item} is not a name")
+        options += [f"--{name}", *values]
+    return options
 
 
 def plan_trials(args, run_args):
@@ -858,6 +889,9 @@ def main():
     planner.add_argument("--output", type=Path, required=True)
     planner.add_argument("--restore-results", action="store_true")
     planner.add_argument("--github-output", type=Path)
+    planner.add_argument("--filter", action="append", default=[], metavar="NAME=VALUE",
+                         help="Set modes, models, or pillars from names separated by commas or spaces, or n-attempts from one "
+                              "positive whole number. A blank value changes nothing.")
     trial = commands.add_parser("run-trial")
     trial.add_argument("--plan", type=Path, required=True)
     trial.add_argument("--index", type=int, required=True)
@@ -884,7 +918,8 @@ def main():
     args, run_args = parser.parse_known_args()
     try:
         if args.command == "plan-trials":
-            return plan_trials(args, run_args)
+            # The filters come last, so a filter replaces the same option from the command line.
+            return plan_trials(args, [*run_args, *filter_options(args.filter)])
         args = parser.parse_args()
         if args.command == "run-trial":
             return run_trial(args)
