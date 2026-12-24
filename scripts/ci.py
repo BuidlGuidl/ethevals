@@ -75,19 +75,29 @@ def restore_results(rows):
 def filter_options(filters):
     """Turn a manual CI run's text inputs, such as `modes=skills`, into the planner's options.
 
-    A blank input adds nothing, so the options before it stand. A value is only ever a list of names, never an option.
+    A blank input adds nothing, so the options before it stand. Any other text must name something: a filter that
+    selects nothing would plan every trial. A value is only ever a number or a list of names, never an option.
     """
     options = []
     for text in filters:
-        name, _, value = text.partition("=")
-        if name not in FILTERS:
-            raise ValueError(f"--filter takes NAME=VALUE with a name from {', '.join(FILTERS)}")
-        values = value.replace(",", " ").split()
-        for item in values:
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", item):
-                raise ValueError(f"The {name} filter lists names separated by spaces; {item} is not a name")
-        if values:
-            options += [f"--{name}", *values]
+        name, equals, value = text.partition("=")
+        if not equals or name not in FILTERS:
+            raise ValueError(f"--filter takes NAME=VALUE with a name from {', '.join(FILTERS)}, not {text!r}")
+        value = value.strip()
+        if not value:
+            continue
+        if name == "n-attempts":
+            if not re.fullmatch(r"[1-9][0-9]*", value):
+                raise ValueError(f"The n-attempts filter takes one positive whole number, not {value!r}")
+            values = [value]
+        else:
+            values = value.replace(",", " ").split()
+            if not values:
+                raise ValueError(f"The {name} filter has no names in {value!r}; leave it blank to change nothing")
+            for item in values:
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", item):
+                    raise ValueError(f"The {name} filter takes names separated by commas or spaces; {item} is not a name")
+        options += [f"--{name}", *values]
     return options
 
 
@@ -880,7 +890,8 @@ def main():
     planner.add_argument("--restore-results", action="store_true")
     planner.add_argument("--github-output", type=Path)
     planner.add_argument("--filter", action="append", default=[], metavar="NAME=VALUE",
-                         help=f"Set {', '.join(FILTERS)} from one text of names separated by spaces or commas. A blank value changes nothing.")
+                         help="Set modes, models, or pillars from names separated by commas or spaces, or n-attempts from one "
+                              "positive whole number. A blank value changes nothing.")
     trial = commands.add_parser("run-trial")
     trial.add_argument("--plan", type=Path, required=True)
     trial.add_argument("--index", type=int, required=True)

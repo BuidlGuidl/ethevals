@@ -130,10 +130,7 @@ def opencode_in_docker(tmp_path_factory):
     paths = TrialPaths(tmp_path / "trial")
     paths.mkdir()
     pack = tmp_path / "pack"
-    for name, data in pack_skills().files.items():
-        file = pack / name.removeprefix("/skills/")
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(data)
+    pack_skills().write_to(pack)
     environment = EnvironmentFactory.create_environment_from_config(
         config=EnvironmentConfig(type="docker"), environment_dir=task.paths.environment_dir,
         environment_name=task.short_name, session_id=f"opencode-start-{tmp_path.parent.name}-{tmp_path.name}".lower(),
@@ -196,9 +193,9 @@ def test_opencode_finds_every_skill_in_its_global_folder(opencode_in_docker):
     # OpenCode takes a skill's name from its SKILL.md, and why/SKILL.md calls itself why-ethereum (ADR 0058).
     skills, tools = opencode_in_docker["skills"], opencode_in_docker["tools"]
     assert skills.return_code == 0, skills.stdout
-    folder = "/.config/opencode/skills/"
-    found = {skill["location"].split(folder)[1]: skill["name"] for skill in json.loads(skills.stdout) if folder in skill["location"]}
-    expected = {name.removeprefix("/skills/"): name.split("/")[2] for name in pack_skills().files}
-    assert len(expected) == 21
-    assert found == {**expected, "why/SKILL.md": "why-ethereum"}
+    found = [skill["name"] for skill in json.loads(skills.stdout) if "/.config/opencode/skills/" in skill["location"]]
+    assert sorted(found) == [
+        "addresses", "audit", "building-blocks", "concepts", "crops", "frontend-playbook", "frontend-ux", "gas",
+        "indexing", "l2s", "noir", "orchestration", "protocol", "qa", "security", "ship", "standards", "testing",
+        "tools", "wallets", "why-ethereum"]
     assert json.loads(tools.stdout)["tools"].get("skill") is True, tools.stdout

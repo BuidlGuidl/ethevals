@@ -1,4 +1,6 @@
-from ethevals.skills import pack_skills
+import re
+
+from ethevals.skills import PACK, pack_skills
 import pytest
 
 
@@ -37,10 +39,8 @@ def test_pack_requires_harbor_skill_folders(tmp_path, monkeypatch):
     }
 
 
-def test_the_repo_pack_holds_the_21_vendored_skills():
-    # The pack is what a builder installs from ethskills; a lost or extra folder changes every skills trial.
-    folders = {name.split("/")[2] for name in pack_skills().files}
-    assert folders == {
-        "addresses", "audit", "building-blocks", "concepts", "crops", "frontend-playbook", "frontend-ux", "gas",
-        "indexing", "l2s", "noir", "orchestration", "protocol", "qa", "security", "ship", "standards", "testing",
-        "tools", "wallets", "why"}
+def test_the_repo_pack_holds_the_skills_its_readme_lists():
+    # A lost or extra folder changes every skills trial, and the README is where readers see what the pack holds.
+    listed = re.findall(r"^\| ([a-z0-9-]+) \| https://", (PACK / "README.md").read_text(), re.MULTILINE)
+    assert listed
+    assert {name.split("/")[2] for name in pack_skills().files} == set(listed)

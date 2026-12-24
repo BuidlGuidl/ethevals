@@ -119,7 +119,8 @@ test("a Knowledge task loads its Model only and Agent rows and keeps rows from a
   // A question that ran under Agent + Skills before it moved to Model only and Agent.
   const f = fixture(t, [{ ...evaluation, pillar: "knowledge", modes: ["model-only", "agent"] }]);
   f.write([{}, { mode: "skills" }, { mode: "model-only", harness: null, status: "failed", checks: { answer: { passed: false, reason: "Differs." } } }]);
-  const data = loadBoard({}, f.site);
+  // With skills rows shown, only the task's own modes keep the skills row out.
+  const data = loadBoard({ ETHEVALS_SHOW_SKILLS: "1" }, f.site);
   assert.equal(data.counts.runs, 2);
   assert.equal(data.tables.skills.pillars.knowledge.evals[0].cells['["model-a","agent-a","high"]'].state, "na");
   assert.equal(data.tables.agent.pillars.knowledge.cells['["model-a","agent-a","high"]'].score, 1);
@@ -192,9 +193,8 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
 });
 
 test("skills rows reach the board and its files only with ETHEVALS_SHOW_SKILLS=1", (t) => {
-  const f = fixture(t);
   // The second model has only skills rows, so without the flag it has no row on the board either.
-  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a", "model-b"], tasks: [evaluation] }));
+  const f = fixture(t, [evaluation], ["model-a", "model-b"]);
   f.write([{}, { mode: "skills" }, { mode: "skills", model: "model-b" }]);
   const exported = (env: Record<string, string>) => {
     const board = loadBoard(env, f.site), { shell, files } = splitBoard(board);
@@ -203,7 +203,10 @@ test("skills rows reach the board and its files only with ETHEVALS_SHOW_SKILLS=1
       cells: Object.keys(matrix.tasks[0].cells), trialFiles: Object.keys(files).length - 1 };
   };
   const hidden = { runs: 1, models: ["model-a"], cells: ["agent"], trialFiles: 1 };
+  const messages: string[] = [];
+  t.mock.method(console, "log", (message: string) => messages.push(message));
   assert.deepEqual(exported({}), hidden);
+  assert.equal(messages[0], `${f.rows}: 3 read, 1 current, 2 hidden skills, 0 stale.`);
   assert.deepEqual(exported({ ETHEVALS_SHOW_SKILLS: "0" }), hidden);
   assert.deepEqual(exported({ ETHEVALS_SHOW_SKILLS: "1" }),
     { runs: 3, models: ["model-a", "model-b"], cells: ["agent", "skills"], trialFiles: 3 });

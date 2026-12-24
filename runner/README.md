@@ -22,7 +22,7 @@ It also rejects a tag that matches no reported check and no criterion.
 The nop run must fail a gate check or an entry check.
 Lint rejects any `[metadata]` key other than `pillar`, `topic`, `stack`, `modes`, and `checks`. Any other key would change the environment hash.
 `topic` is required and comes from a fixed list in `harbor_tasks.py`. `stack` is an optional list of `contracts`, `frontend`, `backend`, and `scripts` on Build, Act, and Security tasks.
-`modes` lists `agent`, `model-only`, or `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. Every task on the board also declares `skills`, which a push to `main` never plans. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
+`modes` lists `agent`, `model-only`, or `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. Every task in this repository also declares `skills`, though lint accepts a task without it. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
 
 ## Verifiers
 
@@ -67,7 +67,7 @@ Run paid trials only with explicit spending intent and a reviewed budget.
 A Model only entry names no harness, only the one-call agent's `import_path`.
 Use `--config` for a separate job configuration.
 Use `--tasks`, `--pillars`, `--agents`, `--models`, and `--modes` to select trials.
-Without `--modes`, a local plan covers every mode in the job settings, skills included.
+Without `--modes`, a local plan covers every mode in the job settings, skills included, so pass `--modes` on local runs.
 Use `--n-attempts N` for repeats or `--trial N` for one numbered trial.
 
 ```sh
@@ -115,8 +115,8 @@ Unknown files and settings count as environment inputs.
 A changed instruction or environment hash reruns every selected mode.
 A task's `carry.json` can name old hashes whose saved trials still stand. See [Carry saved trials](#carry-saved-trials).
 A changed checks hash plans a regrade, or a rerun when the saved work cannot support the changed checks.
-The board requires current instruction and environment hashes, plus the skills hash in skills mode.
-It keeps the saved result while its checks hash is behind.
+The board requires current instruction and environment hashes. A skills mode row also needs the current skills hash, and the site hides it unless its build sets `ETHEVALS_SHOW_SKILLS=1`.
+The board keeps the saved result while its checks hash is behind.
 
 `uv run ethevals stamp-rows --rows results/rows.jsonl` stamps saved rows without hashes.
 It finds task files whose Harbor digest matches each row, including historical files in Git.
@@ -274,7 +274,8 @@ When you resume an older job, the runner keeps its original provider because Har
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
 A push plans the `agent` and `model-only` modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
 A CI run started by hand takes four optional filters beside the budget: `modes`, `models`, `pillars`, and `n_attempts`.
-List names with spaces between them. A blank filter keeps what a push plans.
+Separate names with commas or spaces, and give `n_attempts` one positive whole number.
+A blank filter keeps what a push plans, and a malformed one stops the plan.
 Only the `modes` filter can plan the skills mode ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)):
 
 ```sh

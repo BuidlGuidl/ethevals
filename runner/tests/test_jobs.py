@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from support import cli, in_process, job_config, recorded_trial, task_folder
+from support import cli, in_process, job_config, question_and_vault, recorded_trial, task_folder
 import pytest
 
 
@@ -427,6 +427,7 @@ def test_cli_rejects_an_api_key_reserve_above_the_budget(tmp_path):
     (["--agents", "absent"], "Unknown agent: absent"),
     (["--models", "absent"], "Unknown model: absent"),
     (["--pillars", "act", "absent"], "Unknown pillar: absent"),
+    (["--pillars", "security", "build"], "No selected tasks are in the selected pillars: build, security"),
     (["--modes", "skills"], "Selected modes must be listed in the job config"),
     (["--trial", "1"], None),
 ])
@@ -450,14 +451,7 @@ def test_a_skills_plan_adds_a_pillar_or_model_without_repeating_recorded_trials(
     data["models"]["second"] = {"name": "second/model"}
     data["agents"]["second"] = {**data["agents"]["local"], "model": "second"}
     config.write_text(json.dumps(data))
-    tasks = []
-    for name, pillar, modes in [("quiz", "knowledge", ["model-only", "agent", "skills"]),
-                                ("vault", "security", ["agent", "skills"])]:
-        task = task_folder(tmp_path / name, pillar=pillar, modes=modes)
-        task = task.rename(task.with_name(name))
-        settings = task / "task.toml"
-        settings.write_text(settings.read_text().replace("buidlguidl/question", f"buidlguidl/{name}"))
-        tasks.append(task)
+    tasks = question_and_vault(tmp_path)
     rows = tmp_path / "rows.jsonl"
 
     def planned(*selection):
@@ -470,11 +464,11 @@ def test_a_skills_plan_adds_a_pillar_or_model_without_repeating_recorded_trials(
         return [(row["task_id"], row["model"], row["mode"]) for row in missing]
 
     first = planned("--pillars", "knowledge", "--models", "local")
-    assert trials(first) == [("quiz", "local/model", "skills")]
+    assert trials(first) == [("question", "local/model", "skills")]
     rows.write_text("".join(json.dumps({**row, "schema_version": 8, "status": "passed"}) + "\n" for row in first))
     assert planned("--pillars", "knowledge", "--models", "local") == []
     assert trials(planned("--pillars", "knowledge", "security", "--models", "local")) == [("vault", "local/model", "skills")]
-    assert trials(planned("--pillars", "knowledge")) == [("quiz", "second/model", "skills")]
+    assert trials(planned("--pillars", "knowledge")) == [("question", "second/model", "skills")]
 
 
 def test_catalog_contains_only_public_task_fields(tmp_path):

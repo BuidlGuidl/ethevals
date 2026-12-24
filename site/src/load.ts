@@ -138,6 +138,8 @@ export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {
   if ((demo || env.ETHEVALS_ROWS) && !exists) throw new Error(`${filename}: results file does not exist.`);
   const rows = exists ? parseRows(readFileSync(filename, "utf8"), filename, evaluations) : [];
   const shown = currentRows(rows, catalog, env);
-  console.log(`${filename}${exists ? "" : " (missing; empty board)"}: ${rows.length} read, ${shown.length} current, ${rows.length - shown.length} stale.`);
+  const hidden = isOn(env, "ETHEVALS_SHOW_SKILLS") ? 0 : rows.filter((row) => row.mode === "skills").length;
+  console.log(`${filename}${exists ? "" : " (missing; empty board)"}: ${rows.length} read, ${shown.length} current, `
+    + `${hidden ? `${hidden} hidden skills, ` : ""}${rows.length - shown.length - hidden} stale.`);
   return buildBoard(evaluations, shown, demo, catalog.n_attempts);
 }

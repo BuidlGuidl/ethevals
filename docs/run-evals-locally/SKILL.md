@@ -75,7 +75,7 @@ cd ethevals
 uv sync --frozen
 ```
 
-Pick an agent key from `agents:` in `runner/ethevals/job.yaml`. The key sets the harness, the model, and the credentials it reads:
+Pick an agent key from `agents:` in `runner/ethevals/job.yaml`. The key sets the harness, the model, and the credentials it reads. Pass `--modes` in every command, because without it the runner also plans `skills`, an experiment that the public board leaves out:
 
 - `--modes agent` runs the model in its harness, with tools and internet. Use a `claude-code-*`, `codex-*`, or `opencode-*` key. OpenCode also needs `EXA_API_KEY` for web search.
 - `--modes model-only` sends Knowledge questions straight to the model's API. Use a `model-only-*` key and its provider's API key.
@@ -112,7 +112,7 @@ uv run ethevals run \
   --output results/<run-name>
 ```
 
-Once that trial has a score, drop `--tasks` and `--n-attempts` for the full suite, which runs two trials per task. Plan again, and get a new yes for the new count. Keep `--rows` and `--output` the same: the runner skips trials it has saved, so a stopped run picks up where it left off.
+Once that trial has a score, drop `--tasks` and `--n-attempts` for the full suite, which runs two trials per task. For part of the suite, add `--pillars` with any of `knowledge`, `build`, `act`, and `security`. Plan again, and get a new yes for the new count. Keep `--rows` and `--output` the same: the runner skips trials it has saved, so a stopped run picks up where it left off.
 
 With a subscription, unset `ANTHROPIC_API_KEY`. If it is set, the runner makes a paid call to classify trials that fail.
 

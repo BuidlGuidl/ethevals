@@ -216,6 +216,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
     tasks = {path: task for path, task in lint_tasks(paths, config).items()
              if not pillars or task.config.metadata["pillar"] in pillars}
+    if pillars and not tasks:
+        raise ValueError(f"No selected tasks are in the selected pillars: {', '.join(sorted(set(pillars)))}")
     ids = {path.name for path in tasks}
     combinations = 0
     for path, declaration in tasks.items():
@@ -375,10 +377,7 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         if any(item["skills_hash"] != skills_pack.hash for item in report["missing"] if item["mode"] == "skills"):
             raise ValueError("The skills pack differs from the plan; plan the trials again")
         skills_path = (output / "skills" / skills_pack.hash).resolve()
-        for name, data in skills_pack.files.items():
-            path = skills_path / name.removeprefix("/skills/")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+        skills_pack.write_to(skills_path)
     for item in [*report["missing"], *report.get("regrades", [])]:
         path = Path(item["task_path"])
         current = task_entry(path, config)

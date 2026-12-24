@@ -10,16 +10,16 @@ on:
         required: true
         type: string
       modes:
-        description: 'Modes to plan, separated by spaces: agent, model-only, skills. Blank plans agent and model-only.'
+        description: 'Modes to plan, separated by commas or spaces: agent, model-only, skills. Blank plans agent and model-only.'
         type: string
       models:
-        description: 'Model keys from job.yaml, separated by spaces, such as deepseek-v4.1-flash-1214. Blank plans every model.'
+        description: 'Model keys from job.yaml, separated by commas or spaces, such as deepseek-v4.1-flash-1214. Blank plans every model.'
         type: string
       pillars:
-        description: 'Pillars to plan, separated by spaces: knowledge, build, act, security. Blank plans every pillar.'
+        description: 'Pillars to plan, separated by commas or spaces: knowledge, build, act, security. Blank plans every pillar.'
         type: string
       n_attempts:
-        description: Scored trials per task, agent, and mode. Blank uses n_attempts from job.yaml.
+        description: Scored trials per task, agent, and mode, as one positive whole number. Blank uses n_attempts from job.yaml.
         type: string
 permissions:
   contents: read
@@ -65,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_BUDGET: ${{ inputs.budget || vars.ETHEVALS_BUDGET_USD || '0' }}
           # A push to main has no inputs, so these are blank and the modes in the command below stand.
-          # Bash gets each input as a quoted variable, and ci.py splits it into names.
+          # Bash gets each input as a quoted variable, and ci.py checks it and splits it into names.
           RUN_MODES: ${{ inputs.modes }}
           RUN_MODELS: ${{ inputs.models }}
           RUN_PILLARS: ${{ inputs.pillars }}

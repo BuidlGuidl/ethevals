@@ -15,18 +15,22 @@ class SkillsPack(NamedTuple):
     files: dict[str, bytes]
     hash: str
 
-
-def pack_skills() -> SkillsPack:
-    files = {name: data for name, data in manifest(PACK).items() if "/" in name}
-    with TemporaryDirectory() as directory:
-        root = Path(directory)
-        for name, data in files.items():
-            path = root / name
+    def write_to(self, directory: Path) -> None:
+        """Write the captured skill folders into a directory."""
+        for name, data in self.files.items():
+            path = directory / name.removeprefix(PREFIX)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+
+
+def pack_skills() -> SkillsPack:
+    files = {PREFIX + name: data for name, data in manifest(PACK).items() if "/" in name}
+    pack = SkillsPack(files, content_hash(files))
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        pack.write_to(root)
         try:
             resolve_skills([root])
         except (OSError, ValueError) as error:
             raise ValueError(f"{PACK}: {str(error).replace(str(root), str(PACK))}") from error
-    captured = {PREFIX + name: data for name, data in files.items()}
-    return SkillsPack(captured, content_hash(captured))
+    return pack
