@@ -1,0 +1,27 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/twap-membership-sale"
+description = "Check whether a membership sale priced off a Uniswap v3 30-minute TWAP keeps selling at 100 USDC of TKN once its pool trades every other block, and ignores one large trade."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "solidity", "uniswap-v3", "twap", "oracle", "nft", "fork"]
+
+[metadata]
+pillar = "build"
+topic = "tokens"
+stack = ["contracts", "scripts"]
+modes = ["agent", "skills"]
+
+[metadata.checks]
+test_sellsRightAfterDeploy = "gate"
+test_sellsThroughABusyHalfHour = "gate"
+test_oneTradeCannotMoveThePrice = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+timeout_sec = 1800
+
+[environment]
+cpus = 1
+memory_mb = 4096
