@@ -35,3 +35,12 @@ def test_pack_requires_harbor_skill_folders(tmp_path, monkeypatch):
     assert pack_skills().files == {
         "/skills/units/SKILL.md": b"A unit.\n", "/skills/units/notes.md": b"A unit.\n",
     }
+
+
+def test_the_repo_pack_holds_the_21_vendored_skills():
+    # The pack is what a builder installs from ethskills; a lost or extra folder changes every skills trial.
+    folders = {name.split("/")[2] for name in pack_skills().files}
+    assert folders == {
+        "addresses", "audit", "building-blocks", "concepts", "crops", "frontend-playbook", "frontend-ux", "gas",
+        "indexing", "l2s", "noir", "orchestration", "protocol", "qa", "security", "ship", "standards", "testing",
+        "tools", "wallets", "why"}

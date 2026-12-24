@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "amm", "erc4626"]
 pillar = "security"
 topic = "swaps"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 tob_balv3_1_buffer_approval_left = "judgment"

@@ -52,6 +52,11 @@ Run `ETHEVALS_DEMO=1 pnpm build` for an invented board.
 The banner labels its results, and its trajectory links are examples.
 Demo mode and an explicit rows path cannot be combined.
 
+Skills rows stay off the board and out of its files by default ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)).
+Run `ETHEVALS_SHOW_SKILLS=1 pnpm build` to load the rows on the current skills hash for a local preview.
+The files then carry those trials, and the `Agent + Skills` tab stays disabled.
+Never set it on the public site's build.
+
 `ETHEVALS_ROWS` selects a results file, relative to `site/`.
 It defaults to `../results/rows.jsonl`.
 A missing default file produces an empty board.
@@ -60,7 +65,7 @@ Malformed rows and duplicate trials fail with their file and line.
 The loader accepts schema version 8 and skips older rows.
 The loader skips rows without trial hashes. The runner can recover those hashes from task history.
 The loader reads `build/audit-cap-labs` and `audit-cap-labs` as the same task. It leaves the results file unchanged.
-It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash.
+It requires current instruction and environment hashes and, for skills-mode rows, the current skills hash and `ETHEVALS_SHOW_SKILLS=1`.
 A row on an old instruction or environment that the task's `carry.json` carries to the current one counts too, until that trial has a row on the current instruction and environment.
 The catalog lists those as `carried_instruction_hashes` and `carried_environment_hashes`.
 A row keeps its last result while its checks hash is behind.

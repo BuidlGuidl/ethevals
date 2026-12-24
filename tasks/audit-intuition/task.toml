@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "vaults", "accounting"]
 pillar = "security"
 topic = "vaults"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 tob_intuition_10_triple_hash_collision = "judgment"

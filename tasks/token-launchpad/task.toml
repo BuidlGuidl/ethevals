@@ -11,7 +11,7 @@ keywords = ["ethereum", "solidity", "uniswap", "bonding-curve", "launchpad", "re
 pillar = "build"
 topic = "tokens"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_opensAtCurvePrice = "gate"

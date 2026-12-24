@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "vaults", "erc-4626"]
 pillar = "security"
 topic = "vaults"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 c1_deposit_queue_gas_lock = "judgment"

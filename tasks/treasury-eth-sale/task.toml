@@ -10,7 +10,7 @@ keywords = ["ethereum", "uniswap", "treasury", "fork", "scripts"]
 pillar = "act"
 topic = "swaps"
 stack = ["scripts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 fair_price = "judgment"

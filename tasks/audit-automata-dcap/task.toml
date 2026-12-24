@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "attestation", "x509"]
 pillar = "security"
 topic = "privacy-attestation"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 tob_aut_5_stale_crl = "judgment"

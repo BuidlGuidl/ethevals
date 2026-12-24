@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test";
 import { loadBoard, loadCatalog, parseRows } from "../src/load";
 import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
+import { splitBoard } from "../src/split";
 
 const evaluation = {
   id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "act", answer: true, topic: "solidity-evm",
@@ -180,7 +181,7 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
   const f = fixture(t);
   f.write([{}, { trial: 2, task_hash: "old", instruction_hash: "old" }, { trial: 3, mode: "skills" },
     { trial: 3, mode: "skills", skills_hash: "old-pack" }]);
-  const board = loadBoard({}, f.site);
+  const board = loadBoard({ ETHEVALS_SHOW_SKILLS: "1" }, f.site);
   const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.score], [1, 1, 1]);
   assert.deepEqual(board.tables.agent.agents, [{ model: "model-a", harness: "agent-a", effort: "high" }]);
@@ -188,6 +189,25 @@ test("loader excludes stale rows and keeps skills in a separate agent table", (t
   assert.deepEqual([skills.passed, skills.total, skills.trials[0].trial], [1, 1, 3]);
   f.write([{ mode: "skills", harness: null }]);
   assert.throws(() => loadBoard({}, f.site), /Agent rows require a harness/);
+});
+
+test("skills rows reach the board and its files only with ETHEVALS_SHOW_SKILLS=1", (t) => {
+  const f = fixture(t);
+  // The second model has only skills rows, so without the flag it has no row on the board either.
+  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a", "model-b"], tasks: [evaluation] }));
+  f.write([{}, { mode: "skills" }, { mode: "skills", model: "model-b" }]);
+  const exported = (env: Record<string, string>) => {
+    const board = loadBoard(env, f.site), { shell, files } = splitBoard(board);
+    const matrix = JSON.parse(files[shell.matrix]);
+    return { runs: board.counts.runs, models: board.tables.agent.agents.map((agent) => agent.model),
+      cells: Object.keys(matrix.tasks[0].cells), trialFiles: Object.keys(files).length - 1 };
+  };
+  const hidden = { runs: 1, models: ["model-a"], cells: ["agent"], trialFiles: 1 };
+  assert.deepEqual(exported({}), hidden);
+  assert.deepEqual(exported({ ETHEVALS_SHOW_SKILLS: "0" }), hidden);
+  assert.deepEqual(exported({ ETHEVALS_SHOW_SKILLS: "1" }),
+    { runs: 3, models: ["model-a", "model-b"], cells: ["agent", "skills"], trialFiles: 3 });
+  assert.throws(() => loadBoard({ ETHEVALS_SHOW_SKILLS: "true" }, f.site), /ETHEVALS_SHOW_SKILLS must be 0 or 1/);
 });
 
 test("the board keeps the saved result while its checks hash is behind", (t) => {

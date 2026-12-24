@@ -11,11 +11,12 @@ from harbor.agents.factory import AgentFactory
 from ethevals.job_config import load_job
 from ethevals.jobs import harbor_agent
 from ethevals.opencode import PLUGIN
+from ethevals.skills import pack_skills
 
 
-def build(config, agent, logs_dir):
+def build(config, agent, logs_dir, **options):
     """Build a Harbor agent from a job.yaml entry the way the runner does."""
-    return AgentFactory.create_agent_from_config(harbor_agent(agent, config.models[agent.model]), logs_dir=logs_dir)
+    return AgentFactory.create_agent_from_config(harbor_agent(agent, config.models[agent.model]), logs_dir=logs_dir, **options)
 
 
 def agents(tmp_path, monkeypatch):
@@ -112,48 +113,72 @@ except urllib.error.HTTPError:
 """
 
 
-@pytest.mark.docker
-def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeypatch):
-    # With a plugin configured, OpenCode's start installs @opencode-ai/plugin unless it is already in place.
-    # In CI that install took minutes of each trial's time limit, and the environment's memory cap killed
-    # OpenCode in about one trial in ten (ADR 0040). Installing the harness now puts the package in place.
+@pytest.fixture(scope="module")
+def opencode_in_docker(tmp_path_factory):
+    """What the board's OpenCode reports in a task's container, with the skills pack installed. No model is called.
+
+    Installing OpenCode takes most of the time, so the tests below share one container.
+    """
     import asyncio
     from harbor.environments.factory import EnvironmentFactory
     from harbor.models.task.task import Task
     from harbor.models.trial.config import EnvironmentConfig
     from harbor.models.trial.paths import TrialPaths
 
+    tmp_path = tmp_path_factory.mktemp("opencode")
     task = Task(Path(__file__).parent / "fixtures/harbor/question")
     paths = TrialPaths(tmp_path / "trial")
     paths.mkdir()
+    pack = tmp_path / "pack"
+    for name, data in pack_skills().files.items():
+        file = pack / name.removeprefix("/skills/")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
     environment = EnvironmentFactory.create_environment_from_config(
         config=EnvironmentConfig(type="docker"), environment_dir=task.paths.environment_dir,
-        environment_name=task.short_name, session_id=f"opencode-start-{tmp_path.name}".lower(),
+        environment_name=task.short_name, session_id=f"opencode-start-{tmp_path.parent.name}-{tmp_path.name}".lower(),
         trial_paths=paths, task_env_config=task.config.environment)
-    _, _, agent = next(item for item in agents(tmp_path, monkeypatch) if item[0] == "opencode-glm-5.3")
 
-    async def start():
+    async def start(agent):
         await environment.start(force_build=False)
         try:
             with environment.with_default_user(task.config.agent.user), environment.scoped_exec_env(agent.extra_env):
                 await agent.setup(environment)
+                await environment.upload_dir(source_dir=pack, target_dir=agent.skills_dir)
+                await agent.exec_as_agent(environment, agent._build_register_skills_command())
                 await agent.exec_as_agent(environment, agent._build_register_config_command())
                 await environment.exec(f"nohup python3 -c {shlex.quote(RECORDER)} > /dev/null 2>&1 &")
                 await environment.exec(f"sleep 1; python3 -c {shlex.quote(PROBE)}")
-                started = await environment.exec(
-                    "[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; opencode debug config",
-                    env={"npm_config_registry": "http://127.0.0.1:18081/"}, timeout_sec=300)
-                # The tools OpenCode offers its build agent when running the configured OpenRouter model.
-                tools = await environment.exec(
-                    "[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; opencode debug agent build",
-                    env={"npm_config_registry": "http://127.0.0.1:18081/",
-                         "OPENCODE_CONFIG_CONTENT": json.dumps({"model": agent.model_name})}, timeout_sec=300)
-                requests = await environment.exec("cat /tmp/registry.log")
-                return started, tools, requests
+
+                def opencode(command, **env):
+                    return environment.exec(f"[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; {command}",
+                                            env={"npm_config_registry": "http://127.0.0.1:18081/", **env}, timeout_sec=300)
+
+                return {
+                    "config": await opencode("opencode debug config"),
+                    # The tools OpenCode offers its build agent when running the configured OpenRouter model.
+                    "tools": await opencode("opencode debug agent build",
+                                            OPENCODE_CONFIG_CONTENT=json.dumps({"model": agent.model_name})),
+                    # OpenCode exits before a pipe takes more than 64 KB, so the list goes through a file.
+                    "skills": await opencode("opencode debug skill > /tmp/skills.json && cat /tmp/skills.json"),
+                    "requests": await environment.exec("cat /tmp/registry.log"),
+                }
         finally:
             await environment.stop(delete=True)
 
-    started, tools, requests = asyncio.run(start())
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("OPENROUTER_API_KEY", "offline-openrouter-key")
+        patch.setenv("EXA_API_KEY", "offline-exa-key")
+        config = load_job()
+        return asyncio.run(start(build(config, config.agents["opencode-glm-5.3"], tmp_path / "agent", skills_dir="/opt/skills")))
+
+
+@pytest.mark.docker
+def test_opencode_starts_without_installing_its_plugin_package(opencode_in_docker):
+    # With a plugin configured, OpenCode's start installs @opencode-ai/plugin unless it is already in place.
+    # In CI that install took minutes of each trial's time limit, and the environment's memory cap killed
+    # OpenCode in about one trial in ten (ADR 0040). Installing the harness now puts the package in place.
+    started, tools, requests = (opencode_in_docker[key] for key in ("config", "tools", "requests"))
     assert started.return_code == 0, started.stdout
     loaded = json.loads(started.stdout)
     assert any(item.endswith(f"/{PLUGIN}") for item in loaded.get("plugin", [])), started.stdout
@@ -163,3 +188,17 @@ def test_opencode_starts_without_installing_its_plugin_package(tmp_path, monkeyp
     assert tools.return_code == 0, tools.stdout
     assert json.loads(tools.stdout)["tools"].get("websearch") is True, tools.stdout
     assert (requests.return_code, requests.stdout) == (0, "/probe\n")
+
+
+@pytest.mark.docker
+def test_opencode_finds_every_skill_in_its_global_folder(opencode_in_docker):
+    # A skills trial changes nothing the agent reads, so a skill OpenCode skips would lower the score unseen.
+    # OpenCode takes a skill's name from its SKILL.md, and why/SKILL.md calls itself why-ethereum (ADR 0058).
+    skills, tools = opencode_in_docker["skills"], opencode_in_docker["tools"]
+    assert skills.return_code == 0, skills.stdout
+    folder = "/.config/opencode/skills/"
+    found = {skill["location"].split(folder)[1]: skill["name"] for skill in json.loads(skills.stdout) if folder in skill["location"]}
+    expected = {name.removeprefix("/skills/"): name.split("/")[2] for name in pack_skills().files}
+    assert len(expected) == 21
+    assert found == {**expected, "why/SKILL.md": "why-ethereum"}
+    assert json.loads(tools.stdout)["tools"].get("skill") is True, tools.stdout

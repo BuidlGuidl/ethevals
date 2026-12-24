@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from .files import write_whole
 from .job_config import AgentSettings, JobSettings, ModelSettings, check_credentials, check_judge_key, load_job
-from .harbor_tasks import TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
+from .harbor_tasks import PILLARS, TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
 from .skills import SkillsPack, pack_skills
 from .task_hashes import current_names, task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
@@ -192,7 +192,7 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
 
 
 def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents=None,
-         models=None, modes=None, n_attempts=None, trial=None,
+         models=None, modes=None, pillars=None, n_attempts=None, trial=None,
          skills_pack: SkillsPack | None = None, retry_judge_error=False, saved_work: Path | None = None,
          regrades_only=False, redo: list[dict] | None = None, recheck=False) -> dict:
     if recheck and not regrades_only:
@@ -204,18 +204,21 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
         raise ValueError("Selected modes must be listed in the job config")
     if "skills" in modes and skills_pack is None:
         skills_pack = pack_skills()
-    for selected, available, label in [(agents, config.agents, "agent"), (models, config.models, "model")]:
-        if selected and set(selected) - available.keys():
-            raise ValueError(f"Unknown {label}: {', '.join(sorted(set(selected) - available.keys()))}")
+    for selected, available, label in [(agents, config.agents, "agent"), (models, config.models, "model"),
+                                       (pillars, PILLARS, "pillar")]:
+        if unknown := set(selected or ()) - set(available):
+            raise ValueError(f"Unknown {label}: {', '.join(sorted(unknown))}")
     previous = [normalized_row(row) for row in previous]
     prior = {trial_identity(row): row for row in previous}
     carried: set[tuple] = set()
     redo = redo or []  # read_redo already resolved legacy IDs before checking for duplicates.
     redo_entries = {tuple(entry[key] for key in REDO_KEYS): entry for entry in redo}
     missing, exhausted, selected, deferred, candidates = [], [], [], [], []
-    ids = {path.name for path in paths}
+    tasks = {path: task for path, task in lint_tasks(paths, config).items()
+             if not pillars or task.config.metadata["pillar"] in pillars}
+    ids = {path.name for path in tasks}
     combinations = 0
-    for path, declaration in lint_tasks(paths, config).items():
+    for path, declaration in tasks.items():
         task = _task_entry(path, declaration, config)
         task["regrade"] = regrade_options(path)
         if recheck and (task["regrade"]["kind"] in {"workspace", "contract"} or task["regrade"]["live_judge"]):

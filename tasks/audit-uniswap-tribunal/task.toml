@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "cross-chain", "the-compact"]
 pillar = "security"
 topic = "bridges"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 h1_settle_or_register_native_balance = "judgment"

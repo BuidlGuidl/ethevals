@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "erc-3643", "identity"]
 pillar = "security"
 topic = "tokens"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 h1_cross_domain_identity_rebind = "judgment"

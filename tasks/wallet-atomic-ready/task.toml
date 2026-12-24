@@ -10,7 +10,7 @@ keywords = ["wallet","eip-5792","atomic"]
 [metadata]
 pillar = "knowledge"
 topic = "accounts-wallets"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

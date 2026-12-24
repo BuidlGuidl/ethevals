@@ -22,7 +22,7 @@ It also rejects a tag that matches no reported check and no criterion.
 The nop run must fail a gate check or an entry check.
 Lint rejects any `[metadata]` key other than `pillar`, `topic`, `stack`, `modes`, and `checks`. Any other key would change the environment hash.
 `topic` is required and comes from a fixed list in `harbor_tasks.py`. `stack` is an optional list of `contracts`, `frontend`, `backend`, and `scripts` on Build, Act, and Security tasks.
-`modes` lists `agent`, `model-only`, or the parked `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
+`modes` lists `agent`, `model-only`, or `skills`. Every task needs a pillar. Build, Act, and Security tasks must declare `agent`. Every task on the board also declares `skills`, which a push to `main` never plans. A Knowledge task needs `tests/answer.py`, declares both `model-only` and `agent`, and has no stack. Only a Knowledge task may declare `model-only`.
 
 ## Verifiers
 
@@ -66,7 +66,8 @@ Run paid trials only with explicit spending intent and a reviewed budget.
 [Job settings](ethevals/job.yaml) list the models, the modes, and the agents: each one a harness, its version, and a model.
 A Model only entry names no harness, only the one-call agent's `import_path`.
 Use `--config` for a separate job configuration.
-Use `--tasks`, `--agents`, `--models`, and `--modes` to select trials.
+Use `--tasks`, `--pillars`, `--agents`, `--models`, and `--modes` to select trials.
+Without `--modes`, a local plan covers every mode in the job settings, skills included.
 Use `--n-attempts N` for repeats or `--trial N` for one numbered trial.
 
 ```sh
@@ -271,7 +272,17 @@ Recorded trials and workspace regrades use Harbor's built-in Docker provider.
 When you resume an older job, the runner keeps its original provider because Harbor checks the saved config.
 
 [results.yml](../.github/workflows/results.yml) queues paid trials after changes to `main`, except results-only changes.
-It plans the `agent` and `model-only` modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
+A push plans the `agent` and `model-only` modes ([ADR 0020](../docs/adr/0020-two-trials-and-model-only-runs-in-ci.md)).
+A CI run started by hand takes four optional filters beside the budget: `modes`, `models`, `pillars`, and `n_attempts`.
+List names with spaces between them. A blank filter keeps what a push plans.
+Only the `modes` filter can plan the skills mode ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)):
+
+```sh
+gh workflow run results.yml --ref main -f budget=USD -f modes=skills \
+  -f models=deepseek-v4.1-flash-1214 -f pillars="knowledge build act" -f n_attempts=1
+```
+
+A later CI run with another pillar or model plans only the trials missing for the same skills hash.
 A manual budget overrides `ETHEVALS_BUDGET_USD`; the fallback is zero.
 A zero budget saves the plan and schedules no CI jobs, including free regrades and subscription-paid trials.
 A positive budget must cover all missing trials' remaining API executions and all planned judge regrades.

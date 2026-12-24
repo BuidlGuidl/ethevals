@@ -10,7 +10,7 @@ keywords = ["p256","precompile","eip-7951"]
 [metadata]
 pillar = "knowledge"
 topic = "accounts-wallets"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

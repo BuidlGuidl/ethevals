@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "bridges", "light-clients"]
 pillar = "security"
 topic = "bridges"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 tob_tara_4_duplicate_signatures = "judgment"

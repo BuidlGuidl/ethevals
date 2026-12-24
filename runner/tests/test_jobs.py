@@ -426,6 +426,7 @@ def test_cli_rejects_an_api_key_reserve_above_the_budget(tmp_path):
 @pytest.mark.parametrize("selection,message", [
     (["--agents", "absent"], "Unknown agent: absent"),
     (["--models", "absent"], "Unknown model: absent"),
+    (["--pillars", "act", "absent"], "Unknown pillar: absent"),
     (["--modes", "skills"], "Selected modes must be listed in the job config"),
     (["--trial", "1"], None),
 ])
@@ -440,6 +441,40 @@ def test_cli_selects_configured_entries(tmp_path, selection, message):
         assert result.returncode == 0, result.stderr
         assert [(row["trial"], row["model"], row["harness"]) for row in json.loads(result.stdout)["missing"]] == [
             (1, "local/model", "nop")]
+
+
+def test_a_skills_plan_adds_a_pillar_or_model_without_repeating_recorded_trials(tmp_path):
+    config = job_config(tmp_path, "api_key")
+    data = json.loads(config.read_text())
+    data["modes"] = data["agents"]["local"]["modes"] = ["agent", "skills"]
+    data["models"]["second"] = {"name": "second/model"}
+    data["agents"]["second"] = {**data["agents"]["local"], "model": "second"}
+    config.write_text(json.dumps(data))
+    tasks = []
+    for name, pillar, modes in [("quiz", "knowledge", ["model-only", "agent", "skills"]),
+                                ("vault", "security", ["agent", "skills"])]:
+        task = task_folder(tmp_path / name, pillar=pillar, modes=modes)
+        task = task.rename(task.with_name(name))
+        settings = task / "task.toml"
+        settings.write_text(settings.read_text().replace("buidlguidl/question", f"buidlguidl/{name}"))
+        tasks.append(task)
+    rows = tmp_path / "rows.jsonl"
+
+    def planned(*selection):
+        result = in_process("-m", "ethevals.cli", "plan", "--config", config, "--tasks", *tasks, "--rows", rows,
+                            "--output", tmp_path / "out", "--n-attempts", 1, "--modes", "skills", *selection)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)["missing"]
+
+    def trials(missing):
+        return [(row["task_id"], row["model"], row["mode"]) for row in missing]
+
+    first = planned("--pillars", "knowledge", "--models", "local")
+    assert trials(first) == [("quiz", "local/model", "skills")]
+    rows.write_text("".join(json.dumps({**row, "schema_version": 8, "status": "passed"}) + "\n" for row in first))
+    assert planned("--pillars", "knowledge", "--models", "local") == []
+    assert trials(planned("--pillars", "knowledge", "security", "--models", "local")) == [("vault", "local/model", "skills")]
+    assert trials(planned("--pillars", "knowledge")) == [("quiz", "second/model", "skills")]
 
 
 def test_catalog_contains_only_public_task_fields(tmp_path):

@@ -10,7 +10,7 @@ keywords = ["ethereum", "permit2", "eip-7702", "erc-1271", "swaps"]
 [metadata]
 pillar = "knowledge"
 topic = "signatures"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

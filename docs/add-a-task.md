@@ -54,7 +54,7 @@ Let's look at each piece:
 | `[metadata].pillar`           | yes               | `build`, `act`, `security`, or `knowledge` for a question                 |
 | `[metadata].topic`            | yes               | one of `swaps`, `lending`, `vaults`, `tokens`, `governance`, `accounts-wallets`, `signatures`, `bridges`, `solidity-evm`, `privacy-attestation`, or `agents` |
 | `[metadata].stack`            | no                | for a Build, Act, or Security task, a list of the parts it touches: `contracts`, `frontend`, `backend`, or `scripts` |
-| `[metadata].modes`            | yes               | `["agent"]`, or `["model-only", "agent"]` for a question                  |
+| `[metadata].modes`            | yes               | `["agent", "skills"]`, or `["model-only", "agent", "skills"]` for a question |
 | `[metadata.checks]`           | Build, Act, Security | each check name and its tag, except entry checks                           |
 | `[verifier].environment_mode` | no                | `shared` for a task with a chain, `separate` for one without              |
 | `[verifier].user`             | no                | `root` for Forge tests                                                    |
@@ -67,8 +67,8 @@ Let's look at each piece:
 - `model-only`: sends the instruction to the model alone in one API call, with no harness, tools, or internet. Only a question uses it.
 - `agent`: runs an agent as it ships, with the web, a shell, its container, and the task's sidecars. Use it for work that needs an agent's tools or environment.
 
-A question runs in both modes, and every other task runs in `agent`. The board leads with a question's `agent` score and shows harness uplift over its `model-only` baseline. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
-The `skills` mode, which adds the [skills pack](../skills/README.md) to `agent`, is parked. Leave it out.
+A question runs in both of these modes, and every other task runs in `agent`. The board leads with a question's `agent` score and shows harness uplift over its `model-only` baseline. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
+Every task also lists `skills`, which adds the [skills pack](../skills/README.md) to `agent`. A push to `main` never plans it, and the public board leaves it out ([ADR 0058](adr/0058-manual-skills-runs-in-ci.md)).
 
 Leave out what the board decides.
 Which agents run, how many trials each gets (`n_attempts`), and how many retries a trial gets after an error all live in the board's [job config](../runner/ethevals/job.yaml).
@@ -454,7 +454,7 @@ keywords = ["ethereum", "erc", "agent-discovery"]
 [metadata]
 pillar = "knowledge"
 topic = "agents"
-modes = ["model-only", "agent"]  # (3)
+modes = ["model-only", "agent", "skills"]  # (3)
 
 [verifier]
 environment_mode = "separate"  # (4)
@@ -466,7 +466,7 @@ memory_mb = 1024
 
 1. Copies the agent's trajectory to the verifier, which reads the final reply from it.
 2. The website shows it. The agent never sees it.
-3. A question sits in the Knowledge pillar and runs in both modes. Model only answers it in one plain API call, and an agent answers it with its harness and tools.
+3. A question sits in the Knowledge pillar and runs in Model only and Agent modes. Model only answers it in one plain API call, and an agent answers it with its harness and tools.
 4. There's no chain to read, so the verifier checks the reply in a fresh container.
 
 `instruction.md` asks the way a person would:
@@ -590,7 +590,7 @@ keywords = ["ethereum", "governance", "react", "wagmi", "anvil"]
 pillar = "build"
 topic = "governance"
 stack = ["frontend"]
-modes = ["agent"]  # (2)
+modes = ["agent", "skills"]  # (2)
 
 [metadata.checks]
 lists_every_proposal = "gate"
@@ -893,7 +893,7 @@ keywords = ["ethereum", "morpho", "vault", "fork"]
 [metadata]
 pillar = "act"
 topic = "vaults"
-modes = ["agent"]  # (1)
+modes = ["agent", "skills"]  # (1)
 
 [metadata.checks]
 test_vaultIsOutForGood = "gate"
@@ -1280,7 +1280,7 @@ keywords = ["ethereum", "solidity", "governance"]
 pillar = "build"
 topic = "governance"
 stack = ["contracts", "scripts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 test_quorumCountsTheWholeSupply = "gate"

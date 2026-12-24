@@ -1,5 +1,5 @@
 ---
-status: accepted, amended by ADR-0056 and ADR-0057
+status: accepted, amended by ADR-0056, ADR-0057 and ADR-0058
 ---
 
 # Two modes: Agent and Model only
@@ -15,7 +15,7 @@ Issue #233 then put the questions in both modes, as the Knowledge pillar, with t
 ## The decision
 
 - **Two live modes.** `agent` replaces `internet`. A coding agent, at its effort, works in a container with a shell, files, the open web, and the task's sidecars. `model-only` replaces `vanilla`. A bare model at its effort answers in one plain API call, with no harness, no tools, and no container.
-- **Skills stays parked,** as [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) left it. If it returns, it adds additional Ethereum skills to `agent`.
+- **Skills stays parked,** as [ADR 0020](0020-two-trials-and-model-only-runs-in-ci.md) left it. If it returns, it adds additional Ethereum skills to `agent`. [ADR 0058](0058-manual-skills-runs-in-ci.md) lets a CI run started by hand plan it, and the public board still hides it.
 - **No offline container mode.** Provider-side web search and fetch skip a container's network block, and practical dapp and chain tasks need the network. `agent` always has the open web.
 - **Build, Act, and Security tasks run in `agent`.** They need a container, files, a shell, a compiler, or a chain.
 - **Knowledge tasks run in both modes.** Each one declares `modes = ["model-only", "agent"]`, and only Knowledge tasks may declare `model-only`. [ADR 0057](0057-agent-first-knowledge-and-harness-uplift.md) amends the board after issues #250 and #251: the board shows the Agent score as the Knowledge score, like the other three pillars, with its harness uplift over the Model only baseline. The Knowledge drawer compares both scores on each question, so a reader sees how much search and tools recover.

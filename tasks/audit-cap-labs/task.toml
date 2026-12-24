@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "stablecoins", "lending", "restaki
 pillar = "security"
 topic = "lending"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 tob_cap_12_vault_adapter_rate = "judgment"

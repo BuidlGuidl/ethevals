@@ -10,7 +10,7 @@ keywords = ["ethereum", "security", "audits", "upgrades"]
 [metadata]
 pillar = "knowledge"
 topic = "solidity-evm"
-modes = ["model-only", "agent"]
+modes = ["model-only", "agent", "skills"]
 
 [verifier]
 environment_mode = "separate"

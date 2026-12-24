@@ -11,7 +11,7 @@ keywords = ["ethereum", "security", "audits", "ve33", "gauges"]
 pillar = "security"
 topic = "swaps"
 stack = ["contracts"]
-modes = ["agent"]
+modes = ["agent", "skills"]
 
 [metadata.checks]
 c1_period_update_erases_rewards = "judgment"

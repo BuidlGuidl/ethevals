@@ -52,7 +52,7 @@ The runner sets no spending cap for subscription-paid entries.
 Set `cost_limit_usd` outside `kwargs`; the config rejects `kwargs.max_budget_usd` on agents and models.
 Claude Code exposes this flag; other agents have no runtime spending cap.
 Planning needs no provider keys or Docker.
-Use `--tasks`, `--agents`, and `--models` to select entries.
+Use `--tasks`, `--pillars`, `--agents`, and `--models` to select entries.
 Use `--trial N` with one task, agent, and mode to run one numbered trial.
 Completed passes and failures keep their instruction and environment hashes, harness, model, effort, mode, and trial number.
 Instruction or environment changes rerun trials; checks changes regrade saved work when possible.
@@ -117,7 +117,7 @@ The command lints every folder under `tasks/` that contains `task.toml`.
 Each task has a `[task]` table with a unique `buidlguidl/NAME`, a description, authors, and keywords.
 Lint requires the name and a nonempty description.
 Each task sits at `tasks/<slug>/`, and lint rejects a task under a pillar folder.
-Set the pillar, topic and modes in `[metadata]`. A Knowledge task declares `modes = ["model-only", "agent"]`. A Build, Act or Security task can also list its stack.
+Set the pillar, topic and modes in `[metadata]`. A Knowledge task declares `modes = ["model-only", "agent", "skills"]`, and every other task declares `modes = ["agent", "skills"]`. A Build, Act or Security task can also list its stack.
 The task ID is the folder name.
 After lint, the free check runs Harbor's oracle and nop agents, one trial at a time.
 Use `--tasks` to select task folders.

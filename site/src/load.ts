@@ -42,11 +42,16 @@ export function loadCatalog(filename: string) {
   }
 }
 
-export function loadTaskCatalog(env: Record<string, string | undefined> = process.env, root = siteRoot) {
-  if (env.ETHEVALS_DEMO && !["0", "1"].includes(env.ETHEVALS_DEMO)) {
-    throw new Error("ETHEVALS_DEMO must be 0 or 1.");
-  }
-  return loadCatalog(path.resolve(root, env.ETHEVALS_DEMO === "1" ? "demo/catalog.json" : ".catalog/catalog.json"));
+type Env = Record<string, string | undefined>;
+
+function isOn(env: Env, name: "ETHEVALS_DEMO" | "ETHEVALS_SHOW_SKILLS"): boolean {
+  const value = env[name];
+  if (value && !["0", "1"].includes(value)) throw new Error(`${name} must be 0 or 1.`);
+  return value === "1";
+}
+
+export function loadTaskCatalog(env: Env = process.env, root = siteRoot) {
+  return loadCatalog(path.resolve(root, isOn(env, "ETHEVALS_DEMO") ? "demo/catalog.json" : ".catalog/catalog.json"));
 }
 
 export function parseRows(contents: string, filename: string, evaluations: Eval[]): Row[] {
@@ -90,7 +95,9 @@ function carriedHashes(task: Pick<Eval, "instruction_hash" | "environment_hash"
   return instruction === undefined || environment === undefined ? undefined : instruction + environment;
 }
 
-export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>): Row[] {
+export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>, env: Env = process.env): Row[] {
+  // Skills rows stay off the public board until a maintainer decides to show them (ADR 0058).
+  const showSkills = isOn(env, "ETHEVALS_SHOW_SKILLS");
   const current = new Map(catalog.evals.map((task) => [task.id, task]));
   const models = new Set(catalog.models);
   // A row on an old instruction or environment that the task carries to its current one counts as current.
@@ -102,7 +109,7 @@ export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>
     && current.get(row.task_id)!.modes.includes(row.mode)
     && models.has(row.model)
     && row.trial <= catalog.n_attempts
-    && (row.mode !== "skills" || row.skills_hash === catalog.skills_hash))
+    && (row.mode !== "skills" || (showSkills && row.skills_hash === catalog.skills_hash)))
     // A row on the current instruction and environment always wins over a carried row.
     .sort((a, b) => carried(a) - carried(b)
       || (b.checks_generation ?? 0) - (a.checks_generation ?? 0)
@@ -117,9 +124,9 @@ export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>
     });
 }
 
-export function loadBoard(env: Record<string, string | undefined> = process.env, root = siteRoot): BoardData {
+export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {
   const catalog = loadTaskCatalog(env, root);
-  const demo = env.ETHEVALS_DEMO === "1";
+  const demo = isOn(env, "ETHEVALS_DEMO");
   if (demo && env.ETHEVALS_ROWS) throw new Error("Choose ETHEVALS_DEMO or ETHEVALS_ROWS, not both.");
   if (!demo && catalog.evals.length) {
     const tasksRoot = path.resolve(root, "../tasks");
@@ -130,7 +137,7 @@ export function loadBoard(env: Record<string, string | undefined> = process.env,
   const exists = existsSync(filename);
   if ((demo || env.ETHEVALS_ROWS) && !exists) throw new Error(`${filename}: results file does not exist.`);
   const rows = exists ? parseRows(readFileSync(filename, "utf8"), filename, evaluations) : [];
-  const shown = currentRows(rows, catalog);
+  const shown = currentRows(rows, catalog, env);
   console.log(`${filename}${exists ? "" : " (missing; empty board)"}: ${rows.length} read, ${shown.length} current, ${rows.length - shown.length} stale.`);
   return buildBoard(evaluations, shown, demo, catalog.n_attempts);
 }
