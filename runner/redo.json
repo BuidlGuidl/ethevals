@@ -4998,5 +4998,15 @@
     "trial": 2,
     "completed_at": "2026-12-18T14:06:24.430110+00:00",
     "reason": "The judge's reply missed a required field, so the verifier wrote no reward file; RewardFileNotFoundError gets no automatic retry."
+  },
+  {
+    "task_id": "keeper-deposits",
+    "harness": "codex",
+    "model": "openai/gpt-6.3-astra",
+    "effort": "high",
+    "mode": "skills",
+    "trial": 1,
+    "completed_at": "2026-12-24T08:38:32.469878+00:00",
+    "reason": "Transient private fork startup timeout in verifier."
   }
 ]
