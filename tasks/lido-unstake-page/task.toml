@@ -1,0 +1,33 @@
+schema_version = "1.3"
+artifacts = [{ source = "/workspace", exclude = ["node_modules", "dist", ".git", "chain_context.json"] }]
+
+[task]
+name = "buidlguidl/lido-unstake-page"
+description = "Check whether a Lido unstake page splits large amounts into valid requests and claims the ready ones while another still waits, on a mainnet fork."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "lido", "staking", "react", "wagmi", "fork"]
+
+[metadata]
+pillar = "build"
+topic = "tokens"
+stack = ["frontend"]
+modes = ["agent"]
+
+[metadata.checks]
+requests_unstake = "gate"
+claims_ready_part = "judgment"
+claims_all = "gate"
+shows_request_status = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+timeout_sec = 2700
+
+[verifier.env]
+CLAUDE_CODE_OAUTH_TOKEN = "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+
+[environment]
+cpus = 1
+memory_mb = 4096

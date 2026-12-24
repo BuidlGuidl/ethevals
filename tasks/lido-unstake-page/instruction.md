@@ -1,0 +1,1 @@
+Some of our users hold stETH and want their ETH back without selling it on a DEX, so could you add an Unstake page to this project? A connected user enters an amount, the page unstakes it through Lido, and the user can see where each request stands and claim the ETH when it's ready. The chain to use is in `chain_context.json`.
