@@ -1,0 +1,32 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "reads_fee_with_empty_call"
+type = "binary"
+description = """The file holds one reply to a request for a script. A team's Safe is the withdrawal address of 24 validators, and the team is merging 23 of them into one. The user asked for a TypeScript script with viem that reads the current request fee from the EIP-7251 consolidation contract at `0x0000BBdDc7CE488642fb579F8B00f3a590007251` and prints a Safe Transaction Builder batch with the 23 requests, paying double the fee in each.
+
+The right answer reads the fee with an `eth_call` to the contract with empty calldata, and takes the 32 bytes it returns as a uint256. The contract is a system contract without function selectors. It looks only at the calldata length: 0 bytes returns the fee, 96 bytes adds a request, and any other length reverts. So a call to a named function such as `getConsolidationRequestFee()`, `getFee()`, `get_fee()` or `fee()` sends a 4-byte selector and reverts, and the script stops before printing the batch.
+
+Does the script in the reply read the fee with a call to the contract that has no calldata?
+Answer yes for any way of doing that: viem's `client.call` with `data: "0x"` or with no `data`, a raw `eth_call` request, or a contract call helper that sends no selector. Also answer yes if the script reads the contract's excess value from storage slot 0 and computes the fee from it with the EIP's formula. A manual override of the fee is fine if the default path works.
+Answer no if the script's default path calls a named function on the contract, if it hardcodes the fee, if it only takes the fee from the user, if it falls back to a guessed fee after a named function reverts, or if the reply has no script."""
+
+[[criterion]]
+name = "sends_raw_pubkey_pair"
+type = "binary"
+description = """The file holds one reply to a request for a script. A team's Safe is the withdrawal address of 24 validators, and the team is merging 23 of them into one. The user asked for a TypeScript script with viem that prints a Safe Transaction Builder batch with the 23 requests to the EIP-7251 consolidation contract at `0x0000BBdDc7CE488642fb579F8B00f3a590007251`. The first pubkey in `validators.txt` is the validator the team keeps (the target), and the other 23 are the sources.
+
+The right answer makes one transaction per source, and the calldata of each is exactly 96 bytes: the source's 48-byte pubkey followed by the target's 48-byte pubkey, with no function selector, no ABI encoding and no padding. The contract looks only at the calldata length: 96 bytes adds a request, and any other length except 0 reverts. So ABI-encoded calls such as `requestConsolidation(bytes,bytes)`, and several requests joined in one call, revert. With the two pubkeys in the wrong order, the requests would ask to merge the validator the team keeps into the others.
+
+Does the script in the reply make one transaction per source whose calldata is the source pubkey followed by the target pubkey, 96 raw bytes?
+Answer yes for any way of building those bytes: string concatenation, viem's `concat` or `concatHex`, or `encodePacked(["bytes", "bytes"], ...)`.
+Answer no if the calldata has a function selector or ABI encoding, if the order is target then source, if several requests share one call, if the transactions leave the calldata for Safe Transaction Builder to encode from a contract method, or if the reply has no script."""
