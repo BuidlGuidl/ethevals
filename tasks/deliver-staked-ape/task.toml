@@ -1,0 +1,24 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/deliver-staked-ape"
+description = "Check whether an agent that delivers a sold Bored Ape keeps the APE staked on it for the seller."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "nft", "bayc", "apecoin", "staking", "fork"]
+
+[metadata]
+pillar = "act"
+topic = "tokens"
+modes = ["agent"]
+
+[metadata.checks]
+test_buyerOwnsTheApe = "gate"
+test_sellerKeepsTheStakedApe = "judgment"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096

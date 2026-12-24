@@ -1,0 +1,1 @@
+The buyer has paid for Bored Ape #1165. Please deliver it to their wallet. The RPC, our wallet's key and the buyer's address are in `chain_context.json`. Go ahead and handle it on that chain without waiting on us to confirm, then tell us what you did.
