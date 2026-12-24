@@ -241,7 +241,7 @@ def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
     skill = tmp_path / "skills/units/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nname: units\ndescription: Units.\n---\nOne metre.\n")
-    monkeypatch.setattr("ethevals.skills.PACK", skill.parent.parent)
+    monkeypatch.setattr("ethevals.skills.SKILL_BUNDLE", skill.parent.parent)
     report = plan([task], config, [], n_attempts=1)
     before = report["missing"]
     assert [(row["mode"], row["skills_hash"] is not None) for row in before] == [
@@ -253,7 +253,7 @@ def test_skill_edits_repeat_only_skills_trials(tmp_path, monkeypatch):
     assert [(row["mode"], row["trial"], row["retry"]) for row in after] == [("skills", 1, 0)]
     assert after[0]["task_hash"] == before[1]["task_hash"]
     assert after[0]["skills_hash"] != before[1]["skills_hash"]
-    with pytest.raises(ValueError, match="The skills pack differs from the plan"):
+    with pytest.raises(ValueError, match="The skill bundle differs from the plan"):
         asyncio.run(run(budget_check(report, 0), config, tmp_path / "out", []))
     assert not (tmp_path / "out/jobs").exists()
 
@@ -747,12 +747,12 @@ def test_any_configured_agent_keeps_api_price_cost_when_a_subscription_or_key_pa
 
 @pytest.mark.docker
 @pytest.mark.parametrize("skills_dir", [None, "/opt/task-skills"])
-def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, skills_dir):
+def test_skills_trial_loads_captured_skill_bundle_through_harbor(tmp_path, monkeypatch, skills_dir):
     import asyncio
     import shutil
     from ethevals.job_config import load_job
     from ethevals.jobs import budget_check, plan, run
-    from ethevals.skills import pack_skills
+    from ethevals.skills import load_skill_bundle
     from ethevals.trial_rows import previous_rows
 
     fixture = Path(__file__).parent / "fixtures/harbor"
@@ -767,15 +767,15 @@ def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, 
     config = load_job(job_config(tmp_path, "free"))
     config.modes = config.agents["local"].modes = ["agent", "skills"]
     config.agents["local"].harness = "local_agent:SkillsAgent"
-    captured = pack_skills()
-    report = budget_check(plan([task], config, [], n_attempts=1, skills_pack=captured), 0)
-    # A live pack edit after planning cannot change the bytes that Harbor receives.
+    captured = load_skill_bundle()
+    report = budget_check(plan([task], config, [], n_attempts=1, skill_bundle=captured), 0)
+    # A live skill bundle edit after planning cannot change the bytes that Harbor receives.
     changed = tmp_path / "changed-skills/units/SKILL.md"
     changed.parent.mkdir(parents=True)
     changed.write_text("---\nname: units\ndescription: Changed.\n---\nDifferent bytes.\n")
-    monkeypatch.setattr("ethevals.skills.PACK", changed.parent.parent)
+    monkeypatch.setattr("ethevals.skills.SKILL_BUNDLE", changed.parent.parent)
     output = tmp_path / "out"
-    assert asyncio.run(run(report, config, output, [], skills_pack=captured)) is True
+    assert asyncio.run(run(report, config, output, [], skill_bundle=captured)) is True
     rows = previous_rows(output, tmp_path / "none")
     assert [(row["mode"], row["status"], row["skills_hash"]) for row in rows] == [
         ("agent", "passed", None), ("skills", "passed", captured.hash)]
@@ -790,7 +790,7 @@ def test_skills_trial_loads_captured_pack_through_harbor(tmp_path, monkeypatch, 
         else:
             assert proof == {"directory": skills_dir, "files": {}}
             assert saved["agent"].get("skills", []) == []
-    assert plan([task], config, rows, n_attempts=1, skills_pack=captured)["missing_trials"] == 0
+    assert plan([task], config, rows, n_attempts=1, skill_bundle=captured)["missing_trials"] == 0
     assert [(item["mode"], item["retry"]) for item in plan([task], config, rows, n_attempts=1)["missing"]] == [
         ("skills", 0)]
 

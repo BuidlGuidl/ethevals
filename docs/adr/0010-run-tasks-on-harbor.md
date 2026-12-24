@@ -45,7 +45,7 @@ We switched for four reasons:
   Any other tool can write the same records.
 - **Where the verifier runs.** Tasks without a chain use Harbor's separate verifier. Tasks with a chain run the verifier in the agent's container, because a separate verifier starts after the chain has stopped and only sees copied files.
 - **Criteria replace rubrics.** RewardKit's judge answers each criteria question as its own check. The judge is Opus 5.5, paid by API key. It reads the trajectory and the files the task lists, and every result records which judge ran.
-- **Modes.** The `model-only` mode runs through our own Harbor agent, which makes one plain API call with no tools. The `agent` mode is the agent as it ships. The skills mode adds the repo's skills pack.
+- **Modes.** The `model-only` mode runs through our own Harbor agent, which makes one plain API call with no tools. The `agent` mode is the agent as it ships. Skills mode adds the repo's skill bundle.
 - **The agent must not know it's tested.** Lint rejects eval words in the instruction and in the files the agent can see, as ADR 0008 did.
 
 ## Running

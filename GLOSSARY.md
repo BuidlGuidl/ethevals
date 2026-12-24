@@ -20,7 +20,7 @@ _Avoid_: configuration, harness
 The reasoning effort a model runs at. It is part of a trial's identity.
 
 **Mode**:
-How ETH Evals runs a task internally: Agent or Model only. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent mode. Knowledge tasks run in both modes.
+How ETH Evals runs a task internally: Agent, Model only, or Skills. Each task lists the modes it runs in. Build, Act, and Security tasks run in the Agent and Skills modes. Knowledge tasks run in all three.
 _Avoid_: internet (as a mode name), vanilla
 
 **Agent mode**:
@@ -30,8 +30,15 @@ A mode where an agent works as a builder normally uses it, with its default shel
 A mode where the model answers the instruction alone in one plain API call at its effort, with no harness, no tools, no internet, and no environment. Its key is `model-only`. It gives the Knowledge baseline for harness uplift.
 _Avoid_: bare model, direct API
 
-**Skills**:
-The Agent mode with Ethereum skills installed, measuring how much domain context lifts performance on real Ethereum work. Coming soon on the board as `Agent + Skills`.
+**Skills mode**:
+The Agent mode with a **skill bundle** installed, measuring how much domain context lifts performance on real Ethereum work. Its key is `skills`, and it appears as `Agent + Skills` on the board.
+
+**Skill**:
+One self-contained agent skill, a `SKILL.md` and any supporting files it ships with, such as `addresses` or `security`.
+
+**Skill bundle**:
+A pinned collection of **skills** installed together into a harness, such as `ethskills`. Its content hash is the skills hash (`skills_hash`).
+_Avoid_: pack, skills pack
 
 **Subscription**:
 A Claude or ChatGPT coding subscription that pays for an agent's model calls in place of an API key.
@@ -134,7 +141,7 @@ _Avoid_: re-mark, recheck
 A saved trial kept across a narrow task update that does not change what the task asks or grades, because its result still holds. The board shows it until a trial on the updated task replaces it.
 
 **Trial identity**:
-The task ID, harness, model, effort, mode, trial number, and hashes of the instruction and environment. A Model only trial has no harness. Skills mode also includes the skills pack hash.
+The task ID, harness, model, effort, mode, trial number, and hashes of the instruction and environment. A Model only trial has no harness. Skills mode also includes the skills hash of its skill bundle.
 The task ID is the folder name alone. Every task sits at `tasks/<slug>/`, so a change of pillar or topic keeps the same ID.
 A change to the checks alone calls for a regrade.
 
@@ -221,7 +228,7 @@ The agent does something on a chain, and it really happens. The tests check what
 The agent reviews existing code for vulnerabilities. In a smart contract audit, a judge checks the report against known findings.
 
 **Knowledge**:
-What a model knows about Ethereum. Each Knowledge task is a question, and it runs in the Agent and Model only modes. The board shows the Agent score with its harness uplift over the Model only baseline.
+What a model knows about Ethereum. Each Knowledge task is a question, and it runs in all three modes. The board shows the Agent score with its harness uplift over the Model only baseline.
 _Avoid_: Concepts
 
 **Topic**:

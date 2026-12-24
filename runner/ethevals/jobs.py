@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from .files import write_whole
 from .job_config import AgentSettings, JobSettings, ModelSettings, check_credentials, check_judge_key, load_job
 from .harbor_tasks import PILLARS, TRIAL_DOCKER, is_answer_task, lint_task, lint_tasks, task_host_variables, task_judges
-from .skills import SkillsPack, pack_skills
+from .skills import SkillBundle, load_skill_bundle
 from .task_hashes import current_names, task_hashes
 from .secret_check import check_output, remember_secrets, secret_values
 from .trial_rows import fold_rows, normalized_row, recover_rows, trial_identity, write_rows
@@ -61,7 +61,7 @@ def write_catalog(paths: list[Path], output: Path) -> None:
         entries.append(entry)
     output.mkdir(parents=True, exist_ok=True)
     models = [model.name for model in job.models.values()]
-    catalog = {"tasks": entries, "skills_hash": pack_skills().hash, "models": models, "n_attempts": job.n_attempts}
+    catalog = {"tasks": entries, "skills_hash": load_skill_bundle().hash, "models": models, "n_attempts": job.n_attempts}
     (output / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 
@@ -193,7 +193,7 @@ def decide_saved_row(row: dict, current: dict, policy, *, retry_judge_error=Fals
 
 def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents=None,
          models=None, modes=None, pillars=None, n_attempts=None, trial=None,
-         skills_pack: SkillsPack | None = None, retry_judge_error=False, saved_work: Path | None = None,
+         skill_bundle: SkillBundle | None = None, retry_judge_error=False, saved_work: Path | None = None,
          regrades_only=False, redo: list[dict] | None = None, recheck=False) -> dict:
     if recheck and not regrades_only:
         raise ValueError("--recheck only works with the regrade command")
@@ -202,8 +202,8 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
     modes = modes or config.modes
     if set(modes) - set(config.modes):
         raise ValueError("Selected modes must be listed in the job config")
-    if "skills" in modes and skills_pack is None:
-        skills_pack = pack_skills()
+    if "skills" in modes and skill_bundle is None:
+        skill_bundle = load_skill_bundle()
     for selected, available, label in [(agents, config.agents, "agent"), (models, config.models, "model"),
                                        (pillars, PILLARS, "pillar")]:
         if unknown := set(selected or ()) - set(available):
@@ -246,7 +246,7 @@ def plan(paths: list[Path], config: JobSettings, previous: list[dict], *, agents
                 for number in [trial] if trial is not None else range(1, (n_attempts or config.n_attempts) + 1):
                     metadata = {"task_id": task["id"], "task_hash": task["hash"],
                                 **{key: task[key] for key in ("instruction_hash", "environment_hash", "checks_hash", "checks_inputs")},
-                                "skills_hash": skills_pack.hash if mode == "skills" else None,
+                                "skills_hash": skill_bundle.hash if mode == "skills" else None,
                                 "harness": None if mode == "model-only" else agent.harness, "model": model.name, "effort": model.effort,
                                 "mode": mode, "trial": number}
                     identity = trial_identity(metadata)
@@ -365,7 +365,7 @@ def budget_check(report: dict, budget: float | None, *, required=False) -> dict:
 
 
 async def run(report: dict, config: JobSettings, output: Path, previous: list[dict], *,
-              skills_pack: SkillsPack | None = None,
+              skill_bundle: SkillBundle | None = None,
               publication_secrets: dict[str, set[bytes]] | None = None) -> bool:
     if not report["within_budget"]:
         raise ValueError("Budget exceeded; no trials started")
@@ -373,11 +373,11 @@ async def run(report: dict, config: JobSettings, output: Path, previous: list[di
         config, [Path(item["task_path"]) for item in [*report["missing"], *report.get("regrades", [])]])
     skills_path = None
     if any(item["mode"] == "skills" for item in report["missing"]):
-        skills_pack = skills_pack if skills_pack is not None else pack_skills()
-        if any(item["skills_hash"] != skills_pack.hash for item in report["missing"] if item["mode"] == "skills"):
-            raise ValueError("The skills pack differs from the plan; plan the trials again")
-        skills_path = (output / "skills" / skills_pack.hash).resolve()
-        skills_pack.write_to(skills_path)
+        skill_bundle = skill_bundle if skill_bundle is not None else load_skill_bundle()
+        if any(item["skills_hash"] != skill_bundle.hash for item in report["missing"] if item["mode"] == "skills"):
+            raise ValueError("The skill bundle differs from the plan; plan the trials again")
+        skills_path = (output / "skills" / skill_bundle.hash).resolve()
+        skill_bundle.write_to(skills_path)
     for item in [*report["missing"], *report.get("regrades", [])]:
         path = Path(item["task_path"])
         current = task_entry(path, config)

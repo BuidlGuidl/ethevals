@@ -1,10 +1,10 @@
-# Ethereum skills
+# ETHSkills
 
-Skills mode installs this whole pack through each agent's harness.
+This is the skill bundle that Skills mode installs into each agent's harness. This repository's own contributor skills live in `.agents/skills/`.
 It holds 21 skills from [austintgriffith/ethskills](https://github.com/austintgriffith/ethskills), all at commit `6dfd325dceda`.
 Files match the pinned upstream bytes, so never edit one here.
-The pack leaves out the upstream root `SKILL.md`, `contracts`, `defi`, `l2`, `layer2`, `feedback`, and `openclaw-skill`.
-Changing any skill file changes the skills hash, and every skills trial then counts as missing.
+The bundle leaves out the upstream root `SKILL.md`, `contracts`, `defi`, `l2`, `layer2`, `feedback`, and `openclaw-skill`.
+Changing any skill file changes the skills hash, and every Skills mode trial then counts as missing.
 
 `why/SKILL.md` names itself `why-ethereum`, so OpenCode lists that skill as `why-ethereum`.
 

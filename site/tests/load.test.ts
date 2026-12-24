@@ -30,11 +30,11 @@ function fixture(t: TestContext, tasks: unknown[] = [evaluation], models = ["mod
   mkdirSync(path.join(root, "tasks"));
   mkdirSync(path.join(root, "results"));
   const catalog = path.join(site, ".catalog/catalog.json");
-  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts, models, tasks }));
+  writeFileSync(catalog, JSON.stringify({ skills_hash: "current-skills", n_attempts, models, tasks }));
   const rows = path.join(root, "results/rows.jsonl");
   return { root, site, rows, catalog, write: (values: Partial<Row>[]) => {
     writeFileSync(rows, "\n" + values.map((value) => JSON.stringify({ ...paid,
-      skills_hash: value.mode === "skills" ? "current-pack" : null, ...value })).join("\n"));
+      skills_hash: value.mode === "skills" ? "current-skills" : null, ...value })).join("\n"));
   } };
 }
 
@@ -101,12 +101,12 @@ for (const pillar of ["build", "act", "security"]) {
 for (const [name, change, message] of [
   ["agent rows without a harness", { harness: null }, "require a harness"],
   ["model-only rows with a harness", { mode: "model-only" }, "cannot have a harness"],
-  ["skills without pack hash", { mode: "skills", skills_hash: null }, "require a pack hash"],
-  ["agent rows with a pack hash", { skills_hash: "current-pack" }, "other modes require null"],
+  ["skills without a skills hash", { mode: "skills", skills_hash: null }, "require a skills hash"],
+  ["agent rows with a skills hash", { skills_hash: "current-skills" }, "other modes require null"],
 ] as const) {
   test(`loader rejects ${name} with the file and physical line`, (t) => {
     const f = fixture(t);
-    writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3,
+    writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-skills", n_attempts: 3,
       models: ["model-a"],
       tasks: [{ ...evaluation, modes: ["agent"] }] }));
     f.write([change]);
@@ -181,7 +181,7 @@ test("loader keeps trials past the job's n_attempts off the board", (t) => {
 test("loader excludes stale rows and keeps skills in a separate agent table", (t) => {
   const f = fixture(t);
   f.write([{}, { trial: 2, task_hash: "old", instruction_hash: "old" }, { trial: 3, mode: "skills" },
-    { trial: 3, mode: "skills", skills_hash: "old-pack" }]);
+    { trial: 3, mode: "skills", skills_hash: "old-skills" }]);
   const board = loadBoard({ ETHEVALS_SHOW_SKILLS: "1" }, f.site);
   const cell = board.tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual([cell.passed, cell.total, cell.score], [1, 1, 1]);
@@ -239,7 +239,7 @@ test("the board counts rows a task carries across instruction and environment up
   const cell = loadBoard({}, f.site).tables.agent.pillars.act.evals[0].cells['["model-a","agent-a","high"]'];
   assert.deepEqual(cell.trials.map((row) => [row.trial, row.status]), [[1, "failed"], [2, "failed"], [3, "passed"], [4, "passed"]]);
   // A carried row from a mode the task no longer declares stays off the board.
-  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
+  writeFileSync(f.catalog, JSON.stringify({ skills_hash: "current-skills", n_attempts: 3, models: ["model-a"],
     tasks: [{ ...evaluation, modes: ["agent"], carried_environment_hashes: ["old-environment"] }] }));
   f.write([{ environment_hash: "old-environment", mode: "model-only", harness: null }]);
   assert.deepEqual([loadBoard({}, f.site).counts.runs, loadBoard({}, f.site).tables["model-only"].agents], [0, []]);
@@ -284,7 +284,7 @@ test("an empty catalog needs no legacy task root and excludes old rows", (t) => 
   f.write([{}]);
   assert.equal(loadBoard({}, f.site).tables.agent.agents[0].model, "model-a");
   rmSync(path.join(f.root, "tasks"), { recursive: true });
-  writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-pack", n_attempts: 3, models: ["model-a"], tasks: [] }));
+  writeFileSync(path.join(f.site, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "current-skills", n_attempts: 3, models: ["model-a"], tasks: [] }));
   f.write([{}]);
   const board = loadBoard({}, f.site);
   assert.deepEqual(board.evaluations, {});

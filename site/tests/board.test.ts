@@ -774,7 +774,7 @@ test("demo loading is explicit and produces scores from fixture rows and catalog
 
 test("the board keeps a listed model and drops a retired model with a current task hash", () => {
   const rows = currentRows([row(), row({ model: "retired-model" })], {
-    evals: [evaluation], skills_hash: "current-pack", n_attempts: 3, models: ["model-a"],
+    evals: [evaluation], skills_hash: "current-skills", n_attempts: 3, models: ["model-a"],
   });
   assert.deepEqual(rows.map((entry) => entry.model), ["model-a"]);
   const data = buildBoard([evaluation], rows);
@@ -786,7 +786,7 @@ test("the board keeps a listed model and drops a retired model with a current ta
 
 test("the board shows a carried old row until its trial has a row on the current instruction", () => {
   const carriedTask = { ...evaluation, carried_instruction_hashes: ["old"] };
-  const catalog = { evals: [carriedTask], skills_hash: "current-pack", n_attempts: 3, models: ["model-a"] };
+  const catalog = { evals: [carriedTask], skills_hash: "current-skills", n_attempts: 3, models: ["model-a"] };
   const shown = (rows: Row[]) => currentRows(rows, catalog).map((entry) => [entry.trial, entry.instruction_hash, entry.status]);
   // Trial 1 has only a carried row. Trial 2's current row, such as the carried copy a results PR adds,
   // wins over the old row even with a lower retry, an earlier checks generation, and an earlier date.

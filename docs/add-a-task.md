@@ -68,7 +68,7 @@ Let's look at each piece:
 - `agent`: runs an agent as it ships, with the web, a shell, its container, and the task's sidecars. Use it for work that needs an agent's tools or environment.
 
 A question runs in both of these modes, and every other task runs in `agent`. The board leads with a question's `agent` score and shows harness uplift over its `model-only` baseline. [Find a task](find-a-task.md#pick-the-mode-and-the-pillar) says how to pick the pillar.
-Every task in this repository also lists `skills`, which adds the [skills pack](../skills/README.md) to `agent`. Lint accepts a task without it, so check that yours lists it. A push to `main` never plans it, and the public board leaves it out ([ADR 0058](adr/0058-manual-skills-runs-in-ci.md)).
+Every task in this repository also lists `skills`, which adds the [`ethskills` skill bundle](../runner/skills/ethskills/README.md) to `agent`. Lint accepts a task without it, so check that yours lists it. A push to `main` never plans it, and the public board leaves it out ([ADR 0058](adr/0058-manual-skills-runs-in-ci.md)).
 
 Leave out what the board decides.
 Which agents run, how many trials each gets (`n_attempts`), and how many retries a trial gets after an error all live in the board's [job config](../runner/ethevals/job.yaml).

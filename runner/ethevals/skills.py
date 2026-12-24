@@ -1,4 +1,4 @@
-"""Read installed skills and hash their captured bytes."""
+"""Read the skill bundle and hash its captured bytes."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
@@ -7,11 +7,11 @@ from harbor.skills import resolve_skills
 
 from .files import content_hash, manifest
 
-PACK = Path(__file__).resolve().parents[2] / "skills"
+SKILL_BUNDLE = Path(__file__).resolve().parents[1] / "skills" / "ethskills"
 PREFIX = "/skills/"
 
 
-class SkillsPack(NamedTuple):
+class SkillBundle(NamedTuple):
     files: dict[str, bytes]
     hash: str
 
@@ -23,14 +23,14 @@ class SkillsPack(NamedTuple):
             path.write_bytes(data)
 
 
-def pack_skills() -> SkillsPack:
-    files = {PREFIX + name: data for name, data in manifest(PACK).items() if "/" in name}
-    pack = SkillsPack(files, content_hash(files))
+def load_skill_bundle() -> SkillBundle:
+    files = {PREFIX + name: data for name, data in manifest(SKILL_BUNDLE).items() if "/" in name}
+    bundle = SkillBundle(files, content_hash(files))
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        pack.write_to(root)
+        bundle.write_to(root)
         try:
             resolve_skills([root])
         except (OSError, ValueError) as error:
-            raise ValueError(f"{PACK}: {str(error).replace(str(root), str(PACK))}") from error
-    return pack
+            raise ValueError(f"{SKILL_BUNDLE}: {str(error).replace(str(root), str(SKILL_BUNDLE))}") from error
+    return bundle

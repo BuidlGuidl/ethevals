@@ -25,8 +25,8 @@ Every subscription-paid entry must declare a credential requirement.
 The runner checks these requirements before creating any Harbor job.
 An entry's `modes` defaults to `[agent]`.
 The planner intersects those modes with the job selection and each task's modes.
-Skills mode uploads the repo's captured skills pack through Harbor.
-Harbor registers the pack in the selected agent's skill directory.
+Skills mode uploads the repo's captured skill bundle through Harbor.
+Harbor registers the bundle in the selected agent's skill directory.
 The same captured bytes supply the skills hash and every skills trial in the command.
 Snapshots stay under `OUTPUT/skills/HASH/` beside the jobs that use them.
 
@@ -56,8 +56,8 @@ Use `--tasks`, `--pillars`, `--agents`, and `--models` to select entries.
 Use `--trial N` with one task, agent, and mode to run one numbered trial.
 Completed passes and failures keep their instruction and environment hashes, harness, model, effort, mode, and trial number.
 Instruction or environment changes rerun trials; checks changes regrade saved work when possible.
-Skills trials also include the skills hash in their identity.
-Agent and Model only trials record `skills_hash: null`, so a skill edit repeats only skills trials.
+Skills mode trials also include the skills hash in their identity.
+Agent and Model only trials record `skills_hash: null`, so a skill edit repeats only Skills mode trials.
 `n_attempts` counts scored trials per task, agent, and mode; `--n-attempts N` overrides it.
 Retries add no scored trials.
 `retry.max_retries` caps retries after errors, with a default of 1.

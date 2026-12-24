@@ -11,7 +11,7 @@ from harbor.agents.factory import AgentFactory
 from ethevals.job_config import load_job
 from ethevals.jobs import harbor_agent
 from ethevals.opencode import PLUGIN
-from ethevals.skills import pack_skills
+from ethevals.skills import load_skill_bundle
 
 
 def build(config, agent, logs_dir, **options):
@@ -115,7 +115,7 @@ except urllib.error.HTTPError:
 
 @pytest.fixture(scope="module")
 def opencode_in_docker(tmp_path_factory):
-    """What the board's OpenCode reports in a task's container, with the skills pack installed. No model is called.
+    """What the board's OpenCode reports in a task's container, with the skill bundle installed. No model is called.
 
     Installing OpenCode takes most of the time, so the tests below share one container.
     """
@@ -129,8 +129,8 @@ def opencode_in_docker(tmp_path_factory):
     task = Task(Path(__file__).parent / "fixtures/harbor/question")
     paths = TrialPaths(tmp_path / "trial")
     paths.mkdir()
-    pack = tmp_path / "pack"
-    pack_skills().write_to(pack)
+    bundle = tmp_path / "bundle"
+    load_skill_bundle().write_to(bundle)
     environment = EnvironmentFactory.create_environment_from_config(
         config=EnvironmentConfig(type="docker"), environment_dir=task.paths.environment_dir,
         environment_name=task.short_name, session_id=f"opencode-start-{tmp_path.parent.name}-{tmp_path.name}".lower(),
@@ -141,7 +141,7 @@ def opencode_in_docker(tmp_path_factory):
         try:
             with environment.with_default_user(task.config.agent.user), environment.scoped_exec_env(agent.extra_env):
                 await agent.setup(environment)
-                await environment.upload_dir(source_dir=pack, target_dir=agent.skills_dir)
+                await environment.upload_dir(source_dir=bundle, target_dir=agent.skills_dir)
                 await agent.exec_as_agent(environment, agent._build_register_skills_command())
                 await agent.exec_as_agent(environment, agent._build_register_config_command())
                 await environment.exec(f"nohup python3 -c {shlex.quote(RECORDER)} > /dev/null 2>&1 &")

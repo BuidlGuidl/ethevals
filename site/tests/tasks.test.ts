@@ -21,7 +21,7 @@ function taskCatalog(t: TestContext) {
     { id: "fees", pillar: "knowledge", topic: "solidity-evm", instruction: "Explain fees." },
   ].map((entry) => ({ hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", description: "A task.",
     modes: entry.pillar === "knowledge" ? ["model-only", "agent"] : ["agent"], answer: entry.pillar === "knowledge", ...entry }));
-  writeFileSync(path.join(root, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: entries }));
+  writeFileSync(path.join(root, ".catalog/catalog.json"), JSON.stringify({ skills_hash: "skills", n_attempts: 3, models: [], tasks: entries }));
   return loadTaskCatalog({ ETHEVALS_ROWS: "missing-results.jsonl" }, root);
 }
 
@@ -230,11 +230,11 @@ test("the catalog loader selects demo tasks and rejects an unknown topic, an unk
   const file = path.join(root, "demo/catalog.json");
   const task = { id: "send-token", hash: "demo", instruction_hash: "demo", environment_hash: "demo", checks_hash: "demo", pillar: "act", answer: false, description: "Send a token.",
     instruction: "Send one token.", modes: ["agent"], topic: "tokens" };
-  writeFileSync(file, JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: [task] }));
+  writeFileSync(file, JSON.stringify({ skills_hash: "skills", n_attempts: 3, models: [], tasks: [task] }));
   assert.deepEqual(loadTaskCatalog({ ETHEVALS_DEMO: "1" }, root).evals,
     [{ ...task, title: "Send token" }]);
   for (const change of [{ topic: "Tokens" }, { stack: ["pages"] }, { pillar: "concepts" }, { pillar: undefined }]) {
-    writeFileSync(file, JSON.stringify({ skills_hash: "pack", n_attempts: 3, models: [], tasks: [{ ...task, ...change }] }));
+    writeFileSync(file, JSON.stringify({ skills_hash: "skills", n_attempts: 3, models: [], tasks: [{ ...task, ...change }] }));
     assert.throws(() => loadTaskCatalog({ ETHEVALS_DEMO: "1" }, root), /cannot load task catalog/);
   }
 });

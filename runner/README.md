@@ -97,7 +97,7 @@ Changing only the pillar, topic or stack leaves the instruction, environment and
 The hashes also skip the retired `area` and `layer` keys, so stamping an older commit gives the same hashes.
 
 A trial's identity includes its task ID, instruction hash, environment hash, harness, model, effort, mode, and trial number.
-Skills-mode identities also include the skills hash.
+Skills mode identities also include the skills hash of the skill bundle.
 A row keeps Harbor's whole-folder `task_hash` and the `checks_hash` that decided its checks.
 Rows keep schema version 8. The hash fields mark stamped rows.
 A row names its harness, such as `claude-code`, in `harness` and the version that ran in `harness_version`. A Model only row has `harness: null`, and its `harness_version` is the one-call agent's.
@@ -115,7 +115,7 @@ Unknown files and settings count as environment inputs.
 A changed instruction or environment hash reruns every selected mode.
 A task's `carry.json` can name old hashes whose saved trials still stand. See [Carry saved trials](#carry-saved-trials).
 A changed checks hash plans a regrade, or a rerun when the saved work cannot support the changed checks.
-The board requires current instruction and environment hashes. A skills mode row also needs the current skills hash, and the site hides it unless its build sets `ETHEVALS_SHOW_SKILLS=1`.
+The board requires current instruction and environment hashes. A Skills mode row also needs the current skills hash, and the site hides it unless its build sets `ETHEVALS_SHOW_SKILLS=1`.
 The board keeps the saved result while its checks hash is behind.
 
 `uv run ethevals stamp-rows --rows results/rows.jsonl` stamps saved rows without hashes.
@@ -276,7 +276,7 @@ A push plans the `agent` and `model-only` modes ([ADR 0020](../docs/adr/0020-two
 A CI run started by hand takes four optional filters beside the budget: `modes`, `models`, `pillars`, and `n_attempts`.
 Separate names with commas or spaces, and give `n_attempts` one positive whole number.
 A blank filter keeps what a push plans, and a malformed one stops the plan.
-Only the `modes` filter can plan the skills mode ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)):
+Only the `modes` filter can plan Skills mode ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)):
 
 ```sh
 gh workflow run results.yml --ref main -f budget=USD -f modes=skills \
