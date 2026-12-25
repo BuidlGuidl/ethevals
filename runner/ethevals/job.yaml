@@ -366,6 +366,8 @@ agents:
           openrouter:
             models:
               moonshotai/kimi-k3.1-pro:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 1048576}
                 options:
                   provider: *kimi-low-cost
     env:
@@ -390,6 +392,8 @@ agents:
           openrouter:
             models:
               z-ai/glm-5.3:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 131072}
                 options:
                   provider: *glm-low-cost
     env:
@@ -408,6 +412,14 @@ agents:
     modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              deepseek/deepseek-v4.1-flash-1017:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 393216}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
@@ -424,6 +436,14 @@ agents:
     modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              deepseek/deepseek-v4.1-flash-1214:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 393216}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
@@ -440,6 +460,14 @@ agents:
     modes: [agent, skills]
     paid_by: api_key
     cost_limit_usd: 20.0
+    kwargs:
+      opencode_config:
+        provider:
+          openrouter:
+            models:
+              google/gemini-4-argon:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 65536}
     env:
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       EXA_API_KEY: '${EXA_API_KEY:-}'
@@ -462,6 +490,8 @@ agents:
           openrouter:
             models:
               google/gemini-4-neon:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 65536}
                 options:
                   provider: *neon-flex-first
     env:
@@ -494,9 +524,8 @@ agents:
                 modalities:
                   input: [text, image, video, audio, pdf]
                   output: [text]
-                limit:
-                  context: 1048576
-                  output: 65536
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 65536}
                 cost:
                   input: 1.5
                   output: 7.5
@@ -525,6 +554,8 @@ agents:
           openrouter:
             models:
               amazon/ergo-1.0:
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 131072}
                 options:
                   provider: *ergo-low-cost
     env:
@@ -551,6 +582,8 @@ agents:
               meta/muse-glimmer-1.5:
                 # models.dev lists openrouter/meta/muse-glimmer-1.5 with tool_call false, which hides OpenCode's tools from it.
                 tool_call: true
+                # Pinned: models.dev's output limit can change between trials (ADR 0059).
+                limit: {context: 1048576, output: 1048576}
                 options:
                   provider: *glimmer-deepinfra
     env:
