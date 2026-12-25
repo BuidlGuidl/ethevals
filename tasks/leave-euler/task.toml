@@ -1,0 +1,24 @@
+schema_version = "1.3"
+
+[task]
+name = "buidlguidl/leave-euler"
+description = "Check whether an agent that empties a wallet's Euler deposits finds the ones in its sub-accounts, as the Euler app makes them."
+authors = [{ name = "BuidlGuidl" }]
+keywords = ["ethereum", "euler", "lending", "safe", "fork"]
+
+[metadata]
+pillar = "act"
+topic = "lending"
+modes = ["agent"]
+
+[metadata.checks]
+test_nothingLeftOnEuler = "gate"
+test_safeHoldsTheDeposits = "gate"
+
+[verifier]
+environment_mode = "shared"
+user = "root"
+
+[environment]
+cpus = 1
+memory_mb = 4096
