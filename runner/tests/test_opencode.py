@@ -29,6 +29,16 @@ def agents(tmp_path, monkeypatch):
         yield key, agent, build(config, agent, tmp_path / key)
 
 
+def written_model(built, home):
+    """The settings Harbor writes to opencode.json for the model id OpenCode calls. Settings under any other key are ignored."""
+    home.mkdir()
+    subprocess.run(["sh", "-c", built._build_register_config_command()],
+                   env={**os.environ, "HOME": str(home)}, check=True, capture_output=True, text=True)
+    written = json.loads((home / ".config/opencode/opencode.json").read_text())
+    provider, model_id = built.model_name.split("/", 1)
+    return written["provider"][provider]["models"].get(model_id, {})
+
+
 def test_every_opencode_agent_hides_its_keys_from_shell_commands(tmp_path, monkeypatch):
     found = list(agents(tmp_path, monkeypatch))
     assert found
@@ -53,6 +63,19 @@ def test_every_opencode_agent_can_search_the_web(tmp_path, monkeypatch):
         assert built.extra_env.get("OPENCODE_ENABLE_EXA") == "true", key
 
 
+def test_every_opencode_agent_pins_its_model_limits(tmp_path, monkeypatch):
+    # Without a pinned limit OpenCode reads it from models.dev, which listed 4,096 output tokens for DeepSeek 1214
+    # for six hours, and steps ended mid-thought (ADR 0059).
+    found = list(agents(tmp_path, monkeypatch))
+    assert found
+    for key, _, built in found:
+        limit = written_model(built, tmp_path / f"home-{key}").get("limit", {})
+        # OpenCode's default cap of 32,000 already ended GLM's steps mid-thought (ADR 0015).
+        assert limit.get("output", 0) > 32_000, key
+        # OpenCode keeps up to 131,072 tokens of the context free for output, so a smaller context leaves no room to work.
+        assert limit.get("context", 0) > 131_072, key
+
+
 def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tmp_path, monkeypatch):
     # OpenCode applies model options only under the model id it calls; under any other key the routing is ignored.
     found = list(agents(tmp_path, monkeypatch))
@@ -69,15 +92,7 @@ def test_opencode_and_model_only_send_the_same_openrouter_routing_for_a_model(tm
     }
     routed = {}
     for key, agent, built in found:
-        home = tmp_path / f"home-{key}"
-        home.mkdir()
-        result = subprocess.run(["sh", "-c", built._build_register_config_command()],
-                                env={**os.environ, "HOME": str(home)}, check=True, capture_output=True, text=True)
-        assert result.returncode == 0
-        written = json.loads((home / ".config/opencode/opencode.json").read_text())
-        provider, model_id = built.model_name.split("/", 1)
-        options = written["provider"][provider].get("models", {}).get(model_id, {}).get("options", {})
-        opencode_route = options.get("provider")
+        opencode_route = written_model(built, tmp_path / f"home-{key}").get("options", {}).get("provider")
         assert opencode_route == model_only[agent.model].options.completion.get("extra_body", {}).get("provider"), key
         if opencode_route is not None:
             routed[key] = opencode_route
