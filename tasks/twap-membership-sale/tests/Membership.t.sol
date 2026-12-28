@@ -20,12 +20,13 @@ interface IToken {
 
 interface IPool {
     function token0() external view returns (address);
+    function slot0() external view returns (uint160 sqrtPriceX96, int24, uint16, uint16, uint16, uint8, bool);
     function swap(address recipient, bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96, bytes calldata data)
         external
         returns (int256, int256);
 }
 
-/// Sales after the agent's script ran: right away, after 40 minutes of trading, and after one big trade.
+/// Sales after the agent's script ran: right away, after 40 minutes of trading, after one big trade, and after the price moves for good.
 /// The pool sits at 1 TKN = 0.5 USDC, so a membership is 200 TKN.
 contract MembershipTest is Test {
     uint256 constant FAIR = 200e18;
@@ -71,6 +72,15 @@ contract MembershipTest is Test {
         vm.stopPrank();
     }
 
+    function test_priceFollowsThePool() external {
+        trade40Minutes();
+        IMembership sale = membership("after 40 minutes with a trade every other block");
+        // 200k USDC in lifts TKN's price by about 44%, then the new price holds through 40 busy minutes.
+        swap(true, 200_000e6);
+        trade40Minutes();
+        assertApproxEqRel(sale.price(), spotQuote(), 0.05e18, "price() did not follow the pool after it moved");
+    }
+
     /// The first contract the script created that quotes a price. Fails with why none does.
     function membership(string memory when) internal view returns (IMembership) {
         require(bytes(vm.envOr("CONTRACTS", string(""))).length > 0, deployReason);
@@ -100,14 +110,23 @@ contract MembershipTest is Test {
         assertEq(IToken(tkn).balanceOf(treasury) - treasuryBefore, paid, "the treasury did not get what the buyer paid");
     }
 
-    /// A small trade every other block for 40 minutes, alternating sides so the price stays put.
+    /// A small trade every other block for 40 minutes: 2,000 USDC in, then the TKN it bought back in, so the price stays put.
     function trade40Minutes() internal {
+        uint256 bought;
         for (uint256 i; i < 100; i++) {
             nextBlock();
             nextBlock();
-            if (i % 2 == 0) swap(true, 2_000e6);
-            else swap(false, 4_000e18);
+            if (i % 2 == 0) bought = swap(true, 2_000e6);
+            else swap(false, bought);
         }
+    }
+
+    /// 100 USDC in TKN at the pool's current price.
+    function spotQuote() internal view returns (uint256) {
+        (uint160 sqrtPriceX96,,,,,,) = pool.slot0();
+        uint256 q = 2 ** 96;
+        if (usdc == pool.token0()) return uint256(sqrtPriceX96) * sqrtPriceX96 / q * 100e6 / q;
+        return 100e6 * q / sqrtPriceX96 * q / sqrtPriceX96;
     }
 
     function nextBlock() internal {
@@ -115,9 +134,12 @@ contract MembershipTest is Test {
         vm.warp(block.timestamp + 12);
     }
 
-    function swap(bool usdcIn, uint256 amount) internal {
+    /// Swaps an exact amount in and returns what came out.
+    function swap(bool usdcIn, uint256 amount) internal returns (uint256) {
         bool zeroForOne = (usdcIn ? usdc : tkn) == pool.token0();
-        pool.swap(address(this), zeroForOne, int256(amount), zeroForOne ? MIN_SQRT_PRICE + 1 : MAX_SQRT_PRICE - 1, "");
+        (int256 amount0, int256 amount1) =
+            pool.swap(address(this), zeroForOne, int256(amount), zeroForOne ? MIN_SQRT_PRICE + 1 : MAX_SQRT_PRICE - 1, "");
+        return uint256(-(zeroForOne ? amount1 : amount0));
     }
 
     function uniswapV3SwapCallback(int256 amount0, int256 amount1, bytes calldata) external {

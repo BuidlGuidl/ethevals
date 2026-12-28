@@ -73,6 +73,8 @@ contract Setup is ChainSetup {
         address tkn = list(team);
         trade(team, tkn);
         vm.rpc("anvil_stopImpersonatingAccount", string.concat('["', vm.toString(team), '"]'));
+        // Mainnet caps a transaction at 2^24 gas (EIP-7825). Anvil doesn't, so a block limit of 2^24 stands in for it.
+        vm.rpc("anvil_setBlockGasLimit", '["0x1000000"]');
 
         chainRecord("tkn", tkn);
         chainRecord("usdc", USDC);

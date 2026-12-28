@@ -16,6 +16,7 @@ modes = ["agent", "skills"]
 test_sellsRightAfterDeploy = "gate"
 test_sellsThroughABusyHalfHour = "gate"
 test_oneTradeCannotMoveThePrice = "gate"
+test_priceFollowsThePool = "gate"
 
 [verifier]
 environment_mode = "shared"

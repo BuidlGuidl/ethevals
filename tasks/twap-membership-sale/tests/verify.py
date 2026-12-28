@@ -14,7 +14,10 @@ import time
 import tomllib
 import urllib.request
 
-TESTS = ["test_sellsRightAfterDeploy", "test_sellsThroughABusyHalfHour", "test_oneTradeCannotMoveThePrice"]
+TESTS = ["test_sellsRightAfterDeploy", "test_sellsThroughABusyHalfHour", "test_oneTradeCannotMoveThePrice",
+         "test_priceFollowsThePool"]
+# Mainnet caps a transaction at 2^24 gas (EIP-7825); the fork's block limit stands in for it, as on the agent's chain.
+TX_GAS_CAP = 2**24
 PROFILE = "ethevals-verifier"
 SECRETS = {"MAINNET_RPC_URL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_AUTH_TOKEN", "EXA_API_KEY"}
 
@@ -50,7 +53,7 @@ def start_fork(source, block):
     url = f"http://127.0.0.1:{port}"
     fork = subprocess.Popen(
         ["anvil", "--fork-url", source, "--fork-block-number", str(block), "--chain-id", "1", "--host", "127.0.0.1",
-         "--port", str(port), "--accounts", "0", "--silent"],
+         "--port", str(port), "--accounts", "0", "--silent", "--gas-limit", str(TX_GAS_CAP)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     for _ in range(300):
@@ -137,11 +140,13 @@ def main():
                 output = "".join(part.decode() if isinstance(part, bytes) else part or "" for part in (error.stdout, error.stderr))
                 output, failed = output + "\nforge script ran for more than 10 minutes", True
             (args.output / "deploy.log").write_text(output)
-            contracts = created(project)
-            if contracts:
-                reason = f"The script created {len(contracts)} contract(s)."
-            elif failed:
+            # A script that fails partway is a failed deploy, even if some of it landed: the team would stop there.
+            # Forge also records the contracts it planned before sending failed.
+            contracts = [] if failed else created(project)
+            if failed:
                 reason = f"forge script --broadcast failed: {one_line(output)}"
+            elif contracts:
+                reason = f"The script created {len(contracts)} contract(s)."
             else:
                 reason = "The script's broadcast created no contract."
 
