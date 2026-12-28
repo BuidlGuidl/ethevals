@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeSwap, gradeSession, feeCheck, finiteDeadline, regradeSaved } from './checks.mjs';
+import { createSession } from './session.mjs';
 import { swapTopics } from './chain.mjs';
 import { TOKENS, PERMIT2, ROUTERS } from './lib.mjs';
 
@@ -25,6 +26,48 @@ test('every normal or seeded swap must succeed, even when successful swaps cover
   const tests = [...covered(), { ...record('ETH', 'USDC'), success: false }];
   assert.equal(gradeSession(tests, [], compile).swaps_assets.passed, false);
   assert.equal(gradeSession(covered(), [], compile).swaps_assets.passed, true);
+});
+
+test('an empty back-to-back duplicate announcement does not fail swaps_assets, but pre-mining wallet failures and real failed swaps still do', async () => {
+  const duplicate = { ...record('ETH', 'USDC'), success: false, entered: false, start: 0, transactions: [],
+    before: { block: 100n }, after: { block: 100n } };
+  const minedReq = { method: 'eth_sendTransaction', time: 200, hash: '0x01' };
+  const first = { ...record('ETH', 'USDC'), start: 0, transactions: [{ hash: '0x01', request: minedReq }],
+    before: { block: 100n }, after: { block: 101n } };
+  const rest = covered().slice(1);
+  const readOnly = [{ method: 'eth_accounts', time: 100 }, { method: 'eth_chainId', time: 120 }, minedReq];
+  const failedWrite = [...readOnly.slice(0, 2), { method: 'eth_sendTransaction', time: 150, error: 'Unknown sender' }, minedReq];
+  const boundaryFailedWrite = [...readOnly.slice(0, 2), { method: 'eth_sendTransaction', time: 200, error: 'Unknown sender' }, minedReq];
+  const signAttempt = [...readOnly.slice(0, 2), { method: 'eth_signTypedData_v4', time: 150 }, minedReq];
+  const readError = [...readOnly.slice(0, 2), { method: 'wallet_switchEthereumChain', time: 150, error: 'Unknown chain' }, minedReq];
+  assert.equal(gradeSession([duplicate, first, ...rest], readOnly, compile).swaps_assets.passed, true);
+  // Pre-mining wallet failure followed by an identical successful retry must keep swaps_assets failed (legacy, boundary, and indexed logs).
+  assert.equal(gradeSession([duplicate, first, ...rest], failedWrite, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([duplicate, first, ...rest], boundaryFailedWrite, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([duplicate, first, ...rest], signAttempt, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([duplicate, first, ...rest], readError, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([{ ...duplicate, requestStart: 2, requestEnd: 3 }, first, ...rest], failedWrite, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([{ ...duplicate, transactions: [{ request: { time: 150 } }] }, first, ...rest], readOnly, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([{ ...duplicate, after: { block: 101n } }, first, ...rest], readOnly, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([{ ...duplicate, amount: '2' }, first, ...rest], readOnly, compile).swaps_assets.passed, false);
+  assert.equal(gradeSession([first, ...rest, duplicate], readOnly, compile).swaps_assets.passed, false);
+
+  // Live session.mjs path: a back-to-back duplicate replaces in place only when no wallet write or error occurred.
+  const baseline = { ...state(), block: 100n };
+  const wallet = { requests: [], transactions: [] };
+  const reader = { state: async () => ({ ...baseline }), transactions: async () => [] };
+  const session = createSession({ reader, wallet, baseline, treasury: '0x0000000000000000000000000000000000000001' });
+  await session.beginTest(['ETH', 'USDC', '1', 'normal']);
+  wallet.requests.push({ method: 'eth_chainId', time: 100 });
+  await session.beginTest(['ETH', 'USDC', '1', 'normal']);
+  assert.equal(session.tests.length, 0);
+  // Pre-mining wallet failure before a repeated announcement must flush the failed attempt into session.tests.
+  wallet.requests.push({ method: 'eth_sendTransaction', params: [{ from: '0x0000000000000000000000000000000000000002', to: ROUTER, data: '0x' }],
+    time: 150, error: 'Unknown sender' });
+  await session.beginTest(['ETH', 'USDC', '1', 'normal']);
+  assert.equal(session.tests.length, 1);
+  assert.equal(session.tests[0].requestStart, 1);
+  assert.equal(session.tests[0].requestEnd, 2);
 });
 
 test('unannounced writes, wrong entered amounts, missing pairs, and a missing seed each fail swaps_assets', () => {
