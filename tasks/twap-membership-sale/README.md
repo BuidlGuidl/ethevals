@@ -54,7 +54,7 @@ The reward is 1 only when every check passes.
 - The libraries under `lib/` are pinned to v3-core [`6562c52`](https://github.com/Uniswap/v3-core/tree/6562c52e8f75f0c10f9deaf44861847585fc8129) and v3-periphery [`b325bb0`](https://github.com/Uniswap/v3-periphery/tree/b325bb0905d922ae61fcc7df85ee802e8df5e96c), their `0.8` branches.
 - The verifier forks the chain from before the agent's own testing, so a contract the agent already deployed on the sidecar doesn't count.
 - The script may read `chain_context.json`; the verifier puts a copy with its private fork's RPC URL in the project and lets the script read it whatever `fs_permissions` the project sets.
-- Setup keeps the block it ended in out of `chain_context.json`. Parallel reads of state at the sidecar's own fork block hang anvil 1.5.1's fork backend for good (#266).
+- Setup keeps the block it ended in out of `chain_context.json`. That worked around anvil 1.5.1's fork-read hang (#266), which #286 fixed. The block stays private because changing setup would change the environment and its trials.
 
 `solution/solve.sh` writes a membership NFT that prices 100 USDC with `OracleLibrary.consult` over 30 minutes and `getQuoteAtTick`, and a script that raises the pool's observation cardinality to 300 and deploys it.
 The untouched starter has no `script/Deploy.s.sol`, so it fails `compile`.
