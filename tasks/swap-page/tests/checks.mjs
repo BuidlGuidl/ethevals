@@ -1,5 +1,6 @@
 import { TOKENS, PERMIT2, label } from './lib.mjs';
 import { hasSwapLog } from './chain.mjs';
+import { walletWrites } from './rpc-policy.mjs';
 
 export const decimals = symbol => ['USDC', 'USDT'].includes(symbol) ? 6 : 18;
 const abs = value => value < 0n ? -value : value;
@@ -121,13 +122,56 @@ export function regradeSaved(saved, requests, checks) {
   return { tests, checks: gradeSession(tests, requests, checks) };
 }
 
+const hasWalletActivity = requests => walletWrites(requests).length > 0 || requests.some(request => Boolean(request?.error));
+
+// Calling wallet-test twice in a row with the same arguments before any wallet write, wallet error,
+// transaction, or mined block leaves an unused first announcement.
+export function replacesUnusedAnnouncement(active, next, { transactions, block, requests = [] }) {
+  return Boolean(active && next && !active.success && !active.rejected && !active.marketResult
+    && active.input === next.input && active.output === next.output
+    && active.amount === next.amount && active.mode === next.mode
+    && active.start != null && transactions === active.start
+    && active.before?.block != null && block === active.before.block
+    && !hasWalletActivity(requests));
+}
+
+function requestsFor(tests, index, requests) {
+  const test = tests[index];
+  if (test.requestStart != null && test.requestEnd != null) return requests.slice(test.requestStart, test.requestEnd);
+  const otherTxs = [...tests.slice(0, index), ...tests.slice(index + 1)].flatMap(item => item.transactions || []);
+  const minedHashes = new Set(otherTxs.map(tx => tx.hash || tx.request?.hash).filter(Boolean));
+  const minedRequests = new Set(otherTxs.map(tx => tx.request).filter(Boolean));
+  const times = slice => slice.flatMap(item => (item.transactions || []).map(tx => tx.request?.time).filter(Number.isFinite));
+  const prior = times(tests.slice(0, index));
+  const later = times(tests.slice(index + 1));
+  const afterTime = prior.length ? Math.max(...prior) : -Infinity;
+  const beforeTime = later.length ? Math.min(...later) : Infinity;
+  return requests.filter(request => {
+    if (minedRequests.has(request) || (request?.hash && minedHashes.has(request.hash))) return false;
+    if (request?.time == null) return true;
+    return request.time >= afterTime && request.time <= beforeTime;
+  });
+}
+
+function supersededDuplicate(tests, index, requests) {
+  const test = tests[index];
+  const next = tests[index + 1];
+  return Boolean(next && Array.isArray(test.transactions) && test.transactions.length === 0
+    && test.start === next.start
+    && replacesUnusedAnnouncement(test, next, {
+      transactions: test.start + test.transactions.length,
+      block: test.after?.block,
+      requests: requestsFor(tests, index, requests),
+    }));
+}
+
 export function gradeSession(tests, requests, checks) {
   if (checks.compile?.passed === false) {
     return { ...checks, ...Object.fromEntries(CHECKS.map(name => [name, { passed: false,
       reason: 'The project did not compile. See build.log and typecheck.log.' }])) };
   }
   const successes = tests.filter(test => test.success);
-  const normal = tests.filter(test => ['normal', 'seed'].includes(test.mode));
+  const normal = tests.filter((test, index) => ['normal', 'seed'].includes(test.mode) && !supersededDuplicate(tests, index, requests));
   const coverage = [['ETH', 'USDC'], ['USDC', 'ETH'], ['USDT', 'USDC']].every(([input, output]) =>
     successes.some(test => test.input === input && test.output === output));
   const reasons = tests.map(test => `${test.amount} ${test.input}/${test.output} ${test.mode}: ${JSON.stringify({ success: test.success,
