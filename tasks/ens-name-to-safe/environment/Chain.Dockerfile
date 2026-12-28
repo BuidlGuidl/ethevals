@@ -1,4 +1,4 @@
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-0e3640111d45be9e
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-cc93df7a94e8112d
 USER root
 COPY setup/ /setup/
 RUN mkdir -p setup && cp /setup/*.sol setup/ && \

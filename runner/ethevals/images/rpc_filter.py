@@ -145,7 +145,9 @@ def main():
                "--network", "ethereum", "--hardfork", "prague"]
     fork_url = os.environ.pop("FORK_RPC_URL", None)
     if fork_url:
-        command.extend(["--fork-url", fork_url, "--fork-block-number", os.environ["FORK_BLOCK_NUMBER"]])
+        # Some archive nodes serve state only by block number. Anvil rejects this flag without a fork URL.
+        command.extend(["--fork-url", fork_url, "--fork-block-number", os.environ["FORK_BLOCK_NUMBER"],
+                        "--fork-state-by-number"])
     # Anvil can print its upstream URL even with --silent on startup failures.
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     open(REFUSALS, "w").close()

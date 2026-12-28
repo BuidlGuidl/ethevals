@@ -168,14 +168,16 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Barrier, Thread
 from urllib.request import Request, urlopen
 
 def rpc(port, method, *params):
     payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     request = Request(f"http://127.0.0.1:{port}", json.dumps(payload).encode(), {"Content-Type": "application/json"})
     with urlopen(request, timeout=10) as response:
-        return json.load(response)["result"]
+        answer = json.load(response)
+    return answer.get("result", answer.get("error"))
 
 def ready(port):
     for _ in range(100):
@@ -185,14 +187,34 @@ def ready(port):
             time.sleep(0.1)
     raise RuntimeError(f"Nothing answers on port {port}.")
 
+class NumbersOnly(BaseHTTPRequestHandler):
+    """An archive node that serves state by block number and refuses block hashes."""
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if b'"blockHash"' in body:
+            answer = json.dumps({"jsonrpc": "2.0", "id": json.loads(body)["id"], "error": {
+                "code": -32602, "message": "Block hashes are not supported."}}).encode()
+        else:
+            request = Request("http://127.0.0.1:9000", body, {"Content-Type": "application/json"})
+            with urlopen(request, timeout=10) as response:
+                answer = response.read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def log_message(self, *args):
+        pass
+
 accounts = [f"0x{index:040x}" for index in range(0x1000, 0x1011)]
 subprocess.Popen(["anvil", "--port", "9000", "--chain-id", "8453", "--accounts", "0", "--silent"])
 ready(9000)
 for account in accounts:
     rpc(9000, "anvil_setBalance", account, "0x7")
 rpc(9000, "evm_mine")
+Thread(target=ThreadingHTTPServer(("127.0.0.1", 9001), NumbersOnly).serve_forever, daemon=True).start()
 subprocess.Popen([sys.executable, "/opt/rpc_filter.py"],
-                 env={**os.environ, "FORK_RPC_URL": "http://127.0.0.1:9000", "FORK_BLOCK_NUMBER": "1"})
+                 env={**os.environ, "FORK_RPC_URL": "http://127.0.0.1:9001", "FORK_BLOCK_NUMBER": "1"})
 ready(8545)
 for _ in range(3):
     rpc(8546, "evm_mine")
