@@ -140,7 +140,9 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    command = ["anvil", "--host", "127.0.0.1", "--port", "8546", "--accounts", "0", "--silent"]
+    # Every chain ID runs Prague rules, as the agents' and verifiers' Anvil 1.5.1 does. Newer Anvil picks its own.
+    command = ["anvil", "--host", "127.0.0.1", "--port", "8546", "--accounts", "0", "--silent",
+               "--network", "ethereum", "--hardfork", "prague"]
     fork_url = os.environ.pop("FORK_RPC_URL", None)
     if fork_url:
         command.extend(["--fork-url", fork_url, "--fork-block-number", os.environ["FORK_BLOCK_NUMBER"]])

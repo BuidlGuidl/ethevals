@@ -635,7 +635,7 @@ memory_mb = 4096
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079 AS contracts
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-0e3640111d45be9e AS contracts
 USER root
 WORKDIR /opt/governance
 COPY contracts/ ./
@@ -934,7 +934,7 @@ The link puts `chain_context.json` in the agent's folder. The image makes the li
 The chain sidecar:
 
 ```dockerfile
-FROM ghcr.io/buidlguidl/ethevals-chain:inputs-2af87e7c4ccda079
+FROM ghcr.io/buidlguidl/ethevals-chain:inputs-0e3640111d45be9e
 USER root
 COPY setup/ /setup/
 RUN mkdir -p setup && cp /setup/*.sol setup/ && \
