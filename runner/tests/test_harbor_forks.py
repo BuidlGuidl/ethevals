@@ -162,6 +162,90 @@ Path("/logs/agent/fork-proof.json").write_text(json.dumps({
         docker("network", "rm", name)
 
 
+FORK_BLOCK_READS = '''import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Barrier, Thread
+from urllib.request import Request, urlopen
+
+def rpc(port, method, *params):
+    payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    request = Request(f"http://127.0.0.1:{port}", json.dumps(payload).encode(), {"Content-Type": "application/json"})
+    with urlopen(request, timeout=10) as response:
+        answer = json.load(response)
+    return answer.get("result", answer.get("error"))
+
+def ready(port):
+    for _ in range(100):
+        try:
+            return rpc(port, "eth_chainId")
+        except OSError:
+            time.sleep(0.1)
+    raise RuntimeError(f"Nothing answers on port {port}.")
+
+class NumbersOnly(BaseHTTPRequestHandler):
+    """An archive node that serves state by block number and refuses block hashes."""
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if b'"blockHash"' in body:
+            answer = json.dumps({"jsonrpc": "2.0", "id": json.loads(body)["id"], "error": {
+                "code": -32602, "message": "Block hashes are not supported."}}).encode()
+        else:
+            request = Request("http://127.0.0.1:9000", body, {"Content-Type": "application/json"})
+            with urlopen(request, timeout=10) as response:
+                answer = response.read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def log_message(self, *args):
+        pass
+
+accounts = [f"0x{index:040x}" for index in range(0x1000, 0x1011)]
+subprocess.Popen(["anvil", "--port", "9000", "--chain-id", "8453", "--accounts", "0", "--silent"])
+ready(9000)
+for account in accounts:
+    rpc(9000, "anvil_setBalance", account, "0x7")
+rpc(9000, "evm_mine")
+Thread(target=ThreadingHTTPServer(("127.0.0.1", 9001), NumbersOnly).serve_forever, daemon=True).start()
+subprocess.Popen([sys.executable, "/opt/rpc_filter.py"],
+                 env={**os.environ, "FORK_RPC_URL": "http://127.0.0.1:9001", "FORK_BLOCK_NUMBER": "1"})
+ready(8545)
+for _ in range(3):
+    rpc(8546, "evm_mine")
+hardfork = rpc(8546, "anvil_nodeInfo")["hardFork"]
+together = Barrier(16)
+
+def read(account):
+    together.wait()
+    try:
+        return rpc(8545, "eth_getBalance", account, "0x1")
+    except OSError as error:
+        return repr(error)
+
+with ThreadPoolExecutor(16) as pool:
+    parallel = list(pool.map(read, accounts[:16]))
+try:
+    later = rpc(8545, "eth_getBalance", accounts[16], "latest")
+except OSError as error:
+    later = repr(error)
+print(json.dumps({"parallel": parallel, "later": later, "hardfork": hardfork}))
+'''
+
+
+def test_fork_answers_parallel_reads_at_its_fork_block(chain_tools):
+    result = subprocess.run(["docker", "run", "--rm", "--network", "none", "--cpus", "1", "--entrypoint", "python3",
+                             chain_tools, "-c", FORK_BLOCK_READS], capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Anvil picks another hardfork for Base's chain ID unless the filter names one.
+    assert json.loads(result.stdout) == {"parallel": ["0x7"] * 16, "later": "0x7", "hardfork": "Prague"}
+
+
 def test_anvil_startup_failure_does_not_log_the_upstream_url(chain_tools):
     marker = "FORK_STARTUP_SECRET_19c4"
     result = subprocess.run([

@@ -56,6 +56,9 @@ Five shared images keep the agent away from the checks ([ADR 0050](../docs/adr/0
 | `ethevals-chain` | the `chain` sidecar only | Anvil, the RPC filter, `start_chain.py`, `ChainSetup.sol` |
 | `ethevals-verifier` | every separate verifier, through `tests/Dockerfile` | RewardKit, Foundry, forge-std, and the helpers in `/opt` |
 
+`ethevals-chain` has a newer Foundry (1.11.0) than the other images (1.5.1), because Anvil 1.5.1 hangs for good on parallel reads at a fork's past blocks ([issue #266](https://github.com/BuidlGuidl/ethevals/issues/266)).
+The RPC filter starts Anvil with Prague rules on every chain ID, and setup contracts compile for Prague, so the chain follows the same rules as Foundry 1.5.1.
+
 A task without a sidecar verifies in a separate container built from its `tests/Dockerfile`, which copies `tests/` to `/tests`.
 A task with a chain sidecar verifies in the agent container as root, with `/root/verifier/.venv/bin` on its path.
 Its `main` service mounts the private chain context at `/root/chain-state`, which the agent user cannot open.
