@@ -2,10 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { siteRoot } from "../src/paths";
-import { currentRows, loadBoard, loadCatalog, parseRows } from "../src/load";
-import type { BoardData } from "../src/board";
+import { currentRows, loadBoard, loadCatalog, loadSkillsBoard, pairedSkillsRows, parseRows } from "../src/load";
 import { readMatrix, readTaskDetail } from "../src/payload";
-import { splitBoard } from "../src/split";
+import { splitBoard, splitSkills } from "../src/split";
 import { agentFiles } from "../src/agent-files";
 
 // The board pages carry each model's totals and no tasks or trials, so they stay small. One over this budget has task
@@ -22,16 +21,14 @@ function writeAgentFiles(files: Record<string, string>) {
   }
 }
 
-// The files that the board pages fetch: every task's scores, and each model's trial details on each task.
-function writeDataFiles(board: BoardData) {
-  const folder = path.join(siteRoot, "public/data");
-  rmSync(folder, { recursive: true, force: true });
-  mkdirSync(path.join(folder, "trials"), { recursive: true });
-  const { shell, files } = splitBoard(board);
+// The files that the board pages and the skills page fetch: every task's scores, and each model's trial details on each task.
+function writeDataFiles({ shell, files }: ReturnType<typeof splitBoard>) {
   // The browser checks every file it loads. One it would refuse must stop the build here.
   for (const [url, text] of Object.entries(files)) {
     if (!(url === shell.matrix ? readMatrix : readTaskDetail)(JSON.parse(text))) throw new Error(`${url}: the page would refuse this file.`);
-    writeFileSync(path.join(siteRoot, "public", decodeURIComponent(url)), text);
+    const file = published("public", decodeURIComponent(url));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
   }
 }
 
@@ -54,7 +51,8 @@ function build() {
   const catalog = loadCatalog(path.join(siteRoot, process.env.ETHEVALS_DEMO === "1" ? "demo/catalog.json" : ".catalog/catalog.json"));
   if (existsSync(rowsFile)) {
     const rows = parseRows(readFileSync(rowsFile, "utf8"), rowsFile, catalog.evals);
-    for (const row of currentRows(rows, catalog)) {
+    // The skills page links the trials it pairs, and most of those are on the board too.
+    for (const row of new Set([...currentRows(rows, catalog), ...pairedSkillsRows(rows, catalog)])) {
       if (!row.trajectory_url?.startsWith("/trajectories/")) continue;
       if (!/^\/trajectories\/[\w-]+\.json$/.test(row.trajectory_url) || !row.trajectory_file) {
         throw new Error(`${rowsFile}: local trajectory links require a JSON filename and trajectory_file.`);
@@ -64,7 +62,12 @@ function build() {
     }
   }
   const board = loadBoard();
-  writeDataFiles(board);
+  rmSync(published("public", "data"), { recursive: true, force: true });
+  mkdirSync(published("public", "data/trials"), { recursive: true });
+  writeDataFiles(splitBoard(board));
+  // Without a pair, the skills page says so and fetches nothing.
+  const skills = loadSkillsBoard();
+  if (skills.board.counts.runs) writeDataFiles(splitSkills(skills));
   const forAgents = agentFiles(board, catalog.evals, readFileSync(path.join(repoRoot, "docs/run-evals-locally/SKILL.md"), "utf8"));
   writeAgentFiles(forAgents);
   const command = process.argv[2] ?? "build";
@@ -76,7 +79,7 @@ function build() {
     for (const [name, text] of Object.entries(forAgents)) {
       if (!existsSync(published("out", name)) || readFileSync(published("out", name), "utf8") !== text) throw new Error(`out${name}: missing from the export or stale.`);
     }
-    for (const page of ["index.html", "compare/index.html"]) {
+    for (const page of ["index.html", "compare/index.html", "skills/index.html"]) {
       const bytes = statSync(path.join(siteRoot, "out", page)).size;
       console.log(`out/${page}: ${bytes.toLocaleString("en")} bytes (budget ${htmlBudget.toLocaleString("en")}).`);
       if (bytes >= htmlBudget) throw new Error(`out/${page}: ${bytes} bytes is over the ${htmlBudget} byte budget.`);

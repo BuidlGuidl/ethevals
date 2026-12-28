@@ -23,7 +23,17 @@ The browser rebuilds the board from the matrix file with the same `assembleBoard
 Each file is named by a hash of its content, and the page or file that needs it carries that name. A page from an older build finds its file gone, or in disagreement with the page, and asks the reader to reload. A failed request offers "Try again".
 On Vercel, browsers keep these files for a year without asking again, since a changed file gets a new name. The rule in [`vercel.json`](vercel.json) covers only names with a hash. It sits after `"handle": "hit"`, which limits it to files that exist, so a browser never keeps a missing one.
 `pnpm build` writes the files to `public/data/`. `pnpm dev` writes them once, at the start, so restart it after changing tasks or results.
-`pnpm build` fails if `out/index.html` or `out/compare/index.html` goes over 250 KB. Put new per-task or per-trial data in the second or third part. X also skips link previews for pages over 2 MB.
+`pnpm build` fails if `out/index.html`, `out/compare/index.html` or `out/skills/index.html` goes over 250 KB. Put new per-task or per-trial data in the second or third part. X also skips link previews for pages over 2 MB.
+
+## The skills page
+
+`/skills/` compares `Agent` with `Agent + Skills`. It is an experiment ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)): no page links it, search engines are asked not to index it, and it stays out of the sitemap, `llms.txt`, and the Markdown pages.
+Every build makes it from the Skills rows on the current skills hash, whatever `ETHEVALS_SHOW_SKILLS` says. `/` and `/compare/` keep leaving those rows out.
+It pairs each model's Skills trials with its Agent trials on the same task, and a task counts for a model only when both modes have a scored trial. Overall weights the pillars that have a pair. A build without a pair shows an empty state and writes no files.
+The scorecard shows changes to a tenth of a point, rounded once from the exact scores. The task table and the drawer show whole percentages, and their change is the difference between the two numbers shown.
+The filters `?pillar=` and `?change=gains|drops|changed` combine. A task counts as a gain or a drop when any model's score moved that way, so it can be both.
+Its files have the board's format and checks, in `/data/skills/`. One trial file holds both modes of a model's trials on a task, so the drawer needs one request.
+[`src/skills.ts`](src/skills.ts) names the skill bundle behind each skills hash. When the bundle changes, add its hash there. Until then the page shows the hash alone.
 
 ## Build
 
@@ -52,7 +62,7 @@ Run `ETHEVALS_DEMO=1 pnpm build` for an invented board.
 The banner labels its results, and its trajectory links are examples.
 Demo mode and an explicit rows path cannot be combined.
 
-Skills mode rows stay off the board and out of its files by default ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)).
+Skills mode rows stay off the board, Compare, and their files by default ([ADR 0058](../docs/adr/0058-manual-skills-runs-in-ci.md)).
 Run `ETHEVALS_SHOW_SKILLS=1 pnpm build` to load the rows on the current skills hash for a local preview.
 The files then carry those trials, and the `Agent + Skills` tab stays disabled.
 Never set it on the public site's build.

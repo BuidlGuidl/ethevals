@@ -124,7 +124,17 @@ export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>
     });
 }
 
-export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {
+// The Skills rows on the current skills hash, and the Agent rows they compare with: the same task, model, harness, and
+// effort, with a scored trial in both modes. Without both, a task would count in one average and not in the other.
+export function pairedSkillsRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>, env: Env = process.env): Row[] {
+  const current = currentRows(rows, catalog, { ...env, ETHEVALS_SHOW_SKILLS: "1" });
+  const pairKey = (row: Row) => JSON.stringify([row.task_id, agentKey(row)]);
+  const scored = (mode: Row["mode"]) => new Set(current.filter((row) => row.mode === mode && row.status !== "error").map(pairKey));
+  const agent = scored("agent"), skills = scored("skills");
+  return current.filter((row) => row.mode !== "model-only" && agent.has(pairKey(row)) && skills.has(pairKey(row)));
+}
+
+function loadResults(env: Env, root: string) {
   const catalog = loadTaskCatalog(env, root);
   const demo = isOn(env, "ETHEVALS_DEMO");
   if (demo && env.ETHEVALS_ROWS) throw new Error("Choose ETHEVALS_DEMO or ETHEVALS_ROWS, not both.");
@@ -137,9 +147,23 @@ export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {
   const exists = existsSync(filename);
   if ((demo || env.ETHEVALS_ROWS) && !exists) throw new Error(`${filename}: results file does not exist.`);
   const rows = exists ? parseRows(readFileSync(filename, "utf8"), filename, evaluations) : [];
+  return { catalog, demo, filename, exists, rows };
+}
+
+// The skills page's board (ADR 0058 keeps these rows off the main one): only the tasks and models with a pair.
+export function loadSkillsBoard(env: Env = process.env, root = siteRoot): { board: BoardData; skillsHash: string } {
+  const { catalog, demo, filename, rows } = loadResults(env, root);
+  const paired = pairedSkillsRows(rows, catalog, env), tasks = new Set(paired.map((row) => row.task_id));
+  const skills = paired.filter((row) => row.mode === "skills").length;
+  console.log(`${filename}: skills page pairs ${skills} skills trials with ${paired.length - skills} agent trials.`);
+  return { board: buildBoard(catalog.evals.filter((task) => tasks.has(task.id)), paired, demo, catalog.n_attempts), skillsHash: catalog.skills_hash };
+}
+
+export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {
+  const { catalog, demo, filename, exists, rows } = loadResults(env, root);
   const shown = currentRows(rows, catalog, env);
   const hidden = isOn(env, "ETHEVALS_SHOW_SKILLS") ? 0 : rows.filter((row) => row.mode === "skills").length;
   console.log(`${filename}${exists ? "" : " (missing; empty board)"}: ${rows.length} read, ${shown.length} current, `
     + `${hidden ? `${hidden} hidden skills, ` : ""}${rows.length - shown.length - hidden} stale.`);
-  return buildBoard(evaluations, shown, demo, catalog.n_attempts);
+  return buildBoard(catalog.evals, shown, demo, catalog.n_attempts);
 }

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board from "../app/board";
 import Compare from "../app/compare/compare";
+import { SkillsComparison } from "../app/skills/skills";
 import { elapsed } from "../components/scores";
 import { agentKey, buildBoard, modes, pillars, withoutSecurity, type BoardData, type PillarRow } from "../src/board";
-import { loadBoard, loadTaskCatalog } from "../src/load";
-import { readMatrix, readTaskDetail, withTaskDetail } from "../src/payload";
+import { loadBoard, loadSkillsBoard, loadTaskCatalog } from "../src/load";
+import { boardFolder, readMatrix, readTaskDetail, skillsFolder, withTaskDetail } from "../src/payload";
+import { splitSkills } from "../src/split";
 import { boardStandings, overallStanding, type Standing } from "../src/standings";
 
 function sourceBoard(expected: "demo" | "empty" | "results"): BoardData {
@@ -58,19 +60,18 @@ function checkStandings(full: BoardData) {
   }
 }
 
-// Reads the exported files the way the browser does, and compares every task, model, and trial with the board that the
-// results rows give. Returns the board in the matrix file.
-export function checkDataFiles(expected: "demo" | "empty" | "results", html: string, comparison: string): BoardData {
-  const full = sourceBoard(expected);
-  const [matrix, ...others] = readdirSync("out/data").filter((name) => name !== "trials").map((name) => `/data/${name}`);
-  assert.match(matrix, /^\/data\/matrix\.[0-9a-f]{10}\.json$/);
-  assert.deepEqual(others, [], "The export must hold one matrix file.");
-  for (const [page, text] of [["/", html], ["/compare/", comparison]]) {
+// Reads one folder of exported files the way the browser does, and compares every task, model, and trial with the board
+// that the results rows give. Returns the board in the folder's matrix file, which each of `pages` must preload.
+function checkFolder(full: BoardData, folder: string, pages: [string, string][]): BoardData {
+  const [matrix, ...others] = readdirSync(`out${folder}`).filter((name) => name !== "trials" && name !== "skills").map((name) => `${folder}/${name}`);
+  assert.match(matrix, /\/matrix\.[0-9a-f]{10}\.json$/);
+  assert.deepEqual(others, [], `${folder} must hold one matrix file.`);
+  for (const [page, text] of pages) {
     const preload = [...text.matchAll(/<link [^>]*>/g)].map((match) => match[0]).filter((link) => link.includes(matrix));
     assert.equal(preload.length, 1, `${page} must preload its matrix file once.`);
     for (const part of [/ rel="preload"/, / as="fetch"/, / crossorigin="(anonymous)?"/i]) assert.match(preload[0], part);
   }
-  const board = readMatrix(read(matrix));
+  const board = readMatrix(read(matrix), folder);
   assert.ok(board, "The browser must accept the matrix file.");
   assert.deepEqual(scores(board), scores(full), "The matrix file must give the same scores as the results rows.");
 
@@ -93,8 +94,15 @@ export function checkDataFiles(expected: "demo" | "empty" | "results", html: str
     }
   }
   assert.equal(trials, full.counts.runs, "The trial files must hold every trial.");
-  assert.deepEqual(readdirSync("out/data/trials").sort(), [...named].sort(), "The export must hold no trial file without a score that opens it.");
+  assert.deepEqual(readdirSync(`out${folder}/trials`).sort(), [...named].sort(), "The export must hold no trial file without a score that opens it.");
 
+  console.log(`${matrix}: ${full.counts.evals} tasks, ${full.counts.agents} models. ${named.size} trial files: ${trials} trials.`);
+  return board;
+}
+
+// Returns the board in the main matrix file.
+export function checkDataFiles(expected: "demo" | "empty" | "results", html: string, comparison: string): BoardData {
+  const full = sourceBoard(expected), board = checkFolder(full, boardFolder, [["/", html], ["/compare/", comparison]]);
   checkStandings(full);
   // The pages show every total before any file loads: Overall and four pillars for each model, and for Compare's first
   // three. Compare leaves out a pillar without tasks, and the demo catalog has none in Security.
@@ -106,6 +114,26 @@ export function checkDataFiles(expected: "demo" | "empty" | "results", html: str
     assert.equal(labels.length, count, `${page}: a score for each model and pillar.`);
     assert.deepEqual(labels, scoreLabels(renderToStaticMarkup(createElement(component, { data: full }))), `${page}: the scores and marks that the checked totals give.`);
   }
-  console.log(`${matrix}: ${full.counts.evals} tasks, ${models} models. ${named.size} trial files: ${trials} trials.`);
   return board;
+}
+
+// The skills page: a change for every model and score before any file loads, then every pair of trials from its files.
+export function checkSkillsPage(expected: "demo" | "empty" | "results", html: string) {
+  assert.ok(html.includes("<h1>Agent vs Agent + Skills</h1>") && html.includes('<meta name="robots" content="noindex"/>'));
+  assert.ok(!html.includes('type="text/markdown"'), "The skills page has no Markdown version to link.");
+  const source = expected === "empty" ? undefined : loadSkillsBoard(expected === "demo" ? { ETHEVALS_DEMO: "1" } : process.env);
+  if (!source?.board.counts.runs) {
+    assert.ok(html.includes("<h3>No skills trials yet</h3>"), "Without a pair, the skills page must say so.");
+    assert.ok(!existsSync(`out${skillsFolder}`), "Without a pair, the export must hold no skills files.");
+    return;
+  }
+  const loaded = checkFolder(source.board, skillsFolder, [["/skills/", html]]), { shell } = splitSkills(source);
+  const labels = (text: string) => [...text.matchAll(/class="skills-(?:score|cell)"[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+  const { evals, agents } = source.board.counts, changes = labels(html);
+  const columns = 2 + pillars.filter((pillar) => shell.standings.pillars[pillar].tasks).length;
+  assert.equal(changes.length, agents * columns, "/skills/: a change for each model on Overall, each pillar, and cost.");
+  const filled = labels(renderToStaticMarkup(createElement(SkillsComparison, {
+    shell, loaded: { board: loaded, state: "ready", retry: () => {} }, query: new URLSearchParams() })));
+  assert.deepEqual(filled.slice(0, changes.length), changes, "/skills/: the changes that the results rows give.");
+  assert.equal(filled.length - changes.length, evals * agents, "/skills/: a comparison for each task and model.");
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
-import { ArrowLeft, Check, X, AlertTriangle, ShieldAlert, ShieldBan, Split } from "lucide-react";
-import { names, pillarClass, unwrapPrompt } from "../src/labels";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { ArrowLeft, Check, X, AlertTriangle, Split } from "lucide-react";
+import { names, pillarClass } from "../src/labels";
 import { agentKey, emptyTrialLabel, type BoardData, type Table, type DisplayEval as Eval, type EvalCell, type Pillar, type PillarRow, type Trial, type Agent } from "../src/board";
 import { comparesModes, decodeSelection, encodeSelection, linkMayOpen, selectedRow, trialForKey, type Selection, type TrialMode } from "../src/selection";
 import { ModelLabel } from "../components/model-label";
@@ -12,9 +12,10 @@ import { TooltipProvider } from "../components/ui/tooltip";
 import { InfoHint, peers, tile, percent, money, tokens, elapsed, Spend } from "../components/scores";
 import { DrawerStatusBar, checkOutcome, entryLabels, notRunTrials, TrialDot, TrialDots, TrialLegend, TrialRerouteIcon, trialHint, trialNote, trialScoreText, trialState } from "../components/trial-display";
 import { filterDrawerTasks, type StatusKind } from "../src/marks";
-import { refusalMeaning } from "../components/mark-legend";
-import { onDrawerEntry, updateQuery, useQueryParam, useQuerySlice } from "../components/url-state";
-import { isDefensiveTrial, isRefusedTrial, refusalDetail, refusalLabel, refusalReason, sentences, trialRefusal } from "../src/refusals";
+import { RefusalNote, Skeleton, TaskIntro, TrialSpend, checkGroups } from "../components/trial-parts";
+import { useQueryParam, useQuerySlice } from "../components/url-state";
+import { useDrawer } from "../components/use-drawer";
+import { isDefensiveTrial, isRefusedTrial, sentences, trialRefusal } from "../src/refusals";
 import { useSecurityView } from "../components/security-switch";
 import { LeaderboardSection } from "../components/leaderboard";
 import { TaskMatrixSection } from "../components/task-matrix";
@@ -105,11 +106,6 @@ const TrialLabel = ({ trial, children }: { trial: Trial; children: ReactElement 
 
 // The drawer's view of the trial details that load on demand: each trial's checks.
 type Loading = { state: FileState; retry: () => void };
-
-function TaskIntro({ evaluation }: { evaluation: Eval }) {
-  return <><p>{evaluation.description}</p>
-    <details className="prompt-disclosure" open><summary>Instruction</summary><pre>{unwrapPrompt(evaluation.instruction)}</pre></details></>;
-}
 
 function EvalView({ evaluation, trials, notRun, onRun }: { evaluation: Eval; trials: Trial[]; notRun: number[]; onRun: (run: number) => void }) {
   return <>
@@ -208,13 +204,6 @@ function KnowledgeView({ evaluation, agent, cells, rowPeers, onRun }: {
   </>;
 }
 
-// Phones hide the Time, Tokens, and Cost columns, so the known ones sit under the trial's number there.
-function TrialSpend({ trial }: { trial: Trial }) {
-  const parts = [trial.total_seconds !== null && elapsed(trial.total_seconds), trial.tokens !== null && `${tokens(trial.tokens)} tok`,
-    trial.cost !== null && money(trial.cost)].filter((part) => part !== false);
-  return parts.length ? <small className="run-mobile-meta">{parts.map((part, index) => <span key={index}>{index > 0 && "· "}{part}</span>)}</small> : null;
-}
-
 function TrialsTable({ trials, notRun, onRun, label = "Trials" }: { trials: Trial[]; notRun: number[]; onRun: (run: number) => void; label?: string }) {
   const rows = [...trials.map((trial) => ({ trial: trial.trial, saved: trial })), ...notRun.map((trial) => ({ trial, saved: undefined }))]
     .sort((a, b) => a.trial - b.trial);
@@ -249,12 +238,6 @@ function CheckList({ checks }: { checks: Checks }) {
   </li>)}</ul>;
 }
 
-const checkNotes = {
-  gate: "Did the model do what the instruction asked for? Any failure sets the trial score to 0%.",
-  judgment: "Did the model make sound Ethereum decisions beyond the instruction? Each check counts toward the trial score.",
-  notCounted: "From an older version of this task's checks. It does not count toward the trial score.",
-};
-
 function CheckGroup({ label, note, checks }: { label: string; note?: string; checks: Checks }) {
   const failed = checks.filter(([, check]) => !check.passed);
   const passed = checks.filter(([, check]) => check.passed);
@@ -263,8 +246,6 @@ function CheckGroup({ label, note, checks }: { label: string; note?: string; che
     <CheckList checks={[...failed, ...passed]} />
   </section>;
 }
-
-const Skeleton = ({ width }: { width: string }) => <span className="skeleton" style={{ width }} />;
 
 // Holds the place of a trial's checks while they load. The page already knows how many there are, how many passed,
 // and which entry check stopped the score.
@@ -289,16 +270,10 @@ function RunView({ evaluation, trial, trials, onRun, loading }: { evaluation: Ev
   const reroute = trialRerouteSentence(trial);
   const refusal = trialRefusal(trial);
   const provider = refusal?.kind === "refused" && refusal.source === "provider";
-  const reason = refusal && refusalReason(refusal);
-  const detail = refusal && refusalDetail(refusal);
   const emptyTwice = trial.status === "failed" && trial.no_answer?.length === 2 && trial.no_answer.every((entry) => entry.kind === "empty");
   const failedEntries = checks.filter(([name, check]) => !check.passed && checkKind(evaluation, name) === "entry"
     && !(name === "no_answer" && provider));
-  const groups = (evaluation.answer
-    ? [{ kind: "concept", label: "Checks", note: undefined }]
-    : [{ kind: "gate", label: "Gate checks", note: checkNotes.gate },
-      { kind: "judgment", label: "Judgment checks", note: checkNotes.judgment },
-      { kind: undefined, label: "Not counted", note: checkNotes.notCounted }])
+  const groups = checkGroups(evaluation)
     .map((group) => ({ ...group, checks: checks.filter(([name]) => checkKind(evaluation, name) === group.kind) }))
     .filter((group) => group.checks.length > 0);
   const { score } = trial;
@@ -309,13 +284,7 @@ function RunView({ evaluation, trial, trials, onRun, loading }: { evaluation: Ev
     {score.value === null ? <p className="trial-error">
       <AlertTriangle size={14} aria-hidden="true" />This trial ended in an error, so it is left out of the score.
     </p> : trial.issue && <p className="issue">{trial.error_kind ?? trial.limit?.type ?? "Trial"}: {trial.issue}</p>}
-    {refusal ? <div className="refusal-note" data-kind={refusal.kind}>
-      <div className="refusal-note-head"><span>{refusal.kind === "refused" ? <ShieldBan size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}{refusalLabel(refusal)}</span>
-        <InfoHint label={refusalLabel(refusal)} text={refusalMeaning(refusal)} align="end" /></div>
-      {loading.state === "loading" && !provider ? <p className="refusal-reason" aria-hidden="true"><Skeleton width="70%" /></p>
-        : reason && <p className="refusal-reason">{reason}</p>}
-      {detail && (provider ? <p className="refusal-stop">Stop reason: <code>{detail}</code></p>
-        : <figure className="refusal-quote"><figcaption className="refusal-quote-label">Model said</figcaption><blockquote>“{detail}”</blockquote></figure>)}</div>
+    {refusal ? <RefusalNote refusal={refusal} loading={loading.state === "loading"} />
       : emptyTwice && <p className="negative">Empty reply</p>}
     {trial.limit && <p className="caution">{trial.limit.type} limit: {trial.limit.limit}{trial.limit.reason ? ` · ${trial.limit.reason}` : ""}</p>}
     {reroute && <p className="reroute-note"><Split size={14} aria-hidden="true" />{reroute}</p>}
@@ -419,48 +388,6 @@ export default function Board({ data }: { data: BoardData | BoardShell }) {
   return <Results data={data} query={useQuerySlice("security", "pillar", "topic")} />;
 }
 
-// Opens and closes the drawer through the URL, and remembers what opened it. `opens` says whether a link opens it.
-function useDrawer(opens: (query: URLSearchParams) => boolean) {
-  const opener = useRef<HTMLElement | null>(null);
-  // Set from Close until the browser has gone back, so a second key press cannot go back twice.
-  const leaving = useRef(false);
-  // Listeners run in the order they were added. A layout effect adds this one before the drawer's own, which renders the
-  // drawer and takes the focus.
-  useLayoutEffect(() => {
-    const moved = () => {
-      leaving.current = false;
-      // Forward opens the drawer again. Focus is still on the page then, usually on the score that opened it before.
-      const active = document.activeElement;
-      if (!opener.current && active !== document.body && new URLSearchParams(window.location.search).has("d")) opener.current = active as HTMLElement | null;
-    };
-    window.addEventListener("popstate", moved);
-    return () => window.removeEventListener("popstate", moved);
-  }, []);
-  const select = useCallback((value: Selection) => {
-    if (leaving.current) return;
-    const query = new URLSearchParams(window.location.search);
-    const opening = !opens(query);
-    if (opening) opener.current = document.activeElement as HTMLElement | null;
-    updateQuery({ d: encodeSelection(value) }, opening);
-  }, [opens]);
-  const close = useCallback(() => {
-    if (leaving.current) return;
-    // The board gave the drawer a history entry of its own, so Close goes back instead of leaving it behind.
-    if (onDrawerEntry()) { leaving.current = true; window.history.back(); }
-    else updateQuery({ d: null });
-  }, []);
-  // `landed` is false when the drawer closed by itself, before it had anything to show. The reader keeps their place then.
-  const restoreFocus = useCallback((event: Event, landed: boolean) => {
-    event.preventDefault();
-    // A shared link has no opener, and a filter can remove it.
-    const target = opener.current?.isConnected && opener.current !== document.body ? opener.current
-      : landed ? document.getElementById("leaderboard") : null;
-    opener.current = null;
-    target?.focus({ preventScroll: true });
-  }, []);
-  return { select, close, restoreFocus };
-}
-
 function DetailSheet({ loaded: { state, retry }, data, opens, onSelect, onClose, onClosed }: {
   loaded: LoadedBoard; data: BoardData | undefined; opens: (query: URLSearchParams) => boolean;
   onSelect: (selection: Selection) => void; onClose: () => void; onClosed: (event: Event, landed: boolean) => void;
@@ -495,7 +422,8 @@ export function Results({ data: source, query }: { data: BoardData | BoardShell;
   // Before the board loads, the page can only rule out a link to a mode, model, or pillar that it lacks.
   const opens = useCallback((link: URLSearchParams) => data ? decodeSelection(link, data) !== null : linkMayOpen(link, loaded.shell, included),
     [data, loaded.shell, included]);
-  const { select, close, restoreFocus } = useDrawer(opens);
+  const { show, close, restoreFocus } = useDrawer(opens, "leaderboard");
+  const select = useCallback((value: Selection) => show(encodeSelection(value)), [show]);
   return <TooltipProvider delayDuration={200}><main id="main" className="page results-page">
     {demo && <aside className="banner"><strong>Demo data</strong> · Invented results for a board preview.</aside>}
     <header className="hero"><div className="hero-brand"><h1 id="hero-logo" aria-label="ETH Evals"><Logo id="hero-gradient" /></h1>

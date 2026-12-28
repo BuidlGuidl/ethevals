@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { loadBoard, loadCatalog, parseRows } from "../src/load";
+import { loadBoard, loadCatalog, loadSkillsBoard, parseRows } from "../src/load";
 import { siteRoot } from "../src/paths";
 import type { Row } from "../src/rows";
-import { splitBoard } from "../src/split";
+import { splitBoard, splitSkills } from "../src/split";
 
 const evaluation = {
   id: "units", hash: "current", instruction_hash: "current", environment_hash: "current", checks_hash: "current", pillar: "act", answer: true, topic: "solidity-evm",
@@ -211,6 +211,23 @@ test("skills rows reach the board and its files only with ETHEVALS_SHOW_SKILLS=1
   assert.deepEqual(exported({ ETHEVALS_SHOW_SKILLS: "1" }),
     { runs: 3, models: ["model-a", "model-b"], cells: ["agent", "skills"], trialFiles: 3 });
   assert.throws(() => loadBoard({ ETHEVALS_SHOW_SKILLS: "true" }, f.site), /ETHEVALS_SHOW_SKILLS must be 0 or 1/);
+});
+
+test("the skills page pairs current skills rows with agent rows on the same task, without ETHEVALS_SHOW_SKILLS", (t) => {
+  const f = fixture(t, [evaluation, { ...evaluation, id: "gas" }], ["model-a", "model-b"]);
+  const error = { status: "error", error_kind: "DockerError" } as const;
+  f.write([{}, { trial: 2, status: "failed", checks: { answer: { passed: false, reason: "Differs." } } }, { mode: "skills" },
+    { mode: "skills", trial: 2, skills_hash: "old-skills" }, { mode: "model-only", harness: null },
+    // No skills trial on this task, and no scored one for this model.
+    { task_id: "gas" }, { model: "model-b" }, { model: "model-b", mode: "skills", ...error }]);
+  const { board, skillsHash } = loadSkillsBoard({}, f.site), key = '["model-a","agent-a","high"]';
+  assert.equal(skillsHash, "current-skills");
+  assert.deepEqual([Object.keys(board.evaluations), board.tables.agent.agents.map((agent) => agent.model), board.counts.runs], [["units"], ["model-a"], 3]);
+  assert.deepEqual([board.tables.agent.pillars.act.cells[key].score, board.tables.skills.pillars.act.cells[key].score], [0.5, 1]);
+  // The matrix file and one file for the pair, apart from the board's own.
+  const paths = Object.keys(splitSkills({ board, skillsHash }).files);
+  assert.equal(paths.length, 2);
+  assert.ok(paths.every((file) => file.startsWith("/data/skills/")));
 });
 
 test("the board keeps the saved result while its checks hash is behind", (t) => {

@@ -145,7 +145,7 @@ test("the guide's old address redirects to the skill for good", () => {
 // or absent file for a year, and dropping the header makes every visit check each file again. Only a deployment sends these headers.
 test("browsers keep the data files named by their content, and nothing else", () => {
   const cached = { "Cache-Control": "public, max-age=31536000, immutable" };
-  for (const file of ["/data/matrix.0123456789.json", "/data/trials/token-governor.12.abcdef0123.json"]) {
+  for (const file of ["/data/matrix.0123456789.json", "/data/trials/token-governor.12.abcdef0123.json", "/data/skills/trials/token-governor.0.abcdef0123.json"]) {
     assert.deepEqual(request(file, "*/*"), { file, headers: cached });
     // A page from an older build asks for a file that is gone.
     assert.deepEqual(request(file, "*/*", false), { file, headers: {} });

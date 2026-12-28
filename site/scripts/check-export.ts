@@ -4,8 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Board from "../app/board";
+import { agentKey } from "../src/board";
 import { runGuideUrl } from "../src/repo";
-import { checkDataFiles } from "./check-files";
+import { checkDataFiles, checkSkillsPage } from "./check-files";
 
 const expected = process.argv[2];
 assert.ok(expected === "demo" || expected === "empty" || expected === "results", "Pass demo, empty, or results.");
@@ -62,6 +63,9 @@ assert.ok(html.replaceAll("<!-- -->", "").includes(`${knowledgeNote} In Knowledg
   "The scoring note must explain Knowledge.");
 const comparison = readFileSync("out/compare/index.html", "utf8");
 const board = checkDataFiles(expected, html, comparison);
+checkSkillsPage(expected, readFileSync("out/skills/index.html", "utf8"));
+// The board and its files stay free of Skills trials (ADR 0058).
+if (process.env.ETHEVALS_SHOW_SKILLS !== "1") assert.equal(board.tables.skills.agents.some((agent) => board.tables.skills.summaries[agentKey(agent)].total), false, "The board must hold no Skills trials.");
 if (expected === "demo") assert.doesNotMatch(html, /role="switch"/);
 else assert.match(html, /role="switch" aria-checked="true"[^>]*>.*?Include Security<\/button>/);
 assert.doesNotMatch(comparison, /Include Security|aria-label="Which (task )?results"/, "Compare must omit Include Security and mode toggles.");
@@ -136,4 +140,4 @@ if (expected === "demo") {
   assert.ok(!html.includes("mockllm/model"));
   for (const file of ["out/index.md", "out/compare/index.md"]) assert.ok(readFileSync(file, "utf8").includes("No trials yet."));
 }
-console.log(`PASS: ${expected} static export, leaderboard, data files, How it works, and Compare.`);
+console.log(`PASS: ${expected} static export, leaderboard, data files, How it works, Compare, and the skills page.`);

@@ -14,8 +14,11 @@ import { comparesModes } from "./selection";
 // Reading a file checks each value and copies only the fields named here, so nothing else in it reaches the board.
 // This file holds what the browser needs. src/split.ts writes the files at build time.
 
-export const matrixPath = (hash: string) => `/data/matrix.${hash}.json`;
-export const trialDetailPath = (id: string, row: number, hash: string) => `/data/trials/${encodeURIComponent(id)}.${row}.${hash}.json`;
+// The skills page's files have the same format in a folder of their own, so the board's files stay as they are.
+export const boardFolder = "/data", skillsFolder = "/data/skills";
+export const matrixPath = (hash: string, folder = boardFolder) => `${folder}/matrix.${hash}.json`;
+export const trialDetailPath = (id: string, row: number, hash: string, folder = boardFolder) =>
+  `${folder}/trials/${encodeURIComponent(id)}.${row}.${hash}.json`;
 
 export const statuses = ["passed", "failed", "error"] as const;
 export const payers = ["plan", "api_key", "free"] as const;
@@ -147,7 +150,7 @@ function unpackTrial([trial, status, payer, seconds, cost, tokens, value, passed
 }
 
 // The board in a matrix file, without its trial details. Null when the file is anything else.
-export function readMatrix(file: unknown): BoardData | null {
+export function readMatrix(file: unknown, folder = boardFolder): BoardData | null {
   if (!isMatrixFile(file)) return null;
   const { demo, attempts, tasks } = file;
   const [agents, bareAgents] = [file.agents, file.bareAgents].map((rows) => rows.map((agent) => pick(agent, ["model", "harness", "effort"])));
@@ -164,7 +167,7 @@ export function readMatrix(file: unknown): BoardData | null {
   for (const mode of modes) for (const pillar of pillars) for (const { id, cells: row } of board.tables[mode].pillars[pillar].evals) {
     for (const [key, cell] of Object.entries(row)) {
       const hash = packed(id, mode, key)?.[0];
-      if (hash) cell.detailPath = trialDetailPath(id, rowOf.get(key)!, hash);
+      if (hash) cell.detailPath = trialDetailPath(id, rowOf.get(key)!, hash, folder);
     }
   }
   return board;
