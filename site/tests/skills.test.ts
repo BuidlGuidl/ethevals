@@ -3,11 +3,13 @@ import { test, type TestContext } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SkillsComparison } from "../app/skills/skills";
-import { SkillsDetail, skillsSelection } from "../components/skills-drawer";
+import { SkillsDetail, SkillsScope, skillsSelection } from "../components/skills-drawer";
 import { trialDetails } from "../components/task-detail";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { agentKey, buildBoard, type Eval, type Row } from "../src/board";
 import { cellAt, readMatrix, skillsFolder } from "../src/payload";
+import { encodeSelection, type Selection } from "../src/selection";
+import type { Outcome } from "../src/skills";
 import { splitSkills } from "../src/split";
 
 // Two models on two Knowledge questions and one Build task, once in each mode.
@@ -51,13 +53,13 @@ test("the scorecard compares both modes with the board's weights before any file
   const html = page("", false), deepSeek = "OpenCode / DeepSeek V4.1 Flash 1214", astra = "Codex / GPT-6.3 Astra";
   // Knowledge counts twice as much as Build: it has two of the three tasks. The failed gate check zeroes the open model's Build.
   assert.deepEqual(labels(html, "skills-score"), [
-    `Overall, ${deepSeek}. Agent 50.0%, Agent + Skills 66.7%, +16.7pp.`,
-    `Knowledge, ${deepSeek}. Agent 50.0%, Agent + Skills 100.0%, +50.0pp.`,
-    `Build, ${deepSeek}. Agent 50.0%, Agent + Skills 0.0%, −50.0pp.`,
+    `Overall, ${deepSeek}. Agent 50.0%, Agent + Skills 66.7%, +16.7pp. Open details.`,
+    `Knowledge, ${deepSeek}. Agent 50.0%, Agent + Skills 100.0%, +50.0pp. Open details.`,
+    `Build, ${deepSeek}. Agent 50.0%, Agent + Skills 0.0%, −50.0pp. Open details.`,
     `Cost, ${deepSeek}. Agent $0.75, Agent + Skills $1.50, +100%.`,
-    `Overall, ${astra}. Agent 100.0%, Agent + Skills 66.7%, −33.3pp.`,
-    `Knowledge, ${astra}. Agent 100.0%, Agent + Skills 50.0%, −50.0pp.`,
-    `Build, ${astra}. Agent 100.0%, Agent + Skills 100.0%, 0.0pp.`,
+    `Overall, ${astra}. Agent 100.0%, Agent + Skills 66.7%, −33.3pp. Open details.`,
+    `Knowledge, ${astra}. Agent 100.0%, Agent + Skills 50.0%, −50.0pp. Open details.`,
+    `Build, ${astra}. Agent 100.0%, Agent + Skills 100.0%, 0.0pp. Open details.`,
     `Cost, ${astra}. Agent $0.75, Agent + Skills $1.50, +100%.`,
   ]);
   const order = ["Open-weight models", "DeepSeek V4.1 Flash 1214", "Frontier models", "GPT-6.3 Astra"].map((name) => html.indexOf(name));
@@ -81,11 +83,50 @@ test("the task filters combine pillar and change, and each count shows what its 
   assert.ok(page("change=gains&pillar=build").includes("No tasks match these filters."));
 });
 
+const link = (value: object) => skillsSelection(new URLSearchParams({ d: JSON.stringify({ agent: agentKey(open), mode: "skills", ...value }) }), fetched);
+
+test("a scorecard link opens the tasks behind Overall or a pillar, filtered by how each one moved", () => {
+  const scope = (selection: Selection, filter?: Outcome) => renderToStaticMarkup(createElement(TooltipProvider, null,
+    createElement(SkillsScope, { selection, shell, data: fetched, filter, onFilter: () => {}, onTask: () => {} })));
+  const parts = (html: string) => ({
+    title: text(html.match(/<h1[^>]*>(.*?)<\/h1>/)![1]),
+    banner: [...html.matchAll(/<div class="uplift-(?:side|bridge)[^>]*>(.*?)<\/div>/g)].map((match) => text(match[1])),
+    pills: [...html.matchAll(/<button type="button"[^>]*aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map((match) => text(match[2]) + (match[1] === "true" ? "*" : "")),
+    list: [...html.matchAll(/<h3>(.*?)<\/h3>|<button type="button" class="eval-list-row"[^>]*>(.*?)<\/button>/g)].map((match) => match[1] ?? text(match[2])),
+  });
+  // The same numbers as the scorecard's, then every task under its pillar.
+  assert.deepEqual(parts(scope(link({})!)), {
+    title: "Overall",
+    banner: ["Agent50.0%$0.75 · 300 tok", "+16.7ppSkills uplift ", "Agent + Skills66.7%$1.50 · 300 tok"],
+    pills: ["All 3*", "Gained 1", "Dropped 1", "Unchanged 1"],
+    list: ["Knowledge", "GasgasAgent$0.25 · 100 tok0%+ Skills$0.50 · 100 tok100%+100pp", "UnitsunitsAgent$0.25 · 100 tok100%+ Skills$0.50 · 100 tok100%0pp",
+      "Build", "TokentokenAgent$0.25 · 100 tok50%+ Skills$0.50 · 100 tok0%−50pp"],
+  });
+  const build = parts(scope(link({ pillar: "build" })!));
+  assert.deepEqual([build.title, build.banner[1], build.pills, build.list.length], ["Build", "−50.0ppSkills uplift ", ["All 1*", "Dropped 1"], 1]);
+  const shown = (filter: Outcome) => parts(scope(link({})!, filter)).list.map((item) => item.slice(0, 5));
+  assert.deepEqual([shown("gained"), shown("dropped"), shown("unchanged")], [["Knowl", "Gasga"], ["Build", "Token"], ["Knowl", "Units"]]);
+  assert.deepEqual(parts(scope(link({})!, "dropped")).pills, ["All 3", "Gained 1", "Dropped 1*", "Unchanged 1"]);
+  // Security has no pair, so nothing can open it.
+  assert.equal(link({ pillar: "security" }), null);
+});
+
+test("a task opened from a list names the list it goes back to, and one opened from the table does not", () => {
+  const drawer = (selection: Selection) => renderToStaticMarkup(createElement(TooltipProvider, null,
+    createElement(SkillsDetail, { selection, shell, data: fetched, onTask: () => {}, onBack: () => {} })));
+  const backTo = (list: object) => {
+    const task = encodeSelection({ ...link(list)!, evaluation: fetched.evaluations.token, fromList: true });
+    return text(drawer(skillsSelection(new URLSearchParams({ d: task }), fetched)!).match(/class="back-button">(.*?)<\/button>/)![1]);
+  };
+  assert.deepEqual([backTo({}), backTo({ pillar: "build" })], ["Back to Overall", "Back to Build"]);
+  assert.ok(!drawer(link({ eval: "token" })!).includes("back-button"));
+});
+
 test("the drawer shows both modes' trials, checks, and trajectories from one file", async (t: TestContext) => {
   const d = JSON.stringify({ agent: agentKey(open), mode: "skills", eval: "token" });
   const selection = skillsSelection(new URLSearchParams({ d }), fetched)!;
   assert.equal(skillsSelection(new URLSearchParams({ d: d.replace("skills", "agent") }), fetched), null);
-  const drawer = () => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(SkillsDetail, { selection, data: fetched })));
+  const drawer = () => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(SkillsDetail, { selection, shell, data: fetched, onTask: () => {}, onBack: () => {} })));
   const waiting = drawer();
   assert.ok(waiting.includes("Write the token contract.") && waiting.includes("Loading the checks…") && waiting.includes("−50pp"));
   assert.ok(!waiting.includes("hub.harborframework.com"));

@@ -1,30 +1,29 @@
 import type { CSSProperties } from "react";
 import { agentKey, pillarTaskCap, type Pillar } from "../src/board";
 import { agentLabel, names } from "../src/labels";
-import { skillsModels, type SkillsShell } from "../src/skills";
-import { overallStanding, type Standing } from "../src/standings";
+import type { Selection } from "../src/selection";
+import { averageChange, skillsModels, skillsPair, type SkillsShell } from "../src/skills";
 import { upliftTone } from "./knowledge-uplift";
 import { ModelLabel } from "./model-label";
 import { money } from "./scores";
 
 const one = (value: number) => value.toFixed(1);
 const sign = (value: number) => value > 0 ? "+" : value < 0 ? "−" : "";
+// Average scores and their change, as the scorecard and its drawer write them.
+export const averagePercent = (score: number | null) => score === null ? "–" : `${one(score * 100)}%`;
+export const signedTenths = (delta: number) => `${sign(delta)}${one(Math.abs(delta))}`;
 
-// A change between two average scores, in tenths of a point: averages move by less than a whole one. It rounds once, from
-// the exact scores, and a change that rounds to zero has no sign.
-const change = (agent: number, skills: number) => Math.round((skills - agent) * 1000) / 10;
+type Pair = ReturnType<typeof skillsPair>;
 
-type Pair = { agent: Standing; skills: Standing };
-
-function Change({ label, model, pair: { agent, skills }, widest }: { label: string; model: string; pair: Pair; widest: number }) {
+function Change({ label, model, pair: { agent, skills }, widest, onOpen }: { label: string; model: string; pair: Pair; widest: number; onOpen: () => void }) {
   if (agent.score === null || skills.score === null) return <span className="skills-score" data-empty>–</span>;
-  const delta = change(agent.score, skills.score), before = one(agent.score * 100), after = one(skills.score * 100);
-  return <div className="skills-score" data-tone={upliftTone(delta)} role="img"
-    aria-label={`${label}, ${model}. Agent ${before}%, Agent + Skills ${after}%, ${sign(delta)}${one(Math.abs(delta))}pp.`}>
-    <b>{sign(delta)}{one(Math.abs(delta))}<small>pp</small></b>
+  const delta = averageChange(agent.score, skills.score), before = averagePercent(agent.score), after = averagePercent(skills.score);
+  return <button type="button" className="skills-score" data-tone={upliftTone(delta)} onClick={onOpen}
+    aria-label={`${label}, ${model}. Agent ${before}, Agent + Skills ${after}, ${signedTenths(delta)}pp. Open details.`}>
+    <b>{signedTenths(delta)}<small>pp</small></b>
     <span className="skills-track"><i style={{ "--size": `${(Math.abs(delta) / widest * 50).toFixed(1)}%` } as CSSProperties} /></span>
-    <span className="skills-values">{before}% → {after}%</span>
-  </div>;
+    <span className="skills-values">{before} → {after}</span>
+  </button>;
 }
 
 function Cost({ model, pair: { agent: { cost: before }, skills: { cost: after } } }: { model: string; pair: Pair }) {
@@ -34,17 +33,17 @@ function Cost({ model, pair: { agent: { cost: before }, skills: { cost: after } 
     <b>{text}</b><span className="skills-values">{money(before)} → {money(after)}</span></div>;
 }
 
-export function SkillsScorecard({ shell, active }: { shell: SkillsShell; active: readonly Pillar[] }) {
-  const { standings, skills, unpriced, counts } = shell;
-  const rows = skillsModels(shell).map(({ agent, index, openWeight }) => {
-    const pairs: Record<string, Pair> = { overall: { agent: overallStanding(standings, index, active), skills: overallStanding(skills, index, active) } };
-    for (const pillar of active) pairs[pillar] = { agent: standings.pillars[pillar].models[index], skills: skills.pillars[pillar].models[index] };
+export function SkillsScorecard({ shell, active, onSelect }: { shell: SkillsShell; active: readonly Pillar[]; onSelect: (selection: Selection) => void }) {
+  const { standings, unpriced, counts } = shell;
+  const rows = skillsModels(shell).map(({ agent, openWeight }) => {
+    const pairs: Record<string, Pair> = { overall: skillsPair(shell, agent) };
+    for (const pillar of active) pairs[pillar] = skillsPair(shell, agent, pillar);
     return { agent, openWeight, pairs };
   });
   const columns = [["overall", "Overall"], ...active.map((pillar) => [pillar, names[pillar]])];
   // The bars share one scale, so they compare across the whole table.
   const widest = Math.max(1, ...rows.flatMap(({ pairs }) => Object.values(pairs).map((pair) =>
-    pair.agent.score === null || pair.skills.score === null ? 0 : Math.abs(change(pair.agent.score, pair.skills.score)))));
+    pair.agent.score === null || pair.skills.score === null ? 0 : Math.abs(averageChange(pair.agent.score, pair.skills.score)))));
   const groups = [{ name: "Open-weight models", rows: rows.filter((row) => row.openWeight) }, { name: "Frontier models", rows: rows.filter((row) => !row.openWeight) }];
   const each = counts.runs / (counts.evals * counts.agents * 2);
   return <section className="results-section" aria-label="Scorecard"><h2>Scorecard</h2>
@@ -56,12 +55,13 @@ export function SkillsScorecard({ shell, active }: { shell: SkillsShell; active:
         <tr className="pillar-band"><th scope="colgroup" colSpan={columns.length + 2}><span className="band-label">{group.name}</span></th></tr>
         {group.rows.map(({ agent, pairs }) => <tr key={agentKey(agent)}>
           <th scope="row"><ModelLabel agent={agent} cost={null} tokens={null} subscription={false} showSpend={false} /></th>
-          {columns.map(([key, name]) => <td key={key} data-label={name}><Change label={name} model={agentLabel(agent)} pair={pairs[key]} widest={widest} /></td>)}
+          {columns.map(([key, name]) => <td key={key} data-label={name}><Change label={name} model={agentLabel(agent)} pair={pairs[key]} widest={widest}
+            onOpen={() => onSelect({ agent, mode: "skills", pillar: key === "overall" ? undefined : key as Pillar })} /></td>)}
           <td data-label="Cost"><Cost model={agentLabel(agent)} pair={pairs.overall} /></td>
         </tr>)}
       </tbody>)}</table>
       <p className="table-note">Changes are Agent → Agent + Skills in percentage points (pp), rounded from the exact scores. Overall weights each pillar by task count, up to {pillarTaskCap}.
         {Number.isInteger(each) && each < 5 && ` n = ${each} per task and mode, so small changes can be noise.`}
-        {unpriced > 0 && ` Cost leaves out ${unpriced} ${unpriced === 1 ? "trial" : "trials"} without a recorded cost.`}</p></div>
+        {unpriced > 0 && ` Cost leaves out ${unpriced} ${unpriced === 1 ? "trial" : "trials"} without a recorded cost.`} Click any score to see its tasks.</p></div>
   </section>;
 }

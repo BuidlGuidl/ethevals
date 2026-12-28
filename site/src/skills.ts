@@ -1,7 +1,7 @@
 import { upliftDelta } from "../components/knowledge-uplift";
-import { agentKey, pillars, type Agent, type BoardData, type Pillar } from "./board";
+import { agentKey, pillars, type Agent, type BoardData, type EvalCell, type Pillar } from "./board";
 import { isOpenWeight } from "./compare";
-import { boardStandings, overallStanding, type BoardShell, type Standings } from "./standings";
+import { boardStandings, overallStanding, type BoardShell, type Standing, type Standings } from "./standings";
 
 // The skills page compares each model's Agent and Agent + Skills scores on the tasks that ran in both modes.
 
@@ -50,6 +50,30 @@ export function skillsModels({ standings }: Pick<BoardShell, "standings">): { ag
   return standings.agents.map((agent, index) => ({ agent, index, openWeight: isOpenWeight(agent.model), score: overallStanding(standings, index, active).score ?? -1 }))
     .sort((a, b) => Number(b.openWeight) - Number(a.openWeight) || b.score - a.score || agentKey(a.agent).localeCompare(agentKey(b.agent), "en"))
     .map(({ agent, index, openWeight }) => ({ agent, index, openWeight }));
+}
+
+// One model's totals in both modes, on a pillar or Overall. The scorecard and the drawer behind it both show these.
+export function skillsPair(shell: Pick<SkillsShell, "standings" | "skills">, agent: Agent, pillar?: Pillar): { agent: Standing; skills: Standing } {
+  const index = shell.standings.agents.findIndex((other) => agentKey(other) === agentKey(agent)), active = pairedPillars(shell);
+  const total = (standings: Standings) => pillar ? standings.pillars[pillar].models[index] : overallStanding(standings, index, active);
+  return { agent: total(shell.standings), skills: total(shell.skills) };
+}
+
+// A change between two average scores, in tenths of a point: averages move by less than a whole one. It rounds once, from
+// the exact scores, and a change that rounds to zero has no sign.
+export const averageChange = (agent: number, skills: number) => Math.round((skills - agent) * 1000) / 10;
+
+export const outcomes = ["gained", "dropped", "unchanged"] as const;
+export type Outcome = (typeof outcomes)[number];
+export type PairedTask = { id: string; agent: EvalCell; skills: EvalCell; delta: number; outcome: Outcome };
+
+// The tasks behind a model's score on a pillar, or on each pillar for Overall. It leaves out a task without a score in both modes.
+export function pairedTasks({ tables: { agent: before, skills: after } }: BoardData, agent: Agent, only?: Pillar): { pillar: Pillar; tasks: PairedTask[] }[] {
+  const key = agentKey(agent);
+  return pillars.filter((pillar) => !only || pillar === only).map((pillar) => ({ pillar, tasks: before.pillars[pillar].evals.flatMap(({ id, cells }, index) => {
+    const pair = { agent: cells[key], skills: after.pillars[pillar].evals[index].cells[key] }, delta = upliftDelta(pair.agent.score, pair.skills.score);
+    return delta === null ? [] : [{ id, ...pair, delta, outcome: delta > 0 ? "gained" as const : delta < 0 ? "dropped" as const : "unchanged" as const }];
+  }) })).filter(({ tasks }) => tasks.length);
 }
 
 const matches = (filter: ChangeFilter | undefined, { gain, drop }: TaskChange) =>

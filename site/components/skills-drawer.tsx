@@ -1,30 +1,35 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, Minus, X } from "lucide-react";
-import { agentKey, type BoardData, type DisplayEval, type Trial } from "../src/board";
+import { ArrowLeft, Check, Minus, X } from "lucide-react";
+import { agentKey, pillarTaskCap, type BoardData, type DisplayEval, type EvalCell, type Trial } from "../src/board";
+import { names, pillarClass } from "../src/labels";
 import { cellAt } from "../src/payload";
 import { trialRefusal } from "../src/refusals";
 import { trialRerouteSentence } from "../src/reroutes";
 import { checkKind } from "../src/scoring";
 import { decodeSelection, type Selection } from "../src/selection";
+import { averageChange, outcomes, pairedTasks, skillsPair, type Outcome, type PairedTask, type SkillsShell } from "../src/skills";
 import type { FileState } from "./data-file";
 import { FileProblem, FileStatus } from "./file-status";
 import { formatDelta, upliftDelta, upliftTone } from "./knowledge-uplift";
 import { ModelLabel } from "./model-label";
 import { InfoHint, Spend, elapsed, money, percent, tokens } from "./scores";
-import { useTaskDetail } from "./task-detail";
-import { TrialDot, trialNote, trialScoreText, trialState } from "./trial-display";
+import { averagePercent, signedTenths } from "./skills-scorecard";
+import { prefetchHandlers, useTaskDetail } from "./task-detail";
+import { TrialDot, TrialDots, TrialLegend, trialNote, trialScoreText, trialState } from "./trial-display";
 import { RefusalNote, Skeleton, TaskIntro, TrialSpend, checkGroups } from "./trial-parts";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./ui/sheet";
 import { useQueryParam } from "./url-state";
 
 type TaskSelection = Selection & { evaluation: DisplayEval };
-// A drawer link opens one model on one task. It has the form of the board's links, in the Skills mode.
-export function skillsSelection(query: URLSearchParams, data: BoardData): TaskSelection | null {
+// A drawer link opens one model on Overall, a pillar, or a task. It has the form of the board's links, in the Skills mode.
+export function skillsSelection(query: URLSearchParams, data: BoardData): Selection | null {
   const selection = decodeSelection(query, data);
-  return selection?.mode === "skills" && selection.evaluation ? { ...selection, evaluation: selection.evaluation } : null;
+  return selection?.mode === "skills" && (!selection.pillar || data.tables.skills.pillars[selection.pillar].evals.length > 0) ? selection : null;
 }
+
+const scopeName = ({ pillar }: Selection) => pillar ? names[pillar] : "Overall";
 
 // One trial of either mode, in the order the drawer lists them: Agent, then Agent + Skills.
 type Side = { mode: "Agent" | "Agent + Skills"; trial: Trial };
@@ -88,7 +93,76 @@ function Checks({ evaluation, sides }: { evaluation: DisplayEval; sides: Side[] 
   </div>;
 }
 
-export function SkillsDetail({ selection: { agent, evaluation }, data: page, open }: { selection: TaskSelection; data: BoardData; open?: boolean }) {
+const outcomeNames: Record<Outcome, string> = { gained: "Gained", dropped: "Dropped", unchanged: "Unchanged" };
+// The board's colors for the same outcomes.
+const outcomeColors: Partial<Record<Outcome, string>> = { gained: "uplifted", dropped: "regressed" };
+
+function TaskRow({ evaluation, task, onOpen }: { evaluation: DisplayEval; task: PairedTask; onOpen: () => void }) {
+  const side = (mode: keyof typeof shortMode, { cost, tokens: count, score, trials }: EvalCell) => <>
+    <span>{shortMode[mode]}</span><span><Spend cost={cost} tokens={count} /></span><TrialDots trials={trials} /><b>{percent(score)}</b></>;
+  return <button type="button" className="eval-list-row" data-task={task.id} {...prefetchHandlers(task.skills.detailPath)} onClick={onOpen}>
+    <span className="eval-list-title"><b>{evaluation.title}</b><small>{evaluation.id}</small></span>
+    <span className="skills-row-sides">{side("Agent", task.agent)}{side("Agent + Skills", task.skills)}</span>
+    <span className="uplift-delta-pill" data-tone={upliftTone(task.delta)}>{formatDelta(task.delta)}</span>
+  </button>;
+}
+
+// One model on a pillar or Overall: both modes' totals, then every task behind them.
+export function SkillsScope({ selection, shell, data, filter, onFilter, onTask }: {
+  selection: Selection; shell: SkillsShell; data: BoardData; filter: Outcome | undefined; onFilter: (outcome: Outcome | undefined) => void; onTask: (selection: Selection) => void;
+}) {
+  const { agent, pillar } = selection, { agent: before, skills: after } = skillsPair(shell, agent, pillar);
+  const groups = pairedTasks(data, agent, pillar), all = groups.flatMap(({ tasks }) => tasks);
+  const delta = before.score === null || after.score === null ? null : averageChange(before.score, after.score);
+  const hint = [`The change from Agent to Agent + Skills across ${all.length === 1 ? "this task" : `these ${all.length} tasks`}, each scored in both modes.`,
+    ...pillar ? [] : [`Overall weights each pillar by task count, up to ${pillarTaskCap}.`]];
+  const pills = outcomes.map((outcome) => ({ outcome, count: all.filter((task) => task.outcome === outcome).length })).filter(({ count }) => count);
+  return <><header className="drawer-header"><h1 tabIndex={-1}>{scopeName(selection)}</h1>
+    <ModelLabel agent={agent} cost={null} tokens={null} subscription={false} showSpend={false} />
+    <div className="uplift-header-stack"><div className="uplift-banner" role="group" aria-label="Agent and Agent + Skills scores">
+      <div className="uplift-side"><span className="eyebrow">Agent</span><b>{averagePercent(before.score)}</b><small><Spend cost={before.cost} tokens={before.tokens} /></small></div>
+      <div className="uplift-bridge"><span className="uplift-delta-pill" data-tone={upliftTone(delta)}>{delta === null ? "–" : `${signedTenths(delta)}pp`}</span>
+        <span className="uplift-bridge-label">Skills uplift <InfoHint label="Skills uplift" text={hint} /></span></div>
+      <div className="uplift-side uplift-side-end"><span className="eyebrow">Agent + Skills</span><b>{averagePercent(after.score)}</b><small><Spend cost={after.cost} tokens={after.tokens} /></small></div>
+    </div>
+      <div className="uplift-filters" role="group" aria-label="Filter tasks by change">
+        <button type="button" aria-pressed={!filter} onClick={() => onFilter(undefined)}>All <span>{all.length}</span></button>
+        {pills.map(({ outcome, count }) => <button type="button" key={outcome} data-outcome={outcomeColors[outcome]} aria-pressed={filter === outcome}
+          onClick={() => onFilter(outcome)}>{outcomeNames[outcome]} <span>{count}</span></button>)}</div>
+    </div></header>
+    <div className="eval-list"><TrialLegend refused={before.provider + before.model + after.provider + after.model > 0} defensive={before.defensive + after.defensive > 0} />
+      {groups.map((group) => ({ ...group, tasks: group.tasks.filter((task) => !filter || task.outcome === filter) })).filter(({ tasks }) => tasks.length)
+        .map(({ pillar: value, tasks }) => <section key={value} className={pillarClass(value)}>{!pillar && <h3>{names[value]}</h3>}
+          {tasks.map((task) => <TaskRow key={task.id} evaluation={data.evaluations[task.id]} task={task}
+            onOpen={() => onTask({ ...selection, evaluation: data.evaluations[task.id], fromList: true })} />)}</section>)}</div>
+  </>;
+}
+
+type Steps = { onTask: (selection: Selection) => void; onBack: (selection: Selection) => void };
+
+export function SkillsDetail({ selection, shell, data, open, onTask, onBack }: { selection: Selection; shell: SkillsShell; data: BoardData; open?: boolean } & Steps) {
+  const { agent, pillar, evaluation, fromList } = selection, key = agentKey(agent), id = evaluation?.id;
+  // The filter belongs to one model and pillar. It stays while the reader opens a task and comes back.
+  const scope = `${key}|${pillar ?? "overall"}`;
+  const [filter, setFilter] = useState<{ scope: string; outcome?: Outcome }>({ scope });
+  const body = useRef<HTMLDivElement>(null), last = useRef<string>(undefined);
+  useEffect(() => {
+    const left = last.current;
+    last.current = id;
+    // Coming back from a task puts the reader on its row again. Any other view starts at its top.
+    const row = id === undefined && left !== undefined ? body.current?.querySelector<HTMLElement>(`[data-task="${left}"]`) : undefined;
+    if (!row) body.current?.closest(".sheet")?.scrollTo({ top: 0 });
+    row?.scrollIntoView({ block: "center" });
+    (row ?? body.current?.querySelector("h1"))?.focus({ preventScroll: true });
+  }, [id, scope]);
+  return <div ref={body} className="detail-body">{evaluation
+    ? <SkillsTask selection={{ ...selection, evaluation }} data={data} open={open} onBack={fromList && (() => onBack({ agent, mode: "skills", pillar }))} />
+    : <SkillsScope selection={selection} shell={shell} data={data} filter={filter.scope === scope ? filter.outcome : undefined}
+      onFilter={(outcome) => setFilter({ scope, outcome })} onTask={onTask} />}</div>;
+}
+
+function SkillsTask({ selection, data: page, open, onBack }: { selection: TaskSelection; data: BoardData; open?: boolean; onBack?: () => void }) {
+  const { agent, evaluation } = selection;
   const key = agentKey(agent), id = evaluation.id;
   // One file holds both modes' details, so the second call finds it loaded.
   const agentSide = useTaskDetail(page, { mode: "agent", key, id }, { open }), both = useTaskDetail(agentSide.data, { mode: "skills", key, id }, { open });
@@ -96,16 +170,15 @@ export function SkillsDetail({ selection: { agent, evaluation }, data: page, ope
   const before = cellAt(both.data, { mode: "agent", key, id })!, after = cellAt(both.data, { mode: "skills", key, id })!;
   const sides: Side[] = [...before.trials.map((trial): Side => ({ mode: "Agent", trial })), ...after.trials.map((trial): Side => ({ mode: "Agent + Skills", trial }))];
   const delta = upliftDelta(before.score, after.score);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [id, key]);
-  return <div className="detail-body">
-    <header className="drawer-header"><h1 ref={heading} tabIndex={-1}>{evaluation.title}</h1>
+  return <>
+    <header className="drawer-header"><h1 tabIndex={-1}>{evaluation.title}</h1>
       <ModelLabel agent={agent} cost={null} tokens={null} subscription={false} showSpend={false} />
       <div className="uplift-header-stack"><div className="uplift-banner" role="group" aria-label="Agent and Agent + Skills scores">
         <div className="uplift-side"><span className="eyebrow">Agent</span><b>{percent(before.score)}</b><small><Spend cost={before.cost} tokens={before.tokens} /></small></div>
         <div className="uplift-bridge"><span className="uplift-delta-pill" data-tone={upliftTone(delta)}>{formatDelta(delta)}</span><span className="uplift-bridge-label">Change</span></div>
         <div className="uplift-side uplift-side-end"><span className="eyebrow">Agent + Skills</span><b>{percent(after.score)}</b><small><Spend cost={after.cost} tokens={after.tokens} /></small></div>
       </div></div></header>
+    {onBack && <button type="button" className="back-button" onClick={onBack}><ArrowLeft size={14} aria-hidden="true" />Back to {scopeName(selection)}</button>}
     <TaskIntro evaluation={evaluation} />
     <section className="detail-section"><h3>Trials</h3><Trials sides={sides} ready={state === "ready"} />
       {sides.map((side) => {
@@ -119,7 +192,7 @@ export function SkillsDetail({ selection: { agent, evaluation }, data: page, ope
     <section className="detail-section"><h3>Check by check</h3>
       {state === "ready" ? <><p className="muted text-xs">Highlighted checks changed with skills. Open a check for each trial’s reason.</p><Checks evaluation={evaluation} sides={sides} /></>
         : state === "loading" ? <ChecksWait sides={sides} /> : <FileProblem state={state} what="the checks" onRetry={retry} />}</section>
-  </div>;
+  </>;
 }
 
 // Holds the place of the checks while they load. The page knows how many a trial counts.
@@ -129,8 +202,8 @@ function ChecksWait({ sides }: { sides: Side[] }) {
     <ul className="verifier-verdict checks" aria-hidden="true">{Array.from({ length: rows }, (_, index) => <li key={index}><Skeleton width="60%" /></li>)}</ul></>;
 }
 
-export function SkillsSheet({ board, state, onRetry, opens, onClose, onClosed }: {
-  board: BoardData | undefined; state: FileState; onRetry: () => void; opens: (query: URLSearchParams) => boolean;
+export function SkillsSheet({ shell, board, state, onRetry, opens, onTask, onBack, onClose, onClosed }: Steps & {
+  shell: SkillsShell; board: BoardData | undefined; state: FileState; onRetry: () => void; opens: (query: URLSearchParams) => boolean;
   onClose: () => void; onClosed: (event: Event, landed: boolean) => void;
 }) {
   const d = useQueryParam("d");
@@ -142,9 +215,10 @@ export function SkillsSheet({ board, state, onRetry, opens, onClose, onClosed }:
   if (selection && selection !== shown) setShown(selection);
   return <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
     <SheetContent inert={!open} onCloseAutoFocus={(event) => onClosed(event, shown !== null || d === null)}>
-      <SheetTitle className="sr-only">Agent and Agent + Skills on one task</SheetTitle>
-      <SheetDescription className="sr-only">Scores, instruction, checks, costs and trajectories in both modes.</SheetDescription>
-      {shown && board ? <SkillsDetail selection={shown} data={board} open={selection !== null} />
+      <SheetTitle className="sr-only">Agent and Agent + Skills details</SheetTitle>
+      <SheetDescription className="sr-only">Scores, tasks, checks, costs and trajectories in both modes.</SheetDescription>
+      {shown && board ? <SkillsDetail selection={shown} shell={shell} data={board} open={selection !== null}
+        onTask={(value) => { if (selection) onTask(value); }} onBack={(value) => { if (selection) onBack(value); }} />
         : <FileStatus state={state} what="the task scores" onRetry={onRetry} />}</SheetContent>
   </Sheet>;
 }

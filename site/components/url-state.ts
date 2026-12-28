@@ -29,16 +29,18 @@ export function useQuerySlice(...keys: string[]): URLSearchParams {
   const search = useSyncExternalStore(subscribe, () => pickQuery(window.location.search, keys), () => "");
   return useMemo(() => new URLSearchParams(search), [search]);
 }
-// The history entry that the board added to open its drawer. The mark lives on the entry itself, so it is still there
-// after Back and Forward, or a reload.
-export const onDrawerEntry = () => window.history.state?.ethevalsDrawer === true;
-// Changes the URL in place, or on a new history entry for a drawer that opens.
+// How many history entries the page added for its drawer: one when it opened, and one for each step deeper. The mark lives
+// on the entry itself, so it is still there after Back and Forward, or a reload.
+export const drawerDepth = (): number => window.history.state?.ethevalsDrawer === true ? window.history.state.depth ?? 1 : 0;
+export const onDrawerEntry = () => drawerDepth() > 0;
+// Changes the URL in place, or on a new history entry for a drawer that opens or goes a step deeper.
 export function updateQuery(values: Record<string, string | null>, openDrawer = false) {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(values)) {
     if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
   }
-  const state = openDrawer || onDrawerEntry() ? { ethevalsDrawer: true } : null;
+  const depth = drawerDepth() + (openDrawer ? 1 : 0);
+  const state = depth ? { ethevalsDrawer: true, ...(depth > 1 && { depth }) } : null;
   window.history[openDrawer ? "pushState" : "replaceState"](state, "", url);
   window.dispatchEvent(new Event("board-url"));
 }

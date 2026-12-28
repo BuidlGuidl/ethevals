@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { onDrawerEntry, updateQuery, pickQuery } from "../components/url-state";
+import { drawerDepth, onDrawerEntry, updateQuery, pickQuery } from "../components/url-state";
 import { trialForKey } from "../src/selection";
 
 // Protects: opening the drawer or moving through it leaves the leaderboard and the matrix alone, because the slice they
@@ -40,5 +40,9 @@ test("the history entry a drawer opens on keeps its mark as the URL changes in p
     updateQuery({ d: "trial" });
     assert.equal(onDrawerEntry(), true);
     assert.equal(fake.location.href, "https://example.test/?security=0&d=trial");
+    // Close goes back past every entry the drawer added, so a step deeper counts and a change in place does not.
+    updateQuery({ d: "task" }, true);
+    updateQuery({ d: "other" });
+    assert.equal(drawerDepth(), 2);
   } finally { Reflect.deleteProperty(globalThis, "window"); }
 });

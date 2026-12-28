@@ -43,16 +43,17 @@ export function SkillsComparison({ shell, loaded: { board, state, retry }, query
     Number.isInteger(each) ? `${each} ${each === 1 ? "trial" : "trials"} each` : `${counts.runs} trials`,
     ...pillars.filter((pillar) => !active.includes(pillar)).map((pillar) => `${names[pillar]} not run yet`)];
   const opens = useCallback((link: URLSearchParams) => board ? skillsSelection(link, board) !== null : linkMayOpen(link, shell, true), [board, shell]);
-  const { show, close, restoreFocus } = useDrawer(opens, "skills-tasks");
+  const { show, deeper, back, close, restoreFocus } = useDrawer(opens, "skills-tasks");
   const select = useCallback((value: Selection) => show(encodeSelection(value)), [show]);
+  const openTask = useCallback((value: Selection) => deeper(encodeSelection(value)), [deeper]), leaveTask = useCallback((value: Selection) => back(encodeSelection(value)), [back]);
   return <TooltipProvider delayDuration={200}><main id="main" className="page skills-page">
     <DemoBanner demo={shell.demo} /><Head />
     <div className="skills-facts"><p>{facts.join(" · ")}.</p>
       <p>Skills: {bundle && <><a href={bundle.url} target="_blank" rel="noreferrer">{bundle.name}</a> · {bundle.skills} skills · </>}hash <code title={skillsHash}>{skillsHash.slice(0, 12)}</code></p></div>
-    <SkillsScorecard shell={shell} active={active} />
+    <SkillsScorecard shell={shell} active={active} onSelect={select} />
     <SkillsMatrixSection shell={shell} board={board} state={state} onRetry={retry} query={query} onSelect={select} />
     <noscript>Enable JavaScript to see each task’s scores and trials.</noscript>
   </main>
-    <SkillsSheet board={board} state={state} onRetry={retry} opens={opens} onClose={close} onClosed={restoreFocus} />
+    <SkillsSheet shell={shell} board={board} state={state} onRetry={retry} opens={opens} onTask={openTask} onBack={leaveTask} onClose={close} onClosed={restoreFocus} />
   </TooltipProvider>;
 }
