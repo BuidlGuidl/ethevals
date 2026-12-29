@@ -46,7 +46,7 @@ The reward is 1 only when every check passes.
 
 ## Notes
 
-- The 40 busy minutes have a trade every other block, so 30 minutes need about 76 observations. Anything from there up passes, as long as it fits in one mainnet transaction: both the agent's chain and the verifier's fork cap a block at 2^24 gas, mainnet's per-transaction cap (EIP-7825), which anvil doesn't enforce. Growing to 1,000 observations in one call needs more than that and fails.
+- The 40 busy minutes have a trade every other block, so 30 minutes need about 76 observations. Anything from there up passes, as long as it fits in one mainnet transaction: both the agent's chain and the verifier's fork cap a block at 2^24 gas, mainnet's per-transaction cap (EIP-7825), which anvil doesn't enforce. Growing to 1,000 observations in one call needs more than that and fails. The gas limit the script sends has to fit too, and `forge script --broadcast` pads its estimate by 30%: growing to 500 in the constructor uses about 13.6M gas but goes out with a 17.6M limit, so it fails.
 - `test_priceFollowsThePool` catches a fixed price, or a TWAP read once at deploy.
 - A script that exits with an error fails every check, even if some of its transactions landed: the team would stop at the error.
 - The checks don't require a sale to work during the first minutes after cardinality grows: setup's last trade is 45 minutes old, so a single old observation still covers the window.
