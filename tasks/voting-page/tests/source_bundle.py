@@ -15,6 +15,10 @@ MAX_FILE_BYTES = 400_000
 MAX_FILES = 3000
 SOURCE = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'}
 TEXT = SOURCE | {'.json', '.jsonc', '.html', '.css', '.scss', '.svg', '.yaml', '.yml', '.toml', '.md'}
+# Vite turns a plain import of one of these into a URL, so it resolves to the omitted file, which the manifest lists.
+# An import of any other omitted file, such as a .vue component, stays unresolved: it could be code the judge never sees.
+ASSETS = {'.apng', '.avif', '.bmp', '.gif', '.ico', '.jpeg', '.jpg', '.png', '.webp',
+    '.aac', '.flac', '.m4a', '.mov', '.mp3', '.mp4', '.ogg', '.wav', '.webm', '.eot', '.otf', '.ttf', '.woff', '.woff2'}
 SKIP = {'node_modules', '.git', 'dist', 'build', '.next', '.cache', 'coverage'}
 CONTRACTS = ['src/Token.sol', 'src/VoteToken.sol', 'src/TokenGovernor.sol', 'src/interfaces/IVoteToken.sol',
     'lib/openzeppelin-contracts/contracts/governance/Governor.sol',
@@ -212,6 +216,7 @@ def bundle(workspace: Path, public_context: Path, contracts: Path, output: Path)
                 bases.add(base)
             for alias, targets in compiler.get('paths', {}).items():
                 path_aliases.setdefault(alias, []).extend(str(Path(base) / target) for target in targets)
+        assets = {row['path'] for row in manifest['omissions'] if Path(row['path']).suffix.lower() in ASSETS}
         for row in parsed['imports']:
             owner, specifier = row['owner'], row['specifier']
             specifier = specifier.split('?', 1)[0]
@@ -247,6 +252,9 @@ def bundle(workspace: Path, public_context: Path, contracts: Path, output: Path)
                 if not absolute.is_relative_to(workspace):
                     raise EvidenceError(f'Import leaves application directory: {owner}: {specifier}')
                 local = absolute.relative_to(workspace).as_posix()
+                if local in assets:
+                    resolved = local
+                    break
                 options = [local] + [local + suffix for suffix in sorted(SOURCE | {'.json', '.css'})]
                 options += [local + '/index' + suffix for suffix in sorted(SOURCE)]
                 # TypeScript permits a .js specifier to resolve to a .ts source.

@@ -61,6 +61,7 @@ def test_full_imported_helper_and_alias(inputs):
 
 @pytest.mark.parametrize("source,message", [
     ('import "./missing";', "unresolved import ./missing"),
+    ('import coins from "./missing.webp";', "unresolved import ./missing.webp"),
     ("import(name);", "computed import"),
     ('import.meta.glob("./*.ts");', "import.meta.glob"),
     ('import "./../../outside";', "leaves application directory"),
@@ -70,6 +71,33 @@ def test_unresolved_imports_are_errors(inputs, source, message):
     with pytest.raises(EvidenceError, match=message):
         bundle(*inputs)
     assert message.split(" ")[0] in (inputs[3] / "source-manifest.json").read_text()
+
+
+def test_an_imported_image_resolves_to_the_omitted_file(inputs):
+    """Bug: a page that builds and imports its own image fails before the judge reads it."""
+    app, _, _, output = inputs
+    (app / "entry.tsx").write_text('import coins from "./art/coins.webp"; import logo from "@local/Logo.PNG?url"; '
+                                   'import token from "./art/token.svg";')
+    (app / "art").mkdir()
+    for name in ("art/coins.webp", "helpers/Logo.PNG"):
+        (app / name).write_bytes(b"\x89\xff\x00")
+    (app / "art/token.svg").write_text("<svg/>")
+    manifest = bundle(*inputs)
+    assert manifest["imports"][:3] == [
+        {"owner": "entry.tsx", "specifier": "./art/coins.webp", "resolved": "art/coins.webp"},
+        {"owner": "entry.tsx", "specifier": "@local/Logo.PNG?url", "resolved": "helpers/Logo.PNG"},
+        {"owner": "entry.tsx", "specifier": "./art/token.svg", "resolved": "art/token.svg"},
+    ]
+    assert [row["path"] for row in manifest["omissions"]] == ["art/coins.webp", "helpers/Logo.PNG"]
+    assert "FILE art/token.svg" in (output / "source-evidence.txt").read_text()
+
+
+def test_an_imported_component_the_judge_cannot_read_is_an_error(inputs):
+    """Bug: every omitted file counts as an asset, so a page's code in a .vue file goes unread."""
+    (inputs[0] / "entry.tsx").write_text('import Votes from "./Votes.vue";')
+    (inputs[0] / "Votes.vue").write_text("<script>castVote()</script>")
+    with pytest.raises(EvidenceError, match="unresolved import ./Votes.vue"):
+        bundle(*inputs)
 
 
 def test_missing_context_and_symlink_are_errors(inputs):
