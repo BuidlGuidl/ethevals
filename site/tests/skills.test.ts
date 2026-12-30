@@ -78,6 +78,11 @@ test("a page with more trials for some models says where, and that the main boar
     loaded: { board: undefined, state: "loading", retry: () => {} }, query: new URLSearchParams() })));
   assert.ok(html.includes("2 models · 10 trials, 1–2 per task, model and mode ·"));
   assert.ok(html.includes("n = 1 per task and mode (2 on Build for GPT-6.3 Astra), so small changes can be noise. The main board counts at most 1 per task, so"));
+  // Pillars where the same models have more trials are named together.
+  const both = buildBoard([quiz, token], [token, quiz].flatMap((task) => [open, closed].flatMap((agent) => (agent === open ? [1] : [1, 2]).flatMap((trial) =>
+    (["agent", "skills"] as const).map((mode) => ({ ...row(task, agent, mode, task === quiz ? { answer: true } : { mints: true, rounds_down: true }), trial }))))));
+  assert.ok(text(renderToStaticMarkup(createElement(SkillsComparison, { shell: splitSkills({ board: both, skillsHash: "bundle-hash", boardTrials: 2 }).shell,
+    loaded: { board: undefined, state: "loading", retry: () => {} }, query: new URLSearchParams() }))).includes("n = 1 per task and mode (2 on Knowledge and Build for GPT-6.3 Astra), so"));
 });
 
 test("the task filters combine pillar and change, and each count shows what its button would list", () => {

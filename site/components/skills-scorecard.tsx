@@ -46,7 +46,7 @@ export function SkillsScorecard({ shell, active, onSelect }: { shell: SkillsShel
   const widest = Math.max(1, ...rows.flatMap(({ pairs }) => Object.values(pairs).map((pair) =>
     pair.agent.score === null || pair.skills.score === null ? 0 : Math.abs(averageChange(pair.agent.score, pair.skills.score)))));
   const groups = [{ name: "Open-weight models", rows: rows.filter((row) => row.openWeight) }, { name: "Frontier models", rows: rows.filter((row) => !row.openWeight) }];
-  const more = trials.more.map(({ pillar, count, agents }) => `${count} on ${names[pillar]} for ${list.format(agents.map((agent) => modelLabel(agent.model)))}`);
+  const more = trials.more.map(({ pillars, count, agents }) => `${count} on ${list.format(pillars.map((pillar) => names[pillar]))} for ${list.format(agents.map((agent) => modelLabel(agent.model)))}`);
   return <section className="results-section" aria-label="Scorecard"><h2>Scorecard</h2>
     <div className="table-shell"><table className="skills-scorecard"><caption className="sr-only">Change from Agent to Agent + Skills for each model</caption>
       <thead><tr><th scope="col">Model<small>harness · effort</small></th>

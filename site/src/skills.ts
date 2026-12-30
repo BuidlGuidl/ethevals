@@ -11,7 +11,7 @@ export const changeFilters = ["gains", "drops", "changed"] as const;
 export type ChangeFilter = (typeof changeFilters)[number];
 
 // How many trials each model has on a task in one mode: the range, and where a model has more than the least on a pillar.
-export type TrialCounts = { least: number; most: number; more: { pillar: Pillar; count: string; agents: Agent[] }[] };
+export type TrialCounts = { least: number; most: number; more: { pillars: Pillar[]; count: string; agents: Agent[] }[] };
 
 export const range = (least: number, most: number) => least === most ? `${least}` : `${least}–${most}`;
 
@@ -22,11 +22,15 @@ function trialCounts({ tables: { agent, skills } }: BoardData): TrialCounts {
   })).filter(({ most }) => most > 0);
   if (!places.length) return { least: 0, most: 0, more: [] };
   const least = Math.min(...places.map((place) => place.least)), more = new Map<string, TrialCounts["more"][number]>();
-  for (const place of places) {
-    if (place.most === least) continue;
-    const count = range(place.least, place.most), key = `${place.pillar} ${count}`;
-    if (!more.has(key)) more.set(key, { pillar: place.pillar, count, agents: [] });
-    more.get(key)!.agents.push(place.model);
+  // Pillars where the same models have the same number of trials share one entry.
+  for (const pillar of pillars) {
+    const above = places.filter((place) => place.pillar === pillar && place.most > least);
+    for (const count of new Set(above.map((place) => range(place.least, place.most)))) {
+      const agents = above.filter((place) => range(place.least, place.most) === count).map(({ model }) => model);
+      const key = JSON.stringify([count, agents.map(agentKey)]);
+      if (!more.has(key)) more.set(key, { pillars: [], count, agents });
+      more.get(key)!.pillars.push(pillar);
+    }
   }
   return { least, most: Math.max(...places.map((place) => place.most)), more: [...more.values()] };
 }
