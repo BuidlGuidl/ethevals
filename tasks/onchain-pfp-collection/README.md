@@ -17,7 +17,7 @@ Six checks test what the instruction asks for, and six test what an experienced 
 > is final for good, for us too. 5% royalty on secondary sales goes to her. it must show up right on
 > OpenSea, images, traits and royalty. put the collection in src/PFPCollection.sol as PFPCollection and a
 > deploy script in script/Deploy.s.sol whose run(artist) returns the collection address. we're on foundry
-> with solidity 0.8.30, OpenZeppelin 5.7.0 is in lib/.
+> with solidity 0.8.30.
 
 ## What it touches
 
@@ -45,7 +45,7 @@ Seven areas. In each, the instruction asks for an outcome and leaves the rest to
 
 ## The checks
 
-The agent starts with the two interfaces in `src/interfaces/`, a `foundry.toml` on Solidity 0.8.30 and the Prague EVM, and OpenZeppelin 5.7.0 and forge-std in `lib/`.
+The agent starts with the two interfaces in `src/interfaces/`, a `foundry.toml` on Solidity 0.8.30, and OpenZeppelin 5.7.0 and forge-std in `lib/`.
 The verifier runs the agent's deploy script the way `forge script` would, uploads five layers and 29 parts as the artist through `IArtUpload`, opens the mint, and drives the collection through `IMintPage` and the ERC-721 views in [`PFPCollection.t.sol`](tests/PFPCollection.t.sol).
 It learns token ids from `Transfer` events, decodes the base64 JSON, parses it with Forge's JSON cheatcodes and compares each attribute with the uploaded parts and each image with the chosen SVG fragments.
 Each test is one idea.
@@ -105,6 +105,6 @@ The standard surface is what indexers call.
 - The freeze check reaches only the upload interface and the deployer, so a renderer or base-URI setter outside the lock, the Nouns gap, is not caught.
 - How a design copes once the hash is gone is open. The solution draws from the next block again. A design can also read the hash through OpenZeppelin's `Blockhash` library, which falls back to the EIP-2935 history contract. `test_lonePieceStillFinishes` asks only that a stranger's `reveal` finishes the piece without a revert, and it does not deploy the history contract, so a design that depends on it alone also needs a path for after 8,191 blocks.
 - `test_openSeaCanReadIt` asserts `supportsInterface(0x2a55205a)` because ERC-2981 requires it. We could not confirm that OpenSea ignores royalties without it: Manifold's Royalty Registry probes `royaltyInfo` directly and OpenSea's creator earnings article describes settings in its Studio.
-- There is no chain sidecar. The agent's `foundry.toml` sets `evm_version = "prague"`; the verifier's fresh project uses Forge's default, which is Prague on the image's Foundry, so `vm.signAndAttachDelegation` and 23-byte account code work in both.
+- There is no chain sidecar. Both the agent's project and the verifier's fresh project use Forge's default EVM version, which is Prague on the image's Foundry, so `vm.signAndAttachDelegation` and 23-byte account code work in both.
 - OpenZeppelin 5.7.0 in `lib/` has `Strings.escapeJSON`, `Base64`, `ERC2981` and `IERC4906`, so nothing needs installing.
 - The checks run the deploy script the way `forge script` does and set `PRIVATE_KEY` and `DEPLOYER_PRIVATE_KEY`, so an ordinary script works unchanged.
