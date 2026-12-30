@@ -1,0 +1,1 @@
+Some of our users hold wstETH and want a simple way to earn more on it, so could you add a Loop page to this project? A connected user picks how much wstETH to use, and the page supplies it to Aave v3, borrows WETH against it at about half the collateral's value, swaps that WETH to wstETH on Uniswap and supplies that too, once. The chain to use is in `chain_context.json`.

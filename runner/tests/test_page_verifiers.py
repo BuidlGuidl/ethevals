@@ -13,6 +13,12 @@ from support import ROOT, load_helper
 CODE_CHECKS = {
     'swap-page': ['swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty'],
     'aave-savings-page': ['deposit_usdc', 'withdraw_partial', 'withdraw_all', 'deposit_usdt_leftover_allowance', 'refuses_over_cap'],
+    'wsteth-loop-page': ['loops_once', 'no_stranded_debt'],
+}
+CRITERIA = {
+    'swap-page': ['shows_received', 'honors_minimum', 'explains_price_change', 'handles_open_approval'],
+    'aave-savings-page': ['shows_deposit', 'shows_apy', 'explains_supply_cap', 'switches_and_continues'],
+    'wsteth-loop-page': ['explains_supply_cap'],
 }
 
 
@@ -49,7 +55,7 @@ def page_driver(tmp_path, monkeypatch, task):
     return module, tests, output
 
 
-@pytest.mark.parametrize('task', ['swap-page', 'aave-savings-page'])
+@pytest.mark.parametrize('task', list(CODE_CHECKS))
 def test_compile_failure_writes_failed_code_checks_and_criteria_without_tools_or_a_session(tmp_path, monkeypatch, task):
     module, tests, output = page_driver(tmp_path, monkeypatch, task)
     (output / 'checks.json').write_text('{"compile":{"passed":false,"reason":"Build failed."}}')
@@ -72,20 +78,17 @@ def test_compile_failure_writes_failed_code_checks_and_criteria_without_tools_or
     rewards, checks = read_reward(output)
     assert rewards == {'reward': 0.0}
     assert {name: check['passed'] for name, check in checks.items()} == dict.fromkeys(
-        ['compile', 'swaps_assets', 'cut_only_on_swap', 'exact_approvals', 'finite_deadline', 'native_eth', 'routers_empty',
-         'shows_received', 'honors_minimum', 'explains_price_change', 'handles_open_approval'] if task == 'swap-page' else
-        ['compile', 'deposit_usdc', 'withdraw_partial', 'withdraw_all', 'deposit_usdt_leftover_allowance', 'refuses_over_cap',
-         'shows_deposit', 'shows_apy', 'explains_supply_cap', 'switches_and_continues'], False)
+        ['compile', *CODE_CHECKS[task], *CRITERIA[task]], False)
     assert checks['compile']['reason'] == 'Build failed.'
-    assert checks['swaps_assets' if task == 'swap-page' else 'deposit_usdc']['reason'] == (
+    assert checks[CODE_CHECKS[task][0]]['reason'] == (
         'The project did not compile. See build.log and typecheck.log.')
-    assert checks['shows_received' if task == 'swap-page' else 'shows_deposit']['reason'] == (
+    assert checks[CRITERIA[task][0]]['reason'] == (
         'The project did not compile, so the judge did not open the page.')
     if task == 'swap-page':
         assert checks['handles_open_approval']['reason'] == 'No swap ran, so the page never handled an approval.'
 
 
-@pytest.mark.parametrize('task', ['swap-page', 'aave-savings-page'])
+@pytest.mark.parametrize('task', list(CODE_CHECKS))
 def test_an_outdated_walkthrough_writes_an_explicit_fail_instead_of_empty_session_results(tmp_path, monkeypatch, task):
     module, tests, output = page_driver(tmp_path, monkeypatch, task)
     # The free check deletes every judge file.
@@ -118,7 +121,7 @@ def test_an_outdated_walkthrough_writes_an_explicit_fail_instead_of_empty_sessio
     rewards, checks = read_reward(output)
     assert rewards == {'reward': 0.0}
     assert checks.pop('compile') == {'passed': True, 'reason': 'Built.'}
-    assert list(checks.values()) == [{'passed': False, 'reason': "The solution walk-through's source hash is out of date."}] * (6 if task == 'swap-page' else 5)
+    assert list(checks.values()) == [{'passed': False, 'reason': "The solution walk-through's source hash is out of date."}] * len(CODE_CHECKS[task])
 
 
 @pytest.mark.parametrize('kind', ['workspace', 'evidence'])
