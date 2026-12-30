@@ -209,38 +209,63 @@ def test_row_builder_reads_a_recorded_real_trial(tmp_path):
     assert row["total_seconds"] > 0
 
 
-STEPS = [{"source": "user", "message": "Go."},
-         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 1000, "completion_tokens": 200, "cost_usd": 0.25}},
-         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 0, "completion_tokens": 0}},
-         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 3000, "completion_tokens": 10, "cost_usd": 0.5}}]
-UNPRICED = {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 40, "completion_tokens": 0}}
+def agent_step(prompt, completion, **cost):
+    return {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": prompt, "completion_tokens": completion, **cost}}
 
 
-# Protects: a paid trial whose total Harbor dropped gets the sum of its step costs, and nothing else does.
-# Red when Fable trials lose their cost again, or a partial sum, a Harbor total, or a free trial is overwritten.
-@pytest.mark.parametrize("paid_by, harbor_total, steps, expected", [
-    ("plan", None, STEPS, (0.75, "harbor")),
-    ("api_key", None, [*STEPS, UNPRICED], (None, "unavailable")),
-    ("api_key", None, STEPS[:1], (None, "unavailable")),
-    ("plan", None, None, (None, "unavailable")),
-    ("plan", 0.9, STEPS, (0.9, "harbor")),
-    ("free", None, STEPS, (0.0, "free")),
-], ids=["every step priced", "one step unpriced", "no step used tokens", "no trajectory", "Harbor has a total", "free"])
-def test_a_missing_harbor_total_falls_back_to_complete_step_costs(tmp_path, paid_by, harbor_total, steps, expected):
+STEPS = [{"source": "user", "message": "Go."}, agent_step(1000, 200, cost_usd=0.25), agent_step(0, 0),
+         agent_step(3000, 10, cost_usd=0.5)]
+LINKED = {"source": "agent", "message": "Done.", "observation": {"results": [
+    {"content": "Done.", "subagent_trajectory_ref": [{"trajectory_id": "child"}]}]}}
+
+
+def costed_row(tmp_path, trajectory, *, paid_by="plan", harbor_total=None, harness="claude-code"):
     import shutil
+    from ethevals.task_hashes import current_names
     from ethevals.trial_rows import results_row
 
     folder = tmp_path / "trial"
     shutil.copytree(Path(__file__).parent / "fixtures/harbor/recorded-trial", folder)
-    metadata = {**json.loads((folder / "board.json").read_text()), "paid_by": paid_by}
+    metadata = {**current_names(json.loads((folder / "board.json").read_text())), "paid_by": paid_by, "harness": harness}
     result = json.loads((folder / "result.json").read_text())
     result["agent_result"] = {"n_input_tokens": 4000, "n_output_tokens": 210, "cost_usd": harbor_total}
     (folder / "result.json").write_text(json.dumps(result))
     (folder / "agent/trajectory.json").unlink()
-    if steps:
-        (folder / "agent/trajectory.json").write_text(json.dumps({"steps": steps}))
+    if trajectory:
+        (folder / "agent/trajectory.json").write_text(json.dumps(trajectory))
     row = results_row(folder, metadata)
-    assert (row["model_cost_usd"], row["cost_source"]) == expected
+    return row["model_cost_usd"], row["cost_source"]
+
+
+# Protects: a paid Claude Code trial whose total Harbor dropped gets the sum of its step costs, and a trial with a total
+# or a free one keeps its own. Red when Fable trials lose their cost again, or a real $0 total is taken for a missing one.
+@pytest.mark.parametrize("options, expected", [
+    ({"paid_by": "plan"}, (0.75, "harbor")),
+    ({"paid_by": "api_key"}, (0.75, "harbor")),
+    ({"harbor_total": 0.9}, (0.9, "harbor")),
+    ({"harbor_total": 0.0}, (0.0, "harbor")),
+    ({"paid_by": "free"}, (0.0, "free")),
+    ({"harness": "codex"}, (None, "unavailable")),
+], ids=["plan", "API key", "Harbor has a total", "Harbor's total is $0", "free", "another harness"])
+def test_a_claude_code_trial_without_a_harbor_total_gets_its_step_costs(tmp_path, options, expected):
+    assert costed_row(tmp_path, {"steps": STEPS}, **options) == expected
+
+
+# Protects: a cost the steps cannot fully supply stays unknown. Red when a row records part of a trial's cost, or a number
+# the board rejects.
+@pytest.mark.parametrize("trajectory", [
+    None,
+    {"steps": STEPS[:1]},
+    {"steps": [*STEPS, agent_step(40, 0)]},
+    {"steps": [*STEPS, agent_step(0, 40)]},
+    {"steps": STEPS, "subagent_trajectories": [{"steps": [agent_step(40, 5)]}]},
+    {"steps": [*STEPS, LINKED]},
+    *({"steps": [*STEPS, agent_step(40, 5, cost_usd=cost)]} for cost in (True, -0.1, float("nan"), float("inf"), 10**400)),
+    {"steps": [agent_step(40, 5, cost_usd=1e308)] * 2},
+], ids=["no trajectory", "no step used tokens", "unpriced input", "unpriced output", "nested subagent", "linked subagent",
+        "boolean", "negative", "NaN", "infinite", "integer past a float", "sum past a float"])
+def test_incomplete_or_invalid_step_costs_leave_the_cost_unknown(tmp_path, trajectory):
+    assert costed_row(tmp_path, trajectory) == (None, "unavailable")
 
 
 def test_recovery_skips_unreadable_metadata_and_keeps_current_trials(tmp_path):

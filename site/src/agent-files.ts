@@ -70,7 +70,7 @@ function resultsPage(data: BoardData): string {
       `- Weights says whether the model's weights are public. Open-weight rows match the Open-weight group on ${links.compare}.`,
       "- Harness uplift is the Knowledge score's change over Model only (no harness, no tools, no internet), in percentage points.",
       "- A refused trial scores 0% and stays in the average.",
-      "- Cost and tokens cover every Agent trial in the row (excluding the judge). Cost is at API prices, even when a subscription paid.",
+      "- Cost and tokens add what is known across the Agent trials in the row (excluding the judge), so tokens can cover a trial that cost leaves out. Cost is at API prices, even when a subscription paid.",
       unscored && "- \\* Some planned trials have no score yet.",
     ].filter(Boolean).join("\n"),
     "## Pillars",
