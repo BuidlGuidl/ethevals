@@ -19,7 +19,7 @@ export interface Standing extends RefusalSplit {
 }
 export interface Standings {
   agents: Agent[];
-  // `tasks` counts the pillar's Agent mode tasks. `models` follows the order of `agents`, and so does `baseline`,
+  // `tasks` counts the pillar's tasks in the standings' mode. `models` follows the order of `agents`, and so does `baseline`,
   // each row's Model only Knowledge score.
   pillars: Record<Pillar, { tasks: number; models: Standing[] }>;
   baseline: (number | null)[];
@@ -37,14 +37,14 @@ export interface BoardShell extends Pick<BoardData, "demo" | "counts"> {
 
 const byPillar = <T>(value: (pillar: Pillar) => T) => Object.fromEntries(pillars.map((pillar) => [pillar, value(pillar)])) as Record<Pillar, T>;
 
-export function boardStandings(data: BoardData): Standings {
-  const table = data.tables.agent, keys = table.agents.map(agentKey);
+export function boardStandings(data: BoardData, mode: "agent" | "skills" = "agent"): Standings {
+  const table = data.tables[mode], keys = table.agents.map(agentKey);
   return {
     agents: table.agents,
     pillars: byPillar((pillar) => {
       const { evals, cells } = table.pillars[pillar];
       return {
-        tasks: evals.filter((entry) => data.evaluations[entry.id].modes.includes("agent")).length,
+        tasks: evals.filter((entry) => data.evaluations[entry.id].modes.includes(mode)).length,
         models: keys.map((key): Standing => {
           const { score, cost, tokens, total, errors, missing } = cells[key], rerouted = reroutedScope(table, key, pillar);
           return {

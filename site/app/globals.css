@@ -80,7 +80,7 @@
   .copy-url-button[data-copied="true"] { @apply text-accent; }
   .results-section { @apply mb-16 grid gap-5; }
   /* Takes the focus when a closed drawer has nothing to return it to. */
-  #leaderboard:focus-visible { outline: none; }
+  :is(#leaderboard, #skills-tasks):focus-visible { outline: none; }
   .page.results-page { padding-bottom: 24px; }
   .results-page #evals { margin-bottom: 0; }
   .section-head { @apply flex flex-wrap items-start justify-between gap-5; }
@@ -477,6 +477,69 @@
   .compare-breakdown p > span:last-child { @apply text-right; }
   .compare-unscored { @apply text-muted; }
   .compare-shared { @apply text-security; }
+  .skills-page { @apply grid gap-8; }
+  .skills-page > .results-section { @apply mb-0; }
+  .skills-facts { @apply -mt-4 grid gap-1 text-muted; }
+  /* A score in both modes. The change leads, in green or red, over a bar that grows from the middle of its track. */
+  .skills-scorecard { table-layout: fixed; }
+  .skills-scorecard thead th:not(:first-child) { @apply text-center; }
+  .skills-scorecard thead small { @apply mt-1 block text-[10px] font-normal text-muted; }
+  .skills-scorecard th:first-child { width: 256px; @apply px-4; }
+  .skills-scorecard .pillar-band th { @apply px-0; }
+  .skills-scorecard tr:not(.pillar-band) th { @apply py-4; }
+  .skills-score { @apply grid justify-items-center gap-1.5 px-2 py-3 text-center tabular-nums text-muted; }
+  .skills-score b { @apply text-[18px] font-semibold leading-none text-ink; }
+  .skills-score b small { @apply ml-0.5 text-[10px] font-normal; }
+  .skills-score[data-tone="up"] b { @apply text-green; }
+  .skills-score[data-tone="down"] b { @apply text-red; }
+  .skills-score[data-tone="flat"] b { @apply text-muted; }
+  button.skills-score { @apply w-full; }
+  button.skills-score:hover { box-shadow: inset 0 0 0 2px var(--color-accent); }
+  .skills-values { @apply text-[11px]; }
+  /* A task in the pillar and Overall drawers: each mode's spend, trials and score on its own line, then the change. */
+  .skills-row-sides { grid-template-columns: 54px 136px minmax(26px, auto) 34px; @apply ml-auto grid shrink-0 items-center gap-x-2 gap-y-1 whitespace-nowrap text-[11px] tabular-nums text-muted; }
+  .skills-row-sides > :nth-child(4n+2), .skills-row-sides > :nth-child(4n) { @apply text-right; }
+  .skills-row-sides b { @apply font-semibold text-ink; }
+  .eval-list-row .uplift-delta-pill { @apply min-w-[62px] shrink-0 text-center; }
+  .skills-track { @apply relative block h-1 w-full max-w-[112px] bg-border; }
+  .skills-track::after { content: ""; @apply absolute -top-0.5 left-1/2 h-2 w-px bg-border-strong; }
+  .skills-track i { @apply absolute inset-y-0; width: var(--size); }
+  .skills-score[data-tone="up"] .skills-track i { @apply left-1/2 bg-green; }
+  .skills-score[data-tone="down"] .skills-track i { @apply right-1/2 bg-red; }
+  .skills-cell, .skills-cell-head { @apply grid w-full grid-cols-3 items-center text-center tabular-nums; }
+  .skills-cell { @apply min-h-[40px] px-2 text-[13px]; }
+  .skills-cell b { @apply font-semibold; }
+  .skills-cell[data-tone="up"] { @apply bg-green/10; }
+  .skills-cell[data-tone="down"] { @apply bg-red/10; }
+  .skills-cell[data-tone="up"] b { @apply text-green; }
+  .skills-cell[data-tone="down"] b { @apply text-red; }
+  .skills-cell[data-tone="flat"] { @apply text-muted; }
+  .skills-cell:hover { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+  .skills-cell-head { @apply mt-2 px-2 text-[10px] font-normal text-muted; }
+  .skills-matrix thead th:not(.row-label) { @apply max-w-none px-px; }
+  .skills-matrix td, .skills-matrix thead th:not(.row-label) { min-width: 216px; }
+  .skills-matrix .row-label { min-width: 240px; }
+  .skills-page .matrix-wait { height: calc(107px + var(--rows) * 63px); }
+  /* One check per row: its name, then a mark for each trial. */
+  .skills-check-head, .skills-check summary { @apply grid items-center gap-1 px-4; grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 52px); }
+  .skills-checks[data-many="true"] :is(.skills-check-head, summary) { grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 34px); }
+  .skills-check-head { @apply border-b border-border py-2 text-center text-[11px] text-muted; }
+  .skills-check-head b { @apply font-medium text-ink; }
+  .skills-check-head small { @apply text-[10px]; }
+  .skills-check-head small:first-of-type { @apply text-right; }
+  .skills-check { @apply border-b border-border; }
+  .skills-check:last-child { border-bottom: 0; }
+  .skills-check summary { @apply cursor-pointer py-2.5; list-style: none; }
+  .skills-check summary::-webkit-details-marker { display: none; }
+  .skills-check summary:hover { @apply bg-tint; }
+  .skills-check summary > [role="img"] { @apply grid place-items-center; }
+  .skills-check summary code::before { content: "+ "; @apply text-accent; }
+  .skills-check[open] summary code::before { content: "− "; }
+  .skills-check[data-changed="true"] summary { @apply bg-accent/10; }
+  .skills-reasons { @apply grid grid-cols-2 border-t border-border; }
+  .skills-reasons ul + ul { @apply border-l border-border; }
+  .skills-runs :is(th, td:not(:nth-child(3))) { @apply whitespace-nowrap; }
+  .skills-reasons b { @apply text-xs font-medium; }
   .how-page { @apply grid gap-16; }
   .how-hero { @apply grid gap-4; }
   .lead { @apply max-w-[900px] text-[15px] text-muted; }
@@ -617,7 +680,34 @@
   .matrix td[data-harness]::after { content: attr(data-harness); order: -1; align-self: start; padding-bottom: 4px; margin-top: 2px; font-size: 10px; color: var(--color-muted); }
   .matrix td[data-harness]::after { content: attr(data-harness) / ""; }
 }
+@media (min-width: 951px) {
+  /* The cells stretch to the row that the task's name sets. */
+  .skills-matrix td { height: 1px; }
+  .skills-matrix .score-wrap, .skills-cell { height: 100%; }
+}
+@media (max-width: 950px) {
+  .skills-matrix tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skills-matrix td { min-width: 0; }
+  .skills-page .matrix-wait { height: 100vh; }
+  /* The scorecard's rows stack too: the model, then a tile for each score under its column's name. */
+  .skills-scorecard, .skills-scorecard tbody { display: block; }
+  .skills-scorecard thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .skills-scorecard tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(33%, 104px), 1fr)); border-bottom: 1px solid var(--color-border); }
+  .skills-scorecard tbody th { grid-column: 1 / -1; width: auto; border-bottom: 0; }
+  .skills-scorecard tbody tr:not(.pillar-band) th { padding-bottom: 0; }
+  .skills-scorecard td { border-bottom: 0; padding-top: 12px; }
+  .skills-scorecard td::before { content: attr(data-label); display: block; text-align: center; font-size: 10px; color: var(--color-muted); }
+  .skills-scorecard td::before { content: attr(data-label) / ""; }
+  .skills-score { padding: 8px 4px 12px; }
+}
 @media (max-width: 760px) {
+  .skills-check-head, .skills-check summary { grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 34px); padding-inline: 10px; }
+  /* With more than four trials, a check's name takes its own line above the marks. */
+  .skills-checks[data-many="true"] :is(.skills-check-head, summary) { grid-template-columns: 52px repeat(var(--trials), minmax(0, 1fr)); }
+  .skills-checks[data-many="true"] summary code { grid-column: 1 / -1; }
+  .skills-checks[data-many="true"] summary > [role="img"]:nth-of-type(1) { grid-column-start: 2; }
+  .skills-reasons { grid-template-columns: minmax(0, 1fr); }
+  .skills-reasons ul + ul { border-left: 0; border-top: 1px solid var(--color-border); }
   /* On narrow screens the toolbar wraps; the switch starts its own row on the left like the rest. */
   .toolbar-end { margin-left: 0; }
   .tip-lines { gap: 6px; }
@@ -650,6 +740,7 @@
   .hero-plate { gap: 18px; font-size: 11px; }
   h2 { font-size: 32px; }
   .results-section { margin-bottom: 48px; }
+  .skills-page .results-section { margin-bottom: 0; }
   .leaderboard { min-width: 810px; }
   .model-col { width: 150px; }
   .score-col { width: 110px; }
@@ -671,6 +762,8 @@
   .eval-title { font-size: 12px; }
   .eval-list-row { flex-wrap: wrap; }
   .eval-list-title { min-width: 55%; }
+  .eval-list-row:has(.skills-row-sides) .eval-list-title { flex: 1; }
+  .skills-row-sides { order: 1; flex-basis: 100%; grid-template-columns: 54px 1fr minmax(26px, auto) 38px; }
   .how-page { gap: 48px; }
   .modes-grid { grid-template-columns: 1fr; }
   .diagram-desktop { display: none; }
