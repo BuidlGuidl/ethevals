@@ -1,12 +1,13 @@
 import type { CSSProperties } from "react";
 import { agentKey, pillarTaskCap, type Pillar } from "../src/board";
-import { agentLabel, names } from "../src/labels";
+import { agentLabel, modelLabel, names } from "../src/labels";
 import type { Selection } from "../src/selection";
 import { averageChange, skillsModels, skillsPair, type SkillsShell } from "../src/skills";
 import { upliftTone } from "./knowledge-uplift";
 import { ModelLabel } from "./model-label";
 import { money } from "./scores";
 
+const list = new Intl.ListFormat("en");
 const one = (value: number) => value.toFixed(1);
 const sign = (value: number) => value > 0 ? "+" : value < 0 ? "−" : "";
 // Average scores and their change, as the scorecard and its drawer write them.
@@ -34,7 +35,7 @@ function Cost({ model, pair: { agent: { cost: before }, skills: { cost: after } 
 }
 
 export function SkillsScorecard({ shell, active, onSelect }: { shell: SkillsShell; active: readonly Pillar[]; onSelect: (selection: Selection) => void }) {
-  const { standings, unpriced, counts } = shell;
+  const { standings, unpriced, trials, boardTrials } = shell;
   const rows = skillsModels(shell).map(({ agent, openWeight }) => {
     const pairs: Record<string, Pair> = { overall: skillsPair(shell, agent) };
     for (const pillar of active) pairs[pillar] = skillsPair(shell, agent, pillar);
@@ -45,7 +46,7 @@ export function SkillsScorecard({ shell, active, onSelect }: { shell: SkillsShel
   const widest = Math.max(1, ...rows.flatMap(({ pairs }) => Object.values(pairs).map((pair) =>
     pair.agent.score === null || pair.skills.score === null ? 0 : Math.abs(averageChange(pair.agent.score, pair.skills.score)))));
   const groups = [{ name: "Open-weight models", rows: rows.filter((row) => row.openWeight) }, { name: "Frontier models", rows: rows.filter((row) => !row.openWeight) }];
-  const each = counts.runs / (counts.evals * counts.agents * 2);
+  const more = trials.more.map(({ pillar, count, agents }) => `${count} on ${names[pillar]} for ${list.format(agents.map((agent) => modelLabel(agent.model)))}`);
   return <section className="results-section" aria-label="Scorecard"><h2>Scorecard</h2>
     <div className="table-shell"><table className="skills-scorecard"><caption className="sr-only">Change from Agent to Agent + Skills for each model</caption>
       <thead><tr><th scope="col">Model<small>harness · effort</small></th>
@@ -61,7 +62,8 @@ export function SkillsScorecard({ shell, active, onSelect }: { shell: SkillsShel
         </tr>)}
       </tbody>)}</table>
       <p className="table-note">Changes are Agent → Agent + Skills in percentage points (pp), rounded from the exact scores. Overall weights each pillar by task count, up to {pillarTaskCap}.
-        {Number.isInteger(each) && each < 5 && ` n = ${each} per task and mode, so small changes can be noise.`}
-        {unpriced > 0 && ` Cost leaves out ${unpriced} ${unpriced === 1 ? "trial" : "trials"} without a recorded cost.`} Click any score to see its tasks.</p></div>
+        {trials.least < 5 && ` n = ${trials.least} per task and mode${more.length ? ` (${more.join("; ")})` : ""}, so small changes can be noise.`}
+        {trials.most > boardTrials && ` The main board counts at most ${boardTrials} per task, so its scores can differ where this page counts more.`}
+        {` Cost adds up the same number of trials in both modes${unpriced > 0 ? `, without ${unpriced} whose cost was not recorded` : ""}. Click any score to see its tasks.`}</p></div>
   </section>;
 }

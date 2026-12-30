@@ -62,7 +62,7 @@ export function splitBoard(data: BoardData, { folder = boardFolder, paired = fal
 }
 
 // The same for the skills page.
-export function splitSkills({ board, skillsHash }: { board: BoardData; skillsHash: string }): { shell: SkillsShell; files: Record<string, string> } {
+export function splitSkills({ board, skillsHash, boardTrials }: { board: BoardData; skillsHash: string; boardTrials: number }): { shell: SkillsShell; files: Record<string, string> } {
   const { shell, files } = splitBoard(board, { folder: skillsFolder, paired: true });
-  return { shell: { ...shell, ...skillsShell(board, skillsHash) }, files };
+  return { shell: { ...shell, ...skillsShell(board, skillsHash), boardTrials }, files };
 }

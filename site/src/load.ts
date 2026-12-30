@@ -126,12 +126,16 @@ export function currentRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>
 
 // The Skills rows on the current skills hash, and the Agent rows they compare with: the same task, model, harness, and
 // effort, with a scored trial in both modes. Without both, a task would count in one average and not in the other.
+// A trial counts when both modes have one with its number, even past the job's n_attempts. So both modes have as many
+// trials on every task, and their costs compare.
 export function pairedSkillsRows(rows: Row[], catalog: ReturnType<typeof loadCatalog>, env: Env = process.env): Row[] {
-  const current = currentRows(rows, catalog, { ...env, ETHEVALS_SHOW_SKILLS: "1" });
-  const pairKey = (row: Row) => JSON.stringify([row.task_id, agentKey(row)]);
-  const scored = (mode: Row["mode"]) => new Set(current.filter((row) => row.mode === mode && row.status !== "error").map(pairKey));
-  const agent = scored("agent"), skills = scored("skills");
-  return current.filter((row) => row.mode !== "model-only" && agent.has(pairKey(row)) && skills.has(pairKey(row)));
+  const both = (from: Row[], keyOf: (row: Row) => string) => {
+    const keys = (mode: Row["mode"]) => new Set(from.filter((row) => row.mode === mode).map(keyOf)), agent = keys("agent"), skills = keys("skills");
+    return (row: Row) => agent.has(keyOf(row)) && skills.has(keyOf(row));
+  };
+  const current = currentRows(rows, { ...catalog, n_attempts: Infinity }, { ...env, ETHEVALS_SHOW_SKILLS: "1" }).filter((row) => row.mode !== "model-only");
+  const pairs = current.filter(both(current, (row) => JSON.stringify([row.task_id, agentKey(row), row.trial])));
+  return pairs.filter(both(pairs.filter((row) => row.status !== "error"), (row) => JSON.stringify([row.task_id, agentKey(row)])));
 }
 
 function loadResults(env: Env, root: string) {
@@ -151,12 +155,13 @@ function loadResults(env: Env, root: string) {
 }
 
 // The skills page's board (ADR 0058 keeps these rows off the main one): only the tasks and models with a pair.
-export function loadSkillsBoard(env: Env = process.env, root = siteRoot): { board: BoardData; skillsHash: string } {
+// `boardTrials` is how many trials of a task the main board counts. This page can count more.
+export function loadSkillsBoard(env: Env = process.env, root = siteRoot): { board: BoardData; skillsHash: string; boardTrials: number } {
   const { catalog, demo, filename, rows } = loadResults(env, root);
   const paired = pairedSkillsRows(rows, catalog, env), tasks = new Set(paired.map((row) => row.task_id));
   const skills = paired.filter((row) => row.mode === "skills").length;
   console.log(`${filename}: skills page pairs ${skills} skills trials with ${paired.length - skills} agent trials.`);
-  return { board: buildBoard(catalog.evals.filter((task) => tasks.has(task.id)), paired, demo, catalog.n_attempts), skillsHash: catalog.skills_hash };
+  return { board: buildBoard(catalog.evals.filter((task) => tasks.has(task.id)), paired, demo), skillsHash: catalog.skills_hash, boardTrials: catalog.n_attempts };
 }
 
 export function loadBoard(env: Env = process.env, root = siteRoot): BoardData {

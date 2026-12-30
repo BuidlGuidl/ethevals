@@ -10,6 +10,27 @@ export type TaskChange = { gain: boolean; drop: boolean };
 export const changeFilters = ["gains", "drops", "changed"] as const;
 export type ChangeFilter = (typeof changeFilters)[number];
 
+// How many trials each model has on a task in one mode: the range, and where a model has more than the least on a pillar.
+export type TrialCounts = { least: number; most: number; more: { pillar: Pillar; count: string; agents: Agent[] }[] };
+
+export const range = (least: number, most: number) => least === most ? `${least}` : `${least}–${most}`;
+
+function trialCounts({ tables: { agent, skills } }: BoardData): TrialCounts {
+  const places = pillars.flatMap((pillar) => agent.agents.map((model) => {
+    const counts = [agent, skills].flatMap((table) => table.pillars[pillar].evals.map((entry) => entry.cells[agentKey(model)].trials.length)).filter(Boolean);
+    return { pillar, model, least: Math.min(...counts), most: Math.max(...counts) };
+  })).filter(({ most }) => most > 0);
+  if (!places.length) return { least: 0, most: 0, more: [] };
+  const least = Math.min(...places.map((place) => place.least)), more = new Map<string, TrialCounts["more"][number]>();
+  for (const place of places) {
+    if (place.most === least) continue;
+    const count = range(place.least, place.most), key = `${place.pillar} ${count}`;
+    if (!more.has(key)) more.set(key, { pillar: place.pillar, count, agents: [] });
+    more.get(key)!.agents.push(place.model);
+  }
+  return { least, most: Math.max(...places.map((place) => place.most)), more: [...more.values()] };
+}
+
 // What the skills page carries inline: the usual shell, whose standings are the Agent mode's, and the Skills mode's beside it.
 export interface SkillsShell extends BoardShell {
   skills: Standings;
@@ -18,6 +39,9 @@ export interface SkillsShell extends BoardShell {
   skillsHash: string;
   // Trials whose cost was not recorded.
   unpriced: number;
+  trials: TrialCounts;
+  // How many trials of a task the main board counts.
+  boardTrials: number;
 }
 
 // The skill bundles behind each skills hash. The page names a bundle only when its hash is the one the trials ran with.
@@ -28,11 +52,11 @@ const bundles: Record<string, { name: string; url: string; skills: number }> = {
 };
 export const skillBundle = (hash: string) => Object.hasOwn(bundles, hash) ? bundles[hash] : undefined;
 
-export function skillsShell(data: BoardData, skillsHash: string): Omit<SkillsShell, keyof BoardShell> {
+export function skillsShell(data: BoardData, skillsHash: string): Omit<SkillsShell, keyof BoardShell | "boardTrials"> {
   const { agent, skills } = data.tables, keys = agent.agents.map(agentKey);
   const cells = pillars.flatMap((pillar) => [agent, skills].flatMap((table) => table.pillars[pillar].evals.flatMap((entry) => Object.values(entry.cells))));
   return {
-    skills: boardStandings(data, "skills"), skillsHash,
+    skills: boardStandings(data, "skills"), skillsHash, trials: trialCounts(data),
     unpriced: cells.flatMap((cell) => cell.trials).filter((trial) => trial.cost === null).length,
     changes: Object.fromEntries(pillars.map((pillar) => [pillar, agent.pillars[pillar].evals.map((entry, index) => {
       const deltas = keys.map((key) => upliftDelta(entry.cells[key].score, skills.pillars[pillar].evals[index].cells[key].score) ?? 0);

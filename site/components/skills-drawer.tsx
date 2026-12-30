@@ -75,7 +75,7 @@ function Checks({ evaluation, sides }: { evaluation: DisplayEval; sides: Side[] 
   const byMode = (["Agent", "Agent + Skills"] as const).map((mode) => [mode, sides.filter((side) => side.mode === mode)] as const);
   const only = groups.length === 1 && groups[0].checks.length === 1;
   if (!groups.length) return <p className="muted">No checks counted.</p>;
-  return <div className="verifier-verdict skills-checks" style={{ "--trials": sides.length } as CSSProperties}>
+  return <div className="verifier-verdict skills-checks" data-many={sides.length > 4} style={{ "--trials": sides.length } as CSSProperties}>
     <div className="skills-check-head" aria-hidden="true">
       <span />{byMode.map(([mode, own]) => <b key={mode} style={{ gridColumn: `span ${own.length}` }}>{shortMode[mode]}</b>)}
       <small>Trial</small>{sides.map((side) => <small key={sideName(side)}>{side.trial.trial}</small>)}</div>
@@ -114,7 +114,7 @@ export function SkillsScope({ selection, shell, data, filter, onFilter, onTask }
   const { agent, pillar } = selection, { agent: before, skills: after } = skillsPair(shell, agent, pillar);
   const groups = pairedTasks(data, agent, pillar), all = groups.flatMap(({ tasks }) => tasks);
   const delta = before.score === null || after.score === null ? null : averageChange(before.score, after.score);
-  const hint = [`The change from Agent to Agent + Skills across ${all.length === 1 ? "this task" : `these ${all.length} tasks`}, each scored in both modes.`,
+  const hint = [`The change from Agent to Agent + Skills across ${all.length === 1 ? "this task" : `these ${all.length} tasks`}, with ${before.scored + before.errors} trials in each mode.`,
     ...pillar ? [] : [`Overall weights each pillar by task count, up to ${pillarTaskCap}.`]];
   const pills = outcomes.map((outcome) => ({ outcome, count: all.filter((task) => task.outcome === outcome).length })).filter(({ count }) => count);
   return <><header className="drawer-header"><h1 tabIndex={-1}>{scopeName(selection)}</h1>

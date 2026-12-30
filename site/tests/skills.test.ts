@@ -40,7 +40,7 @@ const board = buildBoard([quiz, units, token], [
   row(units, closed, "agent", { answer: true }), row(units, closed, "skills", { answer: false }),
   row(token, closed, "agent", { mints: true, rounds_down: true }), row(token, closed, "skills", { mints: true, rounds_down: true }),
 ], false, 1);
-const { shell, files } = splitSkills({ board, skillsHash: "bundle-hash" });
+const { shell, files } = splitSkills({ board, skillsHash: "bundle-hash", boardTrials: 1 });
 const fetched = readMatrix(JSON.parse(files[shell.matrix]), skillsFolder)!;
 
 const page = (query = "", loaded = true) => renderToStaticMarkup(createElement(SkillsComparison, {
@@ -64,9 +64,20 @@ test("the scorecard compares both modes with the board's weights before any file
   ]);
   const order = ["Open-weight models", "DeepSeek V4.1 Flash 1214", "Frontier models", "GPT-6.3 Astra"].map((name) => html.indexOf(name));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.ok(text(html).includes("3 tasks (Knowledge, Build) · 2 models · 1 trial each · Act not run yet · Security not run yet."));
+  assert.ok(text(html).includes("3 tasks (Knowledge, Build) · 2 models · 12 trials, 1 per task, model and mode · Act not run yet · Security not run yet."));
+  assert.ok(text(html).includes("n = 1 per task and mode, so small changes can be noise. Cost adds up the same number of trials in both modes. Click"));
   // An unknown bundle shows its hash and claims no source.
   assert.ok(text(html).includes("Skills: hash bundle-hash") && !html.includes("austintgriffith"));
+});
+
+test("a page with more trials for some models says where, and that the main board counts fewer", () => {
+  const twice = [1, 2].flatMap((trial) => (["agent", "skills"] as const).map((mode) => ({ ...row(token, closed, mode, { mints: true, rounds_down: trial === 1 }), trial })));
+  const mixed = buildBoard([quiz, token], [...twice, ...[open, closed].flatMap((agent) => (["agent", "skills"] as const).map((mode) => row(quiz, agent, mode, { answer: true }))),
+    row(token, open, "agent", { mints: true, rounds_down: true }), row(token, open, "skills", { mints: true, rounds_down: true })]);
+  const html = text(renderToStaticMarkup(createElement(SkillsComparison, { shell: splitSkills({ board: mixed, skillsHash: "bundle-hash", boardTrials: 1 }).shell,
+    loaded: { board: undefined, state: "loading", retry: () => {} }, query: new URLSearchParams() })));
+  assert.ok(html.includes("2 models · 10 trials, 1–2 per task, model and mode ·"));
+  assert.ok(html.includes("n = 1 per task and mode (2 on Build for GPT-6.3 Astra), so small changes can be noise. The main board counts at most 1 per task, so"));
 });
 
 test("the task filters combine pillar and change, and each count shows what its button would list", () => {

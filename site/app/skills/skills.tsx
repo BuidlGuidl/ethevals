@@ -14,7 +14,7 @@ import { pillars, type BoardData } from "../../src/board";
 import { names } from "../../src/labels";
 import { readMatrix, skillsFolder } from "../../src/payload";
 import { encodeSelection, linkMayOpen, type Selection } from "../../src/selection";
-import { pairedPillars, skillBundle, type SkillsShell } from "../../src/skills";
+import { pairedPillars, range, skillBundle, type SkillsShell } from "../../src/skills";
 
 const skillsBoards = fileStore<BoardData>((file) => readMatrix(file, skillsFolder));
 
@@ -36,11 +36,10 @@ const Head = () => <div className="section-head"><h1>Agent vs Agent + Skills</h1
 export function SkillsComparison({ shell, loaded: { board, state, retry }, query }: {
   shell: SkillsShell; loaded: Pick<LoadedBoard, "board" | "state" | "retry">; query: URLSearchParams;
 }) {
-  const { counts, skillsHash } = shell, active = pairedPillars(shell), bundle = skillBundle(skillsHash);
-  const each = counts.runs / (counts.evals * counts.agents * 2);
+  const { counts, skillsHash, trials } = shell, active = pairedPillars(shell), bundle = skillBundle(skillsHash);
   const facts = [`${counts.evals} ${counts.evals === 1 ? "task" : "tasks"} (${active.map((pillar) => names[pillar]).join(", ")})`,
     `${counts.agents} ${counts.agents === 1 ? "model" : "models"}`,
-    Number.isInteger(each) ? `${each} ${each === 1 ? "trial" : "trials"} each` : `${counts.runs} trials`,
+    `${counts.runs} trials, ${range(trials.least, trials.most)} per task, model and mode`,
     ...pillars.filter((pillar) => !active.includes(pillar)).map((pillar) => `${names[pillar]} not run yet`)];
   const opens = useCallback((link: URLSearchParams) => board ? skillsSelection(link, board) !== null : linkMayOpen(link, shell, true), [board, shell]);
   const { show, deeper, back, close, restoreFocus } = useDrawer(opens, "skills-tasks");

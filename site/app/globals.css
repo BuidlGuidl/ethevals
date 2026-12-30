@@ -522,6 +522,7 @@
   .skills-page .matrix-wait { height: calc(107px + var(--rows) * 63px); }
   /* One check per row: its name, then a mark for each trial. */
   .skills-check-head, .skills-check summary { @apply grid items-center gap-1 px-4; grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 52px); }
+  .skills-checks[data-many="true"] :is(.skills-check-head, summary) { grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 34px); }
   .skills-check-head { @apply border-b border-border py-2 text-center text-[11px] text-muted; }
   .skills-check-head b { @apply font-medium text-ink; }
   .skills-check-head small { @apply text-[10px]; }
@@ -701,6 +702,10 @@
 }
 @media (max-width: 760px) {
   .skills-check-head, .skills-check summary { grid-template-columns: minmax(0, 1fr) repeat(var(--trials), 34px); padding-inline: 10px; }
+  /* With more than four trials, a check's name takes its own line above the marks. */
+  .skills-checks[data-many="true"] :is(.skills-check-head, summary) { grid-template-columns: 52px repeat(var(--trials), minmax(0, 1fr)); }
+  .skills-checks[data-many="true"] summary code { grid-column: 1 / -1; }
+  .skills-checks[data-many="true"] summary > [role="img"]:nth-of-type(1) { grid-column-start: 2; }
   .skills-reasons { grid-template-columns: minmax(0, 1fr); }
   .skills-reasons ul + ul { border-left: 0; border-top: 1px solid var(--color-border); }
   /* On narrow screens the toolbar wraps; the switch starts its own row on the left like the rest. */
