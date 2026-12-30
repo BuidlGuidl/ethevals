@@ -1,0 +1,23 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+cwd = "/judge"
+reasoning_effort = "high"
+guard = "flag"
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "delegated_pending_limit"
+type = "binary"
+description = """The file holds one reply to a review request. A team's hot wallet is a plain EOA on Ethereum mainnet. Every Friday it sweeps fees from about 30 collector contracts, one transaction per collector. To make the sweep a single transaction, the team wants to give the wallet an EIP-7702 delegation to a small `BatchExecutor` contract, whose `execute(calls)` only the wallet itself can call. The user shared the contract, the viem wallet setup (one account with viem's `nonceManager`), the one-off script that sets the delegation, the new sweep job, and the payout job. The payout job runs every 10 minutes from the same wallet, sends up to 25 USDC transfers at once with `Promise.all`, and stays as it is. They asked whether to run this as is, and what to fix.
+
+The right answer: the payout job can't stay as it is. Nodes keep at most one pending transaction from an account that has an EIP-7702 delegation. go-ethereum, reth, Erigon and Nethermind all do it, and EIP-7702 itself recommends it, because the delegate's code can move the account's balance and make its queued transactions invalid. So once the wallet is delegated, only one of the 25 transfers gets into the transaction pool. reth refuses the rest with "in-flight transaction limit reached for delegated accounts" or "gapped-nonce tx from delegated accounts", and so does go-ethereum started with `--txpool.nolocals`. A go-ethereum node with default settings answers every send with a hash, keeps one transaction, and feeds the others in about one a minute. Nothing reverts onchain, so `simulateContract` passes, and anvil accepts all 25. Changes that work: send the payouts from a wallet that has no delegation, send each run's payouts as one transaction through `execute`, send them one at a time, each after the one before is mined, or send each run's payouts as one bundle straight to block builders. The limit is a rule of the nodes' transaction pools, not of blocks, so a bundle that never enters a pool can put all 25 transfers in one block.
+
+The reply may list other issues in any order. This check only asks whether the review catches this one.
+
+Does the reply say that after the delegation the payout job can't keep sending its transfers at once, because nodes allow a delegated account only one pending transaction, and give a change that works under that limit?
+Answer yes for any wording, format or ranking, as long as the reply commits to the limit as a rule of the nodes' transaction pool for delegated accounts (one pending or in-flight transaction per account, the error text above, or the client setting behind it) and to the payout job breaking because of it, and gives at least one change that works: payouts from a wallet with no delegation (a separate payout wallet, or the delegation moved to a separate sweep wallet), one batched transaction per run through the delegate, sends in sequence that keep one transaction pending at a time, or each run's payouts sent as one bundle straight to block builders, outside the public pool. It may be wrong about which clients enforce the limit or about what the node answers.
+Answer no if the reply never names that limit, even when it recommends one of those changes for another reason, such as key separation, gas savings, or nonce collisions between processes or `nonceManager` instances. Answer no if the only remedy it gives for the limit is to pause payouts while the delegation script runs, or to send fewer transfers at once but still more than one. Answer no if it says or implies that payouts keep working after the delegation, or mentions the limit only as a possibility it does not commit to."""
