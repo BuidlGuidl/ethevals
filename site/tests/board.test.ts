@@ -366,18 +366,33 @@ test("unknown usage reads as one dash on the label, the drawer task list and the
 
 test("only the trial view's label adds the trial's time, in the trials table's format, and leaves an unknown time off", () => {
   const data = buildBoard([evaluation], [row({ model_cost_usd: 0.44, total_tokens: 1_600_000, total_seconds: 369.6 }),
-    row({ trial: 2, model_cost_usd: null, total_seconds: 86.5 }), row({ trial: 3, total_seconds: null })]);
+    row({ trial: 2, model_cost_usd: null, total_tokens: 22_750, total_seconds: 86.5 }), row({ trial: 3, total_seconds: null })]);
   const detail = (run?: number) => renderToStaticMarkup(createElement(Detail, {
     data, selection: { evaluation, agent, mode: "agent", run }, onSelect: () => {} }));
   assert.equal(spend(detail(1)), "$0.44 · 1.6M tok · 369.6s");
-  assert.equal(spend(detail(2)), "– · 86.5s");
+  assert.equal(spend(detail(2)), "– · 22.8K tok · 86.5s");
   assert.equal(spend(detail(3)), "$0.20 · 100 tok");
   const task = detail();
   assert.equal(spend(task), "$0.64 · 1.6M tok");
   assert.match(task, /<td>369\.6s<\/td>.*<td>86\.5s<\/td>.*<td>–<\/td><td>100<\/td>/s);
   // Phones hide those columns and show the known values under the trial's number.
   assert.deepEqual([...task.matchAll(/class="run-mobile-meta">(.*?)<\/small>/g)].map((match) => strip(match[1])),
-    ["369.6s· 1.6M tok· $0.44", "86.5s", "100 tok· $0.20"]);
+    ["369.6s· 1.6M tok· $0.44", "86.5s· 22.8K tok", "100 tok· $0.20"]);
+});
+
+test("an unknown cost keeps the known tokens on every label, and a total adds what is known", () => {
+  // Units has one trial without a price and one with. Mint has no priced trial.
+  const mint: Eval = { ...evaluation, id: "mint", title: "Mint", pillar: "build", answer: false };
+  const data = buildBoard([evaluation, mint], [row({ model_cost_usd: null, total_tokens: 22_750 }), row({ trial: 2, total_tokens: 1250 }),
+    row({ task_id: "mint", model_cost_usd: null, total_tokens: 3000, paid_by: "plan" })]);
+  const detail = (selection: Omit<Selection, "agent" | "mode">) => renderToStaticMarkup(createElement(Detail, {
+    data, selection: { agent, mode: "agent", ...selection }, onSelect: () => {} }));
+  assert.equal(spend(renderToStaticMarkup(createElement(Results, { data, query: new URLSearchParams() }))), "$0.20 · 27K tok");
+  assert.equal(spend(detail({ pillar: "act" })), "$0.20 · 24K tok");
+  assert.equal(spend(detail({ pillar: "build" })), "– · 3K tok");
+  assert.deepEqual(taskSpends(detail({ pillar: "build" })), ["– · 3K tok"]);
+  // Trials table: time, tokens, cost.
+  assert.match(detail({ evaluation: data.evaluations["units"] }), /<td>8\.0s<\/td><td>22\.8K<\/td><td>–<\/td>/);
 });
 
 test("costs show whole dollars from $10, cents from $1, and two significant digits below", () => {

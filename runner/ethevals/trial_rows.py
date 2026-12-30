@@ -65,6 +65,30 @@ def task_shape(folder: Path, metadata: dict) -> tuple[str, bool]:
     return pillar, pillar == "concepts"
 
 
+def step_costs(trajectory: Path) -> float | None:
+    """The sum of Harbor's own cost for each step in its ATIF trajectory.
+
+    None unless every step that used tokens has a cost, so a partial sum never passes for the total.
+    Calls that Claude Code made outside the recorded steps are left out.
+    A missing or damaged trajectory also returns None, so trial recovery never drops a verdict.
+
+    TODO(harbor-upstream): remove this function, its call in results_row, and its tests once Harbor fixes the bug
+    below and job.yaml's harbor_version has the fix. Seen in Harbor 0.28.0 through 0.32.0.
+    When Claude Code does not know a model's price, its result says `costBasis: "unknown"`, and claude_code.py's
+    _resolve_total_cost prices the session again through _flat_model_cost. That returns None for any rate with an
+    `_above_` variant. Every Claude model in job.yaml has `cache_creation_input_token_cost_above_1hr`, so such a trial gets
+    no total once it writes to the cache, and Harbor drops the complete step_estimate it had already made.
+    """
+    try:
+        steps = json.loads(trajectory.read_text())["steps"]
+        used = [metrics for step in steps if (metrics := step.get("metrics"))
+                and ((metrics.get("prompt_tokens") or 0) > 0 or (metrics.get("completion_tokens") or 0) > 0)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    costs = [metrics.get("cost_usd") for metrics in used]
+    return sum(costs) if costs and all(type(cost) in (int, float) for cost in costs) else None
+
+
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
     metadata = current_names(metadata)
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
@@ -113,9 +137,11 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         if saved != rewards:
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), "Harbor's saved rewards differ from reward.json."
     n_input, _, n_output, cost = result.compute_token_cost_totals()
+    trajectory = folder / "agent/trajectory.json"
     if metadata["paid_by"] == "free":
         cost = 0.0
-    trajectory = folder / "agent/trajectory.json"
+    elif cost is None:
+        cost = step_costs(trajectory)  # TODO(harbor-upstream): see step_costs.
     elapsed = (result.finished_at - result.started_at).total_seconds() if result.finished_at and result.started_at else None
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None

@@ -209,6 +209,40 @@ def test_row_builder_reads_a_recorded_real_trial(tmp_path):
     assert row["total_seconds"] > 0
 
 
+STEPS = [{"source": "user", "message": "Go."},
+         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 1000, "completion_tokens": 200, "cost_usd": 0.25}},
+         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 0, "completion_tokens": 0}},
+         {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 3000, "completion_tokens": 10, "cost_usd": 0.5}}]
+UNPRICED = {"source": "agent", "message": "Done.", "metrics": {"prompt_tokens": 40, "completion_tokens": 0}}
+
+
+# Protects: a paid trial whose total Harbor dropped gets the sum of its step costs, and nothing else does.
+# Red when Fable trials lose their cost again, or a partial sum, a Harbor total, or a free trial is overwritten.
+@pytest.mark.parametrize("paid_by, harbor_total, steps, expected", [
+    ("plan", None, STEPS, (0.75, "harbor")),
+    ("api_key", None, [*STEPS, UNPRICED], (None, "unavailable")),
+    ("api_key", None, STEPS[:1], (None, "unavailable")),
+    ("plan", None, None, (None, "unavailable")),
+    ("plan", 0.9, STEPS, (0.9, "harbor")),
+    ("free", None, STEPS, (0.0, "free")),
+], ids=["every step priced", "one step unpriced", "no step used tokens", "no trajectory", "Harbor has a total", "free"])
+def test_a_missing_harbor_total_falls_back_to_complete_step_costs(tmp_path, paid_by, harbor_total, steps, expected):
+    import shutil
+    from ethevals.trial_rows import results_row
+
+    folder = tmp_path / "trial"
+    shutil.copytree(Path(__file__).parent / "fixtures/harbor/recorded-trial", folder)
+    metadata = {**json.loads((folder / "board.json").read_text()), "paid_by": paid_by}
+    result = json.loads((folder / "result.json").read_text())
+    result["agent_result"] = {"n_input_tokens": 4000, "n_output_tokens": 210, "cost_usd": harbor_total}
+    (folder / "result.json").write_text(json.dumps(result))
+    (folder / "agent/trajectory.json").unlink()
+    if steps:
+        (folder / "agent/trajectory.json").write_text(json.dumps({"steps": steps}))
+    row = results_row(folder, metadata)
+    assert (row["model_cost_usd"], row["cost_source"]) == expected
+
+
 def test_recovery_skips_unreadable_metadata_and_keeps_current_trials(tmp_path):
     import shutil
     from ethevals.trial_rows import recover_rows

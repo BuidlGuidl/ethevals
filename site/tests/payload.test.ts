@@ -135,11 +135,11 @@ test("the page shows its leaderboard and Compare at once, and the whole board on
   assert.equal(main(page), renderToStaticMarkup(createElement(Board, { data: full })));
   // Vault misses its gate twice (0%), and model-b's token trial passes its gate and misses its judgment check (1 of 2).
   // Each trial spends $0.25 and 100 tokens, so model-a's vault cell holds two trials' spend. Model-b's token trial has no
-  // recorded cost, so its tile shows "–" like the model labels do.
+  // recorded cost, so its tile shows "–" and its tokens, like the model labels do.
   for (const text of ['aria-label="Gas, agent-a / model-a. Task score 100%.', 'aria-label="Vault, agent-a / model-a. Task score 0%.',
     'aria-label="Token, agent-a / model-b. Task score 50%.', 'data-model="model-a" data-harness="agent-a · high · $0.50 · 200 tok"',
     'data-model="model-b" data-harness="agent-a · high · $0.25 · 100 tok"',
-    'data-model="model-b" data-harness="agent-a · high · –"']) assert.ok(page.includes(text), text);
+    'data-model="model-b" data-harness="agent-a · high · – · 100 tok"']) assert.ok(page.includes(text), text);
   for (const query of ["security=0", "topic=vaults"]) assert.equal(main(results(shell, query)), results(full, query), query);
   for (const query of [...compared, `${pick}&shared=1`]) assert.equal(main(comparison(shell, query)), comparison(full, query), query);
 });

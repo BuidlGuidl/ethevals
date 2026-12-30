@@ -111,7 +111,7 @@ function isPackedTrial(value: unknown): value is PackedTrial {
   if (!Array.isArray(value) || value.length < 9 || value.length > 10) return false;
   const [trial, status, payer, seconds, cost, tokens, score, passed, total, extra] = value as unknown[];
   return isCount(trial) && trial > 0 && trial <= mostTrials && isCount(status) && status < statuses.length && isCount(payer) && payer < payers.length
-    && orNull(isMeasure)(seconds) && orNull(isMeasure)(cost) && orNull(isCount)(tokens) && (cost === null) === (tokens === null)
+    && orNull(isMeasure)(seconds) && orNull(isMeasure)(cost) && orNull(isCount)(tokens) && (cost === null || tokens !== null)
     && (statuses[status] === "error" ? score === null : isMeasure(score) && (score as number) <= 1)
     && isCount(passed) && isCount(total) && passed <= total && total <= mostChecks && optional(extra, isExtra);
 }

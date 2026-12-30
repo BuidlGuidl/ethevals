@@ -34,7 +34,7 @@ const MatrixRow = memo(function MatrixRow({ evaluation, cells, baseline, columns
     {columns.map(({ agent, key, label, model, setup }) => {
       const cell = cells[key];
       // Phones stack the cells as tiles, so CSS names each tile's model row, and what it spent, from these attributes.
-      const spend = cell.cost === null || cell.tokens === null ? "–" : `${money(cell.cost)} · ${tokens(cell.tokens)} tok`;
+      const spend = cell.tokens === null ? money(cell.cost) : `${money(cell.cost)} · ${tokens(cell.tokens)} tok`;
       const place = { role: "cell", "data-model": model, "data-harness": `${setup} · ${spend}` };
       if (cell.state === "na" || cell.score === null) return <td key={key} {...place}>
         <span className="matrix-cell" data-empty title={[emptyTrialLabel(cell), ...cell.trials.map(trialHint)].join("\n")}>–</span></td>;
