@@ -59,8 +59,8 @@ export type TrialDetail = Pick<Row, "checks" | "error_kind" | "limit" | "no_answ
 export type Trial = Pick<Row, "trial" | "status" | "total_seconds" | "paid_by" | "rerouted_to" | "refusal"> & {
   // What the agent spent at API prices. The judge's cost is left out.
   cost: number | null;
-  // The agent's input and output tokens, cached input included. Null with the cost: a row records both or neither,
-  // and a missing count is saved as 0, so only the missing cost tells "unknown" from a real zero.
+  // The agent's input and output tokens, cached input included. Known even when the cost is not. The runner saves a
+  // missing count as 0, so a 0 without a cost is unknown, and a 0 with one is a real zero.
   tokens: number | null;
   score: TrialScore;
 } & Partial<TrialDetail>;
@@ -77,7 +77,8 @@ interface Counts {
   missing: number;
   // What the trials cost, errors and refusals included. Null when no trial has a price.
   cost: number | null;
-  // The agent's input and output tokens, cached input included, over the same trials as cost. Null with the cost.
+  // The agent's input and output tokens, cached input included. Covers trials without a price too. Null when no trial
+  // has a count.
   tokens: number | null;
 }
 export interface EvalCell extends Counts {
@@ -199,7 +200,7 @@ function rowTrial(evaluation: Eval, row: Row): Trial {
     ...(!errored && row.rerouted_to?.length ? { rerouted_to: row.rerouted_to } : {}),
     ...(!errored && row.status !== "passed" && row.refusal ? { refusal: row.refusal } : {}),
     limit: errored ? null : row.limit,
-    cost: row.model_cost_usd, tokens: row.model_cost_usd === null ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
+    cost: row.model_cost_usd, tokens: row.model_cost_usd === null && row.total_tokens === 0 ? null : row.total_tokens, issue: errored ? "" : (row.error_reason ?? (row.limit
       ? [...new Set(Object.values(row.checks).filter((check) => !check.passed).map((check) => check.reason))].join(" ")
       : "")),
     trajectoryUrl: row.trajectory_url,

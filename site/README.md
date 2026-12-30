@@ -156,8 +156,9 @@ Select Overall or a pillar name in the table to sort the models by that score. T
 Like `/`, Compare scores all four pillars in each model's harness and shows Knowledge harness uplift over the Model only baseline (scoped to shared Knowledge tasks when `?shared=1`).
 Every model label shows a cost and a token count on a line under the effort, covering the trials under it: the row on the leaderboard, Compare and matrix headers, and the pillar, task, or trial in the drawer (Knowledge pillar and question headers show each mode's spend in their comparison cards and table headers instead). The drawer task list shows both for each task.
 A trial's cost is what the agent spent at API prices, even when a subscription paid. The judge's cost is left out. Costs include errors and refusals. Matrix filters leave these totals unchanged.
-Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out, and the same trials count.
-A trial without a recorded cost has unknown tokens too. Totals add the trials that have both, and a label, task list row, or trials table shows "–" when none does.
+Tokens are the agent's input and output tokens, cached input included. The judge's tokens are left out.
+A trial without a recorded cost shows "–" for the cost and keeps its tokens, as in "– · 22.8K tok". Without either, it shows one "–".
+A total adds the costs and the tokens that are known, so its tokens can cover a trial that its cost leaves out. Its cost shows "–" when no trial has one.
 
 The drawer task list shows one dot per trial for 100%, some checks missed, 0%, error, refused, or defensive.
 On a phone, the trials table puts each trial's time, tokens and cost under its number.
