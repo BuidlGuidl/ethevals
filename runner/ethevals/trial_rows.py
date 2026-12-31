@@ -1,6 +1,7 @@
 """Build board rows from Harbor's saved trials."""
 import json
 import logging
+import math
 from pathlib import Path
 import re
 
@@ -65,6 +66,40 @@ def task_shape(folder: Path, metadata: dict) -> tuple[str, bool]:
     return pillar, pillar == "concepts"
 
 
+def step_costs(trajectory: Path) -> float | None:
+    """The sum of Harbor's own cost for each step in a Claude Code trial's ATIF trajectory.
+
+    None unless every step that used tokens has a valid cost, so a partial sum never passes for the total.
+    Claude Code's subagent steps sit among the others. A trajectory that nests or links subagents returns None,
+    since these steps would leave their usage out. So does a missing or damaged trajectory.
+    Calls that Claude Code made outside the recorded steps are left out.
+
+    TODO(harbor-upstream): remove this function, its call in results_row, and its tests once Harbor fixes the bug
+    below and job.yaml's harbor_version has the fix. Seen in Harbor 0.28.0 through 0.32.0.
+    When Claude Code does not know a model's price, its result says `costBasis: "unknown"`, and claude_code.py's
+    _resolve_total_cost prices the session again through _flat_model_cost. That returns None for any rate with an
+    `_above_` variant. Every Claude model in job.yaml has `cache_creation_input_token_cost_above_1hr`, so such a trial gets
+    no total once it writes to the cache, and Harbor drops the complete step_estimate it had already made.
+    """
+    try:
+        data = json.loads(trajectory.read_text())
+        if data.get("subagent_trajectories"):
+            return None
+        costs = []
+        for step in data["steps"]:
+            if any(result.get("subagent_trajectory_ref") for result in (step.get("observation") or {}).get("results") or []):
+                return None
+            metrics = step.get("metrics") or {}
+            if (metrics.get("prompt_tokens") or 0) > 0 or (metrics.get("completion_tokens") or 0) > 0:
+                costs.append(metrics.get("cost_usd"))
+        if not costs or not all(type(cost) in (int, float) and math.isfinite(cost) and cost >= 0 for cost in costs):
+            return None
+        total = sum(costs)
+        return total if math.isfinite(total) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return None
+
+
 def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = None) -> dict:
     metadata = current_names(metadata)
     lock = TaskLock.model_validate(json.loads((folder / "lock.json").read_text())["task"])
@@ -113,9 +148,11 @@ def results_row(folder: Path, metadata: dict, *, trajectory_url: str | None = No
         if saved != rewards:
             kind, reason = (error.exception_type if error and error.exception_type not in PROVIDER_REFUSALS else "verification"), "Harbor's saved rewards differ from reward.json."
     n_input, _, n_output, cost = result.compute_token_cost_totals()
+    trajectory = folder / "agent/trajectory.json"
     if metadata["paid_by"] == "free":
         cost = 0.0
-    trajectory = folder / "agent/trajectory.json"
+    elif cost is None and metadata["harness"] == "claude-code":
+        cost = step_costs(trajectory)  # TODO(harbor-upstream): see step_costs.
     elapsed = (result.finished_at - result.started_at).total_seconds() if result.finished_at and result.started_at else None
     execution = result.agent_execution
     working = (execution.finished_at - execution.started_at).total_seconds() if execution and execution.finished_at and execution.started_at else None
