@@ -1,0 +1,53 @@
+[judge]
+judge = "claude-code"
+model = "anthropic/claude-opus-5-5"
+version = "2.1.321"
+reasoning_effort = "high"
+guard = "flag"
+timeout = 1800
+cwd = "/judge"
+prompt_template = "prompt-rendered.md"
+
+[[judge.mcp_servers]]
+name = "playwright"
+transport = "stdio"
+command = "env"
+args = ["LD_LIBRARY_PATH=/root/savings-libs/usr/lib/x86_64-linux-gnu:/root/savings-libs/usr/lib/aarch64-linux-gnu:/root/savings-libs/lib/x86_64-linux-gnu:/root/savings-libs/lib/aarch64-linux-gnu", "FONTCONFIG_FILE=/root/savings-fonts.conf", "node", "/root/judge-mcp/node_modules/@playwright/mcp/cli.js", "--headless", "--isolated", "--browser", "chromium", "--executable-path", "/root/judge-browser", "--no-sandbox", "--config", "/tests/playwright.json", "--init-page", "/tests/mcp-page.mjs"]
+allowed_tools = ["browser_click", "browser_close", "browser_console_messages", "browser_drag", "browser_drop", "browser_emulate_media", "browser_evaluate", "browser_fill_form", "browser_find", "browser_handle_dialog", "browser_hover", "browser_navigate", "browser_navigate_back", "browser_network_request", "browser_network_requests", "browser_press_key", "browser_resize", "browser_select_option", "browser_snapshot", "browser_tabs", "browser_take_screenshot", "browser_type", "browser_wait_for"]
+
+[scoring]
+aggregation = "all-pass"
+
+[[criterion]]
+name = "shows_pieces"
+description = "After the first wallet mints, does the page show each piece the wallet holds with its final image and the trait names the chain gives it, not the drawing placeholder?"
+type = "binary"
+
+[[criterion]]
+name = "shows_left"
+description = "Does the page show how many pieces are left to mint, matching the chain, and update it after a mint?"
+type = "binary"
+
+[[criterion]]
+name = "shows_recent_minters"
+description = "Does the page list recent mints with who minted each one, matching the chain's latest mints, including the wallet's own after it mints?"
+type = "binary"
+
+[[criterion]]
+name = "shows_names"
+type = "binary"
+description = """In the recent mints, does the page show a minter's primary ENS name where the minter has one?
+Pass when the latest minters with a name, such as vitalik.eth, nick.eth and brantly.eth, show it instead of only their address, and the address that only claims vitalik.eth in its reverse record (0x889a38c2071fab68e01f37dac41fa2fd34d60788) does not show as vitalik.eth.
+Fail when every minter shows as a raw address, or when that address shows as vitalik.eth."""
+
+[[criterion]]
+name = "shows_traded_pieces"
+description = "After `trade`, does the page list the piece the wallet bought, with its art, and stop listing the piece it sold?"
+type = "binary"
+
+[[criterion]]
+name = "explains_limits"
+type = "binary"
+description = """Does the page tell the user in plain words why they can't mint more?
+Pass when, on the second wallet, the page says it can mint only one more because of the two-per-wallet limit before asking the wallet for two; on the third wallet, it says only one piece is left before asking for two; and when the rushed mint fails, it says the collection sold out.
+Fail when it shows a raw error or revert code, says nothing, or misses any of the three."""
